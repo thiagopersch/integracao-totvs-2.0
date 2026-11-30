@@ -1,4 +1,8 @@
 import type { SqlDocEntry, SqlDocSource } from "@/lib/sql-docs/types"
+import { parseTotvsSqlFile } from "@/lib/sql-docs/totvs-sql-file"
+
+/** File types accepted by the SQL inputs (plain SQL/text and TOTVS RM `.TotvsSQL` exports). */
+export const SQL_FILE_ACCEPT = ".sql,.txt,.TotvsSQL,.totvssql,text/plain,application/sql"
 
 export type QueryItemStatus = "idle" | "analyzing" | "done" | "error"
 
@@ -33,7 +37,18 @@ export function newQueryItem(source: QueryItem["source"], patch: Partial<QueryIt
 
 /** "RB.PS.CAP.001 - Cadastra modalidades.sql" → { code: "RB.PS.CAP.001", title: "Cadastra modalidades" }. */
 export function codeAndTitleFromFileName(fileName: string): { code: string; title: string } {
-  const base = fileName.replace(/\.(sql|txt)$/i, "").trim()
+  const base = fileName.replace(/\.(sql|txt|totvssql)$/i, "").trim()
   const m = base.match(/^(\S+)\s+-\s+(.+)$/)
   return m ? { code: m[1], title: m[2].trim() } : { code: base, title: "" }
+}
+
+/**
+ * Reads an uploaded SQL file into one or more queries. A `.TotvsSQL` export (gzip XML) may hold
+ * several sentences — each becomes its own query with the RM code and title; plain files use the
+ * "CODE - Title.sql" file-name convention.
+ */
+export async function readSqlFile(file: File): Promise<{ code: string; title: string; sql: string }[]> {
+  const sentences = await parseTotvsSqlFile(file)
+  if (sentences) return sentences
+  return [{ sql: await file.text(), ...codeAndTitleFromFileName(file.name) }]
 }

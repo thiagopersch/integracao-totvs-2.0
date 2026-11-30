@@ -34,7 +34,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { toast } from "@/lib/toast"
 import type { SqlDocSource } from "@/lib/sql-docs/types"
-import { codeAndTitleFromFileName, type QueryItem, type SentenceOption } from "./types"
+import { readSqlFile, SQL_FILE_ACCEPT, type QueryItem, type SentenceOption } from "./types"
 
 interface SqlQueryInputCardProps {
   item: QueryItem
@@ -120,9 +120,17 @@ export function SqlQueryInputCard({ item, index, total, sentences, canUseSentenc
 
   async function handleFile(file: File | undefined) {
     if (!file) return
-    const sql = await file.text()
-    const fromName = codeAndTitleFromFileName(file.name)
-    onChange({ fileName: file.name, sql, code: item.code || fromName.code, title: item.title || fromName.title, status: "idle", entry: undefined, rulesText: "", error: undefined })
+    let first: { code: string; title: string; sql: string } | undefined
+    try {
+      // A multi-sentence .TotvsSQL replaces this card with its first sentence; use the page's
+      // "adicionar arquivos" to import all of them as separate queries.
+      first = (await readSqlFile(file))[0]
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Não foi possível ler o arquivo")
+      return
+    }
+    if (!first) return
+    onChange({ fileName: file.name, sql: first.sql, code: item.code || first.code, title: item.title || first.title, status: "idle", entry: undefined, rulesText: "", error: undefined })
     setEditorKey((k) => k + 1)
     setSqlOpen(true)
   }
@@ -216,9 +224,9 @@ export function SqlQueryInputCard({ item, index, total, sentences, canUseSentenc
 
             {item.source === "upload" && (
               <div className="flex flex-wrap items-center gap-3">
-                <input ref={fileRef} type="file" accept=".sql,.txt,text/plain,application/sql" hidden onChange={(e) => void handleFile(e.target.files?.[0]).finally(() => (e.target.value = ""))} />
+                <input ref={fileRef} type="file" accept={SQL_FILE_ACCEPT} hidden onChange={(e) => void handleFile(e.target.files?.[0]).finally(() => (e.target.value = ""))} />
                 <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => fileRef.current?.click()}>
-                  <FileUp className="h-4 w-4 mr-2" /> {item.fileName ? "Trocar arquivo" : "Selecionar arquivo .sql"}
+                  <FileUp className="h-4 w-4 mr-2" /> {item.fileName ? "Trocar arquivo" : "Selecionar arquivo .sql / .TotvsSQL"}
                 </Button>
                 <span className="text-sm text-muted-foreground">{item.fileName ?? "Nenhum arquivo selecionado"}</span>
               </div>

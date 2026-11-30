@@ -7,7 +7,7 @@ import { getSqlDocsPageData } from "@/actions/integrations/sql-docs"
 import { StylePanel } from "@/components/ps-docs/style-panel"
 import { SqlDocResult } from "@/components/sql-docs/sql-doc-result"
 import { SqlQueryInputCard } from "@/components/sql-docs/sql-query-input-card"
-import { codeAndTitleFromFileName, newQueryItem, type QueryItem, type SentenceOption } from "@/components/sql-docs/types"
+import { newQueryItem, readSqlFile, SQL_FILE_ACCEPT, type QueryItem, type SentenceOption } from "@/components/sql-docs/types"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -82,9 +82,16 @@ function SqlDocsPage() {
 
   async function addFiles(files: FileList | null) {
     if (!files?.length) return
-    const added = await Promise.all(
-      [...files].map(async (file) => newQueryItem("upload", { fileName: file.name, sql: await file.text(), ...codeAndTitleFromFileName(file.name) }))
-    )
+    let added: QueryItem[]
+    try {
+      const perFile = await Promise.all(
+        [...files].map(async (file) => (await readSqlFile(file)).map((q) => newQueryItem("upload", { fileName: file.name, ...q })))
+      )
+      added = perFile.flat()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Não foi possível ler o arquivo")
+      return
+    }
     // Replace the initial empty card instead of leaving it dangling above the files.
     setItems((list) => [...list.filter((i) => i.sql.trim() || i.code || i.title), ...added])
   }
@@ -146,7 +153,7 @@ function SqlDocsPage() {
           <Database className="h-5 w-5" /> Documentar consultas
         </h1>
         <p className="text-sm text-muted-foreground">
-          Anexe arquivos .sql, cole o SQL ou escolha sentenças cadastradas. A IA identifica as tabelas, os campos e as regras de cada consulta, usando o
+          Anexe arquivos .sql ou .TotvsSQL (exportação de consultas do RM), cole o SQL ou escolha sentenças cadastradas. A IA identifica as tabelas, os campos e as regras de cada consulta, usando o
           dicionário de dados TOTVS, e gera a documentação técnica no padrão do mapeamento de consultas.
         </p>
       </div>
@@ -233,9 +240,9 @@ function SqlDocsPage() {
       )}
 
       <div className="flex flex-wrap items-center justify-center gap-2">
-        <input ref={filesRef} type="file" accept=".sql,.txt,text/plain,application/sql" multiple hidden onChange={(e) => void addFiles(e.target.files).finally(() => (e.target.value = ""))} />
+        <input ref={filesRef} type="file" accept={SQL_FILE_ACCEPT} multiple hidden onChange={(e) => void addFiles(e.target.files).finally(() => (e.target.value = ""))} />
         <Button type="button" variant="outline" size="sm" disabled={running} onClick={() => filesRef.current?.click()}>
-          <FileUp className="h-4 w-4 mr-2" /> Anexar arquivos .sql
+          <FileUp className="h-4 w-4 mr-2" /> Anexar arquivos .sql / .TotvsSQL
         </Button>
         <Button type="button" variant="outline" size="sm" disabled={running} onClick={() => setItems((l) => [...l, newQueryItem("paste")])}>
           <ClipboardPaste className="h-4 w-4 mr-2" /> Colar SQL
