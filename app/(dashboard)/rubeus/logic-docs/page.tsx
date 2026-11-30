@@ -33,11 +33,12 @@ import { AlertCircle, CheckCircle2, GitBranch, Globe, Info, Loader2, Sparkles, W
 import { useMemo, useState } from "react"
 import { useForm, useWatch, type Resolver } from "react-hook-form"
 import { toast } from "@/lib/toast"
+import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
 
 type DocMode = "processo" | "portal"
 type EscopoPortal = "portal" | "tudo"
 
-export default function PsLogicDocsPage() {
+function PsLogicDocsPage() {
   const {
     register,
     control,
@@ -546,4 +547,12 @@ function ProcessStatusChip({ doc }: { doc: PortalProcessDocState }) {
     case "error":
       return <Chip color="error" label="Erro" icon={<AlertCircle className="h-3.5 w-3.5" />} />
   }
+}
+
+export default function Page() {
+  return (
+    <ResetOnNavigation>
+      <PsLogicDocsPage />
+    </ResetOnNavigation>
+  )
 }

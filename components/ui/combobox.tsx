@@ -7,6 +7,7 @@ import { Check } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { floatingTextFieldProps, useFloatingLabel } from "@/components/ui/field"
+import { OverflowTooltip } from "@/components/ui/overflow-tooltip"
 import { VirtualListbox, VIRTUALIZE_OPTIONS_AT } from "@/components/ui/virtual-listbox"
 
 export interface ComboboxItem {
@@ -76,7 +77,7 @@ export function Combobox({
       renderOption={({ key, ...optionProps }, option, { selected: isSelected }) => (
         <li key={key} {...optionProps} className={cn(optionProps.className, "flex items-center gap-2 text-sm")}>
           <Check className={cn("size-4 shrink-0", isSelected ? "opacity-100" : "opacity-0")} />
-          <span className="min-w-0 truncate">{renderItem ? renderItem(option) : option.label}</span>
+          <OverflowTooltip title={option.label}>{renderItem ? renderItem(option) : option.label}</OverflowTooltip>
         </li>
       )}
       renderInput={(params) => (

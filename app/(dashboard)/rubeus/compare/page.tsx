@@ -15,8 +15,10 @@ import { loadProcessDoc } from "@/lib/ps-docs/client/load-process-doc"
 import { hasRequiredCredentials, missingCookieNames, parseCookieString } from "@/lib/ps-docs/credential"
 import type { PortalProcessRef } from "@/lib/ps-docs/types"
 import { toast } from "@/lib/toast"
-import { AlertTriangle, Building2, GitCompare, Loader2 } from "lucide-react"
+import { AlertTriangle, GitCompare, Loader2 } from "lucide-react"
 import { useMemo, useRef, useState } from "react"
+import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
+import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
 
 type SideKey = "a" | "b"
 interface SideState {
@@ -37,7 +39,7 @@ function isHttpUrl(value: string): boolean {
 
 const emptySide = (): SideState => ({ portalId: "", processes: null, loadingProcesses: false, psId: "", progress: null })
 
-export default function ComparePsPage() {
+function ComparePsPage() {
   const [cookie, setCookie] = useState("")
   const [crmDomain, setCrmDomain] = useState("")
   const [portals, setPortals] = useState<Portal[] | null>(null)
@@ -183,13 +185,7 @@ export default function ComparePsPage() {
               <p className="text-xs text-muted-foreground">Usado para resolver o nome dos eventos Rubeus nas ações dos botões.</p>
             )}
           </Field>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" onClick={loadPortals} disabled={!cookieReady || loadingPortals || comparing}>
-              {loadingPortals ? <Loader2 className="size-4 animate-spin" /> : <Building2 className="size-4" />}
-              {portals ? "Recarregar portais" : "Carregar portais"}
-            </Button>
-            {portals && <span className="text-sm text-muted-foreground">{portals.length} portal(is) ativo(s)</span>}
-          </div>
+          <LoadPortalsButton onClick={loadPortals} loading={loadingPortals} disabled={!cookieReady || comparing} count={portals?.length} />
         </CardContent>
       </Card>
 
@@ -240,5 +236,13 @@ export default function ComparePsPage() {
 
       {result && <CompareResultView result={result} />}
     </div>
+  )
+}
+
+export default function Page() {
+  return (
+    <ResetOnNavigation>
+      <ComparePsPage />
+    </ResetOnNavigation>
   )
 }

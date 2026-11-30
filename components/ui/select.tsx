@@ -14,6 +14,7 @@ import { CheckIcon, ChevronDownIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { popoverOrigins } from "@/components/ui/popover"
 import { useFloatingLabel } from "@/components/ui/field"
+import { OverflowTooltip } from "@/components/ui/overflow-tooltip"
 
 const BOX = /^(?:[a-z-]+:)*(?:h-|min-h-|max-h-|rounded|bg-|border)/
 function splitBoxClasses(className: string) {
@@ -372,7 +373,9 @@ function SelectItem({
         ctx.setOpen(false)
       }}
     >
-      <span className="flex flex-1 shrink-0 items-center gap-2 whitespace-nowrap">{children}</span>
+      <span className="flex min-w-0 flex-1 items-center gap-2 whitespace-nowrap">
+        {typeof children === "string" ? <OverflowTooltip title={label ?? children}>{children}</OverflowTooltip> : children}
+      </span>
       {selected && <CheckIcon className="absolute right-2 size-4" />}
     </MenuItem>
   )

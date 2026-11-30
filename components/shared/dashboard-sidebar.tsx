@@ -51,9 +51,21 @@ const itemSx = {
   },
   // Neon: lit border (inner + outer glow), glowing text and icon. The outer glow is kept tight
   // (≤ 8px) so the nav's horizontal padding holds it without clipping (the nav has overflow-x hidden).
+  // Active route: soft neon, normal weight. Hover / press on it lights the full fluorescent neon and
+  // bolds the label; leaving returns to the soft state.
   "&.Mui-selected": {
-    fontWeight: 600,
+    fontWeight: 400,
     color: "primary.main",
+    boxShadow: [
+      "inset 0 0 0 1px rgba(var(--mui-palette-primary-mainChannel) / 0.35)",
+      "inset 0 0 10px -4px rgba(var(--mui-palette-primary-mainChannel) / 0.25)",
+      "0 0 6px -2px rgba(var(--mui-palette-primary-mainChannel) / 0.3)",
+    ].join(", "),
+    textShadow: "0 0 4px rgba(var(--mui-palette-primary-mainChannel) / 0.3)",
+    transition: "box-shadow 180ms ease, text-shadow 180ms ease",
+  },
+  "&:hover, &:active, &.Mui-focusVisible": { fontWeight: 600 },
+  "&.Mui-selected:hover, &.Mui-selected:active, &.Mui-selected.Mui-focusVisible": {
     boxShadow: [
       "inset 0 0 0 1px rgba(var(--mui-palette-primary-mainChannel) / 0.55)",
       "inset 0 0 14px -4px rgba(var(--mui-palette-primary-mainChannel) / 0.45)",
@@ -83,12 +95,16 @@ const itemSx = {
     transition: "opacity 200ms ease",
   },
   "&.Mui-selected::after": {
-    opacity: 1,
+    opacity: 0.45,
     animation: "neon-spin 2.2s linear infinite",
     "@media (prefers-reduced-motion: reduce)": { animation: "none", background: "transparent" },
   },
+  "&.Mui-selected:hover::after, &.Mui-selected:active::after": { opacity: 1 },
   "&.Mui-selected .MuiListItemIcon-root": {
     color: "inherit",
+    filter: "drop-shadow(0 0 2px rgba(var(--mui-palette-primary-mainChannel) / 0.5))",
+  },
+  "&.Mui-selected:hover .MuiListItemIcon-root, &.Mui-selected:active .MuiListItemIcon-root": {
     filter: "drop-shadow(0 0 3px rgba(var(--mui-palette-primary-mainChannel) / 0.9)) drop-shadow(0 0 8px rgba(var(--mui-palette-primary-mainChannel) / 0.5))",
   },
 } as const

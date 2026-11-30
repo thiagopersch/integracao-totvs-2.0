@@ -25,6 +25,7 @@ import {
   type SqlDocument,
 } from "@/lib/sql-docs/types"
 import { toast } from "@/lib/toast"
+import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
 
 type AnalyzeResult = { success: true; entry: SqlDocEntry } | { success: false; error: string }
 
@@ -62,7 +63,7 @@ async function analyzeQuery(item: QueryItem, onProgress: (chars: number) => void
   return result ?? { success: false, error: "A análise foi interrompida — tente novamente." }
 }
 
-export default function SqlDocsPage() {
+function SqlDocsPage() {
   const [docTitle, setDocTitle] = useState(DEFAULT_SQL_DOC_TITLE)
   const [docSubtitle, setDocSubtitle] = useState(DEFAULT_SQL_DOC_SUBTITLE)
   const [items, setItems] = useState<QueryItem[]>(() => [newQueryItem("upload")])
@@ -284,5 +285,13 @@ export default function SqlDocsPage() {
         </>
       )}
     </div>
+  )
+}
+
+export default function Page() {
+  return (
+    <ResetOnNavigation>
+      <SqlDocsPage />
+    </ResetOnNavigation>
   )
 }

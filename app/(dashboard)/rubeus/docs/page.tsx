@@ -38,10 +38,11 @@ import { AlertCircle, CheckCircle2, Download, FileCode, FileText, Globe, Info, L
 import { useState } from "react"
 import { useForm, useWatch, type Resolver } from "react-hook-form"
 import { toast } from "@/lib/toast"
+import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
 
 type DocMode = "processo" | "portal"
 
-export default function PsDocsPage() {
+function PsDocsPage() {
   const {
     register,
     control,
@@ -547,4 +548,12 @@ function ProcessStatusChip({ doc }: { doc: PortalProcessDocState }) {
     case "error":
       return <Chip color="error" label="Erro" icon={<AlertCircle className="h-3.5 w-3.5" />} />
   }
+}
+
+export default function Page() {
+  return (
+    <ResetOnNavigation>
+      <PsDocsPage />
+    </ResetOnNavigation>
+  )
 }

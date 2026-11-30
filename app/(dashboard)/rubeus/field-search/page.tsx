@@ -51,6 +51,7 @@ import {
 import { parseCookieString, type PsCredentials } from "@/lib/ps-docs/credential"
 import { psDocsSchema, type PsDocsFormInput } from "@/schemas/ps-docs.schema"
 import type { PortalOverviewSpec } from "@/lib/ps-docs/types"
+import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
 
 type DocMode = "processo" | "portal" | "ambiente"
 /** "Elementos": find a field/component across the structure. "Integração TOTVS dos campos":
@@ -97,7 +98,7 @@ const OCULTO_VARIANT: Record<OcultoStatus, "destructive" | "secondary" | "succes
 
 const dash = (value?: string) => value || "—"
 
-export default function PsFieldSearchPage() {
+function PsFieldSearchPage() {
   const {
     register,
     control,
@@ -756,5 +757,13 @@ export default function PsFieldSearchPage() {
         </Card>
       )}
     </div>
+  )
+}
+
+export default function Page() {
+  return (
+    <ResetOnNavigation>
+      <PsFieldSearchPage />
+    </ResetOnNavigation>
   )
 }

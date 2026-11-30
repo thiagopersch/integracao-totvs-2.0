@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
 import { format } from "date-fns"
-import { AlertTriangle, ClipboardCopy, Loader2, ScrollText, Search, Building2 } from "lucide-react"
+import { AlertTriangle, ClipboardCopy, Loader2, ScrollText, Search } from "lucide-react"
 import { fetchLogPortals, fetchLogProcesses, searchRubeusLogs } from "@/actions/integrations/rubeus-logs"
 import { CredentialsFields } from "@/components/ps-docs/credentials-fields"
 import { LogDetailDialog } from "@/components/rubeus-logs/log-detail-dialog"
@@ -38,6 +38,8 @@ import {
 import type { LogTypeFilter, RubeusLogCategory, RubeusLogDetail, RubeusLogRow } from "@/lib/rubeus-logs/types"
 import { exportRowsAsCsv, exportRowsAsPdf, exportRowsAsXlsx } from "@/lib/table-export"
 import { toast } from "@/lib/toast"
+import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
+import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
 
 const TYPE_OPTIONS: { value: LogTypeFilter; label: string }[] = [
   { value: "error", label: "Erro" },
@@ -72,7 +74,7 @@ const today = () => {
 
 const noopSubscribe = () => () => {}
 
-export default function LogAnalysisPage() {
+function LogAnalysisPage() {
   // "Today" only exists in the browser's timezone — on the server (UTC) it can be another day.
   const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false)
   const [cookie, setCookie] = useState("")
@@ -431,13 +433,7 @@ export default function LogAnalysisPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <CredentialsFields value={cookie} onChange={setCookie} />
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" onClick={loadPortals} disabled={!cookieReady || loadingPortals}>
-              {loadingPortals ? <Loader2 className="size-4 animate-spin" /> : <Building2 className="size-4" />}
-              {portals ? "Recarregar portais" : "Carregar portais"}
-            </Button>
-            {portals && <span className="text-sm text-muted-foreground">{portals.length} portal(is) ativo(s)</span>}
-          </div>
+          <LoadPortalsButton onClick={loadPortals} loading={loadingPortals} disabled={!cookieReady} count={portals?.length} />
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,0.7fr)_minmax(15rem,1.2fr)]">
             <Field>
@@ -566,5 +562,13 @@ export default function LogAnalysisPage() {
       />
       <LogDetailDialog row={selected} credentials={searchCredentials} onOpenChange={(open) => !open && setSelected(null)} />
     </div>
+  )
+}
+
+export default function Page() {
+  return (
+    <ResetOnNavigation>
+      <LogAnalysisPage />
+    </ResetOnNavigation>
   )
 }

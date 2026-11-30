@@ -37,6 +37,7 @@ import {
 } from "lucide-react"
 import { useMemo, useRef, useState } from "react"
 import { toast } from "@/lib/toast"
+import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
 
 type CheckStatus = "pending" | "running" | "success" | "failed" | "skipped"
 
@@ -93,7 +94,7 @@ function StatusIcon({ status }: { status: CheckStatus }) {
   return <Clock className="h-3.5 w-3.5 text-muted-foreground" />
 }
 
-export default function PsFichaTestPage() {
+function PsFichaTestPage() {
   const [cookie, setCookie] = useState("")
   const credentials = useMemo(() => parseCookieString(cookie), [cookie])
   const [idPs, setIdPs] = useState("")
@@ -788,5 +789,13 @@ export default function PsFichaTestPage() {
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+export default function Page() {
+  return (
+    <ResetOnNavigation>
+      <PsFichaTestPage />
+    </ResetOnNavigation>
   )
 }

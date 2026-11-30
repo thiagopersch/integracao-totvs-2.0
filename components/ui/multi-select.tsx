@@ -11,6 +11,7 @@ import { floatingTextFieldProps, useFloatingLabel } from "@/components/ui/field"
 import { getBadgeTextColor } from "@/lib/colors"
 import { Checkbox } from "@/components/ui/checkbox"
 import { VirtualListbox, VIRTUALIZE_OPTIONS_AT } from "@/components/ui/virtual-listbox"
+import { OverflowTooltip } from "@/components/ui/overflow-tooltip"
 
 export interface MultiSelectItem {
   value: string
@@ -88,7 +89,7 @@ export function MultiSelect({
       renderOption={({ key, ...optionProps }, option, { selected: isSelected }) => (
         <li key={key} {...optionProps} className={cn(optionProps.className, "flex items-center gap-2 text-sm")}>
           <Checkbox checked={isSelected} className="pointer-events-none" tabIndex={-1} />
-          {option.render ?? (option.color ? <Chip label={option.label} size="small" style={colorChipStyle(option.color, isDarkTheme)} /> : option.label)}
+          {option.render ?? (option.color ? <Chip label={option.label} size="small" style={colorChipStyle(option.color, isDarkTheme)} /> : <OverflowTooltip title={option.label}>{option.label}</OverflowTooltip>)}
         </li>
       )}
       renderValue={(tags, getItemProps) =>
