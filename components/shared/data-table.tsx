@@ -63,6 +63,12 @@ const LOCALE_TEXT = ptBR.components.MuiDataGrid.defaultProps.localeText
 const INTERACTIVE_SELECTOR =
   "button, a, input, label, select, textarea, [role=checkbox], [role=menuitem], [role=menu], [data-no-row-click]"
 const DETAIL_SUFFIX = "::detail"
+const ACTIONS_CELL_CLASS = "data-table-actions-cell"
+/** Opaque fill of the pinned actions cell: `layer` (a translucent palette color) over the paper background. */
+const pinnedFill = (layer: string) => ({
+  bgcolor: "background.paper",
+  backgroundImage: `linear-gradient(${layer}, ${layer})`,
+})
 
 export interface BulkDeleteActionResult {
   success: boolean
@@ -449,6 +455,8 @@ export function DataTable<TData, TValue>({
         disableExport: isActions,
         align: meta.align ?? (isActions ? "right" : "left"),
         headerAlign: meta.align ?? (isActions ? "right" : "left"),
+        // Pinned to the right edge (sticky CSS below): the ⋯ menu stays visible with horizontal scroll.
+        ...(isActions ? { cellClassName: ACTIONS_CELL_CLASS, headerClassName: ACTIONS_CELL_CLASS } : {}),
         ...(isActions
           ? { width: meta.width ?? 96, minWidth: meta.minWidth ?? 64 }
           : meta.width
@@ -667,6 +675,8 @@ export function DataTable<TData, TValue>({
         onRowClickRef.current(params.row.__original)
       }}
       disableVirtualization={!!expandable}
+      // Render every column (tables have ~12): the pinned actions cell must exist at any scroll position.
+      columnBufferPx={4000}
       // No room reserved for scrollbars: they're hidden below, the rows still scroll (wheel, trackpad, touch, keys).
       scrollbarSize={0}
       sx={{
@@ -687,6 +697,20 @@ export function DataTable<TData, TValue>({
           { outline: "none" },
         "& .data-table-clickable-row": { cursor: "pointer" },
         "& .data-table-detail-row, & .data-table-detail-row:hover": { bgcolor: "action.hover" },
+        // Actions column pinned right (community grid has no column pinning): opaque so scrolled
+        // columns pass under it, with a highlighted fill on row hover/selection for the ⋯ button.
+        [`& .${ACTIONS_CELL_CLASS}`]: (theme) => ({
+          position: "sticky",
+          right: 0,
+          zIndex: 2,
+          bgcolor: "background.paper",
+          boxShadow: `inset 1px 0 0 ${theme.palette.divider}, -6px 0 8px -6px rgba(0, 0, 0, ${theme.palette.mode === "dark" ? 0.6 : 0.15})`,
+        }),
+        [`& .MuiDataGrid-columnHeader.${ACTIONS_CELL_CLASS}`]: { zIndex: 3 },
+        [`& .MuiDataGrid-row:hover .${ACTIONS_CELL_CLASS}`]: (theme) => pinnedFill(theme.palette.action.selected),
+        [`& .MuiDataGrid-row.Mui-selected .${ACTIONS_CELL_CLASS}`]: (theme) =>
+          pinnedFill(`color-mix(in srgb, ${theme.palette.primary.main} 16%, transparent)`),
+        [`& .MuiDataGrid-row:hover .${ACTIONS_CELL_CLASS} button`]: { bgcolor: "action.hover" },
         "& .MuiTablePagination-actions .MuiIconButton-root": { width: 32, height: 32, borderRadius: "50%" },
         "& .MuiDataGrid-scrollbar, & .MuiDataGrid-scrollbarFiller": { display: "none" },
         "& .MuiDataGrid-virtualScroller": { scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } },

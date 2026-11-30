@@ -216,6 +216,8 @@ export function DemandTable({
     {
       accessorKey: "name",
       header: "Nome",
+      // Wide name: the table scrolls horizontally rather than squeezing it.
+      meta: { flex: 2, minWidth: 360 },
       cell: ({ row }) => (
         <span className="flex min-w-0 items-center gap-1.5">
           {row.original.recurrence && (
