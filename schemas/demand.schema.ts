@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { nameSchema } from "@/lib/validators";
+import { expandRecurrence, MAX_OCCURRENCES, RECURRENCE_FREQUENCIES } from "@/lib/demand-recurrence";
 
 const PRIORITIES = ["LOW", "MEDIUM", "HIGH", "URGENT"] as const;
 const STATUSES = ["PENDING", "IN_PROGRESS", "COMPLETED", "CANCELLED"] as const;
@@ -8,6 +9,36 @@ const TIME_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
 export function timeToMinutes(time: string): number {
   const [hours, minutes] = time.split(":").map(Number);
   return hours * 60 + minutes;
+}
+
+/** "Repetir demanda": present only when the flag is on. The start is the demand's own date. */
+export const recurrenceSchema = z.object({
+  frequency: z.enum(RECURRENCE_FREQUENCIES),
+  weekdays: z.array(z.number().int().min(0).max(6)).default([]),
+  endDate: z.string().min(1, "Informe até quando repetir"),
+});
+
+/** Editing/deleting a demand of a series: only this one, or this one and the following ones. */
+export const SERIES_SCOPES = ["this", "following"] as const;
+export type SeriesScope = (typeof SERIES_SCOPES)[number];
+
+/** Shared checks of the repeat fields (period, custom weekdays, occurrence count). */
+function checkRecurrence(data: { date?: string; recurrence?: z.output<typeof recurrenceSchema> }, ctx: z.RefinementCtx) {
+  const rec = data.recurrence;
+  if (!rec || !data.date) return;
+  if (rec.endDate.slice(0, 10) < data.date.slice(0, 10)) {
+    ctx.addIssue({ code: "custom", message: "A data final deve ser igual ou depois da data da demanda", path: ["recurrence"] });
+    return;
+  }
+  if (rec.frequency === "CUSTOM" && rec.weekdays.length === 0) {
+    ctx.addIssue({ code: "custom", message: "Selecione ao menos um dia da semana", path: ["recurrence"] });
+    return;
+  }
+  const count = expandRecurrence({ ...rec, startDate: data.date }).length;
+  if (count === 0) ctx.addIssue({ code: "custom", message: "Nenhuma data no período escolhido", path: ["recurrence"] });
+  else if (count > MAX_OCCURRENCES) {
+    ctx.addIssue({ code: "custom", message: `Máximo de ${MAX_OCCURRENCES} repetições — reduza o período`, path: ["recurrence"] });
+  }
 }
 
 export const createDemandSchema = z
@@ -29,7 +60,11 @@ export const createDemandSchema = z
     /** Gestão de Projetos: project (must be of the same client) and, optionally, one of its tasks. */
     projectId: z.string().optional(),
     projectTaskId: z.string().optional(),
+    recurrence: recurrenceSchema.optional(),
+    /** The user already saw (and accepted) the contract hours warning. */
+    confirmExceed: z.boolean().optional(),
   })
+  .superRefine(checkRecurrence)
   .refine((data) => !data.projectTaskId || !!data.projectId, { message: "Selecione o projeto da tarefa", path: ["projectTaskId"] })
   .refine((data) => timeToMinutes(data.endTime) > timeToMinutes(data.startTime), {
     message: "Hora de término deve ser depois da hora de início",
@@ -55,7 +90,12 @@ export const updateDemandSchema = z
     /** "" clears the link; undefined keeps it. */
     projectId: z.string().optional(),
     projectTaskId: z.string().optional(),
+    recurrence: recurrenceSchema.optional(),
+    confirmExceed: z.boolean().optional(),
+    /** Demand of a series: apply to this one only (default) or to this and the following ones. */
+    seriesScope: z.enum(SERIES_SCOPES).optional(),
   })
+  .superRefine(checkRecurrence)
   .refine((data) => !data.startTime || !data.endTime || timeToMinutes(data.endTime) > timeToMinutes(data.startTime), {
     message: "Hora de término deve ser depois da hora de início",
     path: ["endTime"],
@@ -100,4 +140,5 @@ export const bulkUpdateDemandSchema = z
 
 export type CreateDemandInput = z.output<typeof createDemandSchema>;
 export type UpdateDemandInput = z.output<typeof updateDemandSchema>;
+export type RecurrenceInput = z.output<typeof recurrenceSchema>;
 export type BulkUpdateDemandInput = z.output<typeof bulkUpdateDemandSchema>;

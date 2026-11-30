@@ -21,6 +21,17 @@ import { autoPickSingle, departmentsForRequesters, pruneSelection, requestersFor
 import { DatePicker } from "@/components/ui/date-picker"
 import { TimePicker } from "@/components/ui/time-picker"
 import { createDemand, updateDemand } from "@/actions/demands"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import {
+  DemandRecurrenceFields,
+  initialRecurrenceState,
+  recurrenceError,
+  RecurrenceExceedList,
+  SeriesScopeChoice,
+  type RecurrenceState,
+  type UsageExceedView,
+} from "@/components/demands/demand-recurrence-fields"
+import type { SeriesScope } from "@/schemas/demand.schema"
 import { listProjectTasksForDemand } from "@/actions/project-tasks"
 import { createDemandSchema, updateDemandSchema, timeToMinutes, type CreateDemandInput } from "@/schemas/demand.schema"
 import { toDateInputValue } from "@/utils/format"
@@ -111,6 +122,8 @@ export type DemandFormEntity = {
   demandTags: { tag: { id: string } }[]
   project?: { id: string } | null
   projectTask?: { id: string } | null
+  /** Series the demand belongs to ("Repetir demanda"). */
+  recurrence?: { frequency: string; weekdays: number[]; startDate: string | Date; endDate: string | Date } | null
 }
 
 export type DemandFormDefaults = { projectId?: string; projectTaskId?: string; clientId?: string; name?: string }
@@ -252,6 +265,13 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // "Repetir demanda" lives outside react-hook-form: it's sent as one JSON field.
+  const [recurrence, setRecurrence] = useState<RecurrenceState>(() => initialRecurrenceState(initial.date, demand?.recurrence))
+  const [showRecurrenceErrors, setShowRecurrenceErrors] = useState(false)
+  const inSeries = !!demand?.recurrence
+  const [scopeDialog, setScopeDialog] = useState<{ data: CreateDemandInput; scope: SeriesScope } | null>(null)
+  const [exceedDialog, setExceedDialog] = useState<{ data: CreateDemandInput; scope?: SeriesScope; exceed: UsageExceedView[] } | null>(null)
+
   const form = useForm<CreateDemandInput>({
     mode: "onChange",
     resolver: zodResolver(demand ? updateDemandSchema : createDemandSchema) as Resolver<CreateDemandInput>,
@@ -311,22 +331,55 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
     form.setValue("departmentIds", nextDepartmentIds, { shouldValidate: form.formState.isSubmitted })
   }
 
-  async function onSubmit(data: CreateDemandInput) {
+  async function save(data: CreateDemandInput, opts: { scope?: SeriesScope; confirmExceed?: boolean } = {}) {
     setLoading(true)
     const formData = new FormData()
     Object.entries(data).forEach(([key, value]) => {
+      if (key === "recurrence" || key === "confirmExceed") return
       if (Array.isArray(value)) value.forEach((id) => formData.append(key, id))
       else if (value !== undefined) formData.append(key, String(value))
     })
+    // In a series, "Esta demanda" keeps the series as is; the rule only matters for new/following ones.
+    if (recurrence.enabled && (!inSeries || opts.scope === "following")) {
+      formData.append("recurrence", JSON.stringify({ frequency: recurrence.frequency, weekdays: recurrence.weekdays, endDate: recurrence.endDate }))
+    }
+    if (opts.scope) formData.append("seriesScope", opts.scope)
+    if (opts.confirmExceed) formData.append("confirmExceed", "true")
     const result = demand ? await updateDemand(demand.id, formData) : await createDemand(formData)
     setLoading(false)
+    if ("needsConfirmation" in result && result.needsConfirmation) {
+      setExceedDialog({ data, scope: opts.scope, exceed: result.exceed })
+      return
+    }
     if (result.success) {
-      toast.success(demand ? "Demanda atualizada" : "Demanda criada")
+      const created = "created" in result ? (result.created ?? 0) : 0
+      const message = demand
+        ? created > 0
+          ? `Demanda atualizada e ${created} ${created === 1 ? "repetição criada" : "repetições criadas"}`
+          : "Demanda atualizada"
+        : created > 1
+          ? `${created} demandas criadas`
+          : "Demanda criada"
+      toast.success(message)
+      setExceedDialog(null)
       onOpenChange(false)
       onSaved?.()
     } else {
       toast.error(result.error || "Erro ao salvar")
     }
+  }
+
+  async function onSubmit(data: CreateDemandInput) {
+    const error = recurrenceError(recurrence, data.date)
+    if (error) {
+      setShowRecurrenceErrors(true)
+      setActiveTab("agendamento")
+      toast.error(error)
+      return
+    }
+    // Demand of a series: ask whether the edit applies to this one only or to the following ones too.
+    if (inSeries) return setScopeDialog({ data, scope: "this" })
+    await save(data)
   }
 
   function onInvalid(fieldErrors: FieldErrors<CreateDemandInput>) {
@@ -563,6 +616,14 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
                 </Select>
               </Field>
             </div>
+            <DemandRecurrenceFields
+              value={recurrence}
+              onChange={setRecurrence}
+              date={form.watch("date") || ""}
+              durationMinutes={previewMinutes}
+              inSeries={inSeries}
+              showErrors={showRecurrenceErrors}
+            />
           </TabsContent>
 
           <TabsContent value="tags" className="mt-4 space-y-4">
@@ -592,6 +653,35 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
           Salvar
         </Button>
       </DialogFooter>
+
+      <ConfirmDialog
+        open={!!scopeDialog}
+        onOpenChange={(open) => !open && setScopeDialog(null)}
+        title="Editar demanda recorrente"
+        description="Aplicar as alterações a quais demandas desta repetição?"
+        confirmLabel="Salvar"
+        onConfirm={() => {
+          if (!scopeDialog) return
+          const { data, scope } = scopeDialog
+          setScopeDialog(null)
+          void save(data, { scope })
+        }}
+      >
+        {scopeDialog && <SeriesScopeChoice action="editar" value={scopeDialog.scope} onChange={(scope) => setScopeDialog({ ...scopeDialog, scope })} />}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={!!exceedDialog}
+        onOpenChange={(open) => !open && !loading && setExceedDialog(null)}
+        title="Horas do contrato excedidas"
+        description="As demandas desta repetição atingem ou ultrapassam as horas do contrato do cliente. Deseja salvar mesmo assim?"
+        confirmLabel="Salvar mesmo assim"
+        loading={loading}
+        loadingLabel="Salvando..."
+        onConfirm={() => exceedDialog && void save(exceedDialog.data, { scope: exceedDialog.scope, confirmExceed: true })}
+      >
+        {exceedDialog && <RecurrenceExceedList exceed={exceedDialog.exceed} clientName={clients.find((c) => c.id === exceedDialog.data.clientId)?.name} />}
+      </ConfirmDialog>
     </form>
   )
 }

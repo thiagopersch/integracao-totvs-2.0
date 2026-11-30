@@ -160,6 +160,78 @@ async function getExtraHoursByClient(
   return result;
 }
 
+export type UsageExceed = {
+  /** "2026-12" */
+  period: string;
+  label: string;
+  contractedHours: number;
+  /** Hours already launched for the client in the month (without the demands being replaced). */
+  currentHours: number;
+  /** Hours of the demands being saved in the month. */
+  newHours: number;
+  totalHours: number;
+  excessHours: number;
+};
+
+/**
+ * Months where the client's demand hours would reach/pass the contract once `occurrences` are saved
+ * ("Repetir demanda" warning). `excludeDemandIds` are demands the save replaces (the edited demand,
+ * the regenerated following ones) — their hours leave the month. Months without a contract in force
+ * are not reported.
+ */
+async function projectUsage(
+  organizationId: string,
+  clientId: string,
+  occurrences: { date: string; minutes: number }[],
+  excludeDemandIds: string[] = []
+): Promise<UsageExceed[]> {
+  const newMinutes = new Map<string, number>();
+  for (const o of occurrences) {
+    const key = o.date.slice(0, 7);
+    newMinutes.set(key, (newMinutes.get(key) ?? 0) + o.minutes);
+  }
+  const removedMinutes = new Map<string, number>();
+  if (excludeDemandIds.length) {
+    const removed = await prisma.demand.findMany({
+      where: { id: { in: excludeDemandIds }, organizationId, clientId, deletedAt: null },
+      select: { date: true, durationMinutes: true },
+    });
+    for (const d of removed) {
+      const key = periodKey(monthOf(d.date));
+      removedMinutes.set(key, (removedMinutes.get(key) ?? 0) + d.durationMinutes);
+    }
+  }
+
+  const months = [...newMinutes.keys()].sort();
+  const usages = await Promise.all(
+    months.map((key) => {
+      const [year, month] = key.split("-").map(Number);
+      return getMonthlyUsage(organizationId, { year, month }, [clientId]);
+    })
+  );
+
+  const result: UsageExceed[] = [];
+  months.forEach((key, i) => {
+    const usage = usages[i].find((u) => u.clientId === clientId);
+    if (!usage || usage.contractedHours <= 0) return;
+    const currentHours = round2(Math.max(0, usage.usedHours - (removedMinutes.get(key) ?? 0) / 60));
+    const newHours = round2((newMinutes.get(key) ?? 0) / 60);
+    const totalHours = round2(currentHours + newHours);
+    if (totalHours < usage.contractedHours) return;
+    const [year, month] = key.split("-").map(Number);
+    result.push({
+      period: key,
+      label: formatMonthLabel({ year, month }),
+      contractedHours: usage.contractedHours,
+      currentHours,
+      newHours,
+      totalHours,
+      excessHours: round2(totalHours - usage.contractedHours),
+    });
+  });
+  return result;
+}
+
 export type UsageCheckTrigger = "demand" | "contract" | "manual";
 
 export type UsageNotifyResult = {
@@ -405,6 +477,7 @@ async function getAllClientsUsageVars(organizationId: string, month: Month, clie
 
 export const contractUsageService = {
   getMonthlyUsage,
+  projectUsage,
   getAllClientsUsageVars,
   getExtraHoursByClient,
   checkAndNotify,

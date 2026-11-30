@@ -10,7 +10,7 @@ import type { Client, Demand, DemandStatus, Priority } from "@/generated/prisma/
 import type { ListParams } from "@/types/common";
 import { safeOrderBy } from "@/lib/sort";
 
-function combineDateAndTime(dateStr: string, time: string): Date {
+export function combineDateAndTime(dateStr: string, time: string): Date {
   const date = new Date(dateStr);
   const [hours, minutes] = time.split(":").map(Number);
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), hours, minutes, 0, 0));
@@ -224,6 +224,7 @@ export const demandIncludeRelations = {
   demandTags: { include: { tag: true } },
   project: { select: { id: true, code: true, name: true, color: true } },
   projectTask: { select: { id: true, number: true, title: true } },
+  recurrence: { select: { id: true, frequency: true, weekdays: true, startDate: true, endDate: true } },
 } as const;
 
 /** Sort fields that live on a relation (DataTable column ids) → Prisma orderBy. */
@@ -502,7 +503,8 @@ export const demandService = {
 
   async create(input: CreateDemandInput, organizationId: string, allowedClientIds: string[]) {
     assertClientAllowed(input.clientId, allowedClientIds);
-    const { tagIds, analystIds, requesterIds, departmentIds, demandTypeIds, date, startTime, endTime, projectId, projectTaskId, ...rest } = input;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- repeat fields are handled by the action (demand-recurrence.service)
+    const { tagIds, analystIds, requesterIds, departmentIds, demandTypeIds, date, startTime, endTime, projectId, projectTaskId, recurrence, confirmExceed, ...rest } = input;
     await assertProjectLink(organizationId, allowedClientIds, input.clientId, projectId, projectTaskId);
     await assertPeopleLinks(organizationId, input.clientId, requesterIds ?? [], departmentIds ?? []);
     return prisma.demand.create({
@@ -530,7 +532,8 @@ export const demandService = {
     });
     if (!existing) throw new Error("Demanda não encontrada ou fora do seu escopo de acesso");
 
-    const { tagIds, analystIds, requesterIds, departmentIds, demandTypeIds, date, startTime, endTime, projectId, projectTaskId, ...rest } = input;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- repeat fields are handled by the action (demand-recurrence.service)
+    const { tagIds, analystIds, requesterIds, departmentIds, demandTypeIds, date, startTime, endTime, projectId, projectTaskId, recurrence, confirmExceed, seriesScope, ...rest } = input;
     const nextProjectId = projectId === undefined ? existing.projectId : projectId || null;
     const nextTaskId = projectTaskId === undefined ? (projectId === "" ? null : existing.projectTaskId) : projectTaskId || null;
     await assertProjectLink(organizationId, allowedClientIds, input.clientId ?? existing.clientId, nextProjectId, nextTaskId);

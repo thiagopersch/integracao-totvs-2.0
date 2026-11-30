@@ -167,6 +167,7 @@ model Organization {
   tags                   Tag[]
   analysts               Analyst[]
   demands                Demand[]
+  demandRecurrences      DemandRecurrence[]
   notifications          Notification[]
   emailSettings          EmailSettings?
   aiSettings             AiSettings?
@@ -1123,6 +1124,8 @@ model Demand {
   /// Gestão de Projetos: hours logged for a project (and optionally one of its tasks).
   projectId       String?      @map("project_id")
   projectTaskId   String?      @map("project_task_id")
+  /// Series the demand was generated from (Repetir demanda); null = single demand.
+  recurrenceId    String?      @map("recurrence_id")
   createdAt       DateTime     @default(now()) @map("created_at")
   updatedAt       DateTime     @updatedAt @map("updated_at")
   deletedAt       DateTime?    @map("deleted_at")
@@ -1131,6 +1134,7 @@ model Demand {
   client            Client             @relation(fields: [clientId], references: [id])
   project           Project?           @relation(fields: [projectId], references: [id])
   projectTask       ProjectTask?       @relation(fields: [projectTaskId], references: [id])
+  recurrence        DemandRecurrence?  @relation(fields: [recurrenceId], references: [id], onDelete: SetNull)
   attachments       Attachment[]
   comments          Comment[]
   demandTags        DemandTag[]
@@ -1143,7 +1147,37 @@ model Demand {
   @@index([clientId])
   @@index([projectId])
   @@index([projectTaskId])
+  @@index([recurrenceId, date])
   @@map("demands")
+}
+
+enum DemandRecurrenceFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY_NTH_WEEKDAY
+  YEARLY
+  WEEKDAYS
+  CUSTOM
+}
+
+/// Repeat rule of a demand series (Google Calendar-like). Occurrences are materialized as Demand
+/// rows (Demand.recurrenceId) when saved — see lib/demand-recurrence.ts.
+model DemandRecurrence {
+  id             String                    @id @default(uuid())
+  organizationId String                    @map("organization_id")
+  frequency      DemandRecurrenceFrequency
+  /// CUSTOM only: weekdays (0 = Sunday … 6 = Saturday).
+  weekdays       Int[]                     @default([])
+  startDate      DateTime                  @map("start_date")
+  endDate        DateTime                  @map("end_date")
+  createdAt      DateTime                  @default(now()) @map("created_at")
+  updatedAt      DateTime                  @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  demands      Demand[]
+
+  @@index([organizationId])
+  @@map("demand_recurrences")
 }
 
 model Attachment {

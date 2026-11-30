@@ -2,10 +2,20 @@
 
 import { updateTag, cacheLife, cacheTag } from "next/cache";
 import { demandService, demandHasAnalyst } from "@/services/demand.service";
-import { contractUsageService } from "@/services/contract-usage.service";
+import { contractUsageService, type UsageExceed } from "@/services/contract-usage.service";
+import { demandRecurrenceService, occurrenceDates, type GeneratedOccurrence } from "@/services/demand-recurrence.service";
 import { demandSheetSyncService } from "@/services/demand-sheet-sync.service";
 import { auditService } from "@/services/audit.service";
-import { bulkUpdateDemandSchema, createDemandSchema, updateDemandSchema, type BulkUpdateDemandInput } from "@/schemas/demand.schema";
+import {
+  bulkUpdateDemandSchema,
+  createDemandSchema,
+  timeToMinutes,
+  updateDemandSchema,
+  type BulkUpdateDemandInput,
+  type RecurrenceInput,
+  type SeriesScope,
+} from "@/schemas/demand.schema";
+import { toYmd } from "@/lib/demand-recurrence";
 import { requirePermission } from "@/lib/rbac";
 import { getRequestContext } from "@/lib/tenant";
 import { findLinkedAnalystId, getDemandAnalystScope } from "@/lib/demand-scope";
@@ -94,7 +104,54 @@ function parseDemandForm(formData: FormData) {
     // Absent field = keep (update); "" = no project/task.
     projectId: formData.has("projectId") ? (formData.get("projectId") as string) : undefined,
     projectTaskId: formData.has("projectTaskId") ? (formData.get("projectTaskId") as string) : undefined,
+    // "Repetir demanda": JSON of { frequency, weekdays, endDate }; absent = no repeat.
+    recurrence: formData.get("recurrence") ? safeJson(formData.get("recurrence") as string) : undefined,
+    confirmExceed: formData.get("confirmExceed") === "true",
+    seriesScope: (formData.get("seriesScope") as string) || undefined,
   };
+}
+
+function safeJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Save result asking the user to confirm the contract hours warning before saving. */
+type NeedsConfirmation = { success: false; needsConfirmation: true; exceed: UsageExceed[]; occurrences: number; error?: undefined };
+
+/**
+ * Contract hours check of a repeat: months where the client would reach/pass the contract hours with
+ * the demands being saved (`excludeIds` = demands the save replaces). Null = nothing to warn.
+ */
+async function checkRecurrenceExceed(
+  organizationId: string,
+  clientId: string,
+  dates: string[],
+  minutes: number,
+  excludeIds: string[]
+): Promise<NeedsConfirmation | null> {
+  const exceed = await contractUsageService.projectUsage(organizationId, clientId, dates.map((date) => ({ date, minutes })), excludeIds);
+  return exceed.length ? { success: false, needsConfirmation: true, exceed, occurrences: dates.length } : null;
+}
+
+/** Side effects of the generated occurrences: audit, project hours, contract check, spreadsheets. */
+async function afterOccurrencesGenerated(organizationId: string, sourceId: string, name: string, generated: GeneratedOccurrence[]) {
+  if (!generated.length) return;
+  await auditService.log({
+    action: "CREATE",
+    entity: "Demand",
+    entityId: generated.map((d) => d.id).join(","),
+    newData: { name, count: generated.length, recurrenceOf: sourceId },
+  });
+  await syncProjectHours({ projectIds: generated.map((d) => d.projectId), taskIds: generated.map((d) => d.projectTaskId) });
+  contractUsageService.scheduleCheck(
+    organizationId,
+    generated.map((d) => ({ clientId: d.clientId, date: d.date, trigger: "demand" as const, demandId: d.id })),
+  );
+  demandSheetSyncService.scheduleDemandsChanged(organizationId, { clientIds: [generated[0].clientId] });
 }
 
 export async function createDemand(formData: FormData) {
@@ -109,20 +166,40 @@ export async function createDemand(formData: FormData) {
     return { success: false, error: "Você só pode criar demandas para si mesmo" };
   }
 
+  const { recurrence, confirmExceed, ...input } = parsed.data;
+  // A repeat starts on its first matching date (e.g. "Personalizar" without the chosen date's weekday).
+  const dates = recurrence ? occurrenceDates(input.date, recurrence) : [];
+  if (recurrence && !confirmExceed) {
+    const minutes = timeToMinutes(input.endTime) - timeToMinutes(input.startTime);
+    const warning = await checkRecurrenceExceed(ctx.organizationId, input.clientId, dates, minutes, []);
+    if (warning) return warning;
+  }
+
   try {
-    const entity = await demandService.create(parsed.data, ctx.organizationId, ctx.allowedClientIds);
+    const entity = await demandService.create({ ...input, date: dates[0] ?? input.date }, ctx.organizationId, ctx.allowedClientIds);
     await auditService.log({ action: "CREATE", entity: "Demand", entityId: entity.id, newData: { name: entity.name } });
     await syncProjectHours({ projectIds: [entity.projectId], taskIds: [entity.projectTaskId] });
     // A new demand always re-sends the consumption email once the month is at 80%+.
     contractUsageService.scheduleCheck(ctx.organizationId, [{ clientId: entity.clientId, date: entity.date, trigger: "demand", demandId: entity.id }]);
     demandSheetSyncService.scheduleDemandsChanged(ctx.organizationId, { clientIds: [entity.clientId] });
+    let created = 1;
+    if (recurrence) {
+      const generated = await demandRecurrenceService.startSeries(entity, recurrence);
+      await afterOccurrencesGenerated(ctx.organizationId, entity.id, entity.name, generated);
+      created += generated.length;
+    }
     invalidateDemandTags();
-    return { success: true, data: entity };
+    return { success: true, data: entity, created };
   } catch (error) {
     return { success: false, error: (error as Error).message };
   }
 }
 
+/**
+ * Edits a demand. With "Repetir" on a single demand, it becomes the first occurrence of a new series.
+ * On a demand of a series, `seriesScope: "following"` applies the edit to it and regenerates the
+ * following occurrences from the (possibly new) rule — like Google Calendar's "this and following".
+ */
 export async function updateDemand(id: string, formData: FormData) {
   const ctx = await requirePermission("demands", "update");
   const parsed = updateDemandSchema.safeParse(parseDemandForm(formData));
@@ -135,11 +212,44 @@ export async function updateDemand(id: string, formData: FormData) {
     return { success: false, error: "Você só pode editar demandas em que é analista" };
   }
 
+  const { recurrence, confirmExceed, seriesScope, ...input } = parsed.data;
+  const existing = await demandService.getById(id, ctx.organizationId, ctx.allowedClientIds);
+  if (!existing) return { success: false, error: "Demanda não encontrada ou fora do seu escopo de acesso" };
+
+  const series = existing.recurrenceId;
+  const following = series && seriesScope === "following";
+  // Single demand + Repetir → new series; series + "following" → replace the following ones.
+  const regenerate: RecurrenceInput | undefined = !series ? recurrence : following ? recurrence : undefined;
+  const followingIds = following ? await demandRecurrenceService.followingIds(series, existing.date, ctx.organizationId, id) : [];
+
+  if (regenerate && !confirmExceed) {
+    const startDate = input.date ?? toYmd(existing.date);
+    const minutes = input.startTime && input.endTime ? timeToMinutes(input.endTime) - timeToMinutes(input.startTime) : existing.durationMinutes;
+    const dates = occurrenceDates(startDate, regenerate).filter((d) => d > startDate.slice(0, 10));
+    const warning = await checkRecurrenceExceed(ctx.organizationId, input.clientId ?? existing.clientId, [startDate.slice(0, 10), ...dates], minutes, [
+      id,
+      ...followingIds,
+    ]);
+    if (warning) return warning;
+  }
+
   try {
-    const before = await demandService.projectLinks([id], ctx.organizationId);
+    const before = await demandService.projectLinks([id, ...followingIds], ctx.organizationId);
     const clientsBefore = await demandService.clientIdsOf([id], ctx.organizationId);
-    const entity = await demandService.update(id, parsed.data, ctx.organizationId, ctx.allowedClientIds);
-    await auditService.log({ action: "UPDATE", entity: "Demand", entityId: id, newData: { name: entity.name } });
+    const entity = await demandService.update(id, input, ctx.organizationId, ctx.allowedClientIds);
+    await auditService.log({ action: "UPDATE", entity: "Demand", entityId: id, newData: { name: entity.name, ...(following ? { seriesScope } : {}) } });
+
+    if (following) {
+      // The old series ends before this demand; its following occurrences are replaced.
+      if (followingIds.length) {
+        await demandService.bulkSoftDelete(followingIds, ctx.organizationId, ctx.allowedClientIds);
+        await auditService.log({ action: "BULK_DELETE", entity: "Demand", entityId: followingIds.join(","), newData: { count: followingIds.length, replacedBy: id } });
+        demandSheetSyncService.scheduleDemandsChanged(ctx.organizationId, { demandIds: followingIds });
+      }
+      await demandRecurrenceService.endSeriesBefore(series, existing.date);
+      if (!regenerate) await demandRecurrenceService.detach(id);
+    }
+
     await syncProjectHours({
       projectIds: [...before.projectIds, entity.projectId],
       taskIds: [...before.taskIds, entity.projectTaskId],
@@ -147,8 +257,15 @@ export async function updateDemand(id: string, formData: FormData) {
     contractUsageService.scheduleCheck(ctx.organizationId, [{ clientId: entity.clientId, date: entity.date, trigger: "contract", demandId: entity.id }]);
     // A demand moved to another client changes both clients' spreadsheets.
     demandSheetSyncService.scheduleDemandsChanged(ctx.organizationId, { clientIds: [...clientsBefore, entity.clientId] });
+
+    let created = 0;
+    if (regenerate) {
+      const generated = await demandRecurrenceService.startSeries(entity, regenerate);
+      await afterOccurrencesGenerated(ctx.organizationId, entity.id, entity.name, generated);
+      created = generated.length;
+    }
     invalidateDemandTags();
-    return { success: true, data: entity };
+    return { success: true, data: entity, created, replaced: followingIds.length };
   } catch (error) {
     return { success: false, error: (error as Error).message };
   }
@@ -182,16 +299,35 @@ export async function getDemandDeleteImpact(ids: string[]) {
   }
 }
 
-export async function deleteDemand(id: string) {
-  const { organizationId, allowedClientIds } = await requirePermission("demands", "delete");
+/** Deletes a demand; `seriesScope: "following"` also deletes the following occurrences of its series. */
+export async function deleteDemand(id: string, seriesScope: SeriesScope = "this") {
+  const { organizationId, userId, allowedClientIds } = await requirePermission("demands", "delete");
   try {
-    const links = await demandService.projectLinks([id], organizationId);
+    const demand = seriesScope === "following" ? await demandService.getById(id, organizationId, allowedClientIds) : null;
+    const followingIds = demand?.recurrenceId ? await demandRecurrenceService.followingIds(demand.recurrenceId, demand.date, organizationId, id) : [];
+    const links = await demandService.projectLinks([id, ...followingIds], organizationId);
     await demandService.softDelete(id, organizationId, allowedClientIds);
     await auditService.log({ action: "DELETE", entity: "Demand", entityId: id });
-    demandSheetSyncService.scheduleDemandsChanged(organizationId, { demandIds: [id] });
+    if (demand?.recurrenceId) {
+      if (followingIds.length) {
+        const result = await demandService.bulkSoftDelete(followingIds, organizationId, allowedClientIds);
+        if (result.deletedIds.length) {
+          await auditService.log({
+            action: "BULK_DELETE",
+            entity: "Demand",
+            entityId: result.deletedIds.join(","),
+            organizationId,
+            userId,
+            newData: { count: result.deletedCount, seriesOf: id },
+          });
+        }
+      }
+      await demandRecurrenceService.endSeriesBefore(demand.recurrenceId, demand.date);
+    }
+    demandSheetSyncService.scheduleDemandsChanged(organizationId, { demandIds: [id, ...followingIds] });
     await syncProjectHours(links);
     invalidateDemandTags();
-    return { success: true };
+    return { success: true, deletedCount: 1 + followingIds.length };
   } catch (error) {
     return { success: false, error: (error as Error).message };
   }

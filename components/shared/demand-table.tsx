@@ -20,7 +20,11 @@ import { DateRangePicker } from "@/components/ui/date-range-picker"
 import { format, parse } from "date-fns"
 import type { DateRange } from "@/components/ui/date-range-picker"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
-import { Plus, Copy, Pencil, FileDown, FileUp } from "lucide-react"
+import { Plus, Copy, Pencil, FileDown, FileUp, Repeat } from "lucide-react"
+import { SeriesScopeChoice } from "@/components/demands/demand-recurrence-fields"
+import { WithTooltip } from "@/components/shared/with-tooltip"
+import { describeRecurrence, toYmd, type RecurrenceFrequency } from "@/lib/demand-recurrence"
+import type { SeriesScope } from "@/schemas/demand.schema"
 import { deleteDemand, duplicateDemand, bulkDeleteDemands, type getDemandFilterOptions } from "@/actions/demands"
 import { formatDateOnly } from "@/utils/format"
 import { TruncatedText } from "@/components/shared/truncated-text"
@@ -59,6 +63,16 @@ type DemandRow = {
   demandTags: { tag: Tag }[]
   project: { id: string; code: string; name: string; color: string } | null
   projectTask: { id: string; number: number; title: string } | null
+  recurrence?: { id: string; frequency: string; weekdays: number[]; startDate: string | Date; endDate: string | Date } | null
+}
+
+function recurrenceLabel(r: NonNullable<DemandRow["recurrence"]>) {
+  return describeRecurrence({
+    frequency: r.frequency as RecurrenceFrequency,
+    weekdays: r.weekdays,
+    startDate: toYmd(new Date(r.startDate)),
+    endDate: toYmd(new Date(r.endDate)),
+  })
 }
 
 interface DemandTableProps {
@@ -157,10 +171,12 @@ export function DemandTable({
     isPending,
     optimisticRows,
   } = useCrudTable<DemandRow>({
-    deleteAction: deleteDemand,
+    // Demand of a series: the delete dialog asks whether the following ones go too.
+    deleteAction: (id) => deleteDemand(id, deleteScope),
     deleteSuccessMessage: "Demanda excluída com sucesso",
     defaultSort: { field: "date", direction: "desc" },
   })
+  const [deleteScope, setDeleteScope] = useState<SeriesScope>("this")
   const canCreate = useHasPermission("demands", "create")
   const canUpdate = useHasPermission("demands", "update")
   const canDelete = useHasPermission("demands", "delete")
@@ -200,7 +216,16 @@ export function DemandTable({
     {
       accessorKey: "name",
       header: "Nome",
-      cell: ({ row }) => <TruncatedText text={row.original.name} />,
+      cell: ({ row }) => (
+        <span className="flex min-w-0 items-center gap-1.5">
+          {row.original.recurrence && (
+            <WithTooltip label={`Repetição: ${recurrenceLabel(row.original.recurrence)}`}>
+              <Repeat className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Demanda recorrente" />
+            </WithTooltip>
+          )}
+          <TruncatedText text={row.original.name} />
+        </span>
+      ),
     },
     {
       id: "client",
@@ -300,7 +325,14 @@ export function DemandTable({
     cell: ({ row }) => (
       <EntityActionsCell
         onEdit={canUpdate ? () => setEditDialog({ open: true, entity: row.original }) : undefined}
-        onDelete={canDelete ? () => setDeleteDialog({ open: true, id: row.original.id }) : undefined}
+        onDelete={
+          canDelete
+            ? () => {
+                setDeleteScope("this")
+                setDeleteDialog({ open: true, id: row.original.id })
+              }
+            : undefined
+        }
         extraItems={
           canCreate ? (
             <DropdownMenuItem onClick={() => handleDuplicate(row.original.id)}>
@@ -548,6 +580,12 @@ export function DemandTable({
         onConfirm={() => deleteDialog.id && handleDelete(deleteDialog.id)}
       >
         {deleteDialog.open && deleteDialog.id && <DemandDeleteImpact ids={[deleteDialog.id]} />}
+        {deleteDialog.open && deleteDialog.id && data.find((r) => r.id === deleteDialog.id)?.recurrence && (
+          <div className="space-y-1.5 rounded-lg border p-3">
+            <p className="text-sm font-medium">Esta demanda faz parte de uma repetição</p>
+            <SeriesScopeChoice action="excluir" value={deleteScope} onChange={setDeleteScope} />
+          </div>
+        )}
       </ConfirmDialog>
     </>
   )
