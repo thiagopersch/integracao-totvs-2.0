@@ -10,7 +10,8 @@ export const logFilterSchema = z
     /** Optional period — without it Rubeus returns the most recent logs. */
     from: isoDate.optional(),
     to: isoDate.optional(),
-    portalId: z.coerce.number().int().positive("Selecione o portal"),
+    /** Optional — without it the search covers every active portal. */
+    portalId: z.coerce.number().int().positive("Portal inválido").optional(),
     selectiveProcessId: z.coerce.number().int().positive().optional(),
     /** Rubeus' `duration` filter: only logs that took at least this long (ms). */
     minDurationMs: z.coerce.number().int().min(0).max(30_000).optional(),

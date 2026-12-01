@@ -85,29 +85,28 @@ export async function listLogCategories(client: RubeusClient): Promise<RubeusLog
 }
 
 /** Body exactly as the Rubeus admin sends it; optional filters are left out when unset. */
-export function logFilterBody(params: { typeIds: number[]; portalId: number; from?: string; to?: string; selectiveProcessId?: number; minDurationMs?: number }) {
+export function logFilterBody(params: { typeIds: number[]; portalId?: number; from?: string; to?: string; selectiveProcessId?: number; minDurationMs?: number }) {
   return {
     ...(params.minDurationMs ? { duration: params.minDurationMs } : {}),
     ...(params.selectiveProcessId ? { selective_process_id: [params.selectiveProcessId] } : {}),
-    portal_id: [params.portalId],
+    ...(params.portalId ? { portal_id: [params.portalId] } : {}),
     type_id: params.typeIds,
     ...(params.from && params.to ? { created_at: [params.from, params.to] } : {}),
   }
 }
 
-export async function filterLogs(
-  client: RubeusClient,
-  params: {
-    typeIds: number[]
-    portalId: number
-    /** Both or neither — without a period Rubeus returns the most recent logs. */
-    from?: string
-    to?: string
-    selectiveProcessId?: number
-    minDurationMs?: number
-    timeoutMs?: number
-  }
-): Promise<RubeusLogRow[]> {
+export type FilterLogsParams = {
+  typeIds: number[]
+  portalId?: number
+  /** Both or neither — without a period Rubeus returns the most recent logs. */
+  from?: string
+  to?: string
+  selectiveProcessId?: number
+  minDurationMs?: number
+  timeoutMs?: number
+}
+
+export async function filterLogs(client: RubeusClient, params: FilterLogsParams): Promise<RubeusLogRow[]> {
   const res = await client.post(
     `${LOGS_API_ROOT}/log-filter`,
     logFilterBody(params),
@@ -115,6 +114,26 @@ export async function filterLogs(
   )
   assertOk(res, "os logs")
   return asArray(unwrapData(res.data)).map(toRow).filter((r) => Number.isFinite(r.id))
+}
+
+/**
+ * Logs of several portals at once (no portal chosen): one `log-filter` per portal, so a portal that
+ * fails or times out doesn't hide the others. The result is merged (deduped by id, newest first).
+ */
+export async function filterLogsByPortals(
+  client: RubeusClient,
+  portalIds: number[],
+  params: Omit<FilterLogsParams, "portalId">
+): Promise<{ logs: RubeusLogRow[]; failed: { portalId: number; error: unknown }[] }> {
+  const settled = await Promise.allSettled(portalIds.map((portalId) => filterLogs(client, { ...params, portalId })))
+  const byId = new Map<number, RubeusLogRow>()
+  const failed: { portalId: number; error: unknown }[] = []
+  settled.forEach((r, i) => {
+    if (r.status === "rejected") failed.push({ portalId: portalIds[i], error: r.reason })
+    else for (const row of r.value) byId.set(row.id, row)
+  })
+  const logs = [...byId.values()].sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : b.id - a.id))
+  return { logs, failed }
 }
 
 export async function showLog(client: RubeusClient, params: { categoriesId: string; id: number }): Promise<RubeusLogDetail> {

@@ -24,6 +24,8 @@ interface RubeusConnectionProps {
   onClientSwitch?: () => void
   onLinkCrm?: (linkCrm: string) => void
   disabled?: boolean
+  /** Picking a client the account can reach, with no cookie yet, runs "Acessar" by itself. */
+  autoAccess?: boolean
 }
 
 /**
@@ -34,7 +36,7 @@ interface RubeusConnectionProps {
  * E-mail, password, account session and cookies live only in this component's memory: nothing is
  * stored, and all of it is destroyed when the user leaves the page.
  */
-export function RubeusConnection({ history, cookie, onCookieChange, onClientSwitch, onLinkCrm, disabled }: RubeusConnectionProps) {
+export function RubeusConnection({ history, cookie, onCookieChange, onClientSwitch, onLinkCrm, disabled, autoAccess }: RubeusConnectionProps) {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [session, setSession] = useState<RubeusLoginResponse | null>(null)
@@ -48,6 +50,7 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
   const generation = useRef(0)
 
   const { clientId, clients } = history
+  const allowed = new Map(session?.clients.map((c) => [c.clientId, c]))
 
   function destroy() {
     generation.current++
@@ -73,6 +76,11 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
       onCookieChange(cookies[next] ?? "")
       onClientSwitch?.()
     } else if (cookies[next]) onCookieChange(cookies[next])
+    // No cookie for this client yet: open its session now instead of waiting for the "Acessar" click.
+    if (autoAccess && next && !cookies[next] && session && !manual) {
+      const target = allowed.get(next)
+      if (target && !target.blocked) void access(next)
+    }
   })
   useEffect(() => {
     syncClient(clientId)
@@ -100,10 +108,9 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
     setManual(false)
   }
 
-  async function access() {
-    if (!session || !clientId) return
+  async function access(target = clientId) {
+    if (!session || !target) return
     const current = generation.current
-    const target = clientId
     setAccessing(true)
     setError(null)
     const res = await rubeusAccess({ ticket: session.ticket, clientId: target })
@@ -129,7 +136,6 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
     void signIn()
   }
 
-  const allowed = new Map(session?.clients.map((c) => [c.clientId, c]))
   // The selected client stays listed (e.g. reopened from the history) even outside the Rubeus list.
   const options = manual || !session ? clients : (clients?.filter((c) => allowed.has(c.id) || c.id === clientId) ?? null)
   const selectedAccess = allowed.get(clientId)

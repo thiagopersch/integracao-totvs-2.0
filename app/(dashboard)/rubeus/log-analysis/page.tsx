@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { format } from "date-fns"
 import { AlertTriangle, ClipboardCopy, Database, Loader2, RefreshCw, ScrollText, Search } from "lucide-react"
 import Chip from "@mui/material/Chip"
@@ -18,6 +18,7 @@ import { Combobox } from "@/components/ui/combobox"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { DateRangePicker, type DateRange } from "@/components/ui/date-range-picker"
 import { Field, FieldLabel } from "@/components/ui/field"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Slider } from "@/components/ui/slider"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { hasRequiredCredentials, missingCookieNames, parseCookieString, type PsCredentials } from "@/lib/ps-docs/credential"
@@ -45,13 +46,14 @@ import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
 const TYPE_OPTIONS: { value: LogTypeFilter; label: string }[] = [
   { value: "error", label: "Erro" },
   { value: "info", label: "Info" },
-  { value: "all", label: "Erro e info" },
+  { value: "all", label: "Todos" },
 ]
 
 type Portal = { id: number; title: string }
 type Process = { id: number; name: string }
 /** `from`/`to` absent = no period (Rubeus returns the most recent logs). */
-type Searched = { portal: Portal; process: Process | null; from?: string; to?: string; type: LogTypeFilter; minDuration: number }
+/** `portal: null` = every portal. */
+type Searched = { portal: Portal | null; process: Process | null; from?: string; to?: string; type: LogTypeFilter; minDuration: number }
 
 const MAX_DURATION_S = 30
 /** Inline `sent`/`result` payloads are cut in the PDF — a table cell can't hold a whole JSON. */
@@ -59,7 +61,7 @@ const PDF_CELL_LIMIT = 500
 const ddmmyyyy = (iso: string) => iso.split("-").reverse().join("/")
 
 function searchSummary(s: Searched) {
-  return `${s.portal.title}${s.process ? ` · ${s.process.name}` : ""} · ${periodLabel(s)}`
+  return `${s.portal?.title ?? "Todos os portais"}${s.process ? ` · ${s.process.name}` : ""} · ${periodLabel(s)}`
 }
 
 function periodLabel(s: Searched) {
@@ -81,6 +83,8 @@ function LogAnalysisPage() {
   const [cookie, setCookie] = useState("")
   const [portals, setPortals] = useState<Portal[] | null>(null)
   const [loadingPortals, setLoadingPortals] = useState(false)
+  // Bumped when the client changes or a new load starts, so a stale answer is dropped.
+  const portalsRequest = useRef(0)
   const [portalId, setPortalId] = useState<string>("")
   const [type, setType] = useState<LogTypeFilter>("error")
   const [processes, setProcesses] = useState<Process[] | null>(null)
@@ -129,6 +133,8 @@ function LogAnalysisPage() {
 
   /** Another client: nothing loaded with the previous session may be reused or saved under it. */
   function forgetClientData() {
+    portalsRequest.current++
+    setLoadingPortals(false)
     closeExport()
     detailsCache.current = new Map()
     setPortals(null)
@@ -149,14 +155,18 @@ function LogAnalysisPage() {
     setSyncTarget(null)
   }
 
-  async function loadPortals() {
+  /** `silent`: automatic load (client picked / cookie changed) — no toast when there's no session yet. */
+  async function loadPortals({ silent = false }: { silent?: boolean } = {}) {
     if (!cookieReady) {
-      toast.error(NO_PORTAL_SESSION_MESSAGE)
+      if (!silent) toast.error(NO_PORTAL_SESSION_MESSAGE)
       return
     }
+    const request = ++portalsRequest.current
     setLoadingPortals(true)
     try {
       const res = await fetchLogPortals({ credentials })
+      // Another client/cookie was picked meanwhile: this answer belongs to a session that's gone.
+      if (request !== portalsRequest.current) return
       if (!res.success) {
         toast.error(res.error)
         return
@@ -166,11 +176,20 @@ function LogAnalysisPage() {
       if (res.portals.length === 1) void selectPortal(String(res.portals[0].id))
       else if (portalId && !res.portals.some((p) => String(p.id) === portalId)) void selectPortal("")
     } catch (e) {
-      toast.error((e as Error).message)
+      if (request === portalsRequest.current) toast.error((e as Error).message)
     } finally {
-      setLoadingPortals(false)
+      if (request === portalsRequest.current) setLoadingPortals(false)
     }
   }
+
+  // The portals load by themselves once there is a session for the picked client (Acessar, a cookie
+  // kept from this visit, or a pasted cookie — debounced, since each keystroke changes it).
+  const autoLoadPortals = useEffectEvent(() => void loadPortals({ silent: true }))
+  useEffect(() => {
+    if (!cookieReady) return
+    const timer = setTimeout(autoLoadPortals, 400)
+    return () => clearTimeout(timer)
+  }, [cookie, cookieReady])
 
   /** Choosing a portal resets the process and loads that portal's processes. */
   async function selectPortal(id: string) {
@@ -254,7 +273,7 @@ function LogAnalysisPage() {
       const rows = res.logs.map((l) => l.row)
       setLogs(rows)
       setCategories(res.categories.map((c) => ({ id: Number(c.id), title: c.title })))
-      setSearched({ portal: portal ?? { id: 0, title: "Todos os portais (salvos)" }, process, from, to, type, minDuration })
+      setSearched({ portal, process, from, to, type, minDuration })
       setSource("db")
       setStoredStatus({})
       const details = new Map(res.logs.flatMap((l) => (l.detail ? [[l.row.id, l.detail] as const] : [])))
@@ -269,9 +288,8 @@ function LogAnalysisPage() {
   }
 
   async function search() {
-    const portal = portals?.find((p) => String(p.id) === portalId)
+    const portal = portals?.find((p) => String(p.id) === portalId) ?? null
     if (!cookieReady) return void toast.error(NO_PORTAL_SESSION_MESSAGE)
-    if (!portal) return void toast.error("Selecione o portal")
     if (!history.requireClient()) return
     const process = processes?.find((p) => String(p.id) === processId) ?? null
     const from = range?.from ? format(range.from, "yyyy-MM-dd") : undefined
@@ -285,7 +303,7 @@ function LogAnalysisPage() {
         type,
         from,
         to,
-        portalId: portal.id,
+        portalId: portal?.id,
         selectiveProcessId: process?.id,
         minDurationMs: minDuration > 0 ? minDuration * 1000 : undefined,
       })
@@ -305,6 +323,7 @@ function LogAnalysisPage() {
       setStoredStatus({})
       setStoredDetails(new Map())
       if (res.logs.length > 0) void storeLogs(res.logs)
+      if (res.warning) toast.warning(res.warning)
       if (res.logs.length === 0) toast.info("Nenhum log encontrado para os filtros informados")
       else
         void history.save(`${searchSummary({ portal, process, from, to, type, minDuration })} (${res.logs.length} log${res.logs.length === 1 ? "" : "s"})`, { portal, process, from, to, type, minDuration }, {
@@ -337,11 +356,11 @@ function LogAnalysisPage() {
     return [...map.entries()].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, "pt-BR"))
   }, [logs, categories])
 
-  const portalFallback = searched?.portal.title ?? ""
+  const portalFallback = searched?.portal?.title ?? ""
   const errorCount = useMemo(() => filteredLogs.filter((l) => isErrorLog(l.log_type_id)).length, [filteredLogs])
 
   const baseFileName = searched
-    ? `logs-${slugify(searched.portal.title) || searched.portal.id}-${searched.process ? `ps${searched.process.id}-` : ""}${searched.from && searched.to ? `${searched.from}_${searched.to}` : "recentes"}`
+    ? `logs-${searched.portal ? slugify(searched.portal.title) || searched.portal.id : "todos-os-portais"}-${searched.process ? `ps${searched.process.id}-` : ""}${searched.from && searched.to ? `${searched.from}_${searched.to}` : "recentes"}`
     : "logs"
 
   function openExport(target: LogExportTarget) {
@@ -525,37 +544,46 @@ function LogAnalysisPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <RubeusConnection
+            autoAccess
             history={history}
             cookie={cookie}
             onCookieChange={setCookie}
             onClientSwitch={forgetClientData}
             disabled={searching || loadingDb || loadingPortals || loadingProcesses || syncing}
           />
-          <LoadPortalsButton onClick={loadPortals} loading={loadingPortals} disabled={!cookieReady} count={portals?.length} />
+          <LoadPortalsButton onClick={() => void loadPortals()} loading={loadingPortals} disabled={!cookieReady} count={portals?.length} />
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,0.7fr)_minmax(15rem,1.2fr)]">
             <Field>
-              <FieldLabel>Portal *</FieldLabel>
-              <Combobox
-                items={(portals ?? []).map((p) => ({ value: String(p.id), label: `${p.title} (${p.id})` }))}
-                value={portalId}
-                onValueChange={(v) => void selectPortal(v ?? "")}
-                placeholder={portals ? "Selecione o portal" : "Carregue os portais"}
-                disabled={!portals || portals.length === 0}
-              />
+              <FieldLabel>Portal</FieldLabel>
+              {loadingPortals ? (
+                <Skeleton className="h-10 w-full" />
+              ) : (
+                <Combobox
+                  items={(portals ?? []).map((p) => ({ value: String(p.id), label: `${p.title} (${p.id})` }))}
+                  value={portalId}
+                  onValueChange={(v) => void selectPortal(v ?? "")}
+                  placeholder={portals ? "Todos os portais" : "Conecte o cliente para carregar"}
+                  disabled={!portals || portals.length === 0}
+                />
+              )}
             </Field>
             <Field>
               <FieldLabel>Processo seletivo</FieldLabel>
-              <Combobox
-                items={(processes ?? []).map((p) => ({ value: String(p.id), label: `${p.name} (${p.id})` }))}
-                value={processId}
-                onValueChange={(v) => setProcessId(v ?? "")}
-                placeholder={loadingProcesses ? "Carregando processos..." : !portalId ? "Selecione o portal" : "Todos"}
-                disabled={!portalId || loadingProcesses || !processes}
-              />
+              {loadingProcesses ? (
+                <Skeleton className="h-10 w-full" />
+              ) : (
+                <Combobox
+                  items={(processes ?? []).map((p) => ({ value: String(p.id), label: `${p.name} (${p.id})` }))}
+                  value={processId}
+                  onValueChange={(v) => setProcessId(v ?? "")}
+                  placeholder={!portalId ? "Escolha um portal para filtrar" : "Todos"}
+                  disabled={!portalId || !processes}
+                />
+              )}
             </Field>
             <Field>
-              <FieldLabel>Tipo *</FieldLabel>
+              <FieldLabel>Tipo</FieldLabel>
               <Select items={TYPE_OPTIONS} value={type} onValueChange={(v) => v && setType(v as LogTypeFilter)}>
                 <SelectTrigger className="w-full">
                   <SelectValue />
@@ -592,7 +620,7 @@ function LogAnalysisPage() {
               />
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button onClick={search} disabled={searching || loadingDb || !cookieReady || !portalId}>
+              <Button onClick={search} disabled={searching || loadingDb || !cookieReady}>
                 {searching ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} Buscar logs
               </Button>
               <Button variant="outline" onClick={() => void searchStored()} disabled={searching || loadingDb} title="Busca os logs já salvos no cliente (sem consultar o Rubeus)">
@@ -617,7 +645,7 @@ function LogAnalysisPage() {
               Logs
               {searched && (
                 <span className="text-sm font-normal text-muted-foreground">
-                  {searched.portal.title}
+                  {searched.portal?.title ?? "Todos os portais"}
                   {searched.process ? ` · ${searched.process.name}` : ""} · {periodLabel(searched)}
                   {searched.minDuration > 0 ? ` · ≥ ${searched.minDuration}s` : ""} ·{" "}
                   {filteredLogs.length} log(s){errorCount > 0 ? `, ${errorCount} erro(s)` : ""}

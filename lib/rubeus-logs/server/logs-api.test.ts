@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { logFilterBody } from "@/lib/rubeus-logs/server/logs-api"
+import { filterLogsByPortals, logFilterBody } from "@/lib/rubeus-logs/server/logs-api"
+import type { RubeusClient } from "@/lib/ps-docs/server/rubeus-client"
 
 describe("logFilterBody", () => {
   it("matches the payload the Rubeus admin sends with every filter", () => {
@@ -14,5 +15,39 @@ describe("logFilterBody", () => {
 
   it("leaves out the optional filters (no period = most recent logs)", () => {
     expect(logFilterBody({ typeIds: [0, 1], portalId: 4997, minDurationMs: 0 })).toEqual({ portal_id: [4997], type_id: [0, 1] })
+  })
+
+  it("leaves out portal_id when no portal is chosen", () => {
+    expect(logFilterBody({ typeIds: [1] })).toEqual({ type_id: [1] })
+  })
+})
+
+describe("filterLogsByPortals", () => {
+  const row = (id: number, created_at: string, portal_id: number) => ({ id, created_at, portal_id })
+  const fakeClient = (handler: (body: { portal_id?: number[] }) => unknown) =>
+    ({
+      post: async (_url: string, body: { portal_id?: number[] }) => {
+        const data = handler(body)
+        if (data instanceof Error) throw data
+        return { status: 200, data: { data } }
+      },
+    }) as unknown as RubeusClient
+
+  it("merges the portals, drops duplicate ids and sorts newest first", async () => {
+    const client = fakeClient((body) =>
+      body.portal_id?.[0] === 1
+        ? [row(10, "2026-12-01 10:00:00", 1), row(11, "2026-12-01 12:00:00", 1)]
+        : [row(11, "2026-12-01 12:00:00", 2), row(12, "2026-12-01 11:00:00", 2)]
+    )
+    const { logs, failed } = await filterLogsByPortals(client, [1, 2], { typeIds: [1] })
+    expect(failed).toEqual([])
+    expect(logs.map((l) => l.id)).toEqual([11, 12, 10])
+  })
+
+  it("reports the portal that failed and keeps the others", async () => {
+    const client = fakeClient((body) => (body.portal_id?.[0] === 2 ? new Error("timeout") : [row(10, "2026-12-01 10:00:00", 1)]))
+    const { logs, failed } = await filterLogsByPortals(client, [1, 2], { typeIds: [1] })
+    expect(logs.map((l) => l.id)).toEqual([10])
+    expect(failed.map((f) => f.portalId)).toEqual([2])
   })
 })
