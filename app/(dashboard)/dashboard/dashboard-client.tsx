@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -27,6 +27,9 @@ import { PendingRegion } from "@/components/shared/pending-region"
 import { ProjectDashboardTab, ProjectKpiCards } from "@/components/projects/dashboard/project-dashboard-tab"
 import type { ProjectPortfolio } from "@/services/project-portfolio.service"
 import { AnalystDashboardTab } from "@/components/analysts/dashboard/analyst-dashboard-tab"
+import { ContractUsageYearChart, loadOptions as loadDashboardOptions } from "@/components/dashboard/contract-usage-year-chart"
+import { getClientIntegrations } from "@/actions/dashboard"
+import { Combobox } from "@/components/ui/combobox"
 import type { AnalystUsageRow } from "@/services/analyst-dashboard.service"
 
 type NamedValue = {
@@ -124,6 +127,36 @@ export function DashboardClient({
   const { period, setPeriod, isPending } = usePeriodFilter(initialPeriod)
 
   const [integrationsKind, setIntegrationsKind] = useState<ChartKind>("line")
+
+  // Integrações: "Todos" uses the org-wide stats; a client shows only its TBCs' SOAP calls.
+  const [integrationClient, setIntegrationClient] = useState("all")
+  const [integrationClients, setIntegrationClients] = useState<{ value: string; label: string }[]>([])
+  const [clientIntegrations, setClientIntegrations] = useState<{ key: string; chartData: typeof chartData; recentLogs: typeof recentLogs } | null>(null)
+  const integrationKey = `${integrationClient}|${period?.year ?? ""}-${period?.month ?? ""}`
+  useEffect(() => {
+    let alive = true
+    loadDashboardOptions()
+      .then((o) => alive && setIntegrationClients(o.clients.map((c) => ({ value: c.id, label: c.name }))))
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
+  useEffect(() => {
+    if (integrationClient === "all") return
+    let alive = true
+    const key = `${integrationClient}|${period?.year ?? ""}-${period?.month ?? ""}`
+    getClientIntegrations({ clientId: integrationClient, period })
+      .then((data) => alive && setClientIntegrations({ key, ...data }))
+      .catch(() => alive && setClientIntegrations({ key, chartData: [], recentLogs: [] }))
+    return () => {
+      alive = false
+    }
+  }, [integrationClient, period])
+  const byClient = integrationClient !== "all"
+  const integrationsLoading = isPending || (byClient && clientIntegrations?.key !== integrationKey)
+  const shownChartData = byClient ? (clientIntegrations?.key === integrationKey ? clientIntegrations.chartData : []) : chartData
+  const shownRecentLogs = byClient ? (clientIntegrations?.key === integrationKey ? clientIntegrations.recentLogs : []) : recentLogs
   const [clientStatusKind, setClientStatusKind] = useState<ChartKind>("pie")
   const [tbcStatusKind, setTbcStatusKind] = useState<ChartKind>("pie")
   const [filterStatusKind, setFilterStatusKind] = useState<ChartKind>("pie")
@@ -328,11 +361,19 @@ export function DashboardClient({
         </TabsContent>
 
         <TabsContent value="integrations" className="pt-4 space-y-4">
+          <div className="w-full sm:w-80">
+            <Combobox
+              items={[{ value: "all", label: "Todos os clientes" }, ...integrationClients]}
+              value={integrationClient}
+              onValueChange={(v) => setIntegrationClient(v || "all")}
+              placeholder="Cliente"
+            />
+          </div>
           <div className="grid gap-4 md:grid-cols-2">
             <ChartCard
-              pending={isPending}
+              pending={integrationsLoading}
               title={`Integrações - ${period ? "Período Selecionado" : "Últimos 7 Dias"}`}
-              data={chartData}
+              data={shownChartData}
               nameKey="date"
               series={[{ key: "calls", name: "Chamadas", color: "var(--chart-1)" }]}
               kind={integrationsKind}
@@ -343,18 +384,18 @@ export function DashboardClient({
               valueFormatter={formatNumber}
             />
 
-            <PendingRegion pending={isPending}>
+            <PendingRegion pending={integrationsLoading}>
               <Card className="h-full">
                 <CardHeader>
                   <CardTitle className="text-sm">Últimas Execuções SOAP</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <ScrollArea className="h-[300px]">
-                    {recentLogs.length === 0 ? (
+                    {shownRecentLogs.length === 0 ? (
                       <p className="text-sm text-muted-foreground text-center py-8">Nenhuma execução recente</p>
                     ) : (
                       <div className="space-y-3">
-                        {recentLogs.map((log) => (
+                        {shownRecentLogs.map((log) => (
                           <div key={log.id} className="flex items-center justify-between border-b pb-2 last:border-0">
                             <div className="flex-1 min-w-0">
                               <p className="text-sm truncate">
@@ -441,6 +482,9 @@ export function DashboardClient({
             height={300}
             valueFormatter={(v) => `${formatNumber(v)}h`}
           />
+
+          {/* Whole year of one client (the period's month is ignored). */}
+          <ContractUsageYearChart year={period?.year ?? new Date().getFullYear()} />
 
           <div className="grid gap-4 md:grid-cols-2">
             <ChartCard
@@ -536,7 +580,10 @@ export function DashboardClient({
 
         {canSeeAnalystsDashboard && (
           <TabsContent value="analysts" className="pt-4">
-            <AnalystDashboardTab data={analystsUsage} periodLabel={contractsUsageMonthLabel} pending={isPending} />
+            <div className="space-y-4">
+              <AnalystDashboardTab data={analystsUsage} periodLabel={contractsUsageMonthLabel} pending={isPending} />
+              <ContractUsageYearChart year={period?.year ?? new Date().getFullYear()} withAnalyst />
+            </div>
           </TabsContent>
         )}
       </Tabs>

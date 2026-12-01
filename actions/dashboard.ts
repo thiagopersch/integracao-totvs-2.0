@@ -7,6 +7,8 @@ import { getRequestContext } from "@/lib/tenant";
 import { periodToDateRange, type Period } from "@/lib/period";
 import { monthForPeriod } from "@/lib/contract-usage";
 import { prisma } from "@/lib/prisma";
+import { hasPermission } from "@/lib/permissions";
+import { dashboardClientUsageService } from "@/services/dashboard-client-usage.service";
 
 export async function getDashboardStats(period?: Period | null) {
   const { organizationId, allowedClientIds, userId } = await getRequestContext();
@@ -33,4 +35,52 @@ async function getCachedDashboardStats(
     analystDashboardService.getMonthlyAnalystUsage(organizationId, allowedClientIds, attentionMonth),
   ]);
   return { ...stats, analystsUsage };
+}
+
+// ── Per-client charts (Demandas / Analistas / Integrações tabs) ─────────────────────────────────
+
+export type DashboardUsageOptions = {
+  clients: { id: string; name: string; color: string }[]
+  analysts: { id: string; name: string; color: string }[]
+}
+
+/** Clients (in the user's scope) and — with analysts:read — analysts for the per-client charts. */
+export async function getDashboardUsageOptions(): Promise<DashboardUsageOptions> {
+  const { organizationId, allowedClientIds, permissions } = await getRequestContext();
+  const [clients, analysts] = await Promise.all([
+    prisma.client.findMany({
+      where: { organizationId, deletedAt: null, id: { in: allowedClientIds } },
+      select: { id: true, name: true, color: true },
+      orderBy: { name: "asc" },
+    }),
+    hasPermission(permissions, "analysts", "read")
+      ? prisma.analyst.findMany({ where: { organizationId, deletedAt: null }, select: { id: true, name: true, color: true }, orderBy: { name: "asc" } })
+      : Promise.resolve([]),
+  ]);
+  return { clients, analysts };
+}
+
+/** Month-by-month hours vs. contract (fixed + extra) of a client in a year, optionally for one analyst. */
+export async function getClientYearlyUsage(input: { clientId: string; year: number; analystId?: string | null }) {
+  const { organizationId, allowedClientIds, permissions } = await getRequestContext();
+  if (!allowedClientIds.includes(input.clientId)) throw new Error("Cliente não permitido");
+  if (input.analystId && !hasPermission(permissions, "analysts", "read")) throw new Error("Sem permissão para ver analistas");
+  const year = Number.isInteger(input.year) && input.year > 2000 && input.year < 3000 ? input.year : new Date().getFullYear();
+  return getCachedYearlyUsage(organizationId, input.clientId, year, input.analystId ?? null);
+}
+
+async function getCachedYearlyUsage(organizationId: string, clientId: string, year: number, analystId: string | null) {
+  "use cache: remote";
+  cacheTag("dashboard");
+  cacheLife("aggregates");
+  return dashboardClientUsageService.yearlyUsage(organizationId, clientId, year, analystId);
+}
+
+/** Integrações tab filtered by one client (SOAP logs of its TBCs) for the selected period. */
+export async function getClientIntegrations(input: { clientId: string; period?: Period | null }) {
+  const { organizationId, allowedClientIds } = await getRequestContext();
+  if (!allowedClientIds.includes(input.clientId)) throw new Error("Cliente não permitido");
+  const range = periodToDateRange(input.period ?? null);
+  const gte = range?.gte ?? new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  return dashboardClientUsageService.integrations(organizationId, input.clientId, { gte, lt: range?.lt }, !!range);
 }

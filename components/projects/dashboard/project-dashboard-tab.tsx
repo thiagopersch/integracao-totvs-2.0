@@ -106,7 +106,9 @@ function TaskRow({ task, today, showAssignee }: { task: PortfolioTask; today: st
         <p className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
           <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: task.project.color }} />
           <span className="font-mono">{taskKey(task.project.code, task.number)}</span>
-          <span className="truncate">{task.project.name}</span>
+          <span className="truncate">
+            {task.project.code} - {task.project.name}
+          </span>
         </p>
       </div>
       <div className="hidden shrink-0 sm:block">
@@ -197,8 +199,9 @@ export function ProjectDashboardTab({ data, today }: { data: ProjectPortfolio; t
                 >
                   <div className="flex items-center gap-2">
                     <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: p.color }} />
-                    <span className="font-mono text-xs text-muted-foreground">{p.code}</span>
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.name}</span>
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium" title={`${p.code} - ${p.name}`}>
+                      <span className="font-mono text-xs text-muted-foreground">{p.code}</span> - {p.name}
+                    </span>
                     <ProjectHealthBadge health={p.health} auto={p.healthAuto} reasons={p.healthReasons} />
                   </div>
                   <ProgressCell value={p.progress} color={p.color} />

@@ -139,7 +139,7 @@ export const projectPortfolioService = {
         tasksByAssignee: [...workload.values()].sort((a, b) => b.value - a.value).slice(0, 10),
         hoursByProject: active
           .filter((p) => p.loggedHours > 0 || p.budgetHours)
-          .map((p) => ({ name: p.code, apontadas: p.loggedHours, orcamento: p.budgetHours ?? 0, color: p.color }))
+          .map((p) => ({ name: `${p.code} - ${p.name}`, apontadas: p.loggedHours, orcamento: p.budgetHours ?? 0, color: p.color }))
           .sort((a, b) => b.apontadas - a.apontadas)
           .slice(0, 12),
       },
