@@ -3,9 +3,9 @@
 // Memoized: the SOAP builder re-renders on every keystroke in its editors; result tables (thousands
 // of rows) only re-render when the result changes.
 
-import { memo, useRef } from "react"
+import { memo, useState } from "react"
+import TablePagination from "@mui/material/TablePagination"
 import { Badge } from "@/components/ui/badge"
-import { VirtualRows, VIRTUALIZE_AT } from "@/components/shared/virtual-rows"
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { TableCellValue } from "@/components/shared/table-cell-value"
@@ -49,34 +49,27 @@ export const SoapDataTableView = memo(function SoapDataTableView({ tables }: Soa
   )
 })
 
-/** One result table. ReadViews can return thousands of rows: past VIRTUALIZE_AT only the rows on
- *  screen are rendered, inside a scroll box with a sticky header. */
+const PAGE_SIZE = 25
+
+/** One result table, paginated client-side at PAGE_SIZE rows per page. */
 function DataTableSection({ table }: { table: DataTable }) {
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const virtualize = table.rows.length >= VIRTUALIZE_AT
-  const renderRow = (index: number) => {
-    const row = table.rows[index]
-    return (
-      <TableRow key={index}>
-        {table.columns.map((column) => (
-          <TableCell key={column} className="font-mono text-xs whitespace-nowrap">
-            <TableCellValue value={row[column] ?? ""} />
-          </TableCell>
-        ))}
-      </TableRow>
-    )
-  }
+  // A new result (new rows array) goes back to the first page.
+  const [pageState, setPageState] = useState({ rows: table.rows, page: 0 })
+  const lastPage = Math.max(0, Math.ceil(table.rows.length / PAGE_SIZE) - 1)
+  const page = pageState.rows === table.rows ? Math.min(pageState.page, lastPage) : 0
+  const setPage = (next: number) => setPageState({ rows: table.rows, page: next })
+
+  const offset = page * PAGE_SIZE
+  const pageRows = table.rows.slice(offset, offset + PAGE_SIZE)
+
   return (
     <div id={`data-table-${table.name}`} className="scroll-mt-4 space-y-2">
       <h3 className="font-heading text-sm font-semibold">
         {table.name} <span className="font-normal text-muted-foreground">({table.rows.length} registro(s))</span>
       </h3>
-      <ScrollArea
-        ref={scrollRef}
-        className={virtualize ? "max-h-[65vh] rounded-lg border border-input" : "rounded-lg border border-input"}
-      >
+      <ScrollArea className="rounded-lg border border-input">
         <Table>
-          <TableHeader className={virtualize ? "sticky top-0 z-10 bg-background" : undefined}>
+          <TableHeader>
             <TableRow>
               {table.columns.map((column) => (
                 <TableHead key={column} className="font-mono text-xs whitespace-nowrap">
@@ -92,24 +85,34 @@ function DataTableSection({ table }: { table: DataTable }) {
                   Não há valor informado para esta tabela
                 </TableCell>
               </TableRow>
-            ) : virtualize ? (
-              <VirtualRows
-                count={table.rows.length}
-                scrollRef={scrollRef}
-                renderRow={renderRow}
-                renderSpacer={(height, key) => (
-                  <tr key={key} aria-hidden style={{ height }}>
-                    <td colSpan={table.columns.length || 1} style={{ padding: 0, border: 0 }} />
-                  </tr>
-                )}
-              />
             ) : (
-              table.rows.map((_, index) => renderRow(index))
+              pageRows.map((row, index) => (
+                <TableRow key={offset + index}>
+                  {table.columns.map((column) => (
+                    <TableCell key={column} className="font-mono text-xs whitespace-nowrap">
+                      <TableCellValue value={row[column] ?? ""} />
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))
             )}
           </TableBody>
         </Table>
         <ScrollBar orientation="horizontal" />
       </ScrollArea>
+      {table.rows.length > PAGE_SIZE && (
+        <TablePagination
+          component="div"
+          count={table.rows.length}
+          page={page}
+          onPageChange={(_, next) => setPage(next)}
+          rowsPerPage={PAGE_SIZE}
+          rowsPerPageOptions={[]}
+          showFirstButton
+          showLastButton
+          labelDisplayedRows={({ from, to, count }) => `${from}–${to} de ${count}`}
+        />
+      )}
     </div>
   )
 }

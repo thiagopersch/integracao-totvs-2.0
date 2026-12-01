@@ -39,7 +39,7 @@ async function SoapBuilderContent() {
         notRequiredLicense: tbc.notRequiredLicense,
         client: tbc.client ?? null,
       }))}
-      initialClients={clients.map((c) => ({ id: c.id, name: c.name }))}
+      initialClients={clients.map((c) => ({ id: c.id, name: c.name, color: c.color }))}
       initialSistemas={sistemas.map((s) => ({ id: s.id, code: s.code, internalName: s.internalName, externalName: s.externalName }))}
       initialDataservers={dataservers.map((d) => ({ id: d.id, code: d.code, name: d.name }))}
       initialProcesses={processes.map((p) => ({ id: p.id, code: p.code, name: p.name }))}

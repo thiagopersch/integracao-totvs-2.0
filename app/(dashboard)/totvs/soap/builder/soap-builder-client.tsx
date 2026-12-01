@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Combobox } from "@/components/ui/combobox"
+import { Combobox, type ComboboxItem } from "@/components/ui/combobox"
+import { ColorBadge } from "@/components/shared/color-badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -90,7 +91,7 @@ type TbcOption = {
   client: { id: string; name: string } | null
 }
 
-type ClientOption = { id: string; name: string }
+type ClientOption = { id: string; name: string; color: string }
 type SistemaOption = { id: string; code: string; internalName: string; externalName: string }
 type DataserverOption = { id: string; code: string; name: string }
 type ProcessOption = { id: string; code: string; name: string }
@@ -171,6 +172,14 @@ export function SoapBuilderClient({
   const endpointTypes = initialEndpointTypes
   const tbcs = initialTbcs
   const clients = initialClients
+  const clientById = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients])
+  const renderClientItem = useCallback(
+    (item: ComboboxItem) => {
+      const client = clientById.get(item.value)
+      return client ? <ColorBadge label={client.name} color={client.color} solid /> : item.label
+    },
+    [clientById],
+  )
   const sistemas = initialSistemas
   const dataservers = initialDataservers
   const processes = initialProcesses
@@ -1220,6 +1229,7 @@ export function SoapBuilderClient({
                 <FieldLabel>Cliente</FieldLabel>
                 <Combobox
                   items={clients.map((c) => ({ value: c.id, label: c.name }))}
+                  renderItem={renderClientItem}
                   value={selectedClientId}
                   onValueChange={handleSelectClient}
                   placeholder="Selecionar cliente..."
