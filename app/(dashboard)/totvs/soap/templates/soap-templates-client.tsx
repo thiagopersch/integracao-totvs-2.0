@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { EmptyState } from "@/components/shared/empty-state"
+import { SavedCallGroups } from "@/components/soap/saved-call-groups"
 import { Bookmark, Trash2, Play } from "lucide-react"
 import Link from "next/link"
 import { toast } from "@/lib/toast"
@@ -22,9 +23,10 @@ export type TemplateItem = {
   process: string | null
   method: string | null
   createdAt: Date
+  clientId: string | null
 }
 
-export function SoapTemplatesClient({ templates }: { templates: TemplateItem[] }) {
+export function SoapTemplatesClient({ templates, clients }: { templates: TemplateItem[]; clients: { id: string; name: string; color: string }[] }) {
   const { isPending, refresh } = useUrlParams()
   const [removingId, setRemovingId] = useState<string | null>(null)
 
@@ -51,8 +53,10 @@ export function SoapTemplatesClient({ templates }: { templates: TemplateItem[] }
         />
       ) : (
         <PendingRegion pending={isPending}>
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {templates.map((template) => (
+        <SavedCallGroups
+          items={templates}
+          clients={clients}
+          renderCard={(template) => (
             <Card key={template.id}>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm">{template.name}</CardTitle>
@@ -88,8 +92,8 @@ export function SoapTemplatesClient({ templates }: { templates: TemplateItem[] }
                 </div>
               </CardContent>
             </Card>
-          ))}
-        </div>
+          )}
+        />
         </PendingRegion>
       )}
     </div>

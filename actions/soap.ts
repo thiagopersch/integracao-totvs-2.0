@@ -264,3 +264,110 @@ export async function saveSoapTemplate(input: SoapSavedCallInput) {
     return { success: false as const, error: (error as Error).message };
   }
 }
+
+/**
+ * Saves the builder's current call over an existing favorite (opened from it and then changed).
+ * Name stays unless a new one is given.
+ */
+export async function updateSoapFavorite(id: string, input: Omit<SoapSavedCallInput, "name"> & { name?: string }) {
+  const { organizationId, userId } = await requirePermission("soap", "execute");
+  const parsed = savedCallSchema.partial({ name: true }).safeParse(input);
+  if (!parsed.success) return { success: false as const, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
+  const data = parsed.data;
+  try {
+    const old = await prisma.soapFavorite.findFirst({ where: { id, userId, organizationId } });
+    if (!old) return { success: false as const, error: "Favorito não encontrado" };
+    const updated = await prisma.soapFavorite.update({
+      where: { id },
+      data: {
+        ...(data.name ? { name: data.name } : {}),
+        dataserver: data.dataserver || null,
+        process: data.process || null,
+        method: toSoapMethod(data.method) ?? null,
+        xml: data.xml,
+        context: data.snapshot as unknown as Prisma.InputJsonValue,
+      },
+    });
+    await auditService.log({
+      action: "UPDATE",
+      entity: "SoapFavorite",
+      entityId: id,
+      organizationId,
+      userId,
+      oldData: { name: old.name, dataserver: old.dataserver, process: old.process, method: old.method },
+      newData: { name: updated.name, dataserver: updated.dataserver, process: updated.process, method: updated.method },
+    });
+    return { success: true as const, id, name: updated.name };
+  } catch (error) {
+    return { success: false as const, error: (error as Error).message };
+  }
+}
+
+/** Always creates a new favorite (the "Criar novo" choice — even when the same call is starred). */
+export async function createSoapFavorite(input: SoapSavedCallInput) {
+  const { organizationId, userId } = await requirePermission("soap", "execute");
+  const parsed = savedCallSchema.safeParse(input);
+  if (!parsed.success) return { success: false as const, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
+  const data = parsed.data;
+  try {
+    const created = await prisma.soapFavorite.create({
+      data: {
+        organizationId,
+        userId,
+        name: data.name,
+        dataserver: data.dataserver || null,
+        process: data.process || null,
+        method: toSoapMethod(data.method),
+        xml: data.xml,
+        context: data.snapshot as unknown as Prisma.InputJsonValue,
+      },
+    });
+    await auditService.log({
+      action: "CREATE",
+      entity: "SoapFavorite",
+      entityId: created.id,
+      organizationId,
+      userId,
+      newData: { name: created.name, dataserver: created.dataserver, process: created.process, method: created.method },
+    });
+    return { success: true as const, id: created.id, name: created.name };
+  } catch (error) {
+    return { success: false as const, error: (error as Error).message };
+  }
+}
+
+/** Saves the builder's current call over an existing template (name/description kept unless given). */
+export async function updateSoapTemplate(id: string, input: Omit<SoapSavedCallInput, "name"> & { name?: string }) {
+  const { organizationId, userId } = await requirePermission("soap", "execute");
+  const parsed = savedCallSchema.partial({ name: true }).safeParse(input);
+  if (!parsed.success) return { success: false as const, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
+  const data = parsed.data;
+  try {
+    const old = await prisma.soapTemplate.findFirst({ where: { id, organizationId } });
+    if (!old) return { success: false as const, error: "Template não encontrado" };
+    const updated = await prisma.soapTemplate.update({
+      where: { id },
+      data: {
+        ...(data.name ? { name: data.name } : {}),
+        ...(data.description !== undefined ? { description: data.description || null } : {}),
+        dataserver: data.dataserver || null,
+        process: data.process || null,
+        method: toSoapMethod(data.method) ?? null,
+        xmlTemplate: data.xml,
+        context: data.snapshot as unknown as Prisma.InputJsonValue,
+      },
+    });
+    await auditService.log({
+      action: "UPDATE",
+      entity: "SoapTemplate",
+      entityId: id,
+      organizationId,
+      userId,
+      oldData: { name: old.name, dataserver: old.dataserver, process: old.process, method: old.method },
+      newData: { name: updated.name, dataserver: updated.dataserver, process: updated.process, method: updated.method },
+    });
+    return { success: true as const, id, name: updated.name };
+  } catch (error) {
+    return { success: false as const, error: (error as Error).message };
+  }
+}

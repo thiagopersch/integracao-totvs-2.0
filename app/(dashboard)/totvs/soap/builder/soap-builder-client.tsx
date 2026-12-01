@@ -806,6 +806,9 @@ export function SoapBuilderClient({
     .filter(Boolean)
     .join(" · ")
 
+  // The favorite/template the current call was opened from — saving changes asks "atualizar ou criar novo".
+  const [loadedSavedCall, setLoadedSavedCall] = useState<SoapSavedCall | null>(null)
+
   /** Restores a favorite/template: selections, context, timeout and the saved request XML. */
   function applySavedCall(call: SoapSavedCall) {
     const snap = call.snapshot
@@ -839,6 +842,7 @@ export function SoapBuilderClient({
     setResponse(null)
     setError(null)
     setRequestXml(call.xml)
+    setLoadedSavedCall(call)
     toast.success(`${call.kind === "favorite" ? "Favorito" : "Template"} "${call.name}" carregado`)
     if (!tbcExists) toast.warning("O TBC salvo não está mais disponível — selecione outro")
   }
@@ -1107,6 +1111,8 @@ export function SoapBuilderClient({
             current={savedCallInput}
             suggestedName={savedCallName}
             onOpen={applySavedCall}
+            loaded={loadedSavedCall}
+            onLoadedChange={setLoadedSavedCall}
           />
           <Button variant="outline" size="sm" onClick={handleCopyXml}>
             <Copy className="h-4 w-4 mr-2" /> Copiar XML

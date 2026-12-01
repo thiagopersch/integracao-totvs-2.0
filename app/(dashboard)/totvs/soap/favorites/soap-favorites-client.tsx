@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { EmptyState } from "@/components/shared/empty-state"
+import { SavedCallGroups } from "@/components/soap/saved-call-groups"
 import { Star, Trash2, Play } from "lucide-react"
 import Link from "next/link"
 import { toast } from "@/lib/toast"
@@ -21,9 +22,10 @@ export type FavoriteItem = {
   process: string | null
   method: string | null
   createdAt: Date
+  clientId: string | null
 }
 
-export function SoapFavoritesClient({ favorites }: { favorites: FavoriteItem[] }) {
+export function SoapFavoritesClient({ favorites, clients }: { favorites: FavoriteItem[]; clients: { id: string; name: string; color: string }[] }) {
   const { isPending, refresh } = useUrlParams()
   const [removingId, setRemovingId] = useState<string | null>(null)
 
@@ -50,8 +52,10 @@ export function SoapFavoritesClient({ favorites }: { favorites: FavoriteItem[] }
         />
       ) : (
         <PendingRegion pending={isPending}>
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {favorites.map((fav) => (
+        <SavedCallGroups
+          items={favorites}
+          clients={clients}
+          renderCard={(fav) => (
             <Card key={fav.id}>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm">{fav.name}</CardTitle>
@@ -84,8 +88,8 @@ export function SoapFavoritesClient({ favorites }: { favorites: FavoriteItem[] }
                 </div>
               </CardContent>
             </Card>
-          ))}
-        </div>
+          )}
+        />
         </PendingRegion>
       )}
     </div>

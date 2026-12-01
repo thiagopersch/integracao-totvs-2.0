@@ -25,7 +25,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { saveSoapTemplate, toggleSoapFavorite, type SoapSavedCallInput } from "@/actions/soap"
+import { createSoapFavorite, saveSoapTemplate, toggleSoapFavorite, updateSoapFavorite, updateSoapTemplate, type SoapSavedCallInput } from "@/actions/soap"
 import type { SoapBuilderSnapshot, SoapSavedCall } from "@/types/soap"
 
 /** Same call = same endpoint type, method, TBC and catalog entry (mirrors `sameCall` in actions/soap.ts). */
@@ -48,10 +48,32 @@ interface Props {
   /** Suggested name for a new favorite/template (e.g. "ReadView · EduAlunoData"). */
   suggestedName: string
   onOpen: (call: SoapSavedCall) => void
+  /** Favorite/template the builder was opened from (null = a fresh call). */
+  loaded?: SoapSavedCall | null
+  /** Called after "Atualizar existente"/"Criar novo" with the saved call the builder now follows. */
+  onLoadedChange?: (call: SoapSavedCall) => void
+}
+
+/** Stable JSON (sorted keys) — key order of the snapshot must not count as a change. */
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${stable((value as Record<string, unknown>)[k])}`)
+      .join(",")}}`
+  }
+  return JSON.stringify(value ?? null)
+}
+
+/** The current call differs from the saved one it was opened from (snapshot or XML). */
+export function savedCallChanged(loaded: SoapSavedCall | null | undefined, current: Props["current"]): boolean {
+  if (!loaded || !current || !loaded.snapshot) return false
+  return loaded.xml !== current.xml || stable(loaded.snapshot) !== stable(current.snapshot)
 }
 
 /** Favoritar / Salvar template / Abrir — the SOAP builder's saved-calls controls. */
-export function SoapSavedCallsBar({ favorites, templates, current, suggestedName, onOpen }: Props) {
+export function SoapSavedCallsBar({ favorites, templates, current, suggestedName, onOpen, loaded, onLoadedChange }: Props) {
   const router = useRouter()
   const [localFavorites, setLocalFavorites] = useState(favorites)
   const [localTemplates, setLocalTemplates] = useState(templates)
@@ -70,10 +92,64 @@ export function SoapSavedCallsBar({ favorites, templates, current, suggestedName
   const [savingTemplate, setSavingTemplate] = useState(false)
 
   const currentFavorite = current ? localFavorites.find((f) => isSameSoapCall(current.snapshot as SoapBuilderSnapshot, f.snapshot)) : undefined
+  const changed = savedCallChanged(loaded, current)
+  // "Atualizar existente" or "Criar novo" — asked when saving a call opened from a favorite/template
+  // and changed since.
+  const [choice, setChoice] = useState<null | "favorite" | "template">(null)
+  const [choosing, setChoosing] = useState(false)
+
+  function followSaved(id: string, kind: SoapSavedCall["kind"], name: string, description: string | null) {
+    if (!current) return
+    const call: SoapSavedCall = { id, kind, name, description, xml: current.xml, snapshot: current.snapshot as SoapBuilderSnapshot }
+    if (kind === "favorite") setLocalFavorites((list) => [call, ...list.filter((f) => f.id !== id)])
+    else setLocalTemplates((list) => [...list.filter((t) => t.id !== id), call].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")))
+    onLoadedChange?.(call)
+  }
+
+  async function updateExisting() {
+    if (!current || !loaded || !choice) return
+    setChoosing(true)
+    try {
+      const result = loaded.kind === "favorite" ? await updateSoapFavorite(loaded.id, current) : await updateSoapTemplate(loaded.id, current)
+      if (!result.success) return void toast.error(result.error || "Erro ao atualizar")
+      followSaved(loaded.id, loaded.kind, result.name, loaded.description)
+      toast.success(`${loaded.kind === "favorite" ? "Favorito" : "Template"} "${result.name}" atualizado`)
+      setChoice(null)
+      router.refresh()
+    } finally {
+      setChoosing(false)
+    }
+  }
+
+  async function createNew() {
+    if (!current || !choice) return
+    if (choice === "template") {
+      setChoice(null)
+      setTemplateName(suggestedName)
+      setTemplateDescription("")
+      setTemplateOpen(true)
+      return
+    }
+    setChoosing(true)
+    try {
+      const result = await createSoapFavorite({ ...current, name: suggestedName })
+      if (!result.success) return void toast.error(result.error || "Erro ao favoritar")
+      followSaved(result.id, "favorite", result.name, null)
+      toast.success("Novo favorito criado")
+      setChoice(null)
+      router.refresh()
+    } finally {
+      setChoosing(false)
+    }
+  }
 
   async function handleToggleFavorite() {
     if (!current) {
       toast.error("Selecione o tipo e o método antes de favoritar")
+      return
+    }
+    if (changed && loaded) {
+      setChoice("favorite")
       return
     }
     setFavoriting(true)
@@ -111,6 +187,10 @@ export function SoapSavedCallsBar({ favorites, templates, current, suggestedName
       toast.error("Selecione o tipo e o método antes de salvar um template")
       return
     }
+    if (changed && loaded) {
+      setChoice("template")
+      return
+    }
     setTemplateName(suggestedName)
     setTemplateDescription("")
     setTemplateOpen(true)
@@ -144,6 +224,7 @@ export function SoapSavedCallsBar({ favorites, templates, current, suggestedName
       )
       toast.success("Template salvo")
       setTemplateOpen(false)
+      if (loaded) onLoadedChange?.({ id: result.id, kind: "template", name: templateName.trim(), description: templateDescription.trim() || null, xml: current.xml, snapshot: current.snapshot as SoapBuilderSnapshot })
       router.refresh()
     } finally {
       setSavingTemplate(false)
@@ -154,6 +235,11 @@ export function SoapSavedCallsBar({ favorites, templates, current, suggestedName
 
   return (
     <>
+      {changed && loaded && (
+        <span className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700 dark:text-amber-300" title="A chamada foi alterada depois de aberta">
+          Alterado: {loaded.name}
+        </span>
+      )}
       <Tooltip>
         <TooltipTrigger
           render={
@@ -211,6 +297,36 @@ export function SoapSavedCallsBar({ favorites, templates, current, suggestedName
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <Dialog open={!!choice} onOpenChange={(open) => !choosing && !open && setChoice(null)}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>Salvar alterações</DialogTitle>
+          </DialogHeader>
+          <DialogBody className="space-y-2 text-sm">
+            <p>
+              Esta chamada foi aberta {loaded?.kind === "favorite" ? "do favorito" : "do template"} <strong>{loaded?.name}</strong> e foi alterada depois.
+            </p>
+            <p className="text-muted-foreground">
+              Deseja atualizar {loaded?.kind === "favorite" ? "esse favorito" : "esse template"} ou criar {choice === "favorite" ? "um novo favorito" : "um novo template"}?
+            </p>
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="ghost" disabled={choosing} onClick={() => setChoice(null)}>
+              Cancelar
+            </Button>
+            <Button type="button" variant="outline" disabled={choosing} onClick={() => void createNew()}>
+              Criar novo
+            </Button>
+            {loaded?.kind === choice && (
+              <Button type="button" disabled={choosing} onClick={() => void updateExisting()}>
+                {choosing && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                Atualizar existente
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={templateOpen} onOpenChange={(open) => !savingTemplate && setTemplateOpen(open)}>
         <DialogContent size="sm">
