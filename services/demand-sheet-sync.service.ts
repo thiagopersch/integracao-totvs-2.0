@@ -3,19 +3,22 @@ import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { toExportRow, type DemandForExport } from "@/lib/export-mappers";
 import { GoogleSheetsError, parseSpreadsheetId } from "@/lib/google-sheets";
-import type { TimesheetRow } from "@/lib/sheet-timesheet";
+import type { TimesheetRow, YearMonth } from "@/lib/sheet-timesheet";
 import { buildSheetSyncFailedNotification } from "@/lib/notification-types";
 import type { ErrorKind } from "@/lib/error-kind";
-import { resolveReportPeriod } from "@/lib/report-period";
-import { computeNextReportRunAt } from "@/lib/report-schedule";
+import { resolveMonthPeriod, resolveReportPeriod } from "@/lib/report-period";
+import { computeNextReportRunAt, REPORT_SCHEDULES } from "@/lib/report-schedule";
+import { safeOrderBy } from "@/lib/sort";
 import { auditService } from "@/services/audit.service";
 import { notificationService } from "@/services/notification.service";
 import { googleSettingsService } from "@/services/google-settings.service";
 import { demandIncludeRelations } from "@/services/demand.service";
 import type { DemandSheetSyncInput } from "@/schemas/demand-sheet-sync.schema";
-import type { BackupSchedule } from "@/generated/prisma/client";
+import type { BackupSchedule, Prisma } from "@/generated/prisma/client";
+import type { ListParams } from "@/types/common";
 
 const SCHEDULER_LOCK = "demand-sheet-sync";
+const SORTABLE_FIELDS = new Set(["name", "schedule", "isActive", "lastRunAt"]);
 /** A demand change waits this long, so a burst of edits (or an import) ends in a single sync. */
 const DEBOUNCE_MS = 2 * 60_000;
 
@@ -42,6 +45,10 @@ function timesheetRow(d: DemandForExport): TimesheetRow {
     client: row.Cliente,
   };
 }
+
+/** The month a sync fills on its own. Syncs saved with a non-month period fill the current month. */
+const automaticPeriod = (sync: Pick<SyncRecord, "period">, now: Date) =>
+  resolveReportPeriod(sync.period === "previousMonth" ? "previousMonth" : "currentMonth", now);
 
 function toData(input: DemandSheetSyncInput) {
   return {
@@ -72,8 +79,28 @@ function errorKindOf(error: unknown): ErrorKind {
 }
 
 export const demandSheetSyncService = {
-  async list(organizationId: string) {
-    return prisma.demandSheetSync.findMany({ where: { organizationId, deletedAt: null }, orderBy: { name: "asc" } });
+  async list(params: ListParams, organizationId: string) {
+    const page = params.page || 1;
+    const pageSize = params.pageSize || 10;
+    const { clientId, schedule, status, lastRunStatus } = (params.filters ?? {}) as Record<string, string | undefined>;
+    const where: Prisma.DemandSheetSyncWhereInput = {
+      organizationId,
+      deletedAt: null,
+      ...(params.search ? { name: { contains: params.search, mode: "insensitive" } } : {}),
+      // A sync without selected clients covers every client, so it matches any of them.
+      ...(clientId ? { OR: [{ clientIds: { isEmpty: true } }, { clientIds: { has: clientId } }] } : {}),
+      ...((REPORT_SCHEDULES as readonly string[]).includes(schedule ?? "") ? { schedule: schedule as BackupSchedule } : {}),
+      ...(status ? { isActive: status === "active" } : {}),
+      ...(lastRunStatus ? { lastRunStatus } : {}),
+    };
+    const orderBy =
+      params.sort && SORTABLE_FIELDS.has(params.sort.field) ? safeOrderBy(params.sort) : { name: "asc" as const };
+
+    const [data, total] = await Promise.all([
+      prisma.demandSheetSync.findMany({ where, orderBy, skip: (page - 1) * pageSize, take: pageSize }),
+      prisma.demandSheetSync.count({ where }),
+    ]);
+    return { data, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } };
   },
 
   async getById(id: string, organizationId: string) {
@@ -116,13 +143,33 @@ export const demandSheetSyncService = {
     });
   },
 
+  /** Soft-deletes the organization's syncs among `ids`; returns the ones actually removed. */
+  async removeMany(ids: string[], organizationId: string) {
+    const found = await prisma.demandSheetSync.findMany({
+      where: { id: { in: ids }, organizationId, deletedAt: null },
+      select: { id: true },
+    });
+    const deletedIds = found.map((s) => s.id);
+    if (deletedIds.length) {
+      await prisma.demandSheetSync.updateMany({
+        where: { id: { in: deletedIds }, organizationId },
+        data: { deletedAt: new Date(), isActive: false, nextRunAt: null, pendingSyncAt: null },
+      });
+    }
+    return deletedIds;
+  },
+
   /**
-   * The period's demands (of the selected clients/analysts) in date order, for the month tab
-   * ("Outubro26") of the period — lib/sheet-timesheet.ts. Syncs saved with a non-month period
-   * (before the month tab layout) fill the current month.
+   * The month's demands (of the selected clients/analysts) in date order, for its tab
+   * ("Outubro26") — lib/sheet-timesheet.ts. The month is `reference` when one was chosen,
+   * otherwise the sync's own period.
    */
-  async buildTimesheet(sync: Pick<SyncRecord, "organizationId" | "clientIds" | "analystIds" | "period">, now: Date) {
-    const period = resolveReportPeriod(sync.period === "previousMonth" ? "previousMonth" : "currentMonth", now);
+  async buildTimesheet(
+    sync: Pick<SyncRecord, "organizationId" | "clientIds" | "analystIds" | "period">,
+    now: Date,
+    reference?: YearMonth
+  ) {
+    const period = reference ? resolveMonthPeriod(reference) : automaticPeriod(sync, now);
     const demands = await prisma.demand.findMany({
       where: {
         organizationId: sync.organizationId,
@@ -146,10 +193,15 @@ export const demandSheetSyncService = {
 
   /**
    * Fills the month tab of the spreadsheet. Records the outcome; scheduled runs re-anchor `nextRunAt` (even on
-   * failure, so a broken sync never fires in a tight loop) and every run clears `pendingSyncAt`.
+   * failure, so a broken sync never fires in a tight loop). Runs of the sync's own month clear `pendingSyncAt`;
+   * a run of another `reference` month keeps it, since that update is still owed.
    * An automatic failure notifies the organization only when the previous run did not fail already.
    */
-  async run(id: string, organizationId: string, options: { trigger: SheetSyncTrigger; userId?: string; now?: Date }): Promise<SheetSyncResult> {
+  async run(
+    id: string,
+    organizationId: string,
+    options: { trigger: SheetSyncTrigger; userId?: string; now?: Date; reference?: YearMonth }
+  ): Promise<SheetSyncResult> {
     const sync = await this.getById(id, organizationId);
     if (!sync) throw new Error("Planilha não encontrada");
     const now = options.now ?? new Date();
@@ -158,7 +210,7 @@ export const demandSheetSyncService = {
     let failure: unknown = null;
     try {
       const { client } = await googleSettingsService.getClient(organizationId);
-      const { period, sheet } = await this.buildTimesheet(sync, now);
+      const { period, sheet } = await this.buildTimesheet(sync, now, options.reference);
       const { tabTitle, created } = await client.writeMonthlyTimesheet(sync.spreadsheetId, sheet);
       result = {
         status: "SUCCESS",
@@ -169,13 +221,15 @@ export const demandSheetSyncService = {
       result = { status: "FAILED", message: (error as Error).message };
     }
 
+    const coversAutomaticMonth =
+      !options.reference || resolveMonthPeriod(options.reference).slug === automaticPeriod(sync, now).slug;
     await prisma.demandSheetSync.update({
       where: { id },
       data: {
         lastRunAt: now,
         lastRunStatus: result.status,
         lastRunMessage: result.message,
-        pendingSyncAt: null,
+        ...(coversAutomaticMonth ? { pendingSyncAt: null } : {}),
         ...(options.trigger === "schedule"
           ? {
               nextRunAt:

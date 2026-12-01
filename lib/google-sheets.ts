@@ -131,7 +131,7 @@ export function createSheetsClient(key: ServiceAccountKey, options: { timeoutMs?
     /**
      * Fills the tab of `sheet.month` ("Outubro26") in its own layout (lib/sheet-timesheet.ts) —
      * no other tab is created or touched. A missing month tab is created as a copy of the latest earlier month tab,
-     * right after it. Only values (and the bold pieces of the demand texts) are written — the tab
+     * right after it (or of the oldest tab, right before it, when there is no earlier month). Only values (and the bold pieces of the demand texts) are written — the tab
      * keeps its logo, colors, borders, number formats and the TOTAL formula; rows are inserted above TOTAL when the demands do not fit, so
      * its SUM range grows with them.
      */
@@ -144,8 +144,11 @@ export function createSheetsClient(key: ServiceAccountKey, options: { timeoutMs?
       let tab = monthTabs.find((s) => compareYearMonth(s.month, sheet.month) === 0)?.properties;
       let created = false;
       if (!tab) {
-        const earlier = monthTabs.filter((s) => compareYearMonth(s.month, sheet.month) < 0);
-        const template = (earlier.length ? earlier : monthTabs).sort((a, b) => compareYearMonth(b.month, a.month))[0];
+        // Copy of the latest earlier month, placed after it; a month older than every tab copies the
+        // oldest one and goes before it, so the tabs stay in chronological order.
+        const sorted = [...monthTabs].sort((a, b) => compareYearMonth(a.month, b.month));
+        const previous = sorted.filter((s) => compareYearMonth(s.month, sheet.month) < 0).at(-1);
+        const template = previous ?? sorted[0];
         const title = monthTabTitle(sheet.month, template?.properties.title);
         if (!template) {
           throw new GoogleSheetsError(`Aba "${title}" não encontrada: crie a aba do mês (ex.: ${title}) no modelo do apontamento`);
@@ -155,7 +158,7 @@ export function createSheetsClient(key: ServiceAccountKey, options: { timeoutMs?
             {
               duplicateSheet: {
                 sourceSheetId: template.properties.sheetId,
-                insertSheetIndex: (template.properties.index ?? 0) + 1,
+                insertSheetIndex: (template.properties.index ?? 0) + (previous ? 1 : 0),
                 newSheetName: title,
               },
             },

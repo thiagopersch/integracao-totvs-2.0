@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { resolveReportPeriod } from "./report-period"
+import { resolveMonthPeriod, resolveReportPeriod } from "./report-period"
 import { computeNextReportRunAt } from "./report-schedule"
 
 // 16/10/2026 10:00 in São Paulo (APP_TIME_ZONE, UTC-3).
@@ -34,6 +34,21 @@ describe("resolveReportPeriod", () => {
     expect(p.gte.toISOString()).toBe("2026-10-10T00:00:00.000Z")
     expect(p.lt.toISOString()).toBe("2026-10-17T00:00:00.000Z")
     expect(p.label).toBe("10/10/2026 a 16/10/2026")
+  })
+})
+
+describe("resolveMonthPeriod", () => {
+  it("covers the chosen month, including the year turn and February", () => {
+    const december = resolveMonthPeriod({ year: 2026, month: 12 })
+    expect(december.gte.toISOString()).toBe("2026-12-01T00:00:00.000Z")
+    expect(december.lt.toISOString()).toBe("2027-01-01T00:00:00.000Z")
+    expect(december.label).toBe("dezembro/2026")
+    expect(december.slug).toBe("2026-12")
+    expect(resolveMonthPeriod({ year: 2028, month: 2 }).endLabel).toBe("29/02/2028")
+  })
+
+  it("previous month of January is December of the year before", () => {
+    expect(resolveReportPeriod("previousMonth", new Date("2027-01-15T12:00:00Z")).slug).toBe("2026-12")
   })
 })
 

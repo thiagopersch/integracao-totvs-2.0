@@ -1,15 +1,23 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSheetsClient, parseServiceAccountKey, parseSpreadsheetId } from "@/lib/google-sheets";
 import { demandsSummaryRows } from "@/lib/demands-xlsx";
 
 const requests = vi.hoisted(() => [] as { url: string; method: string; data?: unknown }[]);
+/** Month tabs the mocked spreadsheet has. */
+const tabs = vi.hoisted(() => ({ list: [] as { sheetId: number; title: string; index: number; gridProperties: { rowCount: number } }[] }));
 
 vi.mock("google-auth-library", () => ({
   JWT: class {
     async request(options: { url: string; method: string; data?: unknown }) {
       requests.push(options);
       if (options.url.includes("fields=")) {
-        return { data: { properties: { title: "Apontamento" }, sheets: [{ properties: { sheetId: 7, title: "Outubro26", gridProperties: { rowCount: 20 } } }] } };
+        return { data: { properties: { title: "Apontamento" }, sheets: tabs.list.map((properties) => ({ properties })) } };
+      }
+      const duplicate = (options.data as { requests?: { duplicateSheet?: { newSheetName: string } }[] } | undefined)?.requests?.[0]
+        ?.duplicateSheet;
+      if (duplicate) {
+        const properties = { sheetId: 99, title: duplicate.newSheetName, gridProperties: { rowCount: 20 } };
+        return { data: { replies: [{ duplicateSheet: { properties } }] } };
       }
       if (options.method === "GET") {
         return { data: { values: [["DATA", "HORAS EXECUTADAS", "NOME DA DEMANDA", "DESCRIÇÃO"], [], [], ["TOTAL"]] } };
@@ -19,7 +27,34 @@ vi.mock("google-auth-library", () => ({
   },
 }));
 
+const tab = (sheetId: number, title: string, index: number) => ({ sheetId, title, index, gridProperties: { rowCount: 20 } });
+
+beforeEach(() => {
+  requests.length = 0;
+  tabs.list = [tab(7, "Outubro26", 0)];
+});
+
 describe("writeMonthlyTimesheet", () => {
+  const create = async (month: { year: number; month: number }) => {
+    tabs.list = [tab(7, "Outubro26", 0), tab(8, "Dezembro26", 1)];
+    const client = createSheetsClient({ client_email: "a@b.com", private_key: "k" });
+    const result = await client.writeMonthlyTimesheet("id", { month, periodLabel: "", rows: [] });
+    const body = requests.find((r) => r.method === "POST")?.data as { requests: { duplicateSheet: object }[] };
+    return { result, duplicate: body.requests[0].duplicateSheet };
+  };
+
+  it("creates a missing month as a copy of the previous one, right after it", async () => {
+    const { result, duplicate } = await create({ year: 2026, month: 11 });
+    expect(result).toEqual({ tabTitle: "Novembro26", created: true });
+    expect(duplicate).toEqual({ sourceSheetId: 7, insertSheetIndex: 1, newSheetName: "Novembro26" });
+  });
+
+  it("creates a month older than every tab before the oldest one", async () => {
+    const { result, duplicate } = await create({ year: 2026, month: 9 });
+    expect(result).toEqual({ tabTitle: "Setembro26", created: true });
+    expect(duplicate).toEqual({ sourceSheetId: 7, insertSheetIndex: 0, newSheetName: "Setembro26" });
+  });
+
   it("writes the demand texts as rich text and the other columns as values", async () => {
     const client = createSheetsClient({ client_email: "a@b.com", private_key: "k" });
     await client.writeMonthlyTimesheet("id", {

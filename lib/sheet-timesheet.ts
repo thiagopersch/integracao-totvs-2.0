@@ -6,7 +6,7 @@
  * Sheets calls live in lib/google-sheets.ts.
  */
 
-const MONTHS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+export const MONTHS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
 /** Lowercase, no accents, no spaces/separators: "Março 2026" → "marco2026", "DESCRIÇÃO " → "descricao". */
 export function normalizeLabel(value: string) {

@@ -23,4 +23,10 @@ export const demandSheetSyncSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
+/** Month chosen in "Atualizar agora": the tab to fill and the demands that go into it. */
+export const sheetSyncReferenceSchema = z.object({
+  year: z.number().int().min(2000, "Ano inválido").max(2100, "Ano inválido"),
+  month: z.number().int().min(1, "Mês inválido").max(12, "Mês inválido"),
+});
+
 export type DemandSheetSyncInput = z.output<typeof demandSheetSyncSchema>;

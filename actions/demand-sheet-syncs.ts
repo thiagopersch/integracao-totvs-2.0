@@ -7,7 +7,8 @@ import { hasPermission } from "@/lib/permissions";
 import { auditService } from "@/services/audit.service";
 import { demandSheetSyncService } from "@/services/demand-sheet-sync.service";
 import { googleSettingsService } from "@/services/google-settings.service";
-import { demandSheetSyncSchema } from "@/schemas/demand-sheet-sync.schema";
+import { demandSheetSyncSchema, sheetSyncReferenceSchema } from "@/schemas/demand-sheet-sync.schema";
+import type { ListParams } from "@/types/common";
 
 function parse(input: unknown) {
   const parsed = demandSheetSyncSchema.safeParse(input);
@@ -16,10 +17,11 @@ function parse(input: unknown) {
     : { data: null, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
 }
 
-export async function getSheetSyncsPageData() {
+export async function getSheetSyncsPageData(params: ListParams) {
   const ctx = await requirePermission("sheet_syncs", "read");
+  // Not cached: scheduled and demand-triggered runs change the status columns outside any action.
   const [syncs, clients, analysts, settings] = await Promise.all([
-    demandSheetSyncService.list(ctx.organizationId),
+    demandSheetSyncService.list(params, ctx.organizationId),
     prisma.client.findMany({
       where: { organizationId: ctx.organizationId, deletedAt: null, id: { in: ctx.allowedClientIds } },
       orderBy: { name: "asc" },
@@ -107,10 +109,36 @@ export async function deleteSheetSync(id: string) {
   }
 }
 
-export async function runSheetSyncNow(id: string) {
-  const ctx = await requirePermission("sheet_syncs", "execute");
+export async function bulkDeleteSheetSyncs(ids: string[]) {
+  const ctx = await requirePermission("sheet_syncs", "delete");
   try {
-    const result = await demandSheetSyncService.run(id, ctx.organizationId, { trigger: "manual", userId: ctx.userId });
+    const deletedIds = await demandSheetSyncService.removeMany(ids, ctx.organizationId);
+    if (deletedIds.length) {
+      await auditService.log({
+        action: "BULK_DELETE",
+        entity: "DemandSheetSync",
+        entityId: deletedIds.join(","),
+        newData: { count: deletedIds.length },
+      });
+    }
+    return { success: true, deletedCount: deletedIds.length, blocked: [] };
+  } catch (e) {
+    return { success: false, error: (e as Error).message };
+  }
+}
+
+export async function runSheetSyncNow(id: string, reference: { year: number; month: number }) {
+  const ctx = await requirePermission("sheet_syncs", "execute");
+  const parsed = sheetSyncReferenceSchema.safeParse(reference);
+  if (!parsed.success) {
+    return { success: false, status: "FAILED" as const, message: parsed.error.issues[0]?.message ?? "Dados inválidos" };
+  }
+  try {
+    const result = await demandSheetSyncService.run(id, ctx.organizationId, {
+      trigger: "manual",
+      userId: ctx.userId,
+      reference: parsed.data,
+    });
     return { success: result.status === "SUCCESS", ...result };
   } catch (e) {
     return { success: false, status: "FAILED" as const, message: (e as Error).message };

@@ -39,6 +39,21 @@ const DAY = 24 * 60 * 60 * 1000;
 const fmt = (d: Date) => d.toLocaleDateString("pt-BR", { timeZone: "UTC" });
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
+/** The whole calendar month, for a month chosen by the user (`month` is 1-12). */
+export function resolveMonthPeriod({ year, month }: { year: number; month: number }): ResolvedReportPeriod {
+  const gte = new Date(Date.UTC(year, month - 1, 1));
+  const lt = new Date(Date.UTC(year, month, 1));
+  const ref = { year: gte.getUTCFullYear(), month: gte.getUTCMonth() + 1 };
+  return {
+    gte,
+    lt,
+    label: formatMonthLabel(ref),
+    startLabel: fmt(gte),
+    endLabel: fmt(new Date(lt.getTime() - DAY)),
+    slug: `${ref.year}-${String(ref.month).padStart(2, "0")}`,
+  };
+}
+
 export function resolveReportPeriod(kind: ReportPeriodKind, now = new Date()): ResolvedReportPeriod {
   const zoned = toZonedTime(now, APP_TIME_ZONE);
   const year = zoned.getFullYear();
@@ -46,18 +61,8 @@ export function resolveReportPeriod(kind: ReportPeriodKind, now = new Date()): R
   const today = new Date(Date.UTC(year, month, zoned.getDate()));
 
   if (kind === "currentMonth" || kind === "previousMonth") {
-    const offset = kind === "previousMonth" ? -1 : 0;
-    const gte = new Date(Date.UTC(year, month + offset, 1));
-    const lt = new Date(Date.UTC(year, month + offset + 1, 1));
-    const ref = { year: gte.getUTCFullYear(), month: gte.getUTCMonth() + 1 };
-    return {
-      gte,
-      lt,
-      label: formatMonthLabel(ref),
-      startLabel: fmt(gte),
-      endLabel: fmt(new Date(lt.getTime() - DAY)),
-      slug: `${ref.year}-${String(ref.month).padStart(2, "0")}`,
-    };
+    // 1-based; a previous month of 0 rolls back to December of the year before.
+    return resolveMonthPeriod({ year, month: kind === "previousMonth" ? month : month + 1 });
   }
 
   const days = kind === "last7days" ? 7 : kind === "last15days" ? 15 : 30;
