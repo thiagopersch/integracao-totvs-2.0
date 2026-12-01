@@ -25,6 +25,43 @@ export async function denyUserManagement(callerRole: string, targetUserIds: stri
   return null;
 }
 
+/**
+ * Granting clients to OTHER users is deliberate (a restricted user may release any client, see
+ * listAllClientsForAssignment), but nobody may widen their OWN access: `users:update` would otherwise
+ * be a way to lift one's own client restriction. Reducing it, or re-sending the same list, is fine.
+ * Admins are exempt, as they already manage roles and permissions.
+ */
+export async function denySelfClientWidening(
+  callerRole: string,
+  callerId: string,
+  targetUserId: string,
+  requestedClientIds: string[] | undefined
+) {
+  if (requestedClientIds === undefined || callerId !== targetUserId) return null;
+  if ((ROLE_HIERARCHY[callerRole as UserRoleLevel] ?? 0) >= ROLE_HIERARCHY.ADMIN) return null;
+  const current = await prisma.userClient.findMany({ where: { userId: callerId }, select: { clientId: true } });
+  const owned = new Set(current.map((c) => c.clientId));
+  if (requestedClientIds.some((id) => !owned.has(id))) {
+    return deny("Você não pode liberar para si mesmo clientes que ainda não acessa");
+  }
+  return null;
+}
+
+/**
+ * Resetting a password hands the caller the temporary one, i.e. the account. Below ADMIN that is only
+ * allowed for accounts strictly under the caller's profile — a MANAGER must not take over another
+ * MANAGER. Resetting one's own password is not an escalation and stays allowed.
+ */
+export async function denyPeerPasswordReset(callerRole: string, callerId: string, targetUserId: string) {
+  const callerLevel = ROLE_HIERARCHY[callerRole as UserRoleLevel] ?? 0;
+  if (callerLevel >= ROLE_HIERARCHY.ADMIN || callerId === targetUserId) return null;
+  const target = await prisma.user.findUnique({ where: { id: targetUserId }, select: { role: true } });
+  if (target && ROLE_HIERARCHY[target.role] >= callerLevel) {
+    return deny("Você só pode redefinir a senha de usuários com perfil abaixo do seu");
+  }
+  return null;
+}
+
 /** Nobody locks themselves out: no deactivating/deleting your own account or changing your own profile. */
 export async function denySelfLockout(
   callerId: string,

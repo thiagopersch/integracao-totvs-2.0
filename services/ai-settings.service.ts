@@ -1,4 +1,4 @@
-import { decryptSecret, encryptSecret } from "@/lib/secret-box";
+import { decryptSecret, encryptUserSecret } from "@/lib/secret-box";
 import { prisma } from "@/lib/prisma";
 import { AI_TIMEOUT_MAX_SECONDS, AI_TIMEOUT_MIN_SECONDS, type AiClientConfig, type AiProviderId } from "@/lib/ai/types";
 
@@ -55,8 +55,8 @@ export const aiSettingsService = {
     };
     return prisma.aiSettings.upsert({
       where: { organizationId },
-      update: { ...data, ...(input.apiKey ? { apiKey: encryptSecret(input.apiKey) } : {}) },
-      create: { ...data, organizationId, apiKey: encryptSecret(input.apiKey!) },
+      update: { ...data, ...(input.apiKey ? { apiKey: encryptUserSecret(input.apiKey) } : {}) },
+      create: { ...data, organizationId, apiKey: encryptUserSecret(input.apiKey!) },
     });
   },
 };

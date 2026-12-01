@@ -8,10 +8,10 @@ import { requirePermission } from "@/lib/rbac";
 import { hasPermission } from "@/lib/permissions";
 import { formatBlockingReferences } from "@/lib/entity-relations";
 import { generateTemporaryPassword } from "@/lib/password-generator";
-import { denyUserManagement, denySelfLockout } from "@/lib/user-management";
+import { denyUserManagement, denySelfLockout, denySelfClientWidening, denyPeerPasswordReset } from "@/lib/user-management";
 export async function setUserClients(userId: string, clientIds: string[]) {
-  const { organizationId, role } = await requirePermission("users", "update");
-  const denied = await denyUserManagement(role, [userId]);
+  const { organizationId, role, userId: callerId } = await requirePermission("users", "update");
+  const denied = (await denyUserManagement(role, [userId])) ?? (await denySelfClientWidening(role, callerId, userId, clientIds));
   if (denied) return denied;
   try {
     const validIds = await userService.setAllowedClients(userId, clientIds, organizationId);
@@ -89,7 +89,8 @@ export async function updateUser(id: string, formData: FormData) {
   }
   const denied =
     (await denyUserManagement(callerRole, [id], parsed.data.role)) ??
-    (await denySelfLockout(userId, [id], { deactivating: parsed.data.status === false, nextRole: parsed.data.role }));
+    (await denySelfLockout(userId, [id], { deactivating: parsed.data.status === false, nextRole: parsed.data.role })) ??
+    (await denySelfClientWidening(callerRole, userId, id, parsed.data.clientIds));
   if (denied) return denied;
 
   try {
@@ -190,8 +191,8 @@ export async function bulkDeleteUsers(ids: string[]) {
 }
 
 export async function resetUserPassword(id: string) {
-  const { organizationId, role } = await requirePermission("users", "update");
-  const denied = await denyUserManagement(role, [id]);
+  const { organizationId, role, userId } = await requirePermission("users", "update");
+  const denied = (await denyUserManagement(role, [id])) ?? (await denyPeerPasswordReset(role, userId, id));
   if (denied) return denied;
   try {
     const temporaryPassword = generateTemporaryPassword();

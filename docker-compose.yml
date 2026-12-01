@@ -4,7 +4,8 @@ services:
     container_name: integracao-totvs-db
     restart: unless-stopped
     ports:
-      - "${DB_PORT:-5433}:5432"
+      # Só na máquina local: publicar em 0.0.0.0 deixa o banco acessível a toda a rede.
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
     environment:
       POSTGRES_DB: ${DB_NAME:-integracao_totvs}
       POSTGRES_USER: ${DB_USER:-admin}

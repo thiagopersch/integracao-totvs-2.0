@@ -36,6 +36,23 @@ export function isEncrypted(value: string | null | undefined): boolean {
   return !!value && value.startsWith(PREFIX);
 }
 
+/**
+ * A secret TYPED by a user must be plain text. A pasted `enc:v1:…` value (e.g. lifted from a database
+ * dump) would otherwise be stored as-is by `encryptSecret` — or sent as a "password" by the connection
+ * test — and later decrypted by the server and replayed to a host the user controls.
+ */
+export const ENCRYPTED_INPUT_MESSAGE = 'Valor inválido: não pode começar com "enc:v1:".';
+
+export function assertPlainSecret(value: string | null | undefined): void {
+  if (isEncrypted(value)) throw new Error(ENCRYPTED_INPUT_MESSAGE);
+}
+
+/** `encryptSecret` for user-typed input: refuses values that already look encrypted. */
+export function encryptUserSecret(plain: string): string {
+  assertPlainSecret(plain);
+  return encryptSecret(plain);
+}
+
 export function encryptSecret(plain: string): string {
   if (isEncrypted(plain)) return plain;
   const key = loadKey();

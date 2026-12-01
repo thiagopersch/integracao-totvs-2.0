@@ -19,7 +19,7 @@ import {
   type RuleCheck,
   type RevealOutcome,
 } from "@/lib/ps-ficha-automation/browser-engine";
-import { createRun, getRun, deleteRun, type RunState } from "@/lib/ps-ficha-automation/run-registry";
+import { createRun, getRunFor, deleteRun, reserveRunSlot, type RunState } from "@/lib/ps-ficha-automation/run-registry";
 import type { Prisma } from "@/generated/prisma/client";
 
 /**
@@ -71,6 +71,12 @@ export async function startFichaAutomationRun(input: { credentials: PsCredential
 
   const testPlan = buildTestPlan(etapas);
 
+  // Every run keeps a Chromium alive: cap how many can exist at once (per user and overall).
+  const releaseSlot = reserveRunSlot(userId);
+  if (!releaseSlot) {
+    return { success: false, error: "Limite de execuções simultâneas atingido. Finalize uma execução em andamento e tente de novo." };
+  }
+
   let browser;
   try {
     browser = await launchBrowser();
@@ -82,6 +88,8 @@ export async function startFichaAutomationRun(input: { credentials: PsCredential
 
     createRun(run.id, {
       dbRunId: run.id,
+      userId,
+      organizationId,
       browser,
       context,
       page,
@@ -98,6 +106,8 @@ export async function startFichaAutomationRun(input: { credentials: PsCredential
   } catch (error) {
     if (browser) await closeBrowser(browser);
     return { success: false, error: (error as Error).message };
+  } finally {
+    releaseSlot();
   }
 }
 
@@ -159,9 +169,9 @@ export interface AutomationCheckResult {
  *  `pendingConfirmation: true`; uma chamada seguinte com `confirmFinalSubmit: true` na MESMA
  *  checagem conclui de verdade. */
 export async function runAutomationCheck(input: { runId: string; checkId: string; confirmFinalSubmit: boolean }): Promise<AutomationCheckResult> {
-  await requirePermission("ps_ficha_test", "execute");
+  const { userId } = await requirePermission("ps_ficha_test", "execute");
 
-  const state = getRun(input.runId);
+  const state = getRunFor(input.runId, userId);
   if (!state) return { success: false, error: "Execução não encontrada ou expirada", checkId: input.checkId };
 
   const check = state.testPlan.find((c) => c.id === input.checkId);
@@ -243,11 +253,12 @@ export interface FinalizeAutomationResult {
  *  `FichaAutomationStep` parcial, pra nada ficar só na tela e sumir do banco. Idempotente: se a
  *  sessão já não existir mais (erro anterior já limpou), só confirma o status já gravado. */
 export async function finalizeFichaAutomationRun(input: { runId: string; reason: "completed" | "stopped" | "error" }): Promise<FinalizeAutomationResult> {
-  await requirePermission("ps_ficha_test", "execute");
+  const { userId, organizationId } = await requirePermission("ps_ficha_test", "execute");
 
-  const state = getRun(input.runId);
+  const state = getRunFor(input.runId, userId);
   if (!state) {
-    const run = await prisma.fichaAutomationRun.findUnique({ where: { id: input.runId }, select: { status: true } });
+    // Only the run's own user/organization may read its stored status.
+    const run = await prisma.fichaAutomationRun.findFirst({ where: { id: input.runId, userId, organizationId }, select: { status: true } });
     return { success: true, status: run?.status ?? "DONE" };
   }
 

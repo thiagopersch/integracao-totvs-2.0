@@ -18,6 +18,26 @@ const SECURITY_HEADERS = [
     : []),
 ];
 
+/**
+ * Host of this project's own Vercel Blob store (`<storeId>.public.blob.vercel-storage.com`). The id is the
+ * lowercase 4th segment of BLOB_READ_WRITE_TOKEN (`vercel_blob_rw_<storeId>_<secret>`), or BLOB_STORE_ID
+ * (`store_<id>`). Allowing the whole `*.public.blob.vercel-storage.com` would let anyone with their own
+ * Blob store feed arbitrary files to the unauthenticated `/_next/image` optimizer.
+ */
+function ownBlobHostname(): string | null {
+  const fromToken = process.env.BLOB_READ_WRITE_TOKEN?.split("_")[3];
+  const fromStoreId = process.env.BLOB_STORE_ID?.replace(/^store_/i, "");
+  const storeId = (fromToken || fromStoreId || "").toLowerCase();
+  return /^[a-z0-9]{8,}$/.test(storeId) ? `${storeId}.public.blob.vercel-storage.com` : null;
+}
+
+const blobHostname = ownBlobHostname();
+if (!blobHostname) {
+  console.warn(
+    "[next.config] BLOB_READ_WRITE_TOKEN/BLOB_STORE_ID ausentes: next/image aceitará qualquer loja Vercel Blob. Defina-os no build.",
+  );
+}
+
 /** Versioned/immutable files in public/ (fonts, hashed assets): cached by the browser and CDN for a year. */
 const IMMUTABLE = [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }];
 /** Other public/ files (logos, icons) can be replaced in place under the same name: a day, then revalidate. */
@@ -69,7 +89,7 @@ const nextConfig: NextConfig = {
   // at the CDN/browser for a year (uploads are content-addressed, so a changed image has a new URL).
   images: {
     formats: ["image/avif", "image/webp"],
-    remotePatterns: [{ protocol: "https", hostname: "*.public.blob.vercel-storage.com" }],
+    remotePatterns: [{ protocol: "https", hostname: blobHostname ?? "*.public.blob.vercel-storage.com" }],
     localPatterns: [{ pathname: "/storage/**" }, { pathname: "/uploads/**" }],
     minimumCacheTTL: 31536000,
   },

@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { BaseRepository } from "@/repositories/base.repository";
 import { assertClientAllowed } from "@/lib/client-access";
-import { encryptSecret } from "@/lib/secret-box";
+import { encryptUserSecret } from "@/lib/secret-box";
 import type { CreateTbcInput, UpdateTbcInput } from "@/schemas/tbc.schema";
 import type { PaginationMeta } from "@/types/common";
 import type { TbcCredentials } from "@/services/soap.service";
@@ -80,7 +80,7 @@ export const tbcService = {
       throw new Error("Link já cadastrado");
     }
     // Stored encrypted at rest; decrypted only in soapService.dispatch when building the RM auth header.
-    const tbc = await tbcRepository.create({ ...input, password: encryptSecret(input.password), organizationId });
+    const tbc = await tbcRepository.create({ ...input, password: encryptUserSecret(input.password), organizationId });
     return stripPassword(tbc)!;
   },
 
@@ -106,7 +106,7 @@ export const tbcService = {
     if (!updateData.password) {
       delete updateData.password;
     } else {
-      updateData.password = encryptSecret(updateData.password);
+      updateData.password = encryptUserSecret(updateData.password);
     }
     const tbc = await tbcRepository.update(id, updateData, organizationId, { clientId: { in: allowedClientIds } });
     return stripPassword(tbc)!;

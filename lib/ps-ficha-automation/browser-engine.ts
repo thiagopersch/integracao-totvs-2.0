@@ -1,6 +1,7 @@
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import type { ItemSpec } from "@/lib/ps-docs/types";
 import type { FichaFieldFillStrategy } from "./field-data-generator";
+import { assertPublicHttpUrl } from "@/lib/url-safety.server";
 
 /**
  * Camada fina sobre o `playwright-core` que sabe preencher/avançar a ficha PÚBLICA de verdade
@@ -47,9 +48,31 @@ export async function launchBrowser(): Promise<Browser> {
 }
 
 export async function openFichaPage(browser: Browser, url: string): Promise<{ context: BrowserContext; page: Page }> {
-  // A real browser would happily open file:// or other local schemes — only public web pages here.
-  if (!/^https?:\/\//i.test(url.trim())) throw new Error("O link da ficha deve começar com http:// ou https://");
+  // A real browser would happily open file:// or other local schemes, or an internal host — only public
+  // web pages here. The first URL is checked up front, every later request (redirects, scripts,
+  // sub-resources) in the route handler below.
+  await assertPublicHttpUrl(url);
   const context = await browser.newContext();
+  const verdictByHost = new Map<string, Promise<boolean>>();
+  await context.route("**/*", async (route) => {
+    const requestUrl = route.request().url();
+    if (!/^https?:/i.test(requestUrl)) return route.continue(); // data:, blob:, about:
+    let host: string;
+    try {
+      host = new URL(requestUrl).host;
+    } catch {
+      return route.abort("blockedbyclient");
+    }
+    let verdict = verdictByHost.get(host);
+    if (!verdict) {
+      verdict = assertPublicHttpUrl(requestUrl).then(
+        () => true,
+        () => false
+      );
+      verdictByHost.set(host, verdict);
+    }
+    return (await verdict) ? route.continue() : route.abort("blockedbyclient");
+  });
   const page = await context.newPage();
   await page.goto(url, { waitUntil: "domcontentloaded", timeout: NAV_TIMEOUT_MS });
   await waitNetworkIdle(page);

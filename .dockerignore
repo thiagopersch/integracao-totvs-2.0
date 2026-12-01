@@ -1,18 +1,31 @@
 node_modules
+**/node_modules
 .next
+**/.next
 out
 build
 coverage
+test-results
+playwright-report
 .git
 .github
 .husky
 .vscode
 .idea
+# Other sessions' checkouts (git worktrees, each with its own .env copy and node_modules).
+.claude
 *.log
 npm-debug.log*
+*.tsbuildinfo
+# Dev uploads — never part of an image (uploads live in the app_uploads volume / Vercel Blob).
+public/storage
+# Patterns without "**/" only match the build-context root: nested copies of .env must be excluded too.
 .env
 .env.*
+**/.env
+**/.env.*
 !.env.example
 .DS_Store
+**/.DS_Store
 *.md
 !README.md

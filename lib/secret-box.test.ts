@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { decryptSecret, encryptSecret, isEncrypted } from "./secret-box"
+import { assertPlainSecret, decryptSecret, encryptSecret, encryptUserSecret, isEncrypted } from "./secret-box"
 
 const KEY = randomBytes(32).toString("base64")
 
@@ -58,5 +58,19 @@ describe("secret-box", () => {
     expect(() => encryptSecret("abc")).toThrow(/CREDENTIALS_ENCRYPTION_KEY ausente/)
     process.env.CREDENTIALS_ENCRYPTION_KEY = "short"
     expect(() => encryptSecret("abc")).toThrow(/inválida/)
+  })
+
+  it("refuses an already-encrypted value typed by a user (no decryption oracle)", () => {
+    const stored = encryptSecret("segredo-de-outro")
+    expect(() => assertPlainSecret(stored)).toThrow(/enc:v1:/)
+    expect(() => encryptUserSecret(stored)).toThrow(/enc:v1:/)
+  })
+
+  it("encryptUserSecret still encrypts ordinary passwords, including odd ones", () => {
+    for (const plain of ["totvs@123", "enc:outra-coisa", "ENC:v1:maiusculas", " enc:v1:com-espaco"]) {
+      expect(decryptSecret(encryptUserSecret(plain))).toBe(plain)
+    }
+    expect(() => assertPlainSecret(undefined)).not.toThrow()
+    expect(() => assertPlainSecret("")).not.toThrow()
   })
 })

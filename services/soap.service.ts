@@ -13,6 +13,7 @@ import { extractEntityName } from "@/utils/xml";
 import { WS_NAME_LABELS, type WsName } from "@/lib/ws-names";
 import { Prisma, type SoapMethod } from "@/generated/prisma/client";
 import { decryptSecret } from "@/lib/secret-box";
+import { tbcLinkProblem } from "@/lib/url-safety";
 
 export { WS_NAME_LABELS, type WsName };
 
@@ -35,6 +36,8 @@ export type SoapRequest = {
   context?: SoapContext;
   timeout?: number;
   endpointType?: string;
+  /** `false` refuses to follow HTTP redirects — for links typed in a form, where a redirect could carry the credentials elsewhere. */
+  followRedirects?: boolean;
 };
 
 export type SoapResponse = {
@@ -175,9 +178,15 @@ export const soapService = {
   },
 
   /** 1º AutenticaAcesso, 2º CheckServiceActivity — required before any other TOTVS call. */
-  async authenticate(tbc: TbcCredentials, wsName: WsName, organizationId: string, userId?: string): Promise<void> {
+  async authenticate(
+    tbc: TbcCredentials,
+    wsName: WsName,
+    organizationId: string,
+    userId?: string,
+    options: { followRedirects?: boolean } = {}
+  ): Promise<void> {
     const authRes = await this.dispatch(
-      { tbc, wsName, method: "AUTENTICAACESSO", xml: "<AutenticaAcesso />" },
+      { tbc, wsName, method: "AUTENTICAACESSO", xml: "<AutenticaAcesso />", followRedirects: options.followRedirects },
       organizationId,
       userId
     );
@@ -189,7 +198,7 @@ export const soapService = {
     }
 
     const activityRes = await this.dispatch(
-      { tbc, wsName, method: "CHECKSERVICEACTIVITY", xml: "<CheckServiceActivity />" },
+      { tbc, wsName, method: "CHECKSERVICEACTIVITY", xml: "<CheckServiceActivity />", followRedirects: options.followRedirects },
       organizationId,
       userId
     );
@@ -211,6 +220,9 @@ export const soapService = {
 
     const envelope = buildSoapEnvelope(request.xml, request.context);
     const soapAction = resolveSoapAction(request.wsName, request.method);
+    // Also protects links saved before the schema started rejecting cloud-metadata / link-local hosts.
+    const linkProblem = tbcLinkProblem(request.tbc.link);
+    if (linkProblem) throw new Error(linkProblem);
     const url = resolveUrl(request.tbc, request.wsName, request.method);
     // Single choke point where a TBC password leaves the server: stored passwords are encrypted at
     // rest (lib/secret-box) and only decrypted here, in memory, to build the RM's Basic auth header.
@@ -236,6 +248,7 @@ export const soapService = {
               },
               timeout,
               responseType: "text",
+              ...(request.followRedirects === false ? { maxRedirects: 0 } : {}),
             })
         );
 
@@ -278,7 +291,8 @@ export const soapService = {
           break;
         }
 
-        if (axios.isAxiosError(error) && error.response && error.response.status >= 400 && error.response.status < 500) {
+        // 3xx only reaches here when redirects were refused (`followRedirects: false`) or exhausted.
+        if (axios.isAxiosError(error) && error.response && error.response.status >= 300 && error.response.status < 500) {
           lastErrorKind = classifyError(error);
           lastResponseXml = typeof error.response.data === "string" ? error.response.data : null;
           lastError = new Error(
@@ -286,7 +300,9 @@ export const soapService = {
               ? `Autenticação HTTP rejeitada pelo TOTVS (usuário/senha do TBC inválidos) [${request.wsName}]`
               : error.response.status === 403
                 ? `TOTVS recusou o acesso (HTTP 403) [${request.wsName}]`
-                : `TOTVS retornou HTTP ${error.response.status} (não retentado): ${error.message}`
+                : error.response.status < 400
+                  ? `O link do TBC redireciona (HTTP ${error.response.status}) — informe o endereço final do servidor [${request.wsName}]`
+                  : `TOTVS retornou HTTP ${error.response.status} (não retentado): ${error.message}`
           );
           logger.warn("SOAP request rejected by TOTVS (client error, not retried)", {
             wsName: request.wsName,

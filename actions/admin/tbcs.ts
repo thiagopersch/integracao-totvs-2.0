@@ -7,7 +7,8 @@ import { auditService } from "@/services/audit.service";
 import { soapService } from "@/services/soap.service";
 import { soapEndpointService } from "@/services/soap-endpoint.service";
 import { createTbcSchema, updateTbcSchema } from "@/schemas/tbc.schema";
-import { requirePermission } from "@/lib/rbac";
+import { requireAnyPermission, requirePermission } from "@/lib/rbac";
+import { assertPlainSecret } from "@/lib/secret-box";
 import { getRequestContext } from "@/lib/tenant";
 import { formatBlockingReferences } from "@/lib/entity-relations";
 import type { WsName } from "@/lib/ws-names";
@@ -22,17 +23,26 @@ export async function testTbcConnection(formData: FormData) {
   const password = formData.get("password") as string;
   const notRequiredLicense = formData.get("notRequiredLicense") === "true";
 
-  const linkCheck = createTbcSchema.shape.link.safeParse(link);
-  if (!linkCheck.success) return { success: false, error: linkCheck.error.issues[0]?.message ?? "Link inválido" };
-
   try {
-    const { organizationId, userId } = await requirePermission("tbcs", "read");
+    // This sends a typed link + password from the server: only people who can register a TBC may use it
+    // (`tbcs:read` alone, which every USER has, made it a way to reach internal hosts).
+    const { organizationId, userId } = await requireAnyPermission([
+      ["tbcs", "create"],
+      ["tbcs", "update"],
+    ]);
+
+    const linkCheck = createTbcSchema.shape.link.safeParse(link);
+    if (!linkCheck.success) return { success: false, error: linkCheck.error.issues[0]?.message ?? "Link inválido" };
+    // A password beginning with `enc:v1:` would be decrypted by the SOAP layer and sent to this link.
+    assertPlainSecret(password);
+
     const dataserverType = await soapEndpointService.getActiveTypeByKey("dataserver");
     await soapService.authenticate(
       { link, user, password, notRequiredLicense },
       dataserverType.suffix as WsName,
       organizationId,
-      userId
+      userId,
+      { followRedirects: false }
     );
     return { success: true };
   } catch (error) {

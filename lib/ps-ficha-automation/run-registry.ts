@@ -24,6 +24,9 @@ export interface FieldFillResult {
 
 export interface RunState {
   dbRunId: string;
+  /** Who started the run — every later call must come from the same user (the runId alone is not a credential). */
+  userId: string;
+  organizationId: string;
   browser: Browser;
   context: BrowserContext;
   page: Page;
@@ -43,7 +46,39 @@ export interface RunState {
 const IDLE_TIMEOUT_MS = 10 * 60 * 1000;
 const SWEEP_INTERVAL_MS = 60 * 1000;
 
+/** Each run keeps a whole Chromium alive for up to IDLE_TIMEOUT_MS — cap them so one user can't exhaust the server. */
+export const MAX_RUNS_PER_USER = 2;
+export const MAX_RUNS_TOTAL = 4;
+
 const registry = new Map<string, RunState>();
+/** Runs that passed the limit check but whose browser is still launching (not in `registry` yet). */
+const launching = new Map<string, number>();
+
+/**
+ * Reserves a slot before the (slow) browser launch. Returns a release function — call it once the run is
+ * registered (the registry then counts it) or the launch failed — or `null` when a limit is reached.
+ */
+export function reserveRunSlot(userId: string): (() => void) | null {
+  const runs = [...registry.values()];
+  const pending = [...launching.values()].reduce((sum, n) => sum + n, 0);
+  const mine = runs.filter((r) => r.userId === userId).length + (launching.get(userId) ?? 0);
+  if (mine >= MAX_RUNS_PER_USER || runs.length + pending >= MAX_RUNS_TOTAL) return null;
+  launching.set(userId, (launching.get(userId) ?? 0) + 1);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const left = (launching.get(userId) ?? 1) - 1;
+    if (left <= 0) launching.delete(userId);
+    else launching.set(userId, left);
+  };
+}
+
+/** The run, only when it belongs to `userId` (same answer as "not found" otherwise). */
+export function getRunFor(runId: string, userId: string): RunState | undefined {
+  const state = getRun(runId);
+  return state && state.userId === userId ? state : undefined;
+}
 
 function sweep() {
   const now = Date.now();

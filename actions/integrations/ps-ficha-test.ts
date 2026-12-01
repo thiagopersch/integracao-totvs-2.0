@@ -1,7 +1,7 @@
 "use server";
 
 import { getIntegrationConfig } from "@/lib/integration-config";
-import axios from "axios";
+import { safeHttpGet } from "@/lib/url-safety.server";
 import { requirePermission } from "@/lib/rbac";
 import { notificationService } from "@/services/notification.service";
 import { buildIntegrationTestFailedNotification } from "@/lib/notification-types";
@@ -36,7 +36,8 @@ export async function testFichaPageReachability(input: { pageUrl: string }): Pro
 
   const startTime = Date.now();
   try {
-    const res = await axios.get(url, { validateStatus: () => true, timeout: (await getIntegrationConfig(organizationId, "RUBEUS")).timeoutMs });
+    // Public pages only: internal/loopback/metadata hosts are refused, and every redirect hop is re-checked.
+    const res = await safeHttpGet(url, { timeout: (await getIntegrationConfig(organizationId, "RUBEUS")).timeoutMs });
     const durationMs = Date.now() - startTime;
     const failed = res.status >= 400 || !res.data;
 
