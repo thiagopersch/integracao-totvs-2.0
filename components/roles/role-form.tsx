@@ -136,6 +136,7 @@ export function RoleForm({ role, permissions, canSave }: RoleFormProps) {
                   {...form.register("name")}
                   placeholder="Ex: suporte"
                   disabled={!canSave}
+                  readOnly={role?.isSystem}
                   aria-invalid={!!form.formState.errors.name}
                 />
                 <FieldError errors={[form.formState.errors.name]} />

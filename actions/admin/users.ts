@@ -5,11 +5,14 @@ import { userService } from "@/services/user.service";
 import { auditService } from "@/services/audit.service";
 import { createUserSchema, updateUserSchema } from "@/schemas/user.schema";
 import { requirePermission } from "@/lib/rbac";
-import { prisma } from "@/lib/prisma";
+import { hasPermission } from "@/lib/permissions";
 import { formatBlockingReferences } from "@/lib/entity-relations";
 import { generateTemporaryPassword } from "@/lib/password-generator";
+import { denyUserManagement, denySelfLockout } from "@/lib/user-management";
 export async function setUserClients(userId: string, clientIds: string[]) {
-  const { organizationId } = await requirePermission("users", "update");
+  const { organizationId, role } = await requirePermission("users", "update");
+  const denied = await denyUserManagement(role, [userId]);
+  if (denied) return denied;
   try {
     const validIds = await userService.setAllowedClients(userId, clientIds, organizationId);
     await auditService.log({
@@ -26,8 +29,13 @@ export async function setUserClients(userId: string, clientIds: string[]) {
   }
 }
 
+/** The user form only sends client access when the caller may release it. */
+function readClientIds(formData: FormData) {
+  return formData.has("clientIdsProvided") ? (formData.getAll("clientIds") as string[]) : undefined;
+}
+
 export async function createUser(formData: FormData) {
-  const { organizationId, role: callerRole } = await requirePermission("users", "create");
+  const { organizationId, role: callerRole, permissions } = await requirePermission("users", "create");
   const data = {
     name: formData.get("name") as string,
     email: formData.get("email") as string,
@@ -35,14 +43,19 @@ export async function createUser(formData: FormData) {
     role: formData.get("role") as string,
     status: formData.get("status") === "true",
     changePassword: formData.get("changePassword") === "true",
+    clientIds: readClientIds(formData),
   };
 
   const parsed = createUserSchema.safeParse(data);
   if (!parsed.success) {
     return { success: false, error: "Dados inválidos", errors: parsed.error.flatten().fieldErrors };
   }
-  const deniedRole = await denyAdminManagementByNonAdmin(callerRole, null, parsed.data.role);
+  const deniedRole = await denyUserManagement(callerRole, [], parsed.data.role);
   if (deniedRole) return deniedRole;
+  // Releasing clients is an "update" grant, as in setUserClients.
+  if (parsed.data.clientIds && !hasPermission(permissions, "users", "update")) {
+    return { success: false, error: "Sem permissão para liberar clientes" };
+  }
 
   try {
     const user = await userService.create(parsed.data, organizationId);
@@ -50,7 +63,7 @@ export async function createUser(formData: FormData) {
       action: "CREATE",
       entity: "User",
       entityId: user.id,
-      newData: { name: user.name, email: user.email, role: user.role },
+      newData: { name: user.name, email: user.email, role: user.role, clientIds: parsed.data.clientIds },
     });
     updateTag("users");
     return { success: true, data: user };
@@ -60,21 +73,24 @@ export async function createUser(formData: FormData) {
 }
 
 export async function updateUser(id: string, formData: FormData) {
-  const { organizationId, role: callerRole } = await requirePermission("users", "update");
+  const { organizationId, role: callerRole, userId } = await requirePermission("users", "update");
   const data = {
     name: formData.get("name") as string,
     email: formData.get("email") as string,
     role: formData.get("role") as string,
     status: formData.get("status") === "true",
-    changePassword: formData.get("changePassword") === "true",
+    changePassword: formData.has("changePassword") ? formData.get("changePassword") === "true" : undefined,
+    clientIds: readClientIds(formData),
   };
 
   const parsed = updateUserSchema.safeParse(data);
   if (!parsed.success) {
     return { success: false, error: "Dados inválidos", errors: parsed.error.flatten().fieldErrors };
   }
-  const deniedRole = await denyAdminManagementByNonAdmin(callerRole, id, parsed.data.role);
-  if (deniedRole) return deniedRole;
+  const denied =
+    (await denyUserManagement(callerRole, [id], parsed.data.role)) ??
+    (await denySelfLockout(userId, [id], { deactivating: parsed.data.status === false, nextRole: parsed.data.role }));
+  if (denied) return denied;
 
   try {
     const oldUser = await userService.getById(id, organizationId);
@@ -84,10 +100,11 @@ export async function updateUser(id: string, formData: FormData) {
       entity: "User",
       entityId: id,
       oldData: oldUser ? { name: oldUser.name, email: oldUser.email, role: oldUser.role } : undefined,
-      newData: { name: user.name, email: user.email, role: user.role },
+      newData: { name: user.name, email: user.email, role: user.role, clientIds: parsed.data.clientIds },
     });
     updateTag("users");
     updateTag(`user-${id}`);
+    updateTag(`user-clients-${id}`);
     return { success: true, data: user };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -95,7 +112,9 @@ export async function updateUser(id: string, formData: FormData) {
 }
 
 export async function deleteUser(id: string) {
-  const { organizationId } = await requirePermission("users", "delete");
+  const { organizationId, role, userId } = await requirePermission("users", "delete");
+  const denied = (await denyUserManagement(role, [id])) ?? (await denySelfLockout(userId, [id], { deactivating: true }));
+  if (denied) return denied;
   try {
     const oldUser = await userService.getById(id, organizationId);
     await userService.softDelete(id, organizationId);
@@ -113,7 +132,9 @@ export async function deleteUser(id: string) {
 }
 
 export async function restoreUser(id: string) {
-  const { organizationId } = await requirePermission("users", "update");
+  const { organizationId, role } = await requirePermission("users", "update");
+  const denied = await denyUserManagement(role, [id]);
+  if (denied) return denied;
   try {
     await userService.restore(id, organizationId);
     await auditService.log({ action: "RESTORE", entity: "User", entityId: id });
@@ -125,7 +146,9 @@ export async function restoreUser(id: string) {
 }
 
 export async function setUserStatus(id: string, status: boolean) {
-  const { organizationId } = await requirePermission("users", "update");
+  const { organizationId, role, userId } = await requirePermission("users", "update");
+  const denied = (await denyUserManagement(role, [id])) ?? (await denySelfLockout(userId, [id], { deactivating: !status }));
+  if (denied) return denied;
   try {
     await userService.setStatus(id, status, organizationId);
     await auditService.log({ action: status ? "ACTIVATE" : "DEACTIVATE", entity: "User", entityId: id });
@@ -137,7 +160,9 @@ export async function setUserStatus(id: string, status: boolean) {
 }
 
 export async function bulkDeleteUsers(ids: string[]) {
-  const { organizationId, userId } = await requirePermission("users", "delete");
+  const { organizationId, userId, role } = await requirePermission("users", "delete");
+  const denied = (await denyUserManagement(role, ids)) ?? (await denySelfLockout(userId, ids, { deactivating: true }));
+  if (denied) return denied;
   try {
     const result = await userService.bulkSoftDelete(ids, organizationId);
     if (result.deletedIds.length) {
@@ -164,23 +189,9 @@ export async function bulkDeleteUsers(ids: string[]) {
   }
 }
 
-/**
- * `users:update` alone must not reach ADMIN accounts: resetting an admin's password hands the caller
- * the temporary password (account takeover), and setting role=ADMIN is privilege escalation.
- */
-async function denyAdminManagementByNonAdmin(callerRole: string, targetUserId: string | null, nextRole?: string) {
-  if (callerRole === "ADMIN") return null;
-  if (nextRole === "ADMIN") return { success: false as const, error: "Apenas administradores podem atribuir o perfil ADMIN" };
-  if (targetUserId) {
-    const target = await prisma.user.findUnique({ where: { id: targetUserId }, select: { role: true } });
-    if (target?.role === "ADMIN") return { success: false as const, error: "Apenas administradores podem alterar outro administrador" };
-  }
-  return null;
-}
-
 export async function resetUserPassword(id: string) {
   const { organizationId, role } = await requirePermission("users", "update");
-  const denied = await denyAdminManagementByNonAdmin(role, id);
+  const denied = await denyUserManagement(role, [id]);
   if (denied) return denied;
   try {
     const temporaryPassword = generateTemporaryPassword();
@@ -195,7 +206,9 @@ export async function resetUserPassword(id: string) {
 }
 
 export async function bulkRestoreUsers(ids: string[]) {
-  const { organizationId } = await requirePermission("users", "update");
+  const { organizationId, role } = await requirePermission("users", "update");
+  const denied = await denyUserManagement(role, ids);
+  if (denied) return denied;
   try {
     const count = await userService.bulkRestore(ids, organizationId);
     await auditService.log({

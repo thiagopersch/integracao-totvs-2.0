@@ -49,6 +49,8 @@ export const roleService = {
   async update(id: string, input: UpdateRoleInput, organizationId: string) {
     const role = await prisma.role.findFirst({ where: { id, organizationId } });
     if (!role) throw new Error("Papel não encontrado");
+    // User profiles are linked to system roles by name (SYSTEM_ROLE_NAMES).
+    if (role.isSystem && input.name && input.name !== role.name) throw new Error("Papéis do sistema não podem ser renomeados");
 
     if (input.name) {
       const existing = await prisma.role.findFirst({ where: { name: input.name, organizationId, id: { not: id } } });
@@ -56,7 +58,7 @@ export const roleService = {
     }
 
     await prisma.rolePermission.deleteMany({ where: { roleId: id } });
-    return prisma.role.update({
+    const updated = await prisma.role.update({
       where: { id },
       data: {
         name: input.name,
@@ -64,6 +66,9 @@ export const roleService = {
         rolePermissions: { create: input.permissionIds.map((permissionId) => ({ permissionId })) },
       },
     });
+    // Bumps the access stamp of everyone holding the role, so open sessions reload their permissions.
+    await prisma.user.updateMany({ where: { userRoles: { some: { roleId: id } } }, data: { updatedAt: new Date() } });
+    return updated;
   },
 
   async remove(id: string, organizationId: string) {

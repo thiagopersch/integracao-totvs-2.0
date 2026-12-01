@@ -1,9 +1,24 @@
+import { cache } from "react";
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { authService } from "@/services/auth.service";
 import { loginSchema } from "@/schemas/auth.schema";
 import { AUTH_CONFIG } from "@/config/auth.config";
 import { rateLimit } from "@/lib/rate-limiter";
+import { logger } from "@/lib/logger";
+
+/** Memoized per render: a page calls auth() several times (layout, actions it awaits). */
+const readAccessStamp = cache((userId: string) => authService.getAccessStamp(userId));
+
+async function accessChanged(userId: string, knownStamp: number | undefined) {
+  try {
+    return (await readAccessStamp(userId)) !== knownStamp;
+  } catch (error) {
+    // A database hiccup must not sign people out — the periodic refresh still applies.
+    logger.warn("Session access check failed", { userId, error: (error as Error).message });
+    return false;
+  }
+}
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
@@ -43,6 +58,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           allowedClientIds: result.allowedClientIds,
           changePassword: result.user.changePassword,
           themeColor: result.user.themeColor,
+          accessStamp: result.accessStamp,
         };
       },
     }),
@@ -57,17 +73,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.allowedClientIds = user.allowedClientIds;
         token.changePassword = user.changePassword;
         token.themeColor = user.themeColor ?? null;
+        token.accessStamp = user.accessStamp;
         token.authAt = Date.now();
         token.refreshedAt = Date.now();
         return token;
       }
 
       if (token.id) {
-        // Re-read role/permissions/client access from the DB at most once per interval (not on every
-        // request — that was ~6 queries per request, prefetches included). Admin changes apply
-        // within the interval; `update()` from the client forces it immediately.
+        // Re-read role/permissions/client access from the DB only when something changed (one cheap
+        // stamp read per request, instead of the ~6 queries of a full refresh), on `update()` from
+        // the client, or once per interval.
         const fresh = Date.now() - (token.refreshedAt ?? 0) < AUTH_CONFIG.SESSION_REFRESH_INTERVAL_MS;
-        if (fresh && trigger !== "update") return token;
+        if (fresh && trigger !== "update" && !(await accessChanged(token.id, token.accessStamp))) return token;
 
         // Tokens issued before `authAt` existed: fall back to their issue time.
         token.authAt ??= typeof token.iat === "number" ? token.iat * 1000 : Date.now();
@@ -84,6 +101,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.allowedClientIds = refreshed.allowedClientIds;
         token.changePassword = refreshed.user.changePassword;
         token.themeColor = refreshed.user.themeColor;
+        token.accessStamp = refreshed.accessStamp;
         token.refreshedAt = Date.now();
       }
       return token;

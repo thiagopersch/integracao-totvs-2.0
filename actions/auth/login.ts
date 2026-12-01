@@ -10,7 +10,7 @@ import { headers } from "next/headers";
 import { AUTH_CONFIG } from "@/config/auth.config";
 import { rateLimit } from "@/lib/rate-limiter";
 import { logger } from "@/lib/logger";
-import { getFirstAllowedRoute } from "@/lib/nav-items";
+import { PasswordChangeRequiredError } from "@/lib/tenant";
 
 export async function loginAction(formData: FormData) {
   const data = {
@@ -74,12 +74,19 @@ export async function completeForcedPasswordReset(formData: FormData) {
   const result = await authService.completeForcedReset(session.user.id, parsed.data.newPassword);
   if (!result.success) return result;
 
-  // Computed server-side against the session already loaded here — the client's useSession()
-  // right after the middleware's redirect into this page can still be mid-fetch with no
-  // permissions yet, which previously sent everyone to the first resource-less nav item
-  // (Rastreamento de Atividades) instead of somewhere meaningful for their role.
-  const redirectTo = getFirstAllowedRoute(session.user.permissions || []);
-  return { ...result, redirectTo };
+  // The session cookie still says `changePassword` (it's only re-read from the DB once a minute),
+  // so the proxy would send the user straight back here: issue a new session now.
+  try {
+    await signIn("credentials", { email: result.email, password: parsed.data.newPassword, redirect: false });
+  } catch (error) {
+    if (!(error instanceof AuthError)) throw error;
+    // E.g. the per-account rate limit: drop the stale session so /login is reachable.
+    await signOut({ redirect: false });
+    return { success: true as const, redirectTo: "/login" };
+  }
+
+  // The proxy forwards to the first page the user can open when they have no dashboard access.
+  return { success: true as const, redirectTo: "/dashboard" };
 }
 
 export async function changePasswordAction(formData: FormData) {
@@ -88,6 +95,9 @@ export async function changePasswordAction(formData: FormData) {
   const session = await auth();
   if (!session?.user) {
     return { success: false, error: "Sessão inválida" };
+  }
+  if (session.user.changePassword) {
+    return { success: false, error: new PasswordChangeRequiredError().message };
   }
   const userId = session.user.id;
 

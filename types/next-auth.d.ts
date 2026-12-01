@@ -24,6 +24,8 @@ declare module "@auth/core/types" {
     authAt?: number;
     /** Last time role/permissions were re-read from the DB (ms). */
     refreshedAt?: number;
+    /** `users.updated_at` (ms) the token was built from — a different value in the DB forces a refresh. */
+    accessStamp?: number;
   }
 }
 
@@ -40,5 +42,7 @@ declare module "@auth/core/jwt" {
     authAt?: number;
     /** Last time role/permissions were re-read from the DB (ms). */
     refreshedAt?: number;
+    /** `users.updated_at` (ms) the token was built from — a different value in the DB forces a refresh. */
+    accessStamp?: number;
   }
 }

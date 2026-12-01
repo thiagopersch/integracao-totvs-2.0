@@ -2,11 +2,22 @@ import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/encryption";
 import { BaseRepository } from "@/repositories/base.repository";
 import type { CreateUserInput, UpdateUserInput } from "@/schemas/user.schema";
-import type { User } from "@/generated/prisma/client";
+import type { User, UserRoleLevel } from "@/generated/prisma/client";
+import { SYSTEM_ROLE_NAMES } from "@/config/permissions";
 
 class UserRepository extends BaseRepository<User> {
   constructor() {
     super(prisma.user, ["name", "email"], "users", "User");
+  }
+
+  /** The user's own settings and history. They never block deleting/deactivating the account —
+   *  only live responsibilities do (analyst link, project manager/member, task or risk owner). */
+  protected override ownedModels() {
+    return [
+      "UserRole", "UserClient", "Notification", "NotificationSetting", "SoapFavorite", "SoapTemplate",
+      "AuditLog", "SoapLog", "EmailLog", "ApiLog", "Filter", "Backup", "BackupRun", "FichaAutomationRun",
+      "BackgroundJob", "Attachment", "Comment", "ProjectTaskComment", "ProjectTimeEntry",
+    ];
   }
 }
 
@@ -21,6 +32,36 @@ function omitPassword(user: User | null): SafeUser | null {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { password, ...rest } = user;
   return rest;
+}
+
+async function findSystemRoleId(level: UserRoleLevel, organizationId: string) {
+  const name = SYSTEM_ROLE_NAMES[level];
+  const role = await prisma.role.findFirst({ where: { organizationId, isSystem: true, name }, select: { id: true } });
+  // Saving without the link would create an account that signs in and can open nothing.
+  if (!role) throw new Error(`Papel do sistema "${name}" não encontrado nesta organização. O usuário ficaria sem acesso.`);
+  return role.id;
+}
+
+/** Case-insensitive: older accounts may still be in mixed case. Raw SQL because Prisma's
+ *  insensitive `equals` is an ILIKE, where the `_` of an address is a wildcard. */
+async function isEmailTaken(email: string, ignoreUserId = "") {
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT "id" FROM "users" WHERE lower("email") = lower(${email}) AND "id" <> ${ignoreUserId} LIMIT 1`;
+  return rows.length > 0;
+}
+
+/** Ids that really belong to the organization — anything else sent by the client is dropped. */
+async function findOrganizationClientIds(clientIds: string[], organizationId: string) {
+  const clients = await prisma.client.findMany({ where: { id: { in: clientIds }, organizationId }, select: { id: true } });
+  return clients.map((c) => c.id);
+}
+
+/** Operations that replace a user's client access, to run inside a transaction. */
+function replaceClientAccess(userId: string, clientIds: string[]) {
+  return [
+    prisma.userClient.deleteMany({ where: { userId } }),
+    prisma.userClient.createMany({ data: clientIds.map((clientId) => ({ userId, clientId })) }),
+  ] as const;
 }
 
 export const userService = {
@@ -53,15 +94,12 @@ export const userService = {
     // another tenant's user's client access.
     const target = await prisma.user.findFirst({ where: { id: userId, organizationId }, select: { id: true } });
     if (!target) throw new Error("Usuário não encontrado");
-    const validClients = await prisma.client.findMany({
-      where: { id: { in: clientIds }, organizationId },
-      select: { id: true },
-    });
-    const validIds = validClients.map((c) => c.id);
+    const validIds = await findOrganizationClientIds(clientIds, organizationId);
 
     await prisma.$transaction([
-      prisma.userClient.deleteMany({ where: { userId } }),
-      prisma.userClient.createMany({ data: validIds.map((clientId) => ({ userId, clientId })) }),
+      ...replaceClientAccess(userId, validIds),
+      // Bumps the access stamp: the user's open sessions reload on their next request.
+      prisma.user.update({ where: { id: userId }, data: { updatedAt: new Date() } }),
     ]);
     return validIds;
   },
@@ -71,30 +109,53 @@ export const userService = {
   },
 
   async create(input: CreateUserInput, organizationId: string) {
-    const existing = await prisma.user.findUnique({ where: { email: input.email } });
-    if (existing) {
+    if (await isEmailTaken(input.email)) {
       throw new Error("E-mail já cadastrado");
     }
-    const hashedPassword = await hashPassword(input.password);
+    const { clientIds = [], ...fields } = input;
+    const [roleId, validClientIds, hashedPassword] = await Promise.all([
+      findSystemRoleId(fields.role, organizationId),
+      findOrganizationClientIds(clientIds, organizationId),
+      hashPassword(fields.password),
+    ]);
     return omitPassword(
-      await userRepository.create({
-        ...input,
-        organizationId,
-        password: hashedPassword,
+      await prisma.user.create({
+        data: {
+          ...fields,
+          organizationId,
+          password: hashedPassword,
+          userRoles: { create: { roleId } },
+          allowedClients: { create: validClientIds.map((clientId) => ({ clientId })) },
+        },
       })
     );
   },
 
   async update(id: string, input: UpdateUserInput, organizationId: string) {
     if (input.email) {
-      const existing = await prisma.user.findFirst({
-        where: { email: input.email, id: { not: id } },
-      });
-      if (existing) {
+      const current = await prisma.user.findFirst({ where: { id, organizationId }, select: { email: true } });
+      if (current?.email !== input.email && (await isEmailTaken(input.email, id))) {
         throw new Error("E-mail já cadastrado");
       }
     }
-    return omitPassword(await userRepository.update(id, input, organizationId));
+    const { clientIds, ...fields } = input;
+    const [roleId, validClientIds] = await Promise.all([
+      fields.role ? findSystemRoleId(fields.role, organizationId) : null,
+      clientIds ? findOrganizationClientIds(clientIds, organizationId) : null,
+    ]);
+    // The user update goes first: scoped by organization, it aborts the whole transaction otherwise.
+    const [user] = await prisma.$transaction([
+      prisma.user.update({ where: { id, organizationId }, data: { ...fields, updatedAt: new Date() } }),
+      // Swaps the profile's system role; custom roles linked to the user are kept.
+      ...(roleId
+        ? [
+            prisma.userRole.deleteMany({ where: { userId: id, roleId: { not: roleId }, role: { isSystem: true } } }),
+            prisma.userRole.upsert({ where: { userId_roleId: { userId: id, roleId } }, update: {}, create: { userId: id, roleId } }),
+          ]
+        : []),
+      ...(validClientIds ? replaceClientAccess(id, validClientIds) : []),
+    ]);
+    return omitPassword(user);
   },
 
   async softDelete(id: string, organizationId: string) {

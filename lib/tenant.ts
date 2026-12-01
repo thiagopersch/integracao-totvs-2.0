@@ -10,6 +10,13 @@ export type RequestContext = {
   allowedClientIds: string[];
 };
 
+export class PasswordChangeRequiredError extends Error {
+  constructor() {
+    super("Redefina sua senha para continuar");
+    this.name = "PasswordChangeRequiredError";
+  }
+}
+
 /**
  * Memoized per request (React `cache`): a page and the 5–10 lookup actions it awaits used to each
  * decode the session (and possibly hit the DB) separately.
@@ -19,6 +26,8 @@ export const getRequestContext = cache(async function getRequestContext(): Promi
   if (!session?.user) {
     throw new Error("Contexto de autenticação ausente");
   }
+  // The proxy only redirects pages: Server Actions posted to /reset-password itself would still run.
+  if (session.user.changePassword) throw new PasswordChangeRequiredError();
 
   return {
     userId: session.user.id,

@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { hasPermission } from "@/lib/permissions";
-import { findNavItemByPathname } from "@/lib/nav-items";
+import { findNavItemByPathname, getFirstAllowedRoute } from "@/lib/nav-items";
 import { rateLimit } from "@/lib/rate-limiter";
+import { AUTH_CONFIG } from "@/config/auth.config";
 import { getClientIp } from "@/lib/client-ip";
 
 const PUBLIC_ROUTES = ["/login", "/forgot-password", "/api/auth"];
@@ -18,14 +19,19 @@ export default auth(async (request) => {
   const session = request.auth;
 
   // Per user when signed in (users behind the same corporate NAT/proxy no longer share one bucket),
-  // per IP otherwise. Link prefetches don't count — the sidebar alone prefetches a dozen routes.
-  const isPrefetch = request.headers.has("next-router-prefetch") || request.headers.get("purpose") === "prefetch";
-  if (!isPrefetch) {
-    const rateKey = session?.user?.id ? `api:user:${session.user.id}` : `api:ip:${getClientIp(request.headers)}`;
-    // Sliding window in Upstash Redis — one counter for all instances (per-process fallback without Redis).
-    if (!(await rateLimit(rateKey)).allowed) {
-      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
-    }
+  // per IP otherwise. Signed-in route data has its own, larger bucket: the sidebar alone prefetches
+  // several links per screen, which would eat the limit of pages, actions and API calls. Next removes
+  // its prefetch headers before the proxy runs, so this goes by what the browser sends on a fetch().
+  const userId = session?.user?.id;
+  const isRouteData = request.method === "GET" && !pathname.startsWith("/api/") && request.headers.get("sec-fetch-dest") === "empty";
+  const { RATE_LIMIT } = AUTH_CONFIG;
+  const { window, max } = !userId ? RATE_LIMIT.API : isRouteData ? RATE_LIMIT.API_USER_ROUTE_DATA : RATE_LIMIT.API_USER;
+  const rateKey = userId ? `${isRouteData ? "route" : "api"}:user:${userId}` : `api:ip:${getClientIp(request.headers)}`;
+  // Sliding window in Upstash Redis — one counter for all instances (per-process fallback without Redis).
+  const limit = await rateLimit(rateKey, window, max);
+  if (!limit.allowed) {
+    const retryAfter = Math.max(1, Math.ceil((limit.resetAt - Date.now()) / 1000));
+    return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: { "Retry-After": String(retryAfter) } });
   }
 
   if (!session?.user) {
@@ -61,7 +67,7 @@ export default auth(async (request) => {
         if (pathname.startsWith("/api/")) {
           return NextResponse.json({ error: "Forbidden" }, { status: 403 });
         }
-        return NextResponse.redirect(new URL("/dashboard", request.url));
+        return NextResponse.redirect(new URL(getFirstAllowedRoute(session.user.permissions || []), request.url));
       }
     }
   }

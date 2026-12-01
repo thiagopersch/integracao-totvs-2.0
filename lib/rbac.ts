@@ -1,4 +1,4 @@
-import { getRequestContext } from "@/lib/tenant";
+import { getRequestContext, PasswordChangeRequiredError } from "@/lib/tenant";
 import { hasPermission } from "@/lib/permissions";
 
 export class ForbiddenError extends Error {
@@ -40,7 +40,8 @@ export async function denyUnlessPermitted(resource: string, action: string = "re
     await requirePermission(resource, action);
     return null;
   } catch (error) {
-    const message = error instanceof ForbiddenError ? error.message : "Sessão expirada. Faça login novamente.";
+    const known = error instanceof ForbiddenError || error instanceof PasswordChangeRequiredError;
+    const message = known ? error.message : "Sessão expirada. Faça login novamente.";
     return { success: false as const, error: message };
   }
 }

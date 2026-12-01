@@ -1,6 +1,6 @@
 "use client"
 
-import { useDeferredValue, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
 import { DataTable } from "@/components/shared/data-table"
 import { DataTableFilterPanel } from "@/components/shared/data-table-filter-panel"
@@ -27,10 +27,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
-import { Plus, Building2, Loader2, KeyRound, Copy, Check, Search } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { Plus, Building2, Loader2, KeyRound, Copy, Check } from "lucide-react"
+import { ClientAccessPicker } from "./client-access-picker"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { deleteUser, restoreUser, bulkDeleteUsers, setUserStatus, setUserClients, resetUserPassword } from "@/actions/admin/users"
 import { UserForm } from "./user-form"
@@ -52,10 +50,6 @@ interface UsersTableProps {
 }
 
 const SORTABLE_COLUMNS = ["name", "email", "role", "status"]
-
-function normalizeSearch(value: string) {
-  return value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-}
 
 export function UsersTable({ data, meta, clients }: UsersTableProps) {
   const {
@@ -85,12 +79,11 @@ export function UsersTable({ data, meta, clients }: UsersTableProps) {
   const canDelete = useHasPermission("users", "delete")
   const [roleFilter, setRoleFilter] = useState(searchParams.get("role") || "")
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "")
-  const [clientsDialog, setClientsDialog] = useState<{ open: boolean; userId?: string; userName?: string; selected: Set<string> }>({
+  const [clientsDialog, setClientsDialog] = useState<{ open: boolean; userId?: string; userName?: string; selected: string[] }>({
     open: false,
-    selected: new Set(),
+    selected: [],
   })
   const [savingClients, setSavingClients] = useState(false)
-  const [clientSearch, setClientSearch] = useState("")
   const [resetConfirm, setResetConfirm] = useState<{ open: boolean; id?: string; name?: string }>({ open: false })
   const [resetResult, setResetResult] = useState<{ open: boolean; tempPassword?: string }>({ open: false })
   const [resettingPassword, setResettingPassword] = useState(false)
@@ -117,33 +110,16 @@ export function UsersTable({ data, meta, clients }: UsersTableProps) {
   }
 
   function openClientsDialog(user: UserRow) {
-    setClientSearch("")
-    setClientsDialog({ open: true, userId: user.id, userName: user.name, selected: new Set(user.allowedClients.map((c) => c.id)) })
-  }
-
-  const deferredClientSearch = useDeferredValue(clientSearch)
-  const filteredClients = useMemo(() => {
-    const term = normalizeSearch(deferredClientSearch)
-    if (!term) return clients
-    return clients.filter((client) => normalizeSearch(client.name).includes(term))
-  }, [clients, deferredClientSearch])
-
-  function toggleClient(clientId: string) {
-    setClientsDialog((prev) => {
-      const next = new Set(prev.selected)
-      if (next.has(clientId)) next.delete(clientId)
-      else next.add(clientId)
-      return { ...prev, selected: next }
-    })
+    setClientsDialog({ open: true, userId: user.id, userName: user.name, selected: user.allowedClients.map((c) => c.id) })
   }
 
   async function handleSaveClients() {
     if (!clientsDialog.userId) return
     setSavingClients(true)
-    const result = await setUserClients(clientsDialog.userId, Array.from(clientsDialog.selected))
+    const result = await setUserClients(clientsDialog.userId, clientsDialog.selected)
     if (result.success) {
       toast.success("Clientes atualizados")
-      setClientsDialog({ open: false, selected: new Set() })
+      setClientsDialog({ open: false, selected: [] })
       refresh()
     } else {
       toast.error(result.error || "Erro ao salvar")
@@ -234,13 +210,14 @@ export function UsersTable({ data, meta, clients }: UsersTableProps) {
   const newDialog = (
     <Dialog open={editDialog.open} onOpenChange={(open) => setEditDialog({ open, entity: open ? editDialog.entity : undefined })}>
       <DialogTrigger render={<Button><Plus className="h-4 w-4 mr-2" /> Novo Usuário</Button>} />
-      <DialogContent size="sm">
+      <DialogContent size={canUpdate ? "md" : "sm"}>
         <DialogHeader>
           <DialogTitle>{editDialog.entity ? "Editar Usuário" : "Novo Usuário"}</DialogTitle>
         </DialogHeader>
         <UserForm
           key={editDialog.entity?.id ?? "new"}
           user={editDialog.entity}
+          clients={canUpdate ? clients : undefined}
           onSuccess={() => { setEditDialog({ open: false }); refresh() }}
           onCancel={() => setEditDialog({ open: false })}
         />
@@ -378,55 +355,24 @@ export function UsersTable({ data, meta, clients }: UsersTableProps) {
 
       <Dialog
         open={clientsDialog.open}
-        onOpenChange={(open) => setClientsDialog({ open, selected: open ? clientsDialog.selected : new Set() })}
+        onOpenChange={(open) => setClientsDialog({ ...clientsDialog, open })}
       >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Clientes de {clientsDialog.userName}</DialogTitle>
           </DialogHeader>
-          <div className="shrink-0 space-y-3 border-b p-4">
+          <DialogBody>
             <p className="text-sm text-muted-foreground">
               Selecione os clientes que este usuário pode acessar. Sem clientes selecionados, o usuário não visualiza filtros para backup, contratos, TBCs ou backups de nenhum cliente.
             </p>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={clientSearch}
-                onChange={(e) => setClientSearch(e.target.value)}
-                placeholder="Buscar cliente..."
-                className="pl-7"
-              />
-            </div>
-          </div>
-          <DialogBody>
-            {filteredClients.length === 0 ? (
-              <p className="p-4 text-center text-sm text-muted-foreground">Nenhum cliente encontrado.</p>
-            ) : (
-              <div className="columns-1 gap-2 sm:columns-3">
-                {filteredClients.map((client) => {
-                  const checked = clientsDialog.selected.has(client.id)
-                  return (
-                    <label
-                      key={client.id}
-                      className={cn(
-                        "mb-1.5 flex cursor-pointer break-inside-avoid items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm transition-colors",
-                        checked ? "border-primary bg-primary/10 font-medium" : "border-transparent hover:bg-muted"
-                      )}
-                    >
-                      <Checkbox checked={checked} onCheckedChange={() => toggleClient(client.id)} />
-                      <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: client.color }} />
-                      <span className="truncate" title={client.name}>{client.name}</span>
-                    </label>
-                  )
-                })}
-              </div>
-            )}
+            <ClientAccessPicker
+              clients={clients}
+              value={clientsDialog.selected}
+              onChange={(selected) => setClientsDialog((prev) => ({ ...prev, selected }))}
+            />
           </DialogBody>
           <DialogFooter>
-            <span className="mr-auto self-center text-sm text-muted-foreground">
-              {clientsDialog.selected.size} selecionado{clientsDialog.selected.size === 1 ? "" : "s"}
-            </span>
-            <Button type="button" variant="outline" onClick={() => setClientsDialog({ open: false, selected: new Set() })} disabled={savingClients}>
+            <Button type="button" variant="outline" onClick={() => setClientsDialog({ open: false, selected: [] })} disabled={savingClients}>
               Cancelar
             </Button>
             <Button type="button" onClick={handleSaveClients} disabled={savingClients}>

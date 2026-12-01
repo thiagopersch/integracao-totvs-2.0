@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/shared/page-header"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
 import { getRequestContext } from "@/lib/tenant"
 import { hasPermission } from "@/lib/permissions"
+import { getFirstAllowedRoute } from "@/lib/nav-items"
 import { soapEndpointService } from "@/services/soap-endpoint.service"
 import { tbcService } from "@/services/tbc.service"
 import { clientService } from "@/services/client.service"
@@ -39,7 +40,7 @@ async function ActivityPageBody({ searchParams }: { searchParams: Promise<Record
   const { permissions, organizationId, allowedClientIds } = await getRequestContext()
 
   if (!hasPermission(permissions, "activity_logs", "read")) {
-    redirect("/dashboard")
+    redirect(getFirstAllowedRoute(permissions))
   }
   const canReexecuteSoap = hasPermission(permissions, "soap", "execute")
 

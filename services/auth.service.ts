@@ -53,9 +53,12 @@ async function loadAllowedClientIds(userId: string): Promise<string[]> {
 
 export const authService = {
   async login(input: LoginInput, ip?: string) {
-    const user = await prisma.user.findUnique({
-      where: { email: input.email },
-    });
+    // E-mails are saved in lowercase; the exact lookup first covers older accounts that couldn't be
+    // converted because another one differs only by case (migration normalize_user_emails).
+    const email = input.email.toLowerCase();
+    const user =
+      (await prisma.user.findUnique({ where: { email: input.email } })) ??
+      (input.email === email ? null : await prisma.user.findUnique({ where: { email } }));
 
     if (!user || user.deletedAt) {
       // Still run a bcrypt compare so response time doesn't reveal which e-mails are registered.
@@ -75,7 +78,7 @@ export const authService = {
 
       // Reuses the same in-memory limiter as API rate limiting — fires exactly once, on the
       // Nth failure, not on every attempt after (checkRateLimit flips to `allowed: false` past it).
-      const attempts = await rateLimit(`login-fail:${input.email}`, LOGIN_FAILURE_WINDOW_MS, LOGIN_FAILURE_THRESHOLD);
+      const attempts = await rateLimit(`login-fail:${email}`, LOGIN_FAILURE_WINDOW_MS, LOGIN_FAILURE_THRESHOLD);
       if (attempts.allowed && attempts.remaining === 0) {
         await notificationService.broadcastToRole(
           user.organizationId,
@@ -98,7 +101,18 @@ export const authService = {
       user: toAuthUser(user),
       permissions,
       allowedClientIds,
+      accessStamp: user.updatedAt.getTime(),
     };
+  },
+
+  /**
+   * Changes whenever the user's profile, status, password, roles or client access change
+   * (`users.updated_at`; code that only writes link tables must bump it). One primary-key read,
+   * compared on every request so those changes apply without waiting for the refresh interval.
+   */
+  async getAccessStamp(userId: string) {
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { updatedAt: true } });
+    return user?.updatedAt.getTime() ?? null;
   },
 
   async changePassword(userId: string, currentPassword: string, newPassword: string) {
@@ -121,12 +135,21 @@ export const authService = {
   /** Used by the forced "must change password" flow — no current-password check, since the
    *  user got here precisely because their (temporary) password must not be reused. */
   async completeForcedReset(userId: string, newPassword: string) {
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user || user.deletedAt || !user.status) return { success: false as const, error: "Usuário não encontrado" };
+    // Without the flag this would be a password change with no current-password check.
+    if (!user.changePassword) return { success: false as const, error: "Não há redefinição de senha pendente" };
+    if (await comparePassword(newPassword, user.password)) {
+      return { success: false as const, error: "A nova senha deve ser diferente da senha atual" };
+    }
+
     const hashed = await hashPassword(newPassword);
     await prisma.user.update({
       where: { id: userId },
-      data: { password: hashed, changePassword: false },
+      // Drops every session opened with the temporary password — the caller signs in again.
+      data: { password: hashed, changePassword: false, passwordChangedAt: new Date() },
     });
-    return { success: true };
+    return { success: true as const, email: user.email };
   },
 
   async verifyPassword(userId: string, password: string): Promise<boolean> {
@@ -142,9 +165,9 @@ export const authService = {
   },
 
   /**
-   * Re-reads role/permissions/client access from the DB (one round trip) — called from the `jwt`
-   * callback at most once per SESSION_REFRESH_INTERVAL per session, so an admin granting/revoking a
-   * role, permission or client applies within that interval, no logout required.
+   * Re-reads role/permissions/client access from the DB — called from the `jwt` callback when the
+   * access stamp changes (see getAccessStamp), and at least once per SESSION_REFRESH_INTERVAL as a
+   * safety net, so changes apply without a logout.
    *
    * Returns null (session is dropped) when the user was deleted or deactivated, or when their
    * password was changed/reset after `authenticatedAt` (the session's sign-in time).
@@ -164,6 +187,7 @@ export const authService = {
         themeColor: true,
         deletedAt: true,
         passwordChangedAt: true,
+        updatedAt: true,
         userRoles: {
           select: { role: { select: { rolePermissions: { select: { permission: { select: { resource: true, action: true } } } } } } },
         },
@@ -192,6 +216,7 @@ export const authService = {
       } satisfies AuthUser,
       permissions: Array.from(permissions),
       allowedClientIds: user.allowedClients.map((uc) => uc.clientId),
+      accessStamp: user.updatedAt.getTime(),
     };
   },
 };

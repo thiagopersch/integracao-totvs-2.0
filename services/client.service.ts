@@ -77,7 +77,11 @@ export const clientService = {
       }
     }
     const entity = await clientRepository.create({ ...input, organizationId });
-    await prisma.userClient.create({ data: { userId, clientId: entity.id } });
+    await prisma.$transaction([
+      prisma.userClient.create({ data: { userId, clientId: entity.id } }),
+      // Bumps the access stamp: the creator sees the new client on their next request.
+      prisma.user.update({ where: { id: userId }, data: { updatedAt: new Date() } }),
+    ]);
     return entity;
   },
 

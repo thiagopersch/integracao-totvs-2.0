@@ -23,6 +23,7 @@ const SOFT_DELETED_PARENT: Record<string, string> = {
   DemandRequester: "demand",
   DemandDepartment: "demand",
   DemandDemandType: "demand",
+  ProjectMember: "project",
 };
 
 type CountDelegate = {

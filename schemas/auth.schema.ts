@@ -2,7 +2,8 @@ import { z } from "zod";
 import { passwordSchema } from "@/lib/validators";
 
 export const loginSchema = z.object({
-  email: z.string().email("E-mail inválido"),
+  // Case is handled by authService.login, which still has to match accounts saved in mixed case.
+  email: z.string().trim().email("E-mail inválido"),
   password: z.string().min(6, "Senha deve ter no mínimo 6 caracteres"),
 });
 

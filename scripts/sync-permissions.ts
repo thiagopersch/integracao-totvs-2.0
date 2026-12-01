@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { prisma } from "../lib/prisma";
-import { PERMISSIONS, DEFAULT_ROLE_PERMISSIONS } from "../config/permissions";
+import { PERMISSIONS, DEFAULT_ROLE_PERMISSIONS, SYSTEM_ROLE_NAMES } from "../config/permissions";
 
 /**
  * Safe, idempotent alternative to `prisma/seed.ts` (which wipes the whole database) for
@@ -11,12 +11,6 @@ import { PERMISSIONS, DEFAULT_ROLE_PERMISSIONS } from "../config/permissions";
  *
  * Usage: npx tsx scripts/sync-permissions.ts
  */
-
-const SYSTEM_ROLE_NAMES: Record<keyof typeof DEFAULT_ROLE_PERMISSIONS, string> = {
-  ADMIN: "admin",
-  MANAGER: "manager",
-  USER: "user",
-};
 
 async function main() {
   const existingPermissions = await prisma.permission.findMany({ select: { resource: true, action: true } });

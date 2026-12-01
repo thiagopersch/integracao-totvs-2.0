@@ -7,9 +7,9 @@ import { cacheTag } from "next/cache";
 import { userService } from "@/services/user.service";
 import type { ListParams } from "@/types/common";
 
+/** Not cached: users change their own record (forced reset, name, password) and the edit form saves
+ *  what this list shows — a stale row would put old values back. */
 export async function listUsers(params: ListParams, organizationId: string) {
-  "use cache";
-  cacheTag("users");
   const result = await userService.list(params, organizationId);
   const allowedClientsByUser = await userService.getAllowedClientsForUsers(result.data.map((u) => u.id));
   return {

@@ -193,7 +193,7 @@ export const navGroups: NavGroup[] = [
     label: "Sistema",
     icon: "Settings",
     items: [
-      { href: "/admin/activity", label: "Rastreamento de atividades", icon: "Activity", resource: null },
+      { href: "/admin/activity", label: "Rastreamento de atividades", icon: "Activity", resource: "activity_logs", action: "read" },
       { href: "/admin/settings", label: "Configurações", icon: "Settings", resource: "settings", action: "manage" },
     ],
   },
@@ -218,11 +218,13 @@ export function findNavItemByPathname(pathname: string): NavLeaf | undefined {
   return items.filter((i) => pathname.startsWith(i.href + "/")).sort((a, b) => b.href.length - a.href.length)[0];
 }
 
-/** First nav route this permission set can actually open — used to land a user somewhere
- *  meaningful (e.g. after a forced password reset) instead of assuming `/dashboard`. */
+/** Where to send someone denied a page. Must always be a route this permission set can open —
+ *  redirecting to one it can't (e.g. assuming `/dashboard`) loops forever. */
 export function getFirstAllowedRoute(permissions: string[]): string {
-  const allowed = flattenNavItems().find((item) => !item.resource || hasPermission(permissions, item.resource, item.action || "read"));
-  return allowed?.href ?? "/dashboard";
+  const allowed = flattenNavItems().find(
+    (item) => !item.hidden && item.resource && hasPermission(permissions, item.resource, item.action || "read")
+  );
+  return allowed?.href ?? "/profile";
 }
 
 /** Sidebar groups the user may see ("Conta" lives in the avatar menu). Runs on the server layout. */

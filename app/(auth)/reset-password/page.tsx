@@ -31,13 +31,12 @@ export default function ResetPasswordPage() {
 
     const result = await completeForcedPasswordReset(formData)
 
-    if (result.success) {
+    if (result.redirectTo) {
       toast.success("Senha redefinida com sucesso!")
-      // A full navigation (not router.push) — the Server Action above already mutated this same
-      // user's session-relevant data, and Next's implicit post-action revalidation of this route
-      // races with a soft client-side push, silently swallowing it. A hard navigation sidesteps
-      // that entirely and is a fine trade-off for a once-per-forced-reset page.
-      window.location.assign("redirectTo" in result ? result.redirectTo : "/dashboard")
+      // A full navigation (not router.push) — the Server Action above replaced the session cookie,
+      // and Next's implicit post-action revalidation of this route races with a soft client-side
+      // push, silently swallowing it. A hard navigation sidesteps that entirely.
+      window.location.assign(result.redirectTo)
     } else {
       toast.error("error" in result ? result.error : "Erro ao redefinir senha")
       setLoading(false)

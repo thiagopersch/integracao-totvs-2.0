@@ -164,6 +164,10 @@ function toKey(p: Pick<PermissionDef, "resource" | "action">): string {
   return `${p.resource}:${p.action}`;
 }
 
+/** Name of the system `Role` behind each user profile (`users.role`). Permissions are only ever read
+ *  from `user_roles`, so every user needs the link to its profile's role. */
+export const SYSTEM_ROLE_NAMES = { ADMIN: "admin", MANAGER: "manager", USER: "user" } as const;
+
 export const DEFAULT_ROLE_PERMISSIONS: Record<"ADMIN" | "MANAGER" | "USER", string[]> = {
   ADMIN: PERMISSIONS.map(toKey),
   MANAGER: PERMISSIONS.filter((p) =>

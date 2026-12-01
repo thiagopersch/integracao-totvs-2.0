@@ -15,15 +15,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@/lib/toast"
 import { Loader2 } from "lucide-react"
 import { useState } from "react"
-import type { User } from "@/generated/prisma/client"
+import type { Client, User } from "@/generated/prisma/client"
+import { ClientAccessPicker } from "./client-access-picker"
 
 interface UserFormProps {
-  user?: Omit<User, "password">
+  user?: Omit<User, "password"> & { allowedClients?: { id: string }[] }
+  /** Clients of the organization; omitted when the signed-in user can't release them (users:update). */
+  clients?: Pick<Client, "id" | "name" | "color">[]
   onSuccess: () => void
   onCancel: () => void
 }
 
-export function UserForm({ user, onSuccess, onCancel }: UserFormProps) {
+export function UserForm({ user, clients, onSuccess, onCancel }: UserFormProps) {
   const [loading, setLoading] = useState(false)
 
   const {
@@ -32,21 +35,37 @@ export function UserForm({ user, onSuccess, onCancel }: UserFormProps) {
     handleSubmit,
     setValue,
     reset,
-    formState: { errors },
+    formState: { errors, dirtyFields },
   } = useForm<CreateUserInput>({
     mode: "onChange",
     resolver: zodResolver(user ? updateUserSchema : createUserSchema) as Resolver<CreateUserInput>,
     defaultValues: user
-      ? { name: user.name, email: user.email, role: user.role, status: user.status, changePassword: user.changePassword }
-      : { status: true, role: "USER", changePassword: false },
+      ? {
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          status: user.status,
+          changePassword: user.changePassword,
+          clientIds: user.allowedClients?.map((c) => c.id) ?? [],
+        }
+      : { status: true, role: "USER", changePassword: false, clientIds: [] },
   })
 
   async function onSubmit(data: CreateUserInput) {
     setLoading(true)
     const formData = new FormData()
-    Object.entries(data).forEach(([key, value]) => {
+    const { clientIds, ...fields } = data
+    // The user clears this flag themselves: on edit, send it only if the admin toggled it, so saving
+    // a form opened before their reset doesn't force another one.
+    if (user && !dirtyFields.changePassword) delete fields.changePassword
+    Object.entries(fields).forEach(([key, value]) => {
       if (value !== undefined) formData.append(key, String(value))
     })
+    if (clients) {
+      // The marker tells "none selected" apart from "this form doesn't edit client access".
+      formData.append("clientIdsProvided", "true")
+      clientIds?.forEach((id) => formData.append("clientIds", id))
+    }
 
     const result = user ? await updateUser(user.id, formData) : await createUser(formData)
 
@@ -144,6 +163,21 @@ export function UserForm({ user, onSuccess, onCancel }: UserFormProps) {
             </SelectContent>
           </Select>
         </div>
+        {clients && (
+          <div className="space-y-2">
+            <Label>Clientes liberados</Label>
+            <p className="text-sm text-muted-foreground">
+              O usuário só visualiza dados dos clientes selecionados.
+            </p>
+            <Controller
+              control={control}
+              name="clientIds"
+              render={({ field }) => (
+                <ClientAccessPicker clients={clients} value={field.value ?? []} onChange={field.onChange} />
+              )}
+            />
+          </div>
+        )}
       </DialogBody>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={handleCancel} disabled={loading}>Cancelar</Button>

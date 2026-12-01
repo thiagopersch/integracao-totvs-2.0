@@ -5,7 +5,6 @@ import InitColorSchemeScript from "@mui/material/InitColorSchemeScript";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 import { ThemeProvider } from "@/providers/theme-provider";
-import { SessionProvider } from "@/providers/session-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { InitThemeColorScript } from "@/components/shared/init-theme-color-script";
 
@@ -56,10 +55,8 @@ export default function RootLayout({
         <InitColorSchemeScript attribute="class" defaultMode="system" />
         <InitThemeColorScript />
         <ThemeProvider>
-          <SessionProvider>
-            <Suspense fallback={null}>{children}</Suspense>
-            <Toaster />
-          </SessionProvider>
+          <Suspense fallback={null}>{children}</Suspense>
+          <Toaster />
         </ThemeProvider>
         <SpeedInsights />
       </body>
