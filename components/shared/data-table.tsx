@@ -124,6 +124,8 @@ interface DataTableProps<TData, TValue> {
   filterPanel?: React.ReactNode
   emptyMessage?: string
   onRowClick?: (row: TData) => void
+  /** Highlights rows (tinted background + left accent), e.g. records already stored elsewhere. */
+  isRowHighlighted?: (row: TData) => boolean
   /** Right-click menu of a row: returns a `ContextMenuContent`. */
   rowContextMenu?: (row: TData) => React.ReactNode
   /** Server-driven sort (backend orderBy). */
@@ -352,6 +354,7 @@ export function DataTable<TData, TValue>({
   filterPanel,
   emptyMessage = "Nenhum registro encontrado.",
   onRowClick,
+  isRowHighlighted,
   rowContextMenu,
   sort,
   onSortChange,
@@ -668,7 +671,11 @@ export function DataTable<TData, TValue>({
       disableRowSelectionOnClick
       // Layout
       getRowHeight={() => "auto"}
-      getRowClassName={(p) => (p.row.__detail ? "data-table-detail-row" : onRowClick ? "data-table-clickable-row" : "")}
+      getRowClassName={(p) =>
+        p.row.__detail
+          ? "data-table-detail-row"
+          : [onRowClick ? "data-table-clickable-row" : "", isRowHighlighted?.(p.row.__original) ? "data-table-highlight-row" : ""].filter(Boolean).join(" ")
+      }
       onRowClick={(params, event) => {
         if (params.row.__detail || !onRowClickRef.current) return
         if ((event.target as HTMLElement).closest(INTERACTIVE_SELECTOR)) return
@@ -696,6 +703,11 @@ export function DataTable<TData, TValue>({
         "& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within, & .MuiDataGrid-columnHeader:focus, & .MuiDataGrid-columnHeader:focus-within":
           { outline: "none" },
         "& .data-table-clickable-row": { cursor: "pointer" },
+        "& .data-table-highlight-row": {
+          bgcolor: "rgba(var(--mui-palette-info-mainChannel) / 0.08)",
+          boxShadow: "inset 3px 0 0 var(--mui-palette-info-main)",
+          "&:hover": { bgcolor: "rgba(var(--mui-palette-info-mainChannel) / 0.14)" },
+        },
         "& .data-table-detail-row, & .data-table-detail-row:hover": { bgcolor: "action.hover" },
         // Actions column pinned right (community grid has no column pinning): opaque so scrolled
         // columns pass under it, with a highlighted fill on row hover/selection for the ⋯ button.

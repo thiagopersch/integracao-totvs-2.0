@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { AlertTriangle, Copy, Download, FileText, Loader2 } from "lucide-react"
 import { fetchRubeusLogDetail } from "@/actions/integrations/rubeus-logs"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
@@ -19,6 +19,10 @@ interface LogDetailDialogProps {
   row: RubeusLogRow | null
   credentials: PsCredentials | null
   onOpenChange: (open: boolean) => void
+  /** Detail already stored for the client — shown without calling Rubeus (no cookie needed). */
+  storedDetail?: RubeusLogDetail | null
+  /** Called with a freshly fetched detail (e.g. to store it for the client). */
+  onDetailLoaded?: (detail: RubeusLogDetail) => void
 }
 
 type DetailState = { status: "loading" } | { status: "error"; error: string } | { status: "done"; log: RubeusLogDetail }
@@ -104,29 +108,43 @@ function PayloadSection({ value, label, fileLabel, fileName }: { value: string |
 }
 
 /** "Log {id}" dialog: identification, log data and the sent/returned payloads (formatted or as a .txt download). */
-export function LogDetailDialog({ row, credentials, onOpenChange }: LogDetailDialogProps) {
+export function LogDetailDialog({ row, credentials, onOpenChange, storedDetail, onDetailLoaded }: LogDetailDialogProps) {
   // Result tagged with the log it belongs to: a different (or no) id means the clicked log is still loading.
   const [fetched, setFetched] = useState<{ id: number; state: DetailState } | null>(null)
 
+  const hasStored = !!row && storedDetail?.id === row.id
+  const loadedRef = useRef(onDetailLoaded)
   useEffect(() => {
-    if (!row?.categories_id || !credentials) return
+    loadedRef.current = onDetailLoaded
+  })
+
+  useEffect(() => {
+    if (!row?.categories_id || !credentials || hasStored) return
     let cancelled = false
     const id = row.id
     fetchRubeusLogDetail({ credentials, categoriesId: row.categories_id, id })
-      .then((res) => !cancelled && setFetched({ id, state: res.success ? { status: "done", log: res.log } : { status: "error", error: res.error } }))
+      .then((res) => {
+        if (cancelled) return
+        setFetched({ id, state: res.success ? { status: "done", log: res.log } : { status: "error", error: res.error } })
+        if (res.success) loadedRef.current?.(res.log)
+      })
       .catch((e: Error) => !cancelled && setFetched({ id, state: { status: "error", error: e.message } }))
     return () => {
       cancelled = true
     }
-  }, [row, credentials])
+  }, [row, credentials, hasStored])
 
   const state: DetailState = !row
     ? { status: "loading" }
-    : !row.categories_id
-      ? { status: "error", error: "Este log não informa a categoria — não é possível abrir os detalhes." }
-      : fetched?.id === row.id
-        ? fetched.state
-        : { status: "loading" }
+    : hasStored
+      ? { status: "done", log: storedDetail! }
+      : !row.categories_id
+        ? { status: "error", error: "Este log não informa a categoria — não é possível abrir os detalhes." }
+        : !credentials
+          ? { status: "error", error: "O detalhe deste log ainda não foi salvo — busque os logs com o cookie da sessão para carregá-lo." }
+          : fetched?.id === row.id
+            ? fetched.state
+            : { status: "loading" }
   const log = state.status === "done" ? state.log : null
 
   return (

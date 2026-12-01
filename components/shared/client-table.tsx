@@ -28,7 +28,7 @@ import type { PaginationMeta } from "@/types/common"
 import { zodResolver } from "@hookform/resolvers/zod"
 import type { Client } from "@/generated/prisma/client"
 import type { ColumnDef } from "@tanstack/react-table"
-import { History, Loader2, Pencil, Plus, Star } from "lucide-react"
+import { History, Loader2, Pencil, Plus, ScrollText, Star } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { useMemo, useRef, useState } from "react"
@@ -71,6 +71,7 @@ export function ClientTable({ data, meta }: ClientTableProps) {
   const canUpdate = useHasPermission("clients", "update")
   const canDelete = useHasPermission("clients", "delete")
   const router = useRouter()
+  const canViewLogs = useHasPermission("ps_log_analysis", "execute")
   const [loading, setLoading] = useState(false)
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "")
   const [favoriteFilter, setFavoriteFilter] = useState(searchParams.get("favorite") || "")
@@ -230,9 +231,16 @@ export function ClientTable({ data, meta }: ClientTableProps) {
         onToggleStatus={canUpdate ? () => handleToggleStatus(row.original.id, row.original.status) : undefined}
         isActive={row.original.status}
         extraItems={
-          <DropdownMenuItem onClick={() => router.push(`/registry/clients/${row.original.id}/history`)}>
-            <History className="mr-2 h-4 w-4" /> Histórico de gerações
-          </DropdownMenuItem>
+          <>
+            <DropdownMenuItem onClick={() => router.push(`/registry/clients/${row.original.id}/history`)}>
+              <History className="mr-2 h-4 w-4" /> Histórico de gerações
+            </DropdownMenuItem>
+            {canViewLogs && (
+              <DropdownMenuItem onClick={() => router.push(`/registry/clients/${row.original.id}/logs`)}>
+                <ScrollText className="mr-2 h-4 w-4" /> Logs Inscrições e matrículas
+              </DropdownMenuItem>
+            )}
+          </>
         }
       />
     ),
@@ -240,7 +248,7 @@ export function ClientTable({ data, meta }: ClientTableProps) {
     // Always present: the per-client pages (history, logs, contracts) are available to readers too.
     columns.push(actionsColumn)
     return columns
-  }, [canUpdate, canDelete, setEditDialog, setDeleteDialog, handleToggleStatus, router])
+  }, [canUpdate, canDelete, setEditDialog, setDeleteDialog, handleToggleStatus, router, canViewLogs])
 
   const newDialog = (
     <Dialog

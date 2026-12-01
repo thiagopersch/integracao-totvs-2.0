@@ -1,15 +1,18 @@
 "use client"
 
 import { useMemo, useRef, useState, useSyncExternalStore } from "react"
-import type { ColumnDef } from "@tanstack/react-table"
 import { format } from "date-fns"
-import { AlertTriangle, ClipboardCopy, Loader2, ScrollText, Search } from "lucide-react"
+import { AlertTriangle, ClipboardCopy, Database, Loader2, RefreshCw, ScrollText, Search } from "lucide-react"
+import Chip from "@mui/material/Chip"
 import { fetchLogPortals, fetchLogProcesses, searchRubeusLogs } from "@/actions/integrations/rubeus-logs"
 import { CredentialsFields } from "@/components/ps-docs/credentials-fields"
 import { LogDetailDialog } from "@/components/rubeus-logs/log-detail-dialog"
+import { buildLogColumns } from "@/components/rubeus-logs/log-columns"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { listStoredLogs, saveStoredLogDetail, storeSearchedLogs, syncStoredLogs } from "@/actions/rubeus-log-store"
+import type { StoredLogStatus } from "@/lib/rubeus-logs/stored"
 import { LogExportDialog, type LogExportTarget } from "@/components/rubeus-logs/log-export-dialog"
 import { DataTable } from "@/components/shared/data-table"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Combobox } from "@/components/ui/combobox"
@@ -23,13 +26,8 @@ import { slugify } from "@/lib/ps-docs/download-utils"
 import { streamLogDetails } from "@/lib/rubeus-logs/details-stream"
 import {
   buildLogExport,
-  dash,
-  durationSeconds,
-  formatDurationSeconds,
-  formatLogDate,
   isErrorLog,
   exportValueText,
-  logTypeLabel,
   needsLogDetails,
   toTsv,
   type LogExportFieldKey,
@@ -104,6 +102,15 @@ function LogAnalysisPage() {
   const [typeFilter, setTypeFilter] = useState("")
   const [selected, setSelected] = useState<RubeusLogRow | null>(null)
 
+  // Logs stored for the client: the search saves the new ones; logs already stored are highlighted
+  // and, when Rubeus returns them changed, synced only on the user's confirmation.
+  const [source, setSource] = useState<"api" | "db">("api")
+  const [storedStatus, setStoredStatus] = useState<Record<number, StoredLogStatus>>({})
+  const [storedDetails, setStoredDetails] = useState<Map<number, RubeusLogDetail>>(() => new Map())
+  const [syncTarget, setSyncTarget] = useState<RubeusLogRow[] | null>(null)
+  const [syncing, setSyncing] = useState(false)
+  const [loadingDb, setLoadingDb] = useState(false)
+
   // Export: field picker dialog (fresh `key` per opening) + `log-show` cache of the current search.
   const [exportTarget, setExportTarget] = useState<LogExportTarget | null>(null)
   const [exportKey, setExportKey] = useState(0)
@@ -167,6 +174,72 @@ function LogAnalysisPage() {
     detailsCache.current = new Map()
   })
 
+  /** Saves the searched logs the client doesn't have yet and marks which ones were already stored. */
+  async function storeLogs(rows: RubeusLogRow[]) {
+    const res = await storeSearchedLogs({ clientId: history.clientId, logs: rows })
+    if (!res.success) return void toast.error(`Não foi possível salvar os logs no cliente: ${res.error}`)
+    setStoredStatus(res.status)
+    const values = Object.values(res.status)
+    const created = values.filter((v) => v === "new").length
+    const changed = values.filter((v) => v === "changed").length
+    const existing = values.length - created
+    toast.success(
+      `${created} log(s) novo(s) salvo(s) no cliente` +
+        (existing ? ` · ${existing} já existia(m) (destacados)` : "") +
+        (changed ? ` · ${changed} com diferenças — use "Sincronizar"` : "")
+    )
+  }
+
+  async function confirmSync() {
+    if (!syncTarget) return
+    setSyncing(true)
+    const res = await syncStoredLogs({ clientId: history.clientId, logs: syncTarget })
+    setSyncing(false)
+    if (!res.success) return void toast.error(res.error)
+    setStoredStatus((prev) => ({ ...prev, ...Object.fromEntries(syncTarget.map((r) => [r.id, "same" as const])) }))
+    toast.success(`${res.count} log(s) sincronizado(s) no cliente`)
+    setSyncTarget(null)
+  }
+
+  /** "Buscar do banco": the client's stored logs with the current filters — no cookie needed. */
+  async function searchStored() {
+    if (!history.requireClient()) return
+    const portal = portals?.find((p) => String(p.id) === portalId) ?? null
+    const process = processes?.find((p) => String(p.id) === processId) ?? null
+    const from = range?.from ? format(range.from, "yyyy-MM-dd") : undefined
+    const to = range?.from ? format(range.to ?? range.from, "yyyy-MM-dd") : undefined
+    setLoadingDb(true)
+    setSearchError(null)
+    try {
+      const res = await listStoredLogs({
+        clientId: history.clientId,
+        filter: {
+          portalId: portal?.id,
+          selectiveProcessId: process?.id,
+          from,
+          to,
+          type: type === "all" ? undefined : type,
+          minDurationMs: minDuration > 0 ? minDuration * 1000 : undefined,
+        },
+      })
+      if (!res.success) return void toast.error(res.error)
+      const rows = res.logs.map((l) => l.row)
+      setLogs(rows)
+      setCategories(res.categories.map((c) => ({ id: Number(c.id), title: c.title })))
+      setSearched({ portal: portal ?? { id: 0, title: "Todos os portais (salvos)" }, process, from, to, type, minDuration })
+      setSource("db")
+      setStoredStatus({})
+      const details = new Map(res.logs.flatMap((l) => (l.detail ? [[l.row.id, l.detail] as const] : [])))
+      setStoredDetails(details)
+      detailsCache.current = new Map(details)
+      setCategoryFilter("")
+      setTypeFilter("")
+      toast[rows.length ? "success" : "info"](rows.length ? `${rows.length} log(s) salvo(s) no cliente` : "Nenhum log salvo no cliente para estes filtros")
+    } finally {
+      setLoadingDb(false)
+    }
+  }
+
   async function search() {
     const portal = portals?.find((p) => String(p.id) === portalId)
     if (!cookieReady) return void toast.error("Cole o cookie completo da sessão do portal admin")
@@ -200,6 +273,10 @@ function LogAnalysisPage() {
       detailsCache.current = new Map()
       setCategoryFilter("")
       setTypeFilter("")
+      setSource("api")
+      setStoredStatus({})
+      setStoredDetails(new Map())
+      if (res.logs.length > 0) void storeLogs(res.logs)
       if (res.logs.length === 0) toast.info("Nenhum log encontrado para os filtros informados")
       else
         void history.save(`${searchSummary({ portal, process, from, to, type, minDuration })} (${res.logs.length} log${res.logs.length === 1 ? "" : "s"})`, { portal, process, from, to, type, minDuration }, {
@@ -319,70 +396,40 @@ function LogAnalysisPage() {
     }
   }
 
-  const columns = useMemo<ColumnDef<RubeusLogRow>[]>(
-    () => [
-      { accessorKey: "id", header: "ID", meta: { width: 110 } },
+  const changedLogs = useMemo(() => logs.filter((l) => storedStatus[l.id] === "changed"), [logs, storedStatus])
+  const columns = useMemo(() => {
+    if (source !== "api" || Object.keys(storedStatus).length === 0) return buildLogColumns(portalFallback)
+    const label: Record<StoredLogStatus, string> = { new: "Novo", same: "Já salvo", changed: "Diferente" }
+    return buildLogColumns(portalFallback, [
       {
-        id: "tipo",
-        accessorFn: (r) => logTypeLabel(r.log_type_id),
-        header: "Tipo",
-        meta: { width: 90, exportValue: (r) => logTypeLabel(r.log_type_id) },
-        cell: ({ row }) => (
-          <Badge variant={isErrorLog(row.original.log_type_id) ? "destructive" : "secondary"}>{logTypeLabel(row.original.log_type_id)}</Badge>
-        ),
+        id: "cadastro",
+        header: "Cadastro",
+        accessorFn: (r: RubeusLogRow) => (storedStatus[r.id] ? label[storedStatus[r.id]] : "-"),
+        meta: { width: 220, exportValue: (r: RubeusLogRow) => (storedStatus[r.id] ? label[storedStatus[r.id]] : "-") },
+        cell: ({ row }) => {
+          const st = storedStatus[row.original.id]
+          if (!st) return "-"
+          return (
+            <span className="flex items-center gap-1.5">
+              <Chip size="small" variant={st === "new" ? "outlined" : "filled"} color={st === "new" ? "success" : st === "same" ? "info" : "warning"} label={label[st]} />
+              {st === "changed" && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setSyncTarget([row.original])
+                  }}
+                >
+                  <RefreshCw className="size-3.5" /> Sincronizar
+                </Button>
+              )}
+            </span>
+          )
+        },
       },
-      {
-        accessorKey: "created_at",
-        header: "Criado em",
-        meta: { width: 170, exportValue: (r) => formatLogDate(r.created_at) },
-        cell: ({ row }) => formatLogDate(row.original.created_at),
-      },
-      {
-        accessorKey: "categories_title",
-        header: "Categoria",
-        meta: { minWidth: 180, exportValue: (r) => dash(r.categories_title) },
-        cell: ({ row }) => dash(row.original.categories_title),
-      },
-      {
-        accessorKey: "description",
-        header: "Descrição",
-        meta: { minWidth: 200, exportValue: (r) => dash(r.description) },
-        cell: ({ row }) => dash(row.original.description),
-      },
-      {
-        id: "portal",
-        accessorFn: (r) => r.portal_title || portalFallback,
-        header: "Portal",
-        meta: { minWidth: 180, exportValue: (r) => dash(r.portal_title || portalFallback) },
-        cell: ({ row }) => dash(row.original.portal_title || portalFallback),
-      },
-      {
-        accessorKey: "selective_process_title",
-        header: "Processo seletivo",
-        meta: { minWidth: 200, exportValue: (r) => dash(r.selective_process_title) },
-        cell: ({ row }) =>
-          row.original.selective_process_title ? (
-            <span title={row.original.selective_process_id ? `ID ${row.original.selective_process_id}` : undefined}>{row.original.selective_process_title}</span>
-          ) : (
-            "-"
-          ),
-      },
-      {
-        accessorKey: "person_name",
-        header: "Pessoa",
-        meta: { minWidth: 180, exportValue: (r) => dash(r.person_name) },
-        cell: ({ row }) => dash(row.original.person_name),
-      },
-      {
-        id: "duracao",
-        accessorFn: (r) => durationSeconds(r.duration) ?? -1,
-        header: "Duração",
-        meta: { width: 140, align: "right", exportValue: (r) => durationSeconds(r.duration) ?? "-" },
-        cell: ({ row }) => formatDurationSeconds(row.original.duration),
-      },
-    ],
-    [portalFallback]
-  )
+    ])
+  }, [portalFallback, source, storedStatus])
 
   const filterPanel = (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -511,9 +558,14 @@ function LogAnalysisPage() {
                 aria-label="Duração mínima em segundos"
               />
             </div>
-            <Button onClick={search} disabled={searching || !cookieReady || !portalId}>
-              {searching ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} Buscar logs
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={search} disabled={searching || loadingDb || !cookieReady || !portalId}>
+                {searching ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} Buscar logs
+              </Button>
+              <Button variant="outline" onClick={() => void searchStored()} disabled={searching || loadingDb} title="Busca os logs já salvos no cliente (sem consultar o Rubeus)">
+                {loadingDb ? <Loader2 className="size-4 animate-spin" /> : <Database className="size-4" />} Buscar do banco
+              </Button>
+            </div>
           </div>
 
           {searchError && (
@@ -550,6 +602,14 @@ function LogAnalysisPage() {
               pageSize={25}
               filterPanel={filterPanel}
               onRowClick={setSelected}
+              isRowHighlighted={(r) => source === "api" && (storedStatus[r.id] === "same" || storedStatus[r.id] === "changed")}
+              toolbarActions={
+                source === "api" && changedLogs.length > 1 ? (
+                  <Button variant="outline" onClick={() => setSyncTarget(changedLogs)}>
+                    <RefreshCw className="size-4" /> Sincronizar todos ({changedLogs.length})
+                  </Button>
+                ) : undefined
+              }
               onExport={(format) => {
                 if (searching || noRows) return void toast.info("Nenhum log para exportar")
                 openExport(format)
@@ -578,7 +638,26 @@ function LogAnalysisPage() {
         onConfirm={(keys) => void confirmExport(keys)}
         onCancel={closeExport}
       />
-      <LogDetailDialog row={selected} credentials={searchCredentials} onOpenChange={(open) => !open && setSelected(null)} />
+      <LogDetailDialog
+        row={selected}
+        credentials={source === "api" ? searchCredentials : null}
+        storedDetail={selected ? (storedDetails.get(selected.id) ?? null) : null}
+        onDetailLoaded={(detail) => {
+          detailsCache.current.set(detail.id, detail)
+          setStoredDetails((prev) => new Map(prev).set(detail.id, detail))
+          if (history.clientId && storedStatus[detail.id]) void saveStoredLogDetail({ clientId: history.clientId, detail })
+        }}
+        onOpenChange={(open) => !open && setSelected(null)}
+      />
+      <ConfirmDialog
+        open={!!syncTarget}
+        onOpenChange={(open) => !open && setSyncTarget(null)}
+        title={syncTarget && syncTarget.length > 1 ? `Sincronizar ${syncTarget.length} logs?` : `Sincronizar o log ${syncTarget?.[0]?.id ?? ""}?`}
+        description="O registro salvo no cliente será substituído pelo que o Rubeus retornou agora nesta busca."
+        confirmLabel="Sincronizar"
+        loading={syncing}
+        onConfirm={() => void confirmSync()}
+      />
     </div>
   )
 }

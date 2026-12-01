@@ -179,6 +179,7 @@ model Organization {
   messageTemplates       MessageTemplate[]
   fichaAutomationRuns    FichaAutomationRun[]
   rubeusGenerations      RubeusGeneration[]
+  rubeusLogs             RubeusLog[]
   mapeadorProjetos       MapeadorProjeto[]
   mapeadorTemas          MapeadorTema[]
   mapeadorTemplates      MapeadorTemplateProjeto[]
@@ -358,6 +359,7 @@ model Client {
   requesterClients  RequesterClient[]
   departmentClients DepartmentClient[]
   rubeusGenerations RubeusGeneration[]
+  rubeusLogs        RubeusLog[]
 
   @@unique([organizationId, linkCrm])
   @@map("clients")
@@ -2088,4 +2090,37 @@ model RubeusGeneration {
   @@index([clientId, tool, createdAt])
   @@index([organizationId])
   @@map("rubeus_generations")
+}
+
+/// Rubeus "Inscrições e matrículas" log stored for a client (Análise de logs). One row per Rubeus
+/// log id and client; a later search never overwrites it silently — the user syncs it explicitly.
+model RubeusLog {
+  id                 String    @id @default(uuid())
+  organizationId     String    @map("organization_id")
+  clientId           String    @map("client_id")
+  rubeusLogId        Int       @map("rubeus_log_id")
+  portalId           Int?      @map("portal_id")
+  portalTitle        String?   @map("portal_title")
+  selectiveProcessId Int?      @map("selective_process_id")
+  categoriesId       String?   @map("categories_id")
+  categoriesTitle    String?   @map("categories_title")
+  logTypeId          Int?      @map("log_type_id")
+  duration           Int?
+  description        String?
+  personName         String?   @map("person_name")
+  createdAtRubeus    DateTime? @map("created_at_rubeus")
+  /// The log row exactly as Rubeus returned it (`RubeusLogRow`).
+  row                Json
+  /// `log-show` payload (`RubeusLogDetail`), saved when the detail was opened/exported.
+  detail             Json?
+  syncedAt           DateTime  @default(now()) @map("synced_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  client       Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, rubeusLogId])
+  @@index([clientId, createdAtRubeus])
+  @@index([organizationId])
+  @@map("rubeus_logs")
 }
