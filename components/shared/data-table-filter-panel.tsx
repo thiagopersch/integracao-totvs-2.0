@@ -50,11 +50,12 @@ export function DataTableFilterPanel({ children, onApply, onClear, singleColumn 
         {/* Filters are secondary controls: keep them outlined (forms elsewhere are filled). */}
         <InputVariantProvider value="outlined">{children}</InputVariantProvider>
       </div>
-      <div className="flex items-center justify-end gap-2">
-        <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={onClear}>
+      {/* Below 768px: full width, stacked with "Filtrar" on top. */}
+      <div className="flex flex-col-reverse items-stretch gap-2 md:flex-row md:items-center md:justify-end">
+        <Button type="button" variant="ghost" className="w-full text-destructive hover:text-destructive md:w-auto" onClick={onClear}>
           Limpar
         </Button>
-        <Button type="button" variant="default" onClick={onApply}>
+        <Button type="button" variant="default" className="w-full md:w-auto" onClick={onApply}>
           Filtrar
         </Button>
       </div>

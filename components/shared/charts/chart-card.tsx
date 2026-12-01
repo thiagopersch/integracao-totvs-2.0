@@ -31,6 +31,8 @@ export interface ChartCardProps {
   emptyMessage?: string
   height?: number
   valueFormatter?: (value: number) => string
+  /** Extra content under the hovered category's values (bar and line charts). */
+  tooltipDetails?: MultiTypeChartProps["tooltipDetails"]
   /** Data depends on the selected period and a new one is loading. */
   pending?: boolean
 }
@@ -51,6 +53,7 @@ export function ChartCard({
   emptyMessage,
   height,
   valueFormatter,
+  tooltipDetails,
   pending = false,
 }: ChartCardProps) {
   return (
@@ -80,6 +83,7 @@ export function ChartCard({
             emptyMessage={emptyMessage}
             height={height ?? 260}
             valueFormatter={valueFormatter}
+            tooltipDetails={tooltipDetails}
           />
         </CardContent>
       </Card>

@@ -4,6 +4,7 @@ import { useState } from "react"
 import { FileCode, Import, Loader2, Pencil, Plus, Trash2 } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { Button } from "@/components/ui/button"
+import { DialogPresence } from "@/components/ui/dialog-motion"
 import { Combobox } from "@/components/ui/combobox"
 import { Input } from "@/components/ui/input"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -206,20 +207,22 @@ export function ChecklistSelector({
         </DialogContent>
       </Dialog>
 
-      {importOpen && active && (
-        <ImportChecklistDialog
-          target={active}
-          onOpenChange={setImportOpen}
-          onImported={(checklist, source) => {
-            setImportOpen(false)
-            onImported(checklist, source)
-          }}
-        />
-      )}
+      <DialogPresence open={!!(importOpen && active)}>
+        {importOpen && active && (
+          <ImportChecklistDialog
+            target={active}
+            onOpenChange={setImportOpen}
+            onImported={(checklist, source) => {
+              setImportOpen(false)
+              onImported(checklist, source)
+            }}
+          />
+        )}
+      </DialogPresence>
 
-      {sqlOpen && active && (
-        <ChecklistSqlDialog tbcId={tbcId} checklist={active} context={sqlContext} onOpenChange={setSqlOpen} />
-      )}
+      <DialogPresence open={!!(sqlOpen && active)}>
+        {sqlOpen && active && <ChecklistSqlDialog tbcId={tbcId} checklist={active} context={sqlContext} onOpenChange={setSqlOpen} />}
+      </DialogPresence>
 
       <ConfirmDialog
         open={confirmDelete}

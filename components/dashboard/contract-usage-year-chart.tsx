@@ -9,7 +9,7 @@ import type { ChartKind, ChartSeries } from "@/components/shared/charts/chart-ty
 import { Combobox } from "@/components/ui/combobox"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { formatNumber } from "@/utils/format"
-import type { YearlyUsageRow } from "@/services/dashboard-client-usage.service"
+import type { ClientMonthUsage, YearlyUsageRow } from "@/services/dashboard-client-usage.service"
 
 const PERCENT_SERIES: ChartSeries[] = [{ key: "percentual", name: "% do contrato consumido", color: "var(--chart-2)" }]
 const HOURS_SERIES: ChartSeries[] = [
@@ -29,14 +29,49 @@ export function loadOptions() {
 
 const ALL = "all"
 
+/** The tooltip follows the pointer and can't be scrolled, so very long months are summarized. */
+const TOOLTIP_CLIENTS = 10
+
+const decimal = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 2 })
+/** One decimal, like the chart's own values. */
+const percentage = (value: number) => `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`
+
+/** Tooltip detail of a month: each client's consumption and the analysts who logged its hours. */
+function MonthBreakdown({ clients }: { clients: ClientMonthUsage[] }) {
+  if (clients.length === 0) return <p className="border-t px-3 py-2 text-xs text-muted-foreground">Sem demandas nem contrato no mês.</p>
+  const hidden = clients.length - TOOLTIP_CLIENTS
+  return (
+    <div className="space-y-2 border-t px-3 py-2 text-xs">
+      {clients.slice(0, TOOLTIP_CLIENTS).map((c) => (
+        <div key={c.client}>
+          <p className="flex items-center gap-2 font-medium">
+            <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
+            <span className="truncate">{c.client}</span>
+            <span className="ml-auto shrink-0 pl-3 tabular-nums">
+              {c.contrato > 0 ? `${decimal(c.horas)}h de ${decimal(c.contrato)}h · ${percentage(c.percentual)}` : `${decimal(c.horas)}h · sem contrato`}
+            </span>
+          </p>
+          {c.analysts.map((a) => (
+            <p key={a.name} className="flex gap-2 pl-4 text-muted-foreground">
+              <span className="truncate">{a.name}</span>
+              <span className="ml-auto shrink-0 pl-3 tabular-nums">{decimal(a.horas)}h</span>
+            </p>
+          ))}
+        </div>
+      ))}
+      {hidden > 0 && <p className="text-muted-foreground">e mais {hidden} cliente(s)</p>}
+    </div>
+  )
+}
+
 /**
  * Month-by-month contract consumption in a year (the period's month is ignored): demand hours ÷
- * (contract fixed hours + extra hours). Demandas tab: one client at a time. `withAnalyst`
- * (Analistas tab) adds an analyst picker, and both pickers offer "Todos" (the default).
+ * (contract fixed hours + extra hours). The client picker defaults to "Todos"; `withAnalyst`
+ * (Analistas tab) adds an analyst picker. The tooltip lists the month's clients and analysts.
  */
 export function ContractUsageYearChart({ year, withAnalyst = false }: { year: number; withAnalyst?: boolean }) {
   const [options, setOptions] = useState<DashboardUsageOptions | null>(null)
-  const [clientId, setClientId] = useState(withAnalyst ? ALL : "")
+  const [clientId, setClientId] = useState(ALL)
   const [analystId, setAnalystId] = useState(ALL)
   const [rows, setRows] = useState<YearlyUsageRow[] | null>(null)
   const [loadedKey, setLoadedKey] = useState("")
@@ -46,11 +81,7 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
   useEffect(() => {
     let alive = true
     loadOptions()
-      .then((o) => {
-        if (!alive) return
-        setOptions(o)
-        setClientId((current) => current || o.clients[0]?.id || "")
-      })
+      .then((o) => alive && setOptions(o))
       .catch(() => alive && setOptions({ clients: [], analysts: [] }))
     return () => {
       alive = false
@@ -59,7 +90,6 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
 
   const key = `${clientId}|${year}|${withAnalyst ? analystId : ""}`
   useEffect(() => {
-    if (!clientId) return
     let alive = true
     getClientYearlyUsage({ clientId, year, analystId: withAnalyst && analystId !== ALL ? analystId : null })
       .then((data) => {
@@ -79,9 +109,11 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
     return { horas, contrato, pct: contrato > 0 ? (horas / contrato) * 100 : 0 }
   }, [rows])
 
+  const chartRows = useMemo(() => (rows ?? []).map((r) => ({ month: r.month, horas: r.horas, contrato: r.contrato, percentual: r.percentual })), [rows])
+
   const clientName = clientId === ALL ? "Todos os clientes" : (options?.clients.find((c) => c.id === clientId)?.name ?? "cliente")
   const analystName = analystId === ALL ? "Todos os analistas" : options?.analysts.find((a) => a.id === analystId)?.name
-  const clientItems = [...(withAnalyst ? [{ value: ALL, label: "Todos os clientes" }] : []), ...(options?.clients ?? []).map((c) => ({ value: c.id, label: c.name }))]
+  const clientItems = [{ value: ALL, label: "Todos os clientes" }, ...(options?.clients ?? []).map((c) => ({ value: c.id, label: c.name }))]
   const analystItems = [{ value: ALL, label: "Todos os analistas" }, ...(options?.analysts ?? []).map((a) => ({ value: a.id, label: a.name }))]
   const title = `Consumo do contrato em ${year} — ${clientName}${withAnalyst && analystName ? ` · ${analystName}` : ""} (${formatNumber(Math.round(totals.horas * 10) / 10)}h de ${formatNumber(Math.round(totals.contrato * 10) / 10)}h · ${totals.pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)`
 
@@ -91,7 +123,7 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
         <Field className="w-full sm:w-72">
           <FieldLabel>Cliente</FieldLabel>
           {/* Clearing the field goes back to "Todos" where that option exists. */}
-          <Combobox items={clientItems} value={clientId} onValueChange={(v) => setClientId(v || (withAnalyst ? ALL : ""))} placeholder="Selecione o cliente" disabled={!options} />
+          <Combobox items={clientItems} value={clientId} onValueChange={(v) => setClientId(v || ALL)} placeholder="Selecione o cliente" disabled={!options} />
         </Field>
         {withAnalyst && (
           <Field className="w-full sm:w-72">
@@ -107,7 +139,8 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
       <ChartCard
         pending={!rows || loadedKey !== key}
         title={title}
-        data={rows ?? []}
+        data={chartRows}
+        tooltipDetails={(index) => <MonthBreakdown clients={rows?.[index]?.breakdown ?? []} />}
         nameKey="month"
         series={measure === "percent" ? PERCENT_SERIES : HOURS_SERIES}
         kind={kind}

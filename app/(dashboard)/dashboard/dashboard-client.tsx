@@ -483,7 +483,7 @@ export function DashboardClient({
             valueFormatter={(v) => `${formatNumber(v)}h`}
           />
 
-          {/* Whole year of one client (the period's month is ignored). */}
+          {/* Whole year, all clients or one (the period's month is ignored). */}
           <ContractUsageYearChart year={period?.year ?? new Date().getFullYear()} />
 
           <div className="grid gap-4 md:grid-cols-2">

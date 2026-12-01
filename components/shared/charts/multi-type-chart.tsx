@@ -1,6 +1,8 @@
 "use client";
 
+import { createContext, useContext } from "react";
 import { BarChart } from "@mui/x-charts/BarChart";
+import { ChartsTooltipContainer, useAxesTooltip } from "@mui/x-charts/ChartsTooltip";
 import { LineChart } from "@mui/x-charts/LineChart";
 import { PieChart } from "@mui/x-charts/PieChart";
 import { shadeColor } from "@/lib/colors";
@@ -43,6 +45,40 @@ export interface MultiTypeChartProps {
   emptyMessage?: string;
   height?: number;
   valueFormatter?: (value: number) => string;
+  /** Extra content under the hovered category's values (bar and line charts). */
+  tooltipDetails?: (dataIndex: number) => React.ReactNode;
+}
+
+const TooltipDetailsContext = createContext<MultiTypeChartProps["tooltipDetails"]>(undefined);
+
+/** The axis tooltip (category and series values) followed by the chart's `tooltipDetails`. */
+function DetailedAxisTooltip() {
+  return (
+    <ChartsTooltipContainer trigger="axis">
+      <DetailedAxisTooltipContent />
+    </ChartsTooltipContainer>
+  );
+}
+
+function DetailedAxisTooltipContent() {
+  const details = useContext(TooltipDetailsContext);
+  const axis = useAxesTooltip()?.[0];
+  if (!axis) return null;
+  return (
+    <div className="pointer-events-none min-w-56 max-w-sm overflow-hidden rounded-lg border bg-popover text-sm text-popover-foreground shadow-lg">
+      <p className="border-b px-3 py-1.5 font-medium">{axis.axisFormattedValue}</p>
+      <div className="space-y-1 px-3 py-2">
+        {axis.seriesItems.map((item) => (
+          <p key={String(item.seriesId)} className="flex items-center gap-2">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ backgroundColor: item.color }} />
+            <span className="text-muted-foreground">{item.formattedLabel}</span>
+            <span className="ml-auto pl-3 font-medium tabular-nums">{item.formattedValue}</span>
+          </p>
+        ))}
+      </div>
+      {details?.(axis.dataIndex)}
+    </div>
+  );
 }
 
 function truncateLabel(value: string, max = 16) {
@@ -84,6 +120,7 @@ export function MultiTypeChart({
   emptyMessage = "Nenhum dado disponível",
   height = 260,
   valueFormatter = (v) => String(v),
+  tooltipDetails,
 }: MultiTypeChartProps) {
   // Narrower category axis on phones so horizontal bars keep room to render.
   const narrow = useMediaQuery("(max-width: 639px)");
@@ -99,9 +136,13 @@ export function MultiTypeChart({
   const formatValue = (value: number | null) => (value == null ? "" : valueFormatter(Number(value)));
   const hideLegend = series.length <= 1;
 
+  const tooltipSlots = tooltipDetails ? { tooltip: DetailedAxisTooltip } : undefined;
+  const withDetails = (chart: React.ReactElement) => <TooltipDetailsContext.Provider value={tooltipDetails}>{chart}</TooltipDetailsContext.Provider>;
+
   if (kind === "line") {
-    return (
+    return withDetails(
       <LineChart
+        slots={tooltipSlots}
         height={height}
         grid={{ horizontal: true }}
         sx={axisSx}
@@ -129,8 +170,9 @@ export function MultiTypeChart({
       categoryGapRatio: 0.35,
     };
     const valueAxis = { tickMinStep: 1 };
-    return (
+    return withDetails(
       <BarChart
+        slots={tooltipSlots}
         height={height}
         layout={isHorizontal ? "horizontal" : "vertical"}
         grid={isHorizontal ? { vertical: true } : { horizontal: true }}

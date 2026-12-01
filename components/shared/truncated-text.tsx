@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
@@ -14,31 +14,37 @@ interface TruncatedTextProps {
  * The width cap scales with the viewport so wide screens show more text instead of leaving the column empty.
  */
 export function TruncatedText({ text, className }: TruncatedTextProps) {
-  const ref = useRef<HTMLSpanElement>(null)
+  // The observed element is a wrapper outside the tooltip: wrapping the text span remounts it and
+  // hands its ref to the tooltip, so the span itself can't be watched.
+  const [node, setNode] = useState<HTMLSpanElement | null>(null)
   const [truncated, setTruncated] = useState(false)
 
   useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const checkOverflow = () => setTruncated(el.scrollWidth > el.clientWidth)
-    checkOverflow()
+    if (!node) return
+    const checkOverflow = () => {
+      const label = node.firstElementChild
+      if (label) setTruncated(label.scrollWidth > label.clientWidth)
+    }
+    // Fires once on observe, then on every size change.
     const observer = new ResizeObserver(checkOverflow)
-    observer.observe(el)
+    observer.observe(node)
     return () => observer.disconnect()
-  }, [text])
+  }, [node, text])
 
   const span = (
-    <span ref={ref} className={cn("block min-w-0 max-w-[max(16rem,24vw)] flex-1 truncate", className)}>
-      {text}
-    </span>
+    <span className={cn("block min-w-0 max-w-[max(16rem,24vw)] flex-1 truncate", className)}>{text}</span>
   )
 
-  if (!truncated) return span
-
   return (
-    <Tooltip>
-      <TooltipTrigger render={span} />
-      <TooltipContent>{text}</TooltipContent>
-    </Tooltip>
+    <span ref={setNode} className="flex min-w-0 flex-1">
+      {truncated ? (
+        <Tooltip>
+          <TooltipTrigger render={span} />
+          <TooltipContent>{text}</TooltipContent>
+        </Tooltip>
+      ) : (
+        span
+      )}
+    </span>
   )
 }

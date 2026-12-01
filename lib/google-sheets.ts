@@ -1,5 +1,6 @@
 import { withSpan } from "@/lib/tracing";
 import { JWT } from "google-auth-library";
+import { markdownToRichText } from "@/lib/sheet-rich-text";
 import {
   cellA1,
   columnLetter,
@@ -74,6 +75,15 @@ const range = (title: string, cell = "") => `'${title.replace(/'/g, "''")}'${cel
 /** Text starting with `= + - @` would be read as a formula with USER_ENTERED: the apostrophe keeps it text. */
 const escapeCell = (value: SheetCell) => (typeof value === "string" && /^[=+\-@]/.test(value) ? `'${value}` : value);
 
+/** Columns whose text is markdown in the app: written as rich text (bold titles and bold marks). */
+const isRichField = (field: TimesheetField): field is "name" | "description" => field === "name" || field === "description";
+
+/** A text cell with its bold pieces. Written as a literal string, so it is never read as a formula. */
+function richTextCell(markdown: string) {
+  const { text, runs } = markdownToRichText(markdown);
+  return text ? { userEnteredValue: { stringValue: text }, textFormatRuns: runs } : {};
+}
+
 interface SheetProperties {
   sheetId: number;
   title: string;
@@ -121,8 +131,8 @@ export function createSheetsClient(key: ServiceAccountKey, options: { timeoutMs?
     /**
      * Fills the tab of `sheet.month` ("Outubro26") in its own layout (lib/sheet-timesheet.ts) —
      * no other tab is created or touched. A missing month tab is created as a copy of the latest earlier month tab,
-     * right after it. Only values are written — the tab keeps its logo, colors, borders, number
-     * formats and the TOTAL formula; rows are inserted above TOTAL when the demands do not fit, so
+     * right after it. Only values (and the bold pieces of the demand texts) are written — the tab
+     * keeps its logo, colors, borders, number formats and the TOTAL formula; rows are inserted above TOTAL when the demands do not fit, so
      * its SUM range grows with them.
      */
     async writeMonthlyTimesheet(spreadsheetId: string, sheet: MonthlyTimesheet) {
@@ -194,11 +204,13 @@ export function createSheetsClient(key: ServiceAccountKey, options: { timeoutMs?
       const valueOf = (row: TimesheetRow, field: TimesheetField): SheetCell =>
         field === "date" ? toSheetDate(row.date) : field === "hours" ? row.hours : row[field];
       const data: { range: string; majorDimension?: "COLUMNS"; values: SheetCell[][] }[] = sheet.rows.length
-        ? fields.map(([field, column]) => ({
-            range: columnRange(column),
-            majorDimension: "COLUMNS" as const,
-            values: [sheet.rows.map((row) => escapeCell(valueOf(row, field)))],
-          }))
+        ? fields
+            .filter(([field]) => !isRichField(field))
+            .map(([field, column]) => ({
+              range: columnRange(column),
+              majorDimension: "COLUMNS" as const,
+              values: [sheet.rows.map((row) => escapeCell(valueOf(row, field)))],
+            }))
         : [];
 
       // Header block: keep formulas the user put there, overwrite plain text.
@@ -214,6 +226,20 @@ export function createSheetsClient(key: ServiceAccountKey, options: { timeoutMs?
       }
 
       if (data.length) await call(`${spreadsheetId}/values:batchUpdate`, "POST", { valueInputOption: "USER_ENTERED", data });
+      // The text columns go through updateCells, the only way to bold part of a cell. The whole
+      // data range is sent, so rows left without a demand lose any previous text and bold.
+      const textColumns = fields.flatMap(([field, column]) => (isRichField(field) ? [{ field, column }] : []));
+      if (textColumns.length && end > firstDataRow) {
+        await call(`${spreadsheetId}:batchUpdate`, "POST", {
+          requests: textColumns.map(({ field, column }) => ({
+            updateCells: {
+              range: { sheetId: tab.sheetId, startRowIndex: firstDataRow, endRowIndex: end, startColumnIndex: column, endColumnIndex: column + 1 },
+              rows: sheet.rows.map((row) => ({ values: [richTextCell(row[field])] })),
+              fields: "userEnteredValue,textFormatRuns",
+            },
+          })),
+        });
+      }
       return { tabTitle: tab.title, created };
     },
   };

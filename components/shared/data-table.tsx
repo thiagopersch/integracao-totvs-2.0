@@ -27,6 +27,7 @@ import { ChevronDown, Columns3, FileDown, FileSpreadsheet, FileText, ListFilter,
 import { toast } from "@/lib/toast"
 import { exportRowsAsPdf, exportRowsAsXlsx, type ExportFormat } from "@/lib/table-export"
 import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import { FilterPanelCollapse } from "./data-table-filter-panel"
 import { DataTableToolbar } from "./data-table-toolbar"
 import { ConfirmDialog } from "./confirm-dialog"
@@ -65,11 +66,6 @@ const INTERACTIVE_SELECTOR =
   "button, a, input, label, select, textarea, [role=checkbox], [role=menuitem], [role=menu], [data-no-row-click]"
 const DETAIL_SUFFIX = "::detail"
 const ACTIONS_CELL_CLASS = "data-table-actions-cell"
-/** Opaque fill of the pinned actions cell: `layer` (a translucent palette color) over the paper background. */
-const pinnedFill = (layer: string) => ({
-  bgcolor: "background.paper",
-  backgroundImage: `linear-gradient(${layer}, ${layer})`,
-})
 
 export interface BulkDeleteActionResult {
   success: boolean
@@ -249,7 +245,7 @@ function ProcessesMenu({
 }: Pick<ToolbarSlotProps, "apiRef" | "processActions" | "processExportActions" | "onExport">) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" className="h-9" />}>
+      <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" className="h-9 w-full md:w-auto" />}>
         <Workflow className="mr-2 h-4 w-4" /> Processos <ChevronDown className="ml-1 h-4 w-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-52">
@@ -294,21 +290,25 @@ function ProcessesMenu({
 
 function DataTableGridToolbar(props: Partial<ToolbarSlotProps>) {
   const p = props as ToolbarSlotProps
+  // Below 768px the icon buttons become labelled, full-width buttons.
+  const gridButtonClass = "w-full gap-2 rounded-lg border border-border text-sm md:w-auto md:rounded-full md:border-0"
   const gridTools = (
-    <div className="flex items-center gap-1">
+    <div className="flex w-full flex-col items-stretch gap-2 md:w-auto md:flex-row md:items-center md:gap-1">
       <Tooltip title="Colunas">
-        <ColumnsPanelTrigger render={<ToolbarButton />}>
+        <ColumnsPanelTrigger render={<ToolbarButton className={gridButtonClass} />}>
           <Columns3 className="size-4" />
+          <span className="md:hidden">Colunas</span>
         </ColumnsPanelTrigger>
       </Tooltip>
       {p.columnFilters && (
         <Tooltip title="Filtros">
           <FilterPanelTrigger
             render={(triggerProps, state) => (
-              <ToolbarButton {...triggerProps} color="default">
+              <ToolbarButton {...triggerProps} color="default" className={cn(triggerProps.className, gridButtonClass)}>
                 <Badge badgeContent={state.filterCount} color="primary" variant="dot">
                   <ListFilter className="size-4" />
                 </Badge>
+                <span className="md:hidden">Filtros</span>
               </ToolbarButton>
             )}
           />
@@ -470,10 +470,11 @@ export function DataTable<TData, TValue>({
         filterable: !isActions && !manual && !selfManaged,
         hideable: !isActions,
         disableColumnMenu: isActions,
+        ...(isActions ? { resizable: false } : {}),
         disableExport: isActions,
         align: meta.align ?? (isActions ? "right" : "left"),
         headerAlign: meta.align ?? (isActions ? "right" : "left"),
-        // Pinned to the right edge (sticky CSS below): the ⋯ menu stays visible with horizontal scroll.
+        // A normal last column (not pinned), so no other column ever scrolls under it.
         ...(isActions ? { cellClassName: ACTIONS_CELL_CLASS, headerClassName: ACTIONS_CELL_CLASS } : {}),
         ...(isActions
           ? { width: meta.width ?? 96, minWidth: meta.minWidth ?? 64 }
@@ -698,7 +699,7 @@ export function DataTable<TData, TValue>({
         onRowClickRef.current(params.row.__original)
       }}
       disableVirtualization={!!expandable}
-      // Render every column (tables have ~12): the pinned actions cell must exist at any scroll position.
+      // Render every column (tables have ~12), so horizontal scrolling never shows blank cells.
       columnBufferPx={4000}
       // No room reserved for scrollbars: they're hidden below, the rows still scroll (wheel, trackpad, touch, keys).
       scrollbarSize={0}
@@ -736,19 +737,17 @@ export function DataTable<TData, TValue>({
           "&:hover": { bgcolor: "rgba(var(--mui-palette-info-mainChannel) / 0.14)" },
         },
         "& .data-table-detail-row, & .data-table-detail-row:hover": { bgcolor: "action.hover" },
-        // Actions column pinned right (community grid has no column pinning): opaque so scrolled
-        // columns pass under it, with a highlighted fill on row hover/selection for the ⋯ button.
+        // Actions column: a thin divider, plus a soft shadow on the hovered row only.
         [`& .${ACTIONS_CELL_CLASS}`]: (theme) => ({
-          position: "sticky",
-          right: 0,
-          zIndex: 2,
-          bgcolor: "background.paper",
-          boxShadow: `inset 1px 0 0 ${theme.palette.divider}, -6px 0 8px -6px rgba(0, 0, 0, ${theme.palette.mode === "dark" ? 0.6 : 0.15})`,
+          boxShadow: `inset 1px 0 0 ${theme.palette.divider}`,
+          transition: "box-shadow 150ms ease",
         }),
-        [`& .MuiDataGrid-columnHeader.${ACTIONS_CELL_CLASS}`]: { zIndex: 3 },
-        [`& .MuiDataGrid-row:hover .${ACTIONS_CELL_CLASS}`]: (theme) => pinnedFill(theme.palette.action.selected),
-        [`& .MuiDataGrid-row.Mui-selected .${ACTIONS_CELL_CLASS}`]: (theme) =>
-          pinnedFill(`color-mix(in srgb, ${theme.palette.primary.main} 16%, transparent)`),
+        [`& .MuiDataGrid-row:hover .${ACTIONS_CELL_CLASS}`]: (theme) => ({
+          boxShadow: `inset 1px 0 0 ${theme.palette.divider}, -6px 0 8px -6px rgba(0, 0, 0, ${theme.palette.mode === "dark" ? 0.5 : 0.14})`,
+        }),
+        // It's the last column and isn't resizable: its separator would stick out and add a few
+        // pixels of horizontal scroll.
+        [`& .MuiDataGrid-columnHeader.${ACTIONS_CELL_CLASS} .MuiDataGrid-columnSeparator`]: { display: "none" },
         [`& .MuiDataGrid-row:hover .${ACTIONS_CELL_CLASS} button`]: { bgcolor: "action.hover" },
         "& .MuiTablePagination-actions .MuiIconButton-root": { width: 32, height: 32, borderRadius: "50%" },
         "& .MuiDataGrid-scrollbar, & .MuiDataGrid-scrollbarFiller": { display: "none" },
@@ -760,9 +759,9 @@ export function DataTable<TData, TValue>({
   return (
     <div className="space-y-4">
       {selectable && selectedCount > 0 && (
-        <div className="flex items-center justify-between rounded-lg bg-destructive/8 px-4 py-2">
+        <div className="flex flex-col gap-2 rounded-lg bg-destructive/8 px-4 py-2 md:flex-row md:items-center md:justify-between">
           <span className="text-sm text-muted-foreground">{selectedCount} registro(s) selecionado(s)</span>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col items-stretch gap-2 max-md:*:w-full md:flex-row md:items-center">
             {bulkActions?.(selectedRows, clearSelection)}
             {bulkDelete && (
               <Button type="button" variant="destructive" size="sm" onClick={() => setBulkDeleteOpen(true)}>

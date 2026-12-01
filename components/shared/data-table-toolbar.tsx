@@ -47,30 +47,33 @@ export const DataTableToolbar = memo(function DataTableToolbar({
   }, [debouncedSearch])
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    // Below 768px every control takes the full width, one below the other.
+    <div className="flex flex-col items-stretch gap-2 md:flex-row md:flex-wrap md:items-center">
       {searchable && (
         <Input
           placeholder={searchPlaceholder}
           value={searchValue}
           onChange={(e) => setSearchValue(e.target.value)}
-          className="h-9 w-full sm:w-[180px] lg:w-[280px]"
+          className="h-9 w-full md:w-[180px] lg:w-[280px]"
         />
       )}
       {hasFilterPanel && (
         <Button
           type="button"
           size="sm"
-          className="h-9"
+          className="h-9 w-full md:w-auto"
           aria-pressed={filtersOpen}
           onClick={onToggleFilters}
         >
           <FilterIcon className="h-4 w-4 mr-2" /> Filtro
         </Button>
       )}
-      <div className="hidden flex-1 sm:block" />
+      <div className="hidden flex-1 md:block" />
       {pageSizeSelect}
-      {/* Wraps onto extra rows on phones instead of pushing the page wider than the screen. */}
-      <div className="flex w-full flex-wrap items-center gap-2 empty:hidden sm:ml-0 sm:w-auto">{toolbarActions}</div>
+      {/* Pages pass buttons, links or a wrapper with several of them: all full width on phones. */}
+      <div className="flex w-full flex-col items-stretch gap-2 empty:hidden max-md:*:w-full max-md:[&>div]:flex-col max-md:[&_a]:w-full max-md:[&_button]:w-full md:w-auto md:flex-row md:flex-wrap md:items-center">
+        {toolbarActions}
+      </div>
     </div>
   )
 })

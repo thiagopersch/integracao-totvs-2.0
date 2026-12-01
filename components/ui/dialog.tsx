@@ -7,6 +7,7 @@ import { XIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { DIALOG_DURATION, FrozenWhileClosed, useDialogPresence, useDialogSizeTransition } from "@/components/ui/dialog-motion"
 import { renderTrigger, useOpenState, type TriggerProps } from "@/components/ui/slot"
 
 type DialogContextValue = { open: boolean; setOpen: (open: boolean) => void; titleId: string; descriptionId: string }
@@ -28,7 +29,9 @@ type DialogProps = {
 }
 
 function Dialog({ open, defaultOpen, onOpenChange, children }: DialogProps) {
-  const [isOpen, setOpen] = useOpenState(open, defaultOpen, onOpenChange)
+  const [openState, setOpen] = useOpenState(open, defaultOpen, onOpenChange)
+  const present = useDialogPresence()
+  const isOpen = openState && present
   const id = React.useId()
   const value = React.useMemo(
     () => ({ open: isOpen, setOpen, titleId: `${id}-title`, descriptionId: `${id}-description` }),
@@ -96,6 +99,10 @@ function DialogContent({
   const { open, setOpen, titleId, descriptionId } = useDialog()
   const resolvedContainer =
     container && typeof container === "object" && "current" in container ? () => container.current as Element : (container as Element | undefined)
+  // Callers usually reset "maximized" on close: keep the size on screen until the dialog is gone.
+  const [shownSize, setShownSize] = React.useState(size)
+  if (open && shownSize !== size) setShownSize(size)
+  const paperRef = useDialogSizeTransition(shownSize)
 
   return (
     <MuiDialog
@@ -103,35 +110,40 @@ function DialogContent({
       onClose={() => setOpen(false)}
       container={resolvedContainer ?? undefined}
       maxWidth={false}
+      transitionDuration={DIALOG_DURATION}
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
       slotProps={{
         paper: {
           "data-slot": "dialog-content",
-          "data-size": size,
+          "data-size": shownSize,
+          "data-state": open ? "open" : "closed",
           className: cn(
             "relative flex flex-col overflow-hidden text-sm",
-            SIZE_CLASSES[size],
-            size !== "fullscreen" && "max-sm:max-h-[90vh]! max-sm:w-[95vw]! max-sm:min-w-0! max-sm:max-w-[95vw]!",
+            SIZE_CLASSES[shownSize],
+            shownSize !== "fullscreen" && "max-sm:max-h-[90vh]! max-sm:w-[95vw]! max-sm:min-w-0! max-sm:max-w-[95vw]!",
             className
           ),
           style,
           sx: { m: 0, borderRadius: 4 },
           ...props,
+          ref: paperRef,
         } as React.ComponentProps<"div">,
       }}
     >
-      {children}
-      {(headerActions || showCloseButton) && (
-        <div className="absolute top-2 right-2 z-10 flex items-center gap-1">
-          {headerActions}
-          {showCloseButton && (
-            <IconButton data-slot="dialog-close" aria-label="Fechar" size="small" onClick={() => setOpen(false)}>
-              <XIcon className="size-4" />
-            </IconButton>
-          )}
-        </div>
-      )}
+      <FrozenWhileClosed open={open}>
+        {children}
+        {(headerActions || showCloseButton) && (
+          <div className="absolute top-2 right-2 z-10 flex items-center gap-1">
+            {headerActions}
+            {showCloseButton && (
+              <IconButton data-slot="dialog-close" aria-label="Fechar" size="small" onClick={() => setOpen(false)}>
+                <XIcon className="size-4" />
+              </IconButton>
+            )}
+          </div>
+        )}
+      </FrozenWhileClosed>
     </MuiDialog>
   )
 }

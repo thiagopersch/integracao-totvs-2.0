@@ -125,7 +125,7 @@ function formatDurationHours(minutes: number): string {
   return (minutes / 60).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
-const SORTABLE_COLUMNS = ["name", "projectName", "date", "priority", "status"]
+const SORTABLE_COLUMNS = ["name", "projectName", "date", "priority"]
 
 /** Multi-select filters, keyed by their URL param (comma-separated ids/enum values). */
 const MULTI_FILTER_KEYS = ["clientId", "projectId", "analystId", "requesterId", "departmentId", "demandTypeId", "priority", "status", "tagId"] as const
@@ -241,27 +241,6 @@ export function DemandTable({
         ),
     },
     {
-      id: "projectName",
-      header: "Projeto",
-      meta: { exportValue: (row) => (row.project ? `${row.project.code} — ${row.project.name}` : "") },
-      cell: ({ row }) =>
-        row.original.project ? (
-          <Link
-            href={`/operations/projects/${row.original.project.id}${row.original.projectTask ? `?task=${row.original.projectTask.id}` : ""}`}
-            className="flex max-w-56 flex-col text-xs hover:underline"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <span className="flex items-center gap-1.5 font-medium">
-              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: row.original.project.color }} />
-              <span className="truncate">{row.original.project.code} — {row.original.project.name}</span>
-            </span>
-            {row.original.projectTask && <span className="truncate text-muted-foreground">#{row.original.projectTask.number} {row.original.projectTask.title}</span>}
-          </Link>
-        ) : (
-          "-"
-        ),
-    },
-    {
       accessorKey: "date",
       header: "Data",
       cell: ({ row }) => {
@@ -307,18 +286,26 @@ export function DemandTable({
       },
     },
     {
-      accessorKey: "status",
-      header: "Status",
-      cell: ({ row }) => {
-        const status = row.getValue("status") as string
-        return <ColorBadge label={STATUS_LABELS[status]} color={STATUS_COLORS[status]} />
-      },
-    },
-    {
-      id: "tags",
-      header: "Tags",
-      meta: { exportValue: (row) => joinNames(row.demandTags.map(({ tag }) => tag)) },
-      cell: ({ row }) => <BadgeList items={row.original.demandTags.map(({ tag }) => tag)} max={1} />,
+      id: "projectName",
+      header: "Projeto",
+      // Same width as "Nome".
+      meta: { flex: 2, minWidth: 360, exportValue: (row) => (row.project ? `${row.project.code} — ${row.project.name}` : "") },
+      cell: ({ row }) =>
+        row.original.project ? (
+          <Link
+            href={`/operations/projects/${row.original.project.id}${row.original.projectTask ? `?task=${row.original.projectTask.id}` : ""}`}
+            className="flex min-w-0 flex-col text-xs hover:underline"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span className="flex items-center gap-1.5 font-medium">
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: row.original.project.color }} />
+              <span className="truncate">{row.original.project.code} — {row.original.project.name}</span>
+            </span>
+            {row.original.projectTask && <span className="truncate text-muted-foreground">#{row.original.projectTask.number} {row.original.projectTask.title}</span>}
+          </Link>
+        ) : (
+          "-"
+        ),
     },
   ]
 
@@ -520,6 +507,7 @@ export function DemandTable({
           ) : undefined
         }
         filterPanel={filterPanel}
+        onRowClick={canUpdate ? (row) => setEditDialog({ open: true, entity: row }) : undefined}
         sort={sort}
         onSortChange={onSortChange}
         sortableColumns={SORTABLE_COLUMNS}

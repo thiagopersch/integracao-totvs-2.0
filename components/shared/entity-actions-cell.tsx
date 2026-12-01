@@ -50,7 +50,7 @@ export function EntityActionsCell({
           <DropdownMenuItem
             onClick={onToggleStatus}
             className={cn(
-              "mb-1 justify-center rounded-md py-1.5 font-medium text-white focus:text-white [&_svg]:text-white",
+              "mx-1.5 mt-0.5 mb-1 justify-center rounded-md py-1.5 font-medium text-white focus:text-white [&_svg]:text-white",
               isActive
                 ? "bg-destructive focus:bg-destructive/90"
                 : "bg-emerald-600 focus:bg-emerald-600/90"

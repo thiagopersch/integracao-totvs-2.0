@@ -4,6 +4,7 @@ import { useRef, useState } from "react"
 import Link from "next/link"
 import { ArrowLeft, ClipboardList, ListChecks, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { DialogPresence } from "@/components/ui/dialog-motion"
 import {
   fetchChecklistRelatedTable,
   type ChecklistContext,
@@ -631,7 +632,7 @@ export function TbcChecklistClient({ tbc, dataservers, checklists: initialCheckl
           </WithTooltip>
         </Link>
         <div>
-          <h1 className="flex items-center gap-2 text-base font-semibold sm:text-lg">
+          <h1 className="flex items-center gap-2 text-base font-bold sm:text-lg">
             <ListChecks className="h-5 w-5 shrink-0" />
             Checklist de Configuração — TOTVS
           </h1>
@@ -727,37 +728,41 @@ export function TbcChecklistClient({ tbc, dataservers, checklists: initialCheckl
         </div>
       )}
 
-      {fieldsDialog && active && (
-        <DataserverFieldsDialog
-          key={fieldsDialogKey}
-          tbcId={tbc.id}
-          open
-          onOpenChange={(open) => !open && setFieldsDialog(null)}
-          mode={fieldsDialog}
-          dataservers={dataservers}
-          usedCodes={active.dataservers.map((d) => d.dataserverCode)}
-          initialContext={dialogContext}
-          saving={savingFields}
-          tbcUser={tbc.user}
-          onConfirm={(code, fields, context) => void handleSaveFields(code, fields, context)}
-        />
-      )}
+      <DialogPresence open={!!(fieldsDialog && active)}>
+        {fieldsDialog && active && (
+          <DataserverFieldsDialog
+            key={fieldsDialogKey}
+            tbcId={tbc.id}
+            open
+            onOpenChange={(open) => !open && setFieldsDialog(null)}
+            mode={fieldsDialog}
+            dataservers={dataservers}
+            usedCodes={active.dataservers.map((d) => d.dataserverCode)}
+            initialContext={dialogContext}
+            saving={savingFields}
+            tbcUser={tbc.user}
+            onConfirm={(code, fields, context) => void handleSaveFields(code, fields, context)}
+          />
+        )}
+      </DialogPresence>
 
-      {linksCode && active && (
-        <DataserverLinksDialog
-          key={linksDialogKey}
-          tbcId={tbc.id}
-          open
-          onOpenChange={(open) => !open && setLinksCode(null)}
-          checklist={active}
-          code={linksCode}
-          dataserverName={nameOf}
-          initialContext={dialogContext}
-          saving={savingLinks}
-          tbcUser={tbc.user}
-          onConfirm={(links) => void handleSaveLinks(linksCode, links)}
-        />
-      )}
+      <DialogPresence open={!!(linksCode && active)}>
+        {linksCode && active && (
+          <DataserverLinksDialog
+            key={linksDialogKey}
+            tbcId={tbc.id}
+            open
+            onOpenChange={(open) => !open && setLinksCode(null)}
+            checklist={active}
+            code={linksCode}
+            dataserverName={nameOf}
+            initialContext={dialogContext}
+            saving={savingLinks}
+            tbcUser={tbc.user}
+            onConfirm={(links) => void handleSaveLinks(linksCode, links)}
+          />
+        )}
+      </DialogPresence>
 
       <ConfirmDialog
         open={removingCode !== null}

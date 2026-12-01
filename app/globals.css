@@ -213,6 +213,36 @@
   border-radius: 0;
 }
 
+/* Dialogs rise and scale in, then sink and shrink out (the backdrop fade is MUI's). Maximize /
+   restore is animated by components/ui/dialog-motion.tsx. */
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.94);
+  }
+}
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    transform: translateY(12px) scale(0.95);
+  }
+}
+[data-slot="dialog-content"][data-state="open"],
+[data-slot="alert-dialog-content"][data-state="open"] {
+  /* `backwards` only: no transform stays behind to trap fixed-position children. */
+  animation: dialog-in 260ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+[data-slot="dialog-content"][data-state="closed"],
+[data-slot="alert-dialog-content"][data-state="closed"] {
+  animation: dialog-out 180ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="dialog-content"][data-state],
+  [data-slot="alert-dialog-content"][data-state] {
+    animation: none;
+  }
+}
+
 /* Neon ring spinning around the border on hover, in the element's `--neon` color (Kanban cards:
    the task priority). The ring is a masked conic gradient so only the border band shows. */
 @property --neon-angle {

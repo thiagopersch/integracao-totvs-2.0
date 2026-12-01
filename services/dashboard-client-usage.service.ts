@@ -12,6 +12,18 @@ export type YearlyUsageRow = {
   contrato: number
   /** horas ÷ contrato × 100 (0 without a contract that month). */
   percentual: number
+  /** The month's clients (with demands or a contract in force), most hours first — chart tooltip. */
+  breakdown: ClientMonthUsage[]
+}
+
+export type ClientMonthUsage = {
+  client: string
+  color: string
+  horas: number
+  contrato: number
+  percentual: number
+  /** Analysts of the client's demands in the month; a demand with several counts under each. */
+  analysts: { name: string; horas: number }[]
 }
 
 export const dashboardClientUsageService = {
@@ -34,7 +46,12 @@ export const dashboardClientUsageService = {
           date: { gte: start, lt: end },
           ...(analystId ? { demandAnalysts: { some: { analystId } } } : {}),
         },
-        select: { date: true, durationMinutes: true },
+        select: {
+          date: true,
+          durationMinutes: true,
+          client: { select: { id: true, name: true, color: true } },
+          demandAnalysts: { select: { analyst: { select: { id: true, name: true } } } },
+        },
       }),
       prisma.clientContract.findMany({
         where: {
@@ -44,30 +61,79 @@ export const dashboardClientUsageService = {
           startDate: { lt: end },
           OR: [{ endDate: null }, { endDate: { gte: start } }],
         },
-        select: { contractedHours: true, startDate: true, endDate: true },
+        select: { contractedHours: true, startDate: true, endDate: true, client: { select: { id: true, name: true, color: true } } },
       }),
       prisma.contractExtraHours.findMany({
         where: {
           period: { startsWith: `${year}-` },
           contract: { clientId: { in: clientIds }, status: { notIn: ["CANCELLED", "SUSPENDED"] }, client: { organizationId, deletedAt: null } },
         },
-        select: { period: true, hours: true },
+        select: { period: true, hours: true, contract: { select: { clientId: true } } },
       }),
     ])
 
-    const minutes = new Array(12).fill(0)
-    for (const d of demands) minutes[d.date.getUTCMonth()] += d.durationMinutes
+    const percentOf = (horas: number, contrato: number) => (contrato > 0 ? round2((horas / contrato) * 100) : 0)
     return MONTH_LABELS.map((label, m) => {
       const monthStart = new Date(Date.UTC(year, m, 1))
       const monthEnd = new Date(Date.UTC(year, m + 1, 1))
-      const base = contracts
-        .filter((c) => c.startDate < monthEnd && (!c.endDate || c.endDate >= monthStart))
-        .reduce((sum, c) => sum + c.contractedHours, 0)
       const key = `${year}-${String(m + 1).padStart(2, "0")}`
-      const extra = extras.filter((e) => e.period === key).reduce((sum, e) => sum + e.hours, 0)
-      const horas = round2(minutes[m] / 60)
-      const contrato = round2(base + extra)
-      return { month: label, horas, contrato, percentual: contrato > 0 ? round2((horas / contrato) * 100) : 0 }
+
+      type Totals = { client: string; color: string; minutes: number; contrato: number; analysts: Map<string, { name: string; minutes: number }> }
+      const byClient = new Map<string, Totals>()
+      const totalsOf = (client: { id: string; name: string; color: string }) => {
+        const found = byClient.get(client.id)
+        if (found) return found
+        const created: Totals = { client: client.name, color: client.color, minutes: 0, contrato: 0, analysts: new Map() }
+        byClient.set(client.id, created)
+        return created
+      }
+
+      let minutes = 0
+      for (const demand of demands) {
+        if (demand.date.getUTCMonth() !== m) continue
+        minutes += demand.durationMinutes
+        const totals = totalsOf(demand.client)
+        totals.minutes += demand.durationMinutes
+        // With an analyst chosen, only that one is listed (co-analysts of the demand are not).
+        const analysts = demand.demandAnalysts.map((link) => link.analyst).filter((a) => !analystId || a.id === analystId)
+        for (const analyst of analysts.length ? analysts : [{ id: "", name: "Sem analista" }]) {
+          const entry = totals.analysts.get(analyst.id) ?? { name: analyst.name, minutes: 0 }
+          entry.minutes += demand.durationMinutes
+          totals.analysts.set(analyst.id, entry)
+        }
+      }
+      for (const contract of contracts) {
+        if (contract.startDate < monthEnd && (!contract.endDate || contract.endDate >= monthStart)) {
+          totalsOf(contract.client).contrato += contract.contractedHours
+        }
+      }
+      // Extra hours count for the month even when no contract row is in force (as in the totals).
+      let unlisted = 0
+      for (const extra of extras) {
+        if (extra.period !== key) continue
+        const totals = byClient.get(extra.contract.clientId)
+        if (totals) totals.contrato += extra.hours
+        else unlisted += extra.hours
+      }
+
+      const horas = round2(minutes / 60)
+      const contrato = round2([...byClient.values()].reduce((sum, t) => sum + t.contrato, unlisted))
+      const breakdown = [...byClient.values()]
+        .map((t) => {
+          const clientHours = round2(t.minutes / 60)
+          return {
+            client: t.client,
+            color: t.color,
+            horas: clientHours,
+            contrato: round2(t.contrato),
+            percentual: percentOf(clientHours, t.contrato),
+            analysts: [...t.analysts.values()]
+              .map((a) => ({ name: a.name, horas: round2(a.minutes / 60) }))
+              .sort((a, b) => b.horas - a.horas || a.name.localeCompare(b.name, "pt-BR")),
+          }
+        })
+        .sort((a, b) => b.horas - a.horas || a.client.localeCompare(b.client, "pt-BR"))
+      return { month: label, horas, contrato, percentual: percentOf(horas, contrato), breakdown }
     })
   },
 

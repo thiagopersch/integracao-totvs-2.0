@@ -43,7 +43,7 @@ interface ClientTableProps {
   meta: PaginationMeta
 }
 
-const SORTABLE_COLUMNS = ["name", "linkCrm", "document", "email", "status"]
+const SORTABLE_COLUMNS = ["name", "linkCrm", "email", "status"]
 
 export function ClientTable({ data, meta }: ClientTableProps) {
   const {
@@ -165,6 +165,8 @@ export function ClientTable({ data, meta }: ClientTableProps) {
     {
       accessorKey: "status",
       header: "Status",
+      // Short columns get a fixed width, so the text ones share the rest of the table.
+      meta: { width: 100 },
       cell: ({ row }) => {
         const status = row.getValue("status") as boolean
         return <Badge variant={status ? "success" : "destructive"}>{status ? "Ativo" : "Inativo"}</Badge>
@@ -173,6 +175,7 @@ export function ClientTable({ data, meta }: ClientTableProps) {
     {
       id: "image",
       header: "Logo",
+      meta: { width: 80 },
       cell: ({ row }) => {
         const image = row.original.image
         if (!image) {
@@ -206,6 +209,7 @@ export function ClientTable({ data, meta }: ClientTableProps) {
     {
       accessorKey: "name",
       header: "Nome",
+      meta: { flex: 3, minWidth: 200 },
       cell: ({ row }) => (
         <div className="flex items-center gap-2">
           {row.original.favorite && <Star className="h-3.5 w-3.5 shrink-0 fill-yellow-400 text-yellow-400" />}
@@ -216,11 +220,21 @@ export function ClientTable({ data, meta }: ClientTableProps) {
     {
       accessorKey: "color",
       header: "Cor",
+      meta: { width: 120 },
       cell: ({ row }) => <ColorBadge label={row.original.color} color={row.original.color} solid />,
     },
-    { accessorKey: "linkCrm", header: "Link CRM", cell: ({ row }) => row.getValue("linkCrm") || "-" },
-    { accessorKey: "document", header: "CPF/CNPJ", cell: ({ row }) => row.getValue("document") || "-" },
-    { accessorKey: "email", header: "E-mail", cell: ({ row }) => row.getValue("email") || "-" },
+    {
+      accessorKey: "linkCrm",
+      header: "Link CRM",
+      meta: { flex: 3, minWidth: 220 },
+      cell: ({ row }) => <TruncatedText text={row.original.linkCrm || "-"} />,
+    },
+    {
+      accessorKey: "email",
+      header: "E-mail",
+      meta: { flex: 2, minWidth: 210 },
+      cell: ({ row }) => <TruncatedText text={row.original.email || "-"} />,
+    },
   ]
 
   const actionsColumn: ColumnDef<Client> = {

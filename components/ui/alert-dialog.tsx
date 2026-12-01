@@ -5,6 +5,7 @@ import MuiDialog from "@mui/material/Dialog"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { DIALOG_DURATION, FrozenWhileClosed, useDialogPresence } from "@/components/ui/dialog-motion"
 import { renderTrigger, useOpenState, type TriggerProps } from "@/components/ui/slot"
 
 type Ctx = { open: boolean; setOpen: (open: boolean) => void; titleId: string; descriptionId: string }
@@ -26,7 +27,9 @@ function AlertDialog({
   onOpenChange?: (open: boolean) => void
   children?: React.ReactNode
 }) {
-  const [isOpen, setOpen] = useOpenState(open, defaultOpen, onOpenChange)
+  const [openState, setOpen] = useOpenState(open, defaultOpen, onOpenChange)
+  const present = useDialogPresence()
+  const isOpen = openState && present
   const id = React.useId()
   const value = React.useMemo(() => ({ open: isOpen, setOpen, titleId: `${id}-t`, descriptionId: `${id}-d` }), [isOpen, setOpen, id])
   return <AlertDialogContext.Provider value={value}>{children}</AlertDialogContext.Provider>
@@ -58,19 +61,21 @@ function AlertDialogContent({
       onClose={() => setOpen(false)}
       role="alertdialog"
       maxWidth={false}
+      transitionDuration={DIALOG_DURATION}
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
       slotProps={{
         paper: {
           "data-slot": "alert-dialog-content",
           "data-size": size,
+          "data-state": open ? "open" : "closed",
           className: cn("grid w-full gap-4 p-4 text-sm", size === "sm" ? "max-w-xs" : "max-w-xs sm:max-w-sm", className),
           sx: { m: 2, borderRadius: 4 },
           ...props,
         } as React.ComponentProps<"div">,
       }}
     >
-      {children}
+      <FrozenWhileClosed open={open}>{children}</FrozenWhileClosed>
     </MuiDialog>
   )
 }

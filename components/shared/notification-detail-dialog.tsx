@@ -64,8 +64,11 @@ function formatValue(value: unknown): string {
   return String(value)
 }
 
-export function NotificationDetailDialog({ open, onOpenChange, notification }: NotificationDetailDialogProps) {
+export function NotificationDetailDialog({ open, onOpenChange, notification: current }: NotificationDetailDialogProps) {
   const [expanded, setExpanded] = useState(false)
+  // Keeps the last record while the dialog animates out (the parent clears it on close).
+  const [notification, setNotification] = useState(current)
+  if (current && current !== notification) setNotification(current)
 
   if (!notification) return null
 

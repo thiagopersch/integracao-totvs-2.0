@@ -99,7 +99,7 @@ export function RoleForm({ role, permissions, canSave }: RoleFormProps) {
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </WithTooltip>
-          <h1 className="text-lg font-semibold">{role ? role.name : "Novo Papel"}</h1>
+          <h1 className="text-lg font-bold">{role ? role.name : "Novo Papel"}</h1>
           {role?.isSystem && <Badge variant="secondary">sistema</Badge>}
           <div className="ml-auto flex items-center gap-2">
             {form.formState.isDirty && <span className="text-xs text-muted-foreground">Alterações não salvas</span>}

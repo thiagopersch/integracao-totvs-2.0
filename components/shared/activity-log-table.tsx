@@ -490,8 +490,11 @@ export function ActivityLogTable({
   )
 }
 
-function ActivityDetailDialog({ open, onOpenChange, row }: { open: boolean; onOpenChange: (open: boolean) => void; row: ActivityRow | null }) {
+function ActivityDetailDialog({ open, onOpenChange, row: current }: { open: boolean; onOpenChange: (open: boolean) => void; row: ActivityRow | null }) {
   const [expanded, setExpanded] = useState(false)
+  // Keeps the last record while the dialog animates out (the parent clears it on close).
+  const [row, setRow] = useState(current)
+  if (current && current !== row) setRow(current)
 
   if (!row) return null
 
