@@ -132,7 +132,10 @@ export function DashboardClient({
   const [integrationClient, setIntegrationClient] = useState("all")
   const [integrationClients, setIntegrationClients] = useState<{ value: string; label: string }[]>([])
   const [clientIntegrations, setClientIntegrations] = useState<{ key: string; chartData: typeof chartData; recentLogs: typeof recentLogs } | null>(null)
-  const integrationKey = `${integrationClient}|${period?.year ?? ""}-${period?.month ?? ""}`
+  // Primitives: `period` is a new object on every render when it comes from the URL.
+  const periodYear = period?.year
+  const periodMonth = period?.month
+  const integrationKey = `${integrationClient}|${periodYear ?? ""}-${periodMonth ?? ""}`
   useEffect(() => {
     let alive = true
     loadDashboardOptions()
@@ -145,14 +148,14 @@ export function DashboardClient({
   useEffect(() => {
     if (integrationClient === "all") return
     let alive = true
-    const key = `${integrationClient}|${period?.year ?? ""}-${period?.month ?? ""}`
-    getClientIntegrations({ clientId: integrationClient, period })
+    const key = `${integrationClient}|${periodYear ?? ""}-${periodMonth ?? ""}`
+    getClientIntegrations({ clientId: integrationClient, period: periodYear ? { year: periodYear, month: periodMonth } : null })
       .then((data) => alive && setClientIntegrations({ key, ...data }))
       .catch(() => alive && setClientIntegrations({ key, chartData: [], recentLogs: [] }))
     return () => {
       alive = false
     }
-  }, [integrationClient, period])
+  }, [integrationClient, periodYear, periodMonth])
   const byClient = integrationClient !== "all"
   const integrationsLoading = isPending || (byClient && clientIntegrations?.key !== integrationKey)
   const shownChartData = byClient ? (clientIntegrations?.key === integrationKey ? clientIntegrations.chartData : []) : chartData
@@ -199,7 +202,7 @@ export function DashboardClient({
         </ScrollableTabsList>
 
         <TabsContent value="overview" className="pt-4">
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
             <Card>
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardTitle className="text-sm font-medium">Clientes Ativos</CardTitle>
@@ -329,7 +332,7 @@ export function DashboardClient({
                 {contractsUsage.length === 0 ? (
                   <p className="py-4 text-center text-sm text-muted-foreground">Nenhum contrato vigente vinculado</p>
                 ) : (
-                  <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
                     {contractsUsage.map((c) => (
                       <Link
                         key={c.clientId}
@@ -369,7 +372,7 @@ export function DashboardClient({
               placeholder="Cliente"
             />
           </div>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <ChartCard
               pending={integrationsLoading}
               title={`Integrações - ${period ? "Período Selecionado" : "Últimos 7 Dias"}`}
@@ -398,14 +401,14 @@ export function DashboardClient({
                         {shownRecentLogs.map((log) => (
                           <div key={log.id} className="flex items-center justify-between border-b pb-2 last:border-0">
                             <div className="flex-1 min-w-0">
-                              <p className="text-sm truncate">
+                              <p className="text-sm truncate" title={`${log.dataserver}/${log.process}`}>
                                 {log.dataserver}/{log.process}
                               </p>
                               <p className="text-xs text-muted-foreground">
                                 {log.method} • {log.user?.name || "Sistema"} • {formatDate(log.createdAt)}
                               </p>
                             </div>
-                            <div className="flex items-center gap-2 ml-2">
+                            <div className="ml-2 flex shrink-0 items-center gap-2">
                               {log.duration && (
                                 <span className="text-xs text-muted-foreground">{formatDuration(log.duration)}</span>
                               )}
@@ -429,7 +432,7 @@ export function DashboardClient({
         </TabsContent>
 
         <TabsContent value="clients" className="pt-4">
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             <ChartCard
               title="Clientes por Status"
               data={clientStatusData}
@@ -486,7 +489,7 @@ export function DashboardClient({
           {/* Whole year, all clients or one (the period's month is ignored). */}
           <ContractUsageYearChart year={period?.year ?? new Date().getFullYear()} />
 
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <ChartCard
               pending={isPending}
               title="Demandas por Status"

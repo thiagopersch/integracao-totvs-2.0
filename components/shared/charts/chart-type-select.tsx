@@ -16,13 +16,13 @@ export function ChartTypeSelect({ value, onChange, allowedKinds = ALL_CHART_KIND
   const showMeasure = (value === "pie" || value === "donut") && !!series && series.length > 1 && !!onMeasureChange;
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <Select
         items={allowedKinds.map((k) => ({ value: k, label: CHART_KIND_LABELS[k] }))}
         value={value}
         onValueChange={(v) => v && onChange(v as ChartKind)}
       >
-        <SelectTrigger size="sm" className="w-[130px] sm:w-[150px]">
+        <SelectTrigger size="sm" className="w-[172px]">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -40,7 +40,7 @@ export function ChartTypeSelect({ value, onChange, allowedKinds = ALL_CHART_KIND
           value={measure}
           onValueChange={(v) => v && onMeasureChange!(v)}
         >
-          <SelectTrigger size="sm" className="w-[130px] sm:w-[150px]">
+          <SelectTrigger size="sm" className="w-[172px]">
             <SelectValue placeholder="Medida" />
           </SelectTrigger>
           <SelectContent>
