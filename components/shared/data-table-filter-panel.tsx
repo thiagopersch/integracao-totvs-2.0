@@ -1,5 +1,7 @@
 "use client"
 
+import Collapse from "@mui/material/Collapse"
+
 import { Button } from "@/components/ui/button"
 import { InputVariantProvider } from "@/components/ui/field"
 import { cn } from "@/lib/utils"
@@ -11,6 +13,24 @@ interface DataTableFilterPanelProps {
   /** One field per row, scrolling past ~half the viewport — for narrow containers (e.g. a sidebar)
    *  where the default up-to-4-column grid would crush the inputs. */
   singleColumn?: boolean
+}
+
+/**
+ * Slides the filter box open and closed. Closed, nothing stays mounted. `className` wraps the box —
+ * put the spacing above it there (as padding), so it animates with the box instead of jumping.
+ */
+export function FilterPanelCollapse({ open, className, children }: { open: boolean; className?: string; children: React.ReactNode }) {
+  return (
+    <Collapse
+      in={open}
+      timeout={250}
+      unmountOnExit
+      // No outer margin from the parent's spacing; instant for users who ask for reduced motion.
+      sx={{ mt: "0 !important", "@media (prefers-reduced-motion: reduce)": { transition: "none !important" } }}
+    >
+      <div className={className}>{children}</div>
+    </Collapse>
+  )
 }
 
 /**

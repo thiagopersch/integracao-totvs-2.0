@@ -21,7 +21,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog"
 import { DataTableToolbar } from "@/components/shared/data-table-toolbar"
-import { DataTableFilterPanel } from "@/components/shared/data-table-filter-panel"
+import { DataTableFilterPanel, FilterPanelCollapse } from "@/components/shared/data-table-filter-panel"
 import { ColorBadge } from "@/components/shared/color-badge"
 import {
   createMapeadorProjeto,
@@ -215,7 +215,7 @@ export function MapeadorProjetosList({ initialProjetos, templates, clientes }: M
         }
       />
 
-      {filtersOpen && (
+      <FilterPanelCollapse open={filtersOpen} className="pt-6">
         <DataTableFilterPanel
           onApply={() => setFiltersOpen(false)}
           onClear={() => {
@@ -265,7 +265,7 @@ export function MapeadorProjetosList({ initialProjetos, templates, clientes }: M
             </Select>
           </Field>
         </DataTableFilterPanel>
-      )}
+      </FilterPanelCollapse>
 
       <Dialog open={step === "choice"} onOpenChange={(open) => !open && setStep("closed")}>
         <DialogContent size="lg">

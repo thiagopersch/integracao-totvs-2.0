@@ -27,6 +27,7 @@ import { ChevronDown, Columns3, FileDown, FileSpreadsheet, FileText, ListFilter,
 import { toast } from "@/lib/toast"
 import { exportRowsAsPdf, exportRowsAsXlsx, type ExportFormat } from "@/lib/table-export"
 import { Button } from "@/components/ui/button"
+import { FilterPanelCollapse } from "./data-table-filter-panel"
 import { DataTableToolbar } from "./data-table-toolbar"
 import { ConfirmDialog } from "./confirm-dialog"
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu"
@@ -195,6 +196,8 @@ type ToolbarSlotProps = {
   onExport?: (format: ExportFormat) => void
   /** The page's filter box, shown between the toolbar row and the column headers while open. */
   filterPanel?: React.ReactNode
+  /** Remounts the box's animation after the table was hidden by a route change. */
+  filterPanelKey: number
 }
 
 function exportFileName() {
@@ -327,7 +330,11 @@ function DataTableGridToolbar(props: Partial<ToolbarSlotProps>) {
         filtersOpen={p.filtersOpen}
         onToggleFilters={p.onToggleFilters}
       />
-      {p.filterPanel && <div className="mt-2">{p.filterPanel}</div>}
+      {p.filterPanel && (
+        <FilterPanelCollapse key={p.filterPanelKey} open={p.filtersOpen} className="pt-2">
+          {p.filterPanel}
+        </FilterPanelCollapse>
+      )}
     </Toolbar>
   )
 }
@@ -377,7 +384,15 @@ export function DataTable<TData, TValue>({
   // a table kept mounted across routes). See next/dist/docs/.../preserving-ui-state.md.
   const pathname = usePathname()
   const [filtersOpen, setFiltersOpen] = useState(false)
-  useLayoutEffect(() => () => setFiltersOpen(false), [pathname])
+  // A transition doesn't run on a hidden page, so the box is also remounted (closed) by key.
+  const [filterPanelKey, setFilterPanelKey] = useState(0)
+  useLayoutEffect(
+    () => () => {
+      setFiltersOpen(false)
+      setFilterPanelKey((k) => k + 1)
+    },
+    [pathname]
+  )
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
   const [bulkDeleting, setBulkDeleting] = useState(false)
   const [selection, setSelection] = useState<GridRowSelectionModel>({ type: "include", ids: new Set() })
@@ -623,7 +638,8 @@ export function DataTable<TData, TValue>({
     processActions,
     processExportActions,
     onExport,
-    filterPanel: filtersOpen ? filterPanel : undefined,
+    filterPanel,
+    filterPanelKey,
   }
 
   const grid = (
