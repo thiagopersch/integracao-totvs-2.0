@@ -15,8 +15,8 @@ import { rubeusHistoryService } from "@/services/rubeus-history.service"
  * that the client is within the caller's client scope.
  */
 
-/** Keys never persisted in `params` — the portal session cookies belong to the user only. */
-const SECRET_KEYS = new Set(["cookie", "cookies", "credentials", "xsrfToken", "XSRF-TOKEN", "csrf"])
+/** Keys never persisted in `params` — Rubeus credentials and session data belong to the user only. */
+const SECRET_KEYS = new Set(["cookie", "cookies", "credentials", "xsrfToken", "XSRF-TOKEN", "csrf", "email", "password", "ticket"])
 
 function stripSecrets(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stripSecrets)

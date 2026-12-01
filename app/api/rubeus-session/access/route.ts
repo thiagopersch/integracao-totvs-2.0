@@ -1,0 +1,39 @@
+import { listRubeusClients } from "@/actions/rubeus-history"
+import { listEnvironments, openEnrollmentPortal } from "@/lib/rubeus-account/server/account"
+import { findEnvironment } from "@/lib/rubeus-account/server/match"
+import { accountCookies, authorizeRubeus, failure, handleFailure, json, logSuccess, rubeusHttpFor, unauthorized } from "@/lib/rubeus-account/server/route"
+import { openTicket, sealTicket } from "@/lib/rubeus-account/server/ticket"
+import type { RubeusAccessResponse } from "@/lib/rubeus-account/types"
+import { rubeusAccessSchema } from "@/schemas/rubeus-account.schema"
+
+/**
+ * "Acessar": opens "Inscrições e matrículas" of one client and returns the portal admin cookie.
+ * The environment is looked up here from the client's registered CRM link — no URL from the browser.
+ */
+export async function POST(request: Request) {
+  const ctx = await authorizeRubeus()
+  if (!ctx) return unauthorized()
+
+  const parsed = rubeusAccessSchema.safeParse(await request.json().catch(() => undefined))
+  if (!parsed.success) return failure("invalid_input", parsed.error.issues[0]?.message ?? "Dados inválidos")
+  const { ticket, clientId } = parsed.data
+
+  try {
+    // `listRubeusClients` is already limited to the user's client scope.
+    const client = (await listRubeusClients()).find((c) => c.id === clientId)
+    if (!client) return failure("forbidden", "Cliente não permitido")
+
+    const { cookies, expiresAt } = openTicket(ticket, ctx.userId)
+    const http = await rubeusHttpFor(ctx.organizationId, cookies)
+    const environment = findEnvironment(client.linkCrm, await listEnvironments(http))
+    if (!environment) return failure("forbidden", "A sua conta Rubeus não tem acesso ao CRM cadastrado neste cliente")
+    if (environment.blocked) return failure("forbidden", "A Rubeus está com o acesso a este ambiente desabilitado")
+
+    const cookie = await openEnrollmentPortal(http, environment)
+    await logSuccess(ctx, "acessar", { clientId })
+    // Same expiry as the login: accessing clients doesn't extend the account session.
+    return json({ cookie, ticket: sealTicket(ctx.userId, accountCookies(http.jar), expiresAt) } satisfies RubeusAccessResponse)
+  } catch (error) {
+    return handleFailure(ctx, "acessar", error, clientId)
+  }
+}

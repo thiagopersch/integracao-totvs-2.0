@@ -4,7 +4,6 @@ import { listComparePortals } from "@/actions/integrations/ps-compare"
 import { listPortalSelectiveProcesses } from "@/actions/integrations/ps-portal-docs"
 import { CompareResultView } from "@/components/ps-compare/compare-result"
 import { ProcessPicker, type Portal } from "@/components/ps-compare/process-picker"
-import { CredentialsFields } from "@/components/ps-docs/credentials-fields"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -18,7 +17,9 @@ import { toast } from "@/lib/toast"
 import { AlertTriangle, GitCompare, Loader2 } from "lucide-react"
 import { useMemo, useRef, useState } from "react"
 import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
-import { RubeusClientField } from "@/components/rubeus-history/rubeus-client-field"
+import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
+import { useLeaveSignal } from "@/hooks/use-destroy-on-leave"
+import { NO_PORTAL_SESSION_MESSAGE } from "@/lib/rubeus-account/messages"
 import { useRubeusHistory } from "@/components/rubeus-history/use-rubeus-history"
 import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
 
@@ -68,8 +69,18 @@ function ComparePsPage() {
 
   const patchSide = (key: SideKey, patch: Partial<SideState>) => setSides((prev) => ({ ...prev, [key]: { ...prev[key], ...patch } }))
 
+  const leaveSignal = useLeaveSignal()
+
+  /** Another client: the portals and processes loaded with the previous session no longer apply. */
+  function forgetPortals() {
+    processRequest.current.a++
+    processRequest.current.b++
+    setPortals(null)
+    setSides({ a: emptySide(), b: emptySide() })
+  }
+
   async function loadPortals() {
-    if (!cookieReady) return void toast.error("Cole o cookie completo da sessão do portal admin")
+    if (!cookieReady) return void toast.error(NO_PORTAL_SESSION_MESSAGE)
     setLoadingPortals(true)
     try {
       const res = await listComparePortals({ credentials })
@@ -105,10 +116,11 @@ function ComparePsPage() {
   }
 
   async function compare() {
-    if (!cookieReady) return void toast.error("Cole o cookie completo da sessão do portal admin")
+    if (!cookieReady) return void toast.error(NO_PORTAL_SESSION_MESSAGE)
     if (!sides.a.psId || !sides.b.psId) return void toast.error("Selecione o processo seletivo dos dois lados")
     if (crmInvalid) return void toast.error("Informe um link do CRM válido (ex: https://crm.exemplo.com.br/)")
     if (!history.requireClient()) return
+    const signal = leaveSignal()
 
     setComparing(true)
     setError(null)
@@ -128,6 +140,7 @@ function ComparePsPage() {
           crmDomain: crmDomain.trim() || undefined,
           fallbackTitle: ref?.name,
           fallbackIdPortal: side.portalId,
+          signal,
           onStart: (_doc, total) => patchSide(key, { progress: { done: 0, total } }),
           onStage: (_doc, done, total) => patchSide(key, { progress: { done, total } }),
         })
@@ -181,11 +194,17 @@ function ComparePsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Sessão do portal admin</CardTitle>
+          <CardTitle>Acesso Rubeus</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <RubeusClientField history={history} onLinkCrm={setCrmDomain} disabled={comparing} />
-          <CredentialsFields value={cookie} onChange={setCookie} />
+          <RubeusConnection
+            history={history}
+            cookie={cookie}
+            onCookieChange={setCookie}
+            onClientSwitch={forgetPortals}
+            onLinkCrm={setCrmDomain}
+            disabled={comparing || loadingPortals || sides.a.loadingProcesses || sides.b.loadingProcesses}
+          />
           <Field>
             <FieldLabel htmlFor="crmDomain">Link do CRM</FieldLabel>
             <Input

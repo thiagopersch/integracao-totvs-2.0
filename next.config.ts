@@ -60,6 +60,11 @@ const LEGACY_ROUTES: Array<[string, string]> = [
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  // `next dev` prints every Server Action call with its arguments, and the Rubeus actions receive
+  // the portal session cookie: nothing sensitive may reach the terminal.
+  logging: {
+    serverFunctions: false,
+  },
   // next/image serves AVIF (WebP fallback), resized per `sizes`, lazy-loaded off-screen and cached
   // at the CDN/browser for a year (uploads are content-addressed, so a changed image has a new URL).
   images: {

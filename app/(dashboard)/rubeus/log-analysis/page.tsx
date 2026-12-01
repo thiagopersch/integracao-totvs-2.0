@@ -5,7 +5,6 @@ import { format } from "date-fns"
 import { AlertTriangle, ClipboardCopy, Database, Loader2, RefreshCw, ScrollText, Search } from "lucide-react"
 import Chip from "@mui/material/Chip"
 import { fetchLogPortals, fetchLogProcesses, searchRubeusLogs } from "@/actions/integrations/rubeus-logs"
-import { CredentialsFields } from "@/components/ps-docs/credentials-fields"
 import { LogDetailDialog } from "@/components/rubeus-logs/log-detail-dialog"
 import { buildLogColumns } from "@/components/rubeus-logs/log-columns"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
@@ -37,7 +36,9 @@ import type { LogTypeFilter, RubeusLogCategory, RubeusLogDetail, RubeusLogRow } 
 import { exportRowsAsCsv, exportRowsAsPdf, exportRowsAsXlsx } from "@/lib/table-export"
 import { toast } from "@/lib/toast"
 import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
-import { RubeusClientField } from "@/components/rubeus-history/rubeus-client-field"
+import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
+import { useDestroyOnLeave } from "@/hooks/use-destroy-on-leave"
+import { NO_PORTAL_SESSION_MESSAGE } from "@/lib/rubeus-account/messages"
 import { useRubeusHistory } from "@/components/rubeus-history/use-rubeus-history"
 import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
 
@@ -121,9 +122,36 @@ function LogAnalysisPage() {
   const credentials = useMemo(() => parseCookieString(cookie), [cookie])
   const cookieReady = !!cookie.trim() && missingCookieNames(cookie).length === 0 && hasRequiredCredentials(credentials)
 
+  useDestroyOnLeave(() => {
+    exportAbort.current?.abort()
+    setSearchCredentials(null)
+  })
+
+  /** Another client: nothing loaded with the previous session may be reused or saved under it. */
+  function forgetClientData() {
+    closeExport()
+    detailsCache.current = new Map()
+    setPortals(null)
+    setPortalId("")
+    setProcesses(null)
+    setProcessId("")
+    setSearchCredentials(null)
+    setLogs([])
+    setCategories([])
+    setSearched(null)
+    setSearchError(null)
+    setCategoryFilter("")
+    setTypeFilter("")
+    setSelected(null)
+    setSource("api")
+    setStoredStatus({})
+    setStoredDetails(new Map())
+    setSyncTarget(null)
+  }
+
   async function loadPortals() {
     if (!cookieReady) {
-      toast.error("Cole o cookie completo da sessão do portal admin")
+      toast.error(NO_PORTAL_SESSION_MESSAGE)
       return
     }
     setLoadingPortals(true)
@@ -242,7 +270,7 @@ function LogAnalysisPage() {
 
   async function search() {
     const portal = portals?.find((p) => String(p.id) === portalId)
-    if (!cookieReady) return void toast.error("Cole o cookie completo da sessão do portal admin")
+    if (!cookieReady) return void toast.error(NO_PORTAL_SESSION_MESSAGE)
     if (!portal) return void toast.error("Selecione o portal")
     if (!history.requireClient()) return
     const process = processes?.find((p) => String(p.id) === processId) ?? null
@@ -496,8 +524,13 @@ function LogAnalysisPage() {
           <CardTitle>Filtros</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <RubeusClientField history={history} disabled={searching} />
-          <CredentialsFields value={cookie} onChange={setCookie} />
+          <RubeusConnection
+            history={history}
+            cookie={cookie}
+            onCookieChange={setCookie}
+            onClientSwitch={forgetClientData}
+            disabled={searching || loadingDb || loadingPortals || loadingProcesses || syncing}
+          />
           <LoadPortalsButton onClick={loadPortals} loading={loadingPortals} disabled={!cookieReady} count={portals?.length} />
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,0.7fr)_minmax(15rem,1.2fr)]">

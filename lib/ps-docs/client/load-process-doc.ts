@@ -1,6 +1,7 @@
 import { fetchStageDocumentation, listSelectiveProcessStages } from "@/actions/integrations/ps-docs"
 import type { PsCredentials } from "@/lib/ps-docs/credential"
 import type { DocumentacaoPS } from "@/lib/ps-docs/types"
+import { LEFT_PAGE_MESSAGE } from "@/lib/rubeus-account/messages"
 
 export type LoadProcessDocResult =
   | { success: true; doc: DocumentacaoPS; warnings: string[] }
@@ -20,8 +21,12 @@ export async function loadProcessDoc(input: {
   fallbackIdPortal?: string
   onStart?: (doc: DocumentacaoPS, totalStages: number) => void
   onStage?: (doc: DocumentacaoPS, done: number, total: number) => void
+  /** Aborted when the user leaves the page: no further call uses their credentials. */
+  signal?: AbortSignal
 }): Promise<LoadProcessDocResult> {
   const { credentials, idPs } = input
+  const left = { success: false as const, error: LEFT_PAGE_MESSAGE }
+  if (input.signal?.aborted) return left
   const listRes = await listSelectiveProcessStages({ credentials, idPs, crmDomain: input.crmDomain?.trim() || undefined })
   if (!listRes.success || !listRes.stages || !listRes.fieldCatalogEntries)
     return { success: false, error: listRes.error || "Erro ao consultar o processo seletivo" }
@@ -39,6 +44,7 @@ export async function loadProcessDoc(input: {
   const warnings: string[] = [...(listRes.catalogWarnings ?? [])]
   let done = 0
   for (const stage of listRes.stages) {
+    if (input.signal?.aborted) return left
     const stageRes = await fetchStageDocumentation({
       credentials,
       idPs,

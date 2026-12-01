@@ -2,10 +2,10 @@
 
 import { fetchStageDocumentation, listSelectiveProcessStages } from "@/actions/integrations/ps-docs"
 import { fetchPortalOverview, listPortalSelectiveProcesses } from "@/actions/integrations/ps-portal-docs"
-import { CredentialsFormFields } from "@/components/ps-docs/credentials-form-fields"
 import { LogicTrailResult } from "@/components/ps-docs/logic-trail-result"
 import { PortalProcessesCard, portalRunSettled, settledProcessDocs } from "@/components/ps-docs/portal-processes-card"
-import { RubeusClientField } from "@/components/rubeus-history/rubeus-client-field"
+import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
+import { useFormCookie } from "@/components/rubeus-session/use-form-cookie"
 import { useRubeusHistory } from "@/components/rubeus-history/use-rubeus-history"
 import type { PsDocsHistoryParams, PsDocsHistoryResult } from "@/lib/rubeus-history/types"
 import { StylePanel } from "@/components/ps-docs/style-panel"
@@ -36,6 +36,8 @@ import { GitBranch, Globe, Info, Loader2, Sparkles, Workflow } from "lucide-reac
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useForm, useWatch, type Resolver } from "react-hook-form"
 import { toast } from "@/lib/toast"
+import { useDestroyOnLeave, useLeaveSignal } from "@/hooks/use-destroy-on-leave"
+import { LEFT_PAGE_MESSAGE } from "@/lib/rubeus-account/messages"
 import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
 
 type DocMode = "processo" | "portal"
@@ -136,12 +138,22 @@ function PsLogicDocsPage() {
     )
   }
 
+  const [cookie, setCookie] = useFormCookie(setValue)
+  const leaveSignal = useLeaveSignal()
+  // An interrupted portal run is not saved as if it had finished.
+  useDestroyOnLeave(() => {
+    pendingPortalSave.current = null
+  })
+  /** Portal processes still being generated — the client can't change meanwhile. */
+  const generating = processDocs.length > 0 && !portalRunSettled(processDocs)
+
   const toCredentials = (d: PsDocsFormInput): PsCredentials => parseCookieString(d.cookie)
 
   async function handleSubmitProcesso(data: PsDocsFormInput) {
     const credentials = toCredentials(data)
     const idPs = data.idPs
     const crmDomain = data.crmDomain
+    const signal = leaveSignal()
 
     setLoading(true)
     setError(null)
@@ -167,6 +179,10 @@ function PsLogicDocsPage() {
 
       const allWarnings: string[] = [...(listRes.catalogWarnings ?? [])]
       for (const stage of listRes.stages) {
+        if (signal.aborted) {
+          setError(LEFT_PAGE_MESSAGE)
+          return
+        }
         const stageRes = await fetchStageDocumentation({
           credentials,
           idPs,
@@ -204,7 +220,8 @@ function PsLogicDocsPage() {
   /** Gera as trilhas de UM processo seletivo do portal — chamada em paralelo para todos os
    *  processos ativos, cada uma atualizando só a própria entrada de `processDocs` conforme
    *  progride, para que o usuário não precise esperar todas terminarem para ver as primeiras. */
-  async function generateOneProcessDoc(ref: PortalProcessRef, credentials: PsCredentials, crmDomain: string) {
+  async function generateOneProcessDoc(ref: PortalProcessRef, credentials: PsCredentials, crmDomain: string, signal: AbortSignal) {
+    if (signal.aborted) return void updateProcessDoc(ref.id, { status: "error", error: LEFT_PAGE_MESSAGE })
     updateProcessDoc(ref.id, { status: "loading" })
     try {
       const listRes = await listSelectiveProcessStages({
@@ -226,6 +243,7 @@ function PsLogicDocsPage() {
 
       const allWarnings: string[] = [...(listRes.catalogWarnings ?? [])]
       for (const stage of listRes.stages) {
+        if (signal.aborted) return void updateProcessDoc(ref.id, { status: "error", error: LEFT_PAGE_MESSAGE })
         const stageRes = await fetchStageDocumentation({
           credentials,
           idPs: ref.id,
@@ -254,6 +272,7 @@ function PsLogicDocsPage() {
   async function handleSubmitPortal(data: PsDocsFormInput) {
     const credentials = toCredentials(data)
     const { idPortal, localId, crmDomain } = data
+    const signal = leaveSignal()
 
     setPortalSubmitting(true)
     setPortalOverviewLoading(true)
@@ -302,13 +321,13 @@ function PsLogicDocsPage() {
         status: "pending",
         warnings: [],
       }))
-      pendingPortalSave.current = { params: historyParams(data), overview: overviewRes.success ? (overviewRes.overview ?? null) : null }
+      pendingPortalSave.current = signal.aborted ? null : { params: historyParams(data), overview: overviewRes.success ? (overviewRes.overview ?? null) : null }
       setProcessDocs(initial)
       setProcessesOpen(true)
       setFormOpen(false)
       toast.success(`Gerando as trilhas de lógica de ${initial.length} processo(s) seletivo(s)...`)
 
-      for (const ref of listRes.processes) void generateOneProcessDoc(ref, credentials, crmDomain)
+      for (const ref of listRes.processes) void generateOneProcessDoc(ref, credentials, crmDomain, signal)
     } finally {
       setPortalSubmitting(false)
     }
@@ -359,7 +378,13 @@ function PsLogicDocsPage() {
             className="space-y-4"
             noValidate
           >
-            <RubeusClientField history={history} onLinkCrm={(link) => setValue("crmDomain", link, { shouldValidate: true })} disabled={loading || portalSubmitting} />
+            <RubeusConnection
+              history={history}
+              cookie={cookie}
+              onCookieChange={setCookie}
+              onLinkCrm={(link) => setValue("crmDomain", link, { shouldValidate: true })}
+              disabled={loading || portalSubmitting || generating}
+            />
             <Field>
               <FieldLabel>
                 Deseja as trilhas de lógica de um processo seletivo específico ou do portal inteiro?
@@ -399,8 +424,6 @@ function PsLogicDocsPage() {
             )}
 
             <div className="space-y-4">
-              <CredentialsFormFields control={control} errors={errors} />
-
               {docMode === "processo" ? (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <Field>

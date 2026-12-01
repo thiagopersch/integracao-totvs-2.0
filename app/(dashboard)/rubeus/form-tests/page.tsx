@@ -7,7 +7,6 @@ import {
   startFichaAutomationRun,
 } from "@/actions/integrations/ps-ficha-automation"
 import { testFichaPageReachability } from "@/actions/integrations/ps-ficha-test"
-import { CredentialsFields } from "@/components/ps-docs/credentials-fields"
 import { MultiTypeChart } from "@/components/shared/charts/multi-type-chart"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Badge } from "@/components/ui/badge"
@@ -37,7 +36,9 @@ import {
 } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "@/lib/toast"
-import { RubeusClientField } from "@/components/rubeus-history/rubeus-client-field"
+import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
+import { useLeaveSignal } from "@/hooks/use-destroy-on-leave"
+import { LEFT_PAGE_MESSAGE, NO_PORTAL_SESSION_MESSAGE } from "@/lib/rubeus-account/messages"
 import { useRubeusHistory } from "@/components/rubeus-history/use-rubeus-history"
 import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
 
@@ -160,14 +161,17 @@ function PsFichaTestPage() {
     setOpenGroups((prev) => (prev.includes(key) ? prev : [...prev, key]))
   }
 
+  const leaveSignal = useLeaveSignal()
+
   async function handleRunTests(e: React.FormEvent) {
     e.preventDefault()
     if (!hasRequiredCredentials(credentials) || !idPs.trim()) {
-      toast.error("Preencha os 4 cookies da sessão e o ID do Processo Seletivo")
+      toast.error(!hasRequiredCredentials(credentials) ? NO_PORTAL_SESSION_MESSAGE : "Informe o ID do Processo Seletivo")
       return
     }
     if (!history.requireClient()) return
     pendingSave.current = "tests"
+    const signal = leaveSignal()
 
     setRunning(true)
     setAborted(false)
@@ -226,6 +230,12 @@ function PsFichaTestPage() {
       for (let i = 0; i < listRes.stages.length; i++) {
         const stage = listRes.stages[i]
         const id = `stage-${i}`
+        if (signal.aborted) {
+          pendingSave.current = null
+          updateCheck(id, { status: "failed", error: LEFT_PAGE_MESSAGE })
+          setAborted(true)
+          return
+        }
         updateCheck(id, { status: "running" })
         const stageStart = Date.now()
         const stageRes = await fetchStageDocumentation({
@@ -347,7 +357,9 @@ function PsFichaTestPage() {
   async function handleStartAutomation() {
     if (!hasRequiredCredentials(credentials) || !idPs.trim() || !pageUrl.trim()) {
       toast.error(
-        "Preencha os 4 cookies da sessão, o ID do Processo Seletivo e o Link da página para rodar a automação"
+        !hasRequiredCredentials(credentials)
+          ? NO_PORTAL_SESSION_MESSAGE
+          : "Informe o ID do Processo Seletivo e o Link da página para rodar a automação"
       )
       return
     }
@@ -499,8 +511,13 @@ function PsFichaTestPage() {
       <Card>
         <CardContent className="pt-6">
           <form onSubmit={handleRunTests} className="space-y-4">
-            <RubeusClientField history={history} onLinkCrm={setCrmDomain} disabled={running || automationRunning} />
-            <CredentialsFields value={cookie} onChange={setCookie} />
+            <RubeusConnection
+              history={history}
+              cookie={cookie}
+              onCookieChange={setCookie}
+              onLinkCrm={setCrmDomain}
+              disabled={running || automationRunning}
+            />
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Field>

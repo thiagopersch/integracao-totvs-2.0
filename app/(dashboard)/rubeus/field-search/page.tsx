@@ -26,7 +26,6 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { DataTable } from "@/components/shared/data-table"
 import { CollapsibleCardHeader } from "@/components/shared/collapsible-card-header"
-import { CredentialsFormFields } from "@/components/ps-docs/credentials-form-fields"
 import { ComponentDetailPanel } from "@/components/ps-docs/component-detail-panel"
 import { TotvsFieldAuditResults, useTotvsFieldAudit } from "@/components/ps-docs/totvs-field-audit"
 import { SearchCode, Loader2, RefreshCw, Info, ChevronDown, ChevronRight, Copy, FileSpreadsheet, FileText, FileCode2, MoreHorizontal } from "lucide-react"
@@ -51,7 +50,9 @@ import {
 import { parseCookieString, type PsCredentials } from "@/lib/ps-docs/credential"
 import { psDocsSchema, type PsDocsFormInput } from "@/schemas/ps-docs.schema"
 import type { PortalOverviewSpec } from "@/lib/ps-docs/types"
-import { RubeusClientField } from "@/components/rubeus-history/rubeus-client-field"
+import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
+import { useFormCookie } from "@/components/rubeus-session/use-form-cookie"
+import { useDestroyOnLeave } from "@/hooks/use-destroy-on-leave"
 import { useRubeusHistory } from "@/components/rubeus-history/use-rubeus-history"
 import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
 
@@ -69,8 +70,9 @@ interface LoadedScope {
   overviews: { portal: string; spec: PortalOverviewSpec }[]
   standalone: StandaloneContainer[]
   warnings: string[]
-  /** Kept to load a component's detail on demand when a result row is expanded. */
-  credentials: PsCredentials
+  /** Kept to load a component's detail on demand when a result row is expanded; `null` after the
+   *  user leaves the page or switches client. */
+  credentials: PsCredentials | null
   fieldCatalogEntries: [number, string][]
   actionCatalogEntries?: ActionCatalogEntries
 }
@@ -172,6 +174,11 @@ function PsFieldSearchPage() {
       { docMode: data.docMode as DocMode, termo: termo.trim(), exact, idPs: data.idPs, idPortal: data.idPortal, localId: data.localId, crmDomain: data.crmDomain },
       { hits: found, warnings: found_warnings }
     )
+
+  const [cookie, setCookie] = useFormCookie(setValue)
+  /** Drops the session kept with the loaded results (the results themselves stay on screen). */
+  const forgetSession = () => setLoadedScope((scope) => scope && { ...scope, key: "", credentials: null })
+  useDestroyOnLeave(forgetSession)
 
   const toCredentials = (d: PsDocsFormInput): PsCredentials => parseCookieString(d.cookie)
 
@@ -321,10 +328,15 @@ function PsFieldSearchPage() {
     const componentId = hit.componentId
     const current = details[componentId]
     if (current && current.status !== "error") return
+    const { credentials } = loadedScope
+    if (!credentials) {
+      setDetails((prev) => ({ ...prev, [componentId]: { status: "error", error: "Acesse o cliente e busque novamente para abrir este detalhe." } }))
+      return
+    }
 
     setDetails((prev) => ({ ...prev, [componentId]: { status: "loading" } }))
     const res = await fetchComponentDetail({
-      credentials: loadedScope.credentials,
+      credentials,
       componentId,
       fieldCatalogEntries: loadedScope.fieldCatalogEntries,
       actionCatalogEntries: loadedScope.actionCatalogEntries,
@@ -559,7 +571,14 @@ function PsFieldSearchPage() {
         />
         <CardContent id="ps-field-search-form" hidden={!formOpen}>
           <form onSubmit={(e) => handleSubmit((d) => onSubmit(d))(e)} className="space-y-4" noValidate>
-            <RubeusClientField history={history} onLinkCrm={(link) => setValue("crmDomain", link, { shouldValidate: true })} disabled={loading} />
+            <RubeusConnection
+              history={history}
+              cookie={cookie}
+              onCookieChange={setCookie}
+              onClientSwitch={forgetSession}
+              onLinkCrm={(link) => setValue("crmDomain", link, { shouldValidate: true })}
+              disabled={loading || audit.loading}
+            />
             <Field>
               <FieldLabel>O que buscar?</FieldLabel>
               <RadioGroup value={searchKind} onValueChange={(v) => changeSearchKind(v as SearchKind)} className="flex-row flex-wrap gap-x-6 gap-y-2 pt-1">
@@ -609,8 +628,6 @@ function PsFieldSearchPage() {
               </RadioGroup>
             </Field>
             )}
-
-            <CredentialsFormFields control={control} errors={errors} />
 
             {isAudit || docMode === "ambiente" ? null : docMode === "processo" ? (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

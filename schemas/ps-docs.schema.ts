@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { missingCookieNames } from "@/lib/ps-docs/credential";
+import { NO_PORTAL_SESSION_MESSAGE } from "@/lib/rubeus-account/messages";
 
 const required = (label: string) => z.string().trim().min(1, `${label} é obrigatório`);
 const integerId = (label: string) => required(label).regex(/^\d+$/, "Informe apenas números inteiros");
@@ -18,7 +19,8 @@ const urlLink = z
 
 /** The whole `Cookie` header of the portal admin, pasted as-is (see `parseCookieString`). */
 const credentials = {
-  cookie: required("Cookie").superRefine((v, ctx) => {
+  cookie: z.string().trim().min(1, NO_PORTAL_SESSION_MESSAGE).superRefine((v, ctx) => {
+    if (!v) return;
     const missing = missingCookieNames(v);
     if (missing.length) ctx.addIssue({ code: "custom", message: `Faltando no cookie: ${missing.join(", ")}` });
   }),

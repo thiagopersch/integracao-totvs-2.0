@@ -31,7 +31,7 @@ export function authHeaders(credentials: PsCredentials): Record<string, string> 
 /** Friendlier message for 401/419 (expired/invalid session) — HTTP 419 is Laravel's CSRF/session expiry. */
 export function sessionErrorMessage(error: unknown): string | undefined {
   const status = (error as { response?: { status?: number } } | null)?.response?.status;
-  return status === 401 || status === 419 ? "Sessão expirada ou inválida — faça login no portal admin e copie os cookies novamente." : undefined;
+  return status === 401 || status === 419 ? "Sessão do portal admin expirada ou inválida — clique em Reconectar no cliente (ou cole o cookie novamente)." : undefined;
 }
 
 export type Raw = Record<string, unknown>;

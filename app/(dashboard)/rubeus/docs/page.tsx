@@ -1,12 +1,12 @@
 "use client"
 
 import { fetchPortalOverview, listPortalSelectiveProcesses } from "@/actions/integrations/ps-portal-docs"
-import { CredentialsFormFields } from "@/components/ps-docs/credentials-form-fields"
 import { DocOptionsPanel, docOptionsSummary } from "@/components/ps-docs/doc-options-panel"
 import { PortalOverviewPreview } from "@/components/ps-docs/portal-overview-preview"
 import { ProcessDocResult } from "@/components/ps-docs/process-doc-result"
 import { PortalProcessesCard, PortalProcessesExport, portalRunSettled, settledProcessDocs } from "@/components/ps-docs/portal-processes-card"
-import { RubeusClientField } from "@/components/rubeus-history/rubeus-client-field"
+import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
+import { useFormCookie } from "@/components/rubeus-session/use-form-cookie"
 import { useRubeusHistory } from "@/components/rubeus-history/use-rubeus-history"
 import type { PsDocsHistoryParams, PsDocsHistoryResult } from "@/lib/rubeus-history/types"
 import { StylePanel } from "@/components/ps-docs/style-panel"
@@ -38,6 +38,7 @@ import { FileText, Globe, Info, Loader2, Sparkles, Workflow } from "lucide-react
 import { useEffect, useRef, useState } from "react"
 import { useForm, useWatch, type Resolver } from "react-hook-form"
 import { toast } from "@/lib/toast"
+import { useDestroyOnLeave, useLeaveSignal } from "@/hooks/use-destroy-on-leave"
 import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
 
 type DocMode = "processo" | "portal"
@@ -64,6 +65,8 @@ function PsDocsPage() {
   const docMode = useWatch({ control, name: "docMode" }) as DocMode
   const idPsValue = useWatch({ control, name: "idPs" })
   const idPortalValue = useWatch({ control, name: "idPortal" })
+  const [cookie, setCookie] = useFormCookie(setValue)
+  const leaveSignal = useLeaveSignal()
   const [style, setStyle] = useState<StyleConfig>(DEFAULT_STYLE)
   // "Conteúdo da documentação": the detail flags only affect rendering (preview + exports), so they
   // apply instantly even after generating; `escopoPortal` is read when the portal is submitted.
@@ -120,6 +123,13 @@ function PsDocsPage() {
     })
   }, [processDocs, history, style, docOptions])
 
+  // An interrupted portal run is not saved as if it had finished.
+  useDestroyOnLeave(() => {
+    pendingPortalSave.current = null
+  })
+  /** Portal processes still being generated — the client can't change meanwhile. */
+  const generating = processDocs.length > 0 && !portalRunSettled(processDocs)
+
   const historyParams = (d: PsDocsFormInput): PsDocsHistoryParams => ({
     docMode: d.docMode as PsDocsHistoryParams["docMode"],
     idPs: d.idPs,
@@ -143,6 +153,7 @@ function PsDocsPage() {
     const credentials = toCredentials(data)
     const idPs = data.idPs
     const crmDomain = data.crmDomain
+    const signal = leaveSignal()
 
     setLoading(true)
     setError(null)
@@ -156,6 +167,7 @@ function PsDocsPage() {
         idPs,
         crmDomain,
         fallbackIdPortal: data.idPortal.trim() || undefined,
+        signal,
         // Etapas aparecem uma a uma conforme chegam, em vez de esperar o processo inteiro.
         onStart: (doc, total) => {
           setModel(doc)
@@ -193,7 +205,7 @@ function PsDocsPage() {
   /** Gera a documentação de UM processo seletivo do portal — chamada em paralelo para todos os
    *  processos ativos, cada uma atualizando só a própria entrada de `processDocs` conforme
    *  progride, para que o usuário não precise esperar todas terminarem para ver as primeiras. */
-  async function generateOneProcessDoc(ref: PortalProcessRef, credentials: PsCredentials, crmDomain: string) {
+  async function generateOneProcessDoc(ref: PortalProcessRef, credentials: PsCredentials, crmDomain: string, signal: AbortSignal) {
     updateProcessDoc(ref.id, { status: "loading" })
     try {
       const res = await loadProcessDoc({
@@ -201,6 +213,7 @@ function PsDocsPage() {
         idPs: ref.id,
         crmDomain,
         fallbackTitle: ref.name,
+        signal,
         onStart: (doc, total) => updateProcessDoc(ref.id, { doc, progress: { done: 0, total } }),
         onStage: (doc, done, total) => updateProcessDoc(ref.id, { doc, progress: { done, total } }),
       })
@@ -218,6 +231,7 @@ function PsDocsPage() {
   async function handleSubmitPortal(data: PsDocsFormInput) {
     const credentials = toCredentials(data)
     const { idPortal, localId, crmDomain } = data
+    const signal = leaveSignal()
 
     setPortalSubmitting(true)
     setPortalOverviewLoading(true)
@@ -267,7 +281,7 @@ function PsDocsPage() {
         status: "pending",
         warnings: [],
       }))
-      pendingPortalSave.current = { params: historyParams(data), overview: overviewRes.success ? (overviewRes.overview ?? null) : null }
+      pendingPortalSave.current = signal.aborted ? null : { params: historyParams(data), overview: overviewRes.success ? (overviewRes.overview ?? null) : null }
       setProcessDocs(initial)
       setProcessesOpen(true)
       // Each process reports its own progress in the list below, so the form can step aside now.
@@ -276,7 +290,7 @@ function PsDocsPage() {
 
       // Dispara a geração de cada processo em paralelo, sem aguardar aqui — cada uma atualiza sua
       // própria aba conforme progride.
-      for (const ref of listRes.processes) void generateOneProcessDoc(ref, credentials, crmDomain)
+      for (const ref of listRes.processes) void generateOneProcessDoc(ref, credentials, crmDomain, signal)
     } finally {
       setPortalSubmitting(false)
     }
@@ -328,7 +342,13 @@ function PsDocsPage() {
             className="space-y-4"
             noValidate
           >
-            <RubeusClientField history={history} onLinkCrm={(link) => setValue("crmDomain", link, { shouldValidate: true })} disabled={loading || portalSubmitting} />
+            <RubeusConnection
+              history={history}
+              cookie={cookie}
+              onCookieChange={setCookie}
+              onLinkCrm={(link) => setValue("crmDomain", link, { shouldValidate: true })}
+              disabled={loading || portalSubmitting || generating}
+            />
             <Field>
               <FieldLabel>
                 Deseja realizar a documentação de um processo seletivo específico ou do portal inteiro?
@@ -353,8 +373,6 @@ function PsDocsPage() {
             <DocOptionsPanel value={docOptions} onChange={setDocOptions} showScope={docMode === "portal"} />
 
             <div className="space-y-4">
-              <CredentialsFormFields control={control} errors={errors} />
-
               {docMode === "processo" ? (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <Field>

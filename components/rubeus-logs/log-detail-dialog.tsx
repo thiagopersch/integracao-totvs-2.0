@@ -141,7 +141,7 @@ export function LogDetailDialog({ row, credentials, onOpenChange, storedDetail, 
       : !row.categories_id
         ? { status: "error", error: "Este log não informa a categoria — não é possível abrir os detalhes." }
         : !credentials
-          ? { status: "error", error: "O detalhe deste log ainda não foi salvo — busque os logs com o cookie da sessão para carregá-lo." }
+          ? { status: "error", error: "O detalhe deste log ainda não foi salvo — acesse o cliente na Rubeus e busque os logs novamente para carregá-lo." }
           : fetched?.id === row.id
             ? fetched.state
             : { status: "loading" }
