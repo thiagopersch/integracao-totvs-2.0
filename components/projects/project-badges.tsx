@@ -50,10 +50,13 @@ export function ProjectHealthBadge({
   health,
   auto = true,
   reasons = [],
+  hideSource = false,
 }: {
   health: ProjectHealth | null
   auto?: boolean
   reasons?: string[]
+  /** Table cells: no inline "(manual)" — whether it is automatic or manual is told by the tooltip. */
+  hideSource?: boolean
 }) {
   if (!health) return <span className="text-muted-foreground">-</span>
   const tooltip = (
@@ -72,10 +75,10 @@ export function ProjectHealthBadge({
   )
   return (
     <WithTooltip label={tooltip}>
-      <span className="inline-flex cursor-default items-center gap-1.5 text-sm">
-        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: PROJECT_HEALTH_COLORS[health] }} />
+      <span className="inline-flex cursor-default items-center gap-1.5 text-sm whitespace-nowrap">
+        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: PROJECT_HEALTH_COLORS[health] }} />
         {PROJECT_HEALTH_LABELS[health]}
-        {!auto && <span className="text-xs text-muted-foreground">(manual)</span>}
+        {!auto && !hideSource && <span className="text-xs text-muted-foreground">(manual)</span>}
       </span>
     </WithTooltip>
   )

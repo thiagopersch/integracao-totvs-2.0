@@ -160,7 +160,7 @@ export function ProjectTable({ data, meta, options, defs }: ProjectTableProps) {
         accessorKey: "health",
         header: "Saúde",
         cell: ({ row }) => (
-          <ProjectHealthBadge health={row.original.health} auto={row.original.healthAuto} reasons={row.original.healthReasons} />
+          <ProjectHealthBadge health={row.original.health} auto={row.original.healthAuto} reasons={row.original.healthReasons} hideSource />
         ),
       },
       {

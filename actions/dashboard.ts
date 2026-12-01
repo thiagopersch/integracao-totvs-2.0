@@ -60,20 +60,26 @@ export async function getDashboardUsageOptions(): Promise<DashboardUsageOptions>
   return { clients, analysts };
 }
 
-/** Month-by-month hours vs. contract (fixed + extra) of a client in a year, optionally for one analyst. */
+/**
+ * Month-by-month hours vs. contract (fixed + extra) in a year, of one client or `"all"` the clients
+ * in the user's scope, optionally for one analyst.
+ */
 export async function getClientYearlyUsage(input: { clientId: string; year: number; analystId?: string | null }) {
   const { organizationId, allowedClientIds, permissions } = await getRequestContext();
-  if (!allowedClientIds.includes(input.clientId)) throw new Error("Cliente não permitido");
+  const allClients = input.clientId === "all";
+  if (!allClients && !allowedClientIds.includes(input.clientId)) throw new Error("Cliente não permitido");
   if (input.analystId && !hasPermission(permissions, "analysts", "read")) throw new Error("Sem permissão para ver analistas");
   const year = Number.isInteger(input.year) && input.year > 2000 && input.year < 3000 ? input.year : new Date().getFullYear();
-  return getCachedYearlyUsage(organizationId, input.clientId, year, input.analystId ?? null);
+  // Sorted so the same scope always yields the same cache key.
+  const clientIds = allClients ? [...allowedClientIds].sort() : [input.clientId];
+  return getCachedYearlyUsage(organizationId, clientIds, year, input.analystId ?? null);
 }
 
-async function getCachedYearlyUsage(organizationId: string, clientId: string, year: number, analystId: string | null) {
+async function getCachedYearlyUsage(organizationId: string, clientIds: string[], year: number, analystId: string | null) {
   "use cache: remote";
   cacheTag("dashboard");
   cacheLife("aggregates");
-  return dashboardClientUsageService.yearlyUsage(organizationId, clientId, year, analystId);
+  return dashboardClientUsageService.yearlyUsage(organizationId, clientIds, year, analystId);
 }
 
 /** Integrações tab filtered by one client (SOAP logs of its TBCs) for the selected period. */

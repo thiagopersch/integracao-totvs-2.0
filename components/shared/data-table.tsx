@@ -703,6 +703,17 @@ export function DataTable<TData, TValue>({
         "& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within, & .MuiDataGrid-columnHeader:focus, & .MuiDataGrid-columnHeader:focus-within":
           { outline: "none" },
         "& .data-table-clickable-row": { cursor: "pointer" },
+        // Every cell value that opens a tooltip gets a dotted underline, so the user knows there is more to see.
+        // (Badges draw their own text box, so their label needs the underline too.)
+        "& .MuiDataGrid-cell [data-slot='tooltip-trigger'], & .MuiDataGrid-cell [data-slot='tooltip-trigger'] .MuiChip-label": {
+          textDecorationLine: "underline",
+          textDecorationStyle: "dotted",
+          // 1px dots are barely visible on screen.
+          textDecorationThickness: "2px",
+          textUnderlineOffset: "4px",
+        },
+        // A badge label clips its overflow: a 4px offset would hide the line.
+        "& .MuiDataGrid-cell [data-slot='tooltip-trigger'] .MuiChip-label": { textUnderlineOffset: "2px" },
         "& .data-table-highlight-row": {
           bgcolor: "rgba(var(--mui-palette-info-mainChannel) / 0.08)",
           boxShadow: "inset 3px 0 0 var(--mui-palette-info-main)",

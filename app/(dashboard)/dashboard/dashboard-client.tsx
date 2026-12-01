@@ -581,8 +581,8 @@ export function DashboardClient({
         {canSeeAnalystsDashboard && (
           <TabsContent value="analysts" className="pt-4">
             <div className="space-y-4">
-              <AnalystDashboardTab data={analystsUsage} periodLabel={contractsUsageMonthLabel} pending={isPending} />
               <ContractUsageYearChart year={period?.year ?? new Date().getFullYear()} withAnalyst />
+              <AnalystDashboardTab data={analystsUsage} periodLabel={contractsUsageMonthLabel} pending={isPending} />
             </div>
           </TabsContent>
         )}

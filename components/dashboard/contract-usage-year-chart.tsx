@@ -27,15 +27,17 @@ export function loadOptions() {
   return optionsPromise
 }
 
+const ALL = "all"
+
 /**
- * Month-by-month consumption of ONE client's contract in a year (the period's month is ignored):
- * demand hours ÷ (contract fixed hours + extra hours). `withAnalyst` adds an analyst picker and
- * counts only that analyst's demands (Analistas tab).
+ * Month-by-month contract consumption in a year (the period's month is ignored): demand hours ÷
+ * (contract fixed hours + extra hours). Demandas tab: one client at a time. `withAnalyst`
+ * (Analistas tab) adds an analyst picker, and both pickers offer "Todos" (the default).
  */
 export function ContractUsageYearChart({ year, withAnalyst = false }: { year: number; withAnalyst?: boolean }) {
   const [options, setOptions] = useState<DashboardUsageOptions | null>(null)
-  const [clientId, setClientId] = useState("")
-  const [analystId, setAnalystId] = useState("")
+  const [clientId, setClientId] = useState(withAnalyst ? ALL : "")
+  const [analystId, setAnalystId] = useState(ALL)
   const [rows, setRows] = useState<YearlyUsageRow[] | null>(null)
   const [loadedKey, setLoadedKey] = useState("")
   const [kind, setKind] = useState<ChartKind>("bar-v")
@@ -48,19 +50,18 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
         if (!alive) return
         setOptions(o)
         setClientId((current) => current || o.clients[0]?.id || "")
-        if (withAnalyst) setAnalystId((current) => current || o.analysts[0]?.id || "")
       })
       .catch(() => alive && setOptions({ clients: [], analysts: [] }))
     return () => {
       alive = false
     }
-  }, [withAnalyst])
+  }, [])
 
   const key = `${clientId}|${year}|${withAnalyst ? analystId : ""}`
   useEffect(() => {
-    if (!clientId || (withAnalyst && !analystId)) return
+    if (!clientId) return
     let alive = true
-    getClientYearlyUsage({ clientId, year, analystId: withAnalyst ? analystId : null })
+    getClientYearlyUsage({ clientId, year, analystId: withAnalyst && analystId !== ALL ? analystId : null })
       .then((data) => {
         if (!alive) return
         setRows(data)
@@ -78,8 +79,10 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
     return { horas, contrato, pct: contrato > 0 ? (horas / contrato) * 100 : 0 }
   }, [rows])
 
-  const clientName = options?.clients.find((c) => c.id === clientId)?.name ?? "cliente"
-  const analystName = options?.analysts.find((a) => a.id === analystId)?.name
+  const clientName = clientId === ALL ? "Todos os clientes" : (options?.clients.find((c) => c.id === clientId)?.name ?? "cliente")
+  const analystName = analystId === ALL ? "Todos os analistas" : options?.analysts.find((a) => a.id === analystId)?.name
+  const clientItems = [...(withAnalyst ? [{ value: ALL, label: "Todos os clientes" }] : []), ...(options?.clients ?? []).map((c) => ({ value: c.id, label: c.name }))]
+  const analystItems = [{ value: ALL, label: "Todos os analistas" }, ...(options?.analysts ?? []).map((a) => ({ value: a.id, label: a.name }))]
   const title = `Consumo do contrato em ${year} — ${clientName}${withAnalyst && analystName ? ` · ${analystName}` : ""} (${formatNumber(Math.round(totals.horas * 10) / 10)}h de ${formatNumber(Math.round(totals.contrato * 10) / 10)}h · ${totals.pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)`
 
   return (
@@ -87,12 +90,13 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
       <div className="flex flex-wrap items-end gap-3">
         <Field className="w-full sm:w-72">
           <FieldLabel>Cliente</FieldLabel>
-          <Combobox items={(options?.clients ?? []).map((c) => ({ value: c.id, label: c.name }))} value={clientId} onValueChange={setClientId} placeholder="Selecione o cliente" disabled={!options} />
+          {/* Clearing the field goes back to "Todos" where that option exists. */}
+          <Combobox items={clientItems} value={clientId} onValueChange={(v) => setClientId(v || (withAnalyst ? ALL : ""))} placeholder="Selecione o cliente" disabled={!options} />
         </Field>
         {withAnalyst && (
           <Field className="w-full sm:w-72">
             <FieldLabel>Analista</FieldLabel>
-            <Combobox items={(options?.analysts ?? []).map((a) => ({ value: a.id, label: a.name }))} value={analystId} onValueChange={setAnalystId} placeholder="Selecione o analista" disabled={!options} />
+            <Combobox items={analystItems} value={analystId} onValueChange={(v) => setAnalystId(v || ALL)} placeholder="Selecione o analista" disabled={!options} />
           </Field>
         )}
         <ToggleButtonGroup exclusive size="small" value={measure} onChange={(_e, v) => v && setMeasure(v)} aria-label="Medida do gráfico">

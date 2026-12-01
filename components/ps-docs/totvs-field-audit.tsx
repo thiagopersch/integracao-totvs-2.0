@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
+import { WithTooltip } from "@/components/shared/with-tooltip"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
@@ -231,13 +232,15 @@ export function TotvsFieldAuditResults({ audit }: { audit: TotvsFieldAuditState 
           row.original.faltando.length === 0 ? (
             dash()
           ) : (
-            <div className="flex w-max max-w-xs flex-wrap gap-1" title={pendingMessage(row.original)}>
-              {row.original.faltando.map((item) => (
-                <Badge key={item} variant="outline" className="font-normal">
-                  {item}
-                </Badge>
-              ))}
-            </div>
+            <WithTooltip label={pendingMessage(row.original)}>
+              <div className="flex w-max max-w-xs flex-wrap gap-1">
+                {row.original.faltando.map((item) => (
+                  <Badge key={item} variant="outline" className="font-normal">
+                    {item}
+                  </Badge>
+                ))}
+              </div>
+            </WithTooltip>
           ),
       },
     ],

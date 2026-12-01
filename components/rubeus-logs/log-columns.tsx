@@ -1,6 +1,7 @@
 "use client"
 
 import type { ColumnDef } from "@tanstack/react-table"
+import { WithTooltip } from "@/components/shared/with-tooltip"
 import { Badge } from "@/components/ui/badge"
 import { dash, durationSeconds, formatDurationSeconds, formatLogDate, isErrorLog, logTypeLabel } from "@/lib/rubeus-logs/format"
 import type { RubeusLogRow } from "@/lib/rubeus-logs/types"
@@ -50,7 +51,9 @@ export function buildLogColumns(portalFallback: string, extra: ColumnDef<RubeusL
       meta: { minWidth: 200, exportValue: (r: RubeusLogRow) => dash(r.selective_process_title) },
       cell: ({ row }) =>
         row.original.selective_process_title ? (
-          <span title={row.original.selective_process_id ? `ID ${row.original.selective_process_id}` : undefined}>{row.original.selective_process_title}</span>
+          <WithTooltip label={row.original.selective_process_id ? `ID ${row.original.selective_process_id}` : undefined}>
+            <span>{row.original.selective_process_title}</span>
+          </WithTooltip>
         ) : (
           "-"
         ),

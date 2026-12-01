@@ -65,11 +65,11 @@ export function ClientGenerationHistory({
 
   return (
     <div>
+      <Button variant="outline" size="sm" className="mb-3" nativeButton={false} render={<Link href="/registry/clients" />}>
+        <ArrowLeft className="size-4" /> Clientes
+      </Button>
       <PageHeader title="Histórico de gerações" description="Documentações, buscas, comparações, logs e testes gerados pelas ferramentas Rubeus para este cliente.">
         <ColorBadge label={client.name} color={client.color} solid />
-        <Button variant="outline" nativeButton={false} render={<Link href={"/registry/clients"} />}>
-<ArrowLeft className="size-4" /> Clientes
-</Button>
       </PageHeader>
 
       {tools.length === 0 ? (

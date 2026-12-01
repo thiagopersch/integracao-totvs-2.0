@@ -1,5 +1,6 @@
 "use client"
 
+import { WithTooltip } from "@/components/shared/with-tooltip"
 import { DataTable } from "@/components/shared/data-table"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -25,9 +26,9 @@ const dash = (v: string) => v || "—"
 
 function Truncated({ value }: { value: string }) {
   return (
-    <span className="block truncate" title={value.length > 60 ? value : undefined}>
-      {dash(value)}
-    </span>
+    <WithTooltip label={value.length > 60 ? <span className="break-words">{value}</span> : undefined}>
+      <span className="block truncate">{dash(value)}</span>
+    </WithTooltip>
   )
 }
 

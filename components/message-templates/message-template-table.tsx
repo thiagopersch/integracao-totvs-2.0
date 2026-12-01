@@ -5,6 +5,7 @@ import Link from "next/link"
 import type { ColumnDef } from "@tanstack/react-table"
 import { Copy, Plus, Send } from "lucide-react"
 import { toast } from "@/lib/toast"
+import { WithTooltip } from "@/components/shared/with-tooltip"
 import { DataTable } from "@/components/shared/data-table"
 import { DataTableFilterPanel } from "@/components/shared/data-table-filter-panel"
 import { PageHeader } from "@/components/shared/page-header"
@@ -153,9 +154,9 @@ export function MessageTemplateTable({ data, meta }: { data: MessageTemplateRow[
         id: "subject",
         header: "Assunto",
         cell: ({ row }) => (
-          <span className="block max-w-80 truncate text-muted-foreground" title={row.original.subject}>
-            {row.original.channel === "EMAIL" ? row.original.subject : "—"}
-          </span>
+          <WithTooltip label={row.original.channel === "EMAIL" ? row.original.subject : undefined}>
+            <span className="block max-w-80 truncate text-muted-foreground">{row.original.channel === "EMAIL" ? row.original.subject : "—"}</span>
+          </WithTooltip>
         ),
       },
       {

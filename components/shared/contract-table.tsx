@@ -14,6 +14,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { EntityActionsCell } from "@/components/shared/entity-actions-cell"
 import { createSelectColumn } from "@/components/shared/select-column"
 import { DateCell } from "@/components/shared/date-cell"
+import { WithTooltip } from "@/components/shared/with-tooltip"
 import { ColorBadge } from "@/components/shared/color-badge"
 import { ContractUsageBar } from "@/components/shared/contract-usage-bar"
 import { ContractExtraHoursDialog } from "@/components/shared/contract-extra-hours-dialog"
@@ -269,16 +270,22 @@ export function ContractTable({
         const contractAnalysts = row.original.contractAnalysts
         if (!contractAnalysts.length) return <span className="text-muted-foreground">-</span>
         return (
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col items-start gap-1 py-1">
             {contractAnalysts.map(({ analyst }) => (
-              // Rates below the name: the column stays narrow and readable on small screens.
-              <div key={analyst.id} className="flex flex-col items-start gap-0.5 text-xs">
-                <ColorBadge label={analyst.name} color={analyst.color} />
-                <span className="whitespace-nowrap text-muted-foreground tabular-nums">{formatCurrency(analyst.hourlyRate ?? 0)}/h</span>
-                {analyst.excessHourlyRate != null && (
-                  <span className="whitespace-nowrap text-muted-foreground tabular-nums">Exced.: {formatCurrency(analyst.excessHourlyRate)}/h</span>
-                )}
-              </div>
+              // Hourly rates live in the tooltip, so the column stays compact on any screen.
+              <WithTooltip
+                key={analyst.id}
+                label={
+                  <div className="space-y-0.5 tabular-nums">
+                    <p>Valor hora: {formatCurrency(analyst.hourlyRate ?? 0)}</p>
+                    {analyst.excessHourlyRate != null && <p>Hora excedente: {formatCurrency(analyst.excessHourlyRate)}</p>}
+                  </div>
+                }
+              >
+                <span className="inline-flex cursor-default">
+                  <ColorBadge label={analyst.name} color={analyst.color} />
+                </span>
+              </WithTooltip>
             ))}
           </div>
         )
@@ -312,23 +319,33 @@ export function ContractTable({
         const base = (row.getValue("contractedHours") as number).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
         const extra = row.original.monthExtraHours
         if (!extra) return <span className="tabular-nums">{base}</span>
+        const hours = (value: number) => `${value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}h`
+        // A tooltip (underlined by the table) marks a month with extra hours and shows how many.
         return (
-          <span className="flex flex-col tabular-nums">
-            <span>{base}</span>
-            <span className="text-xs font-medium whitespace-nowrap text-emerald-600 dark:text-emerald-400">
-              + {extra.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} extra
-            </span>
-          </span>
+          <WithTooltip
+            label={
+              <div className="space-y-0.5 tabular-nums">
+                <p>
+                  Horas excedentes de {usageMonthLabel}: + {hours(extra)}
+                </p>
+                <p>Total no mês: {hours((row.getValue("contractedHours") as number) + extra)}</p>
+              </div>
+            }
+          >
+            <span className="cursor-default tabular-nums">{base}</span>
+          </WithTooltip>
         )
       },
     },
     {
       id: "usagePercent",
-      header: `Consumo — ${usageMonthLabel}`,
+      header: "Consumo atual",
+      // Fits the usage bar without clipping.
+      meta: { minWidth: 170 },
       cell: ({ row }) => {
         const usage = row.original.usage
         if (!usage) return <span className="text-muted-foreground">-</span>
-        return <ContractUsageBar {...usage} />
+        return <ContractUsageBar {...usage} monthLabel={usageMonthLabel} hidePercent />
       },
     },
     {

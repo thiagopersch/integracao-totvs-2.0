@@ -18,16 +18,18 @@ export const dashboardClientUsageService = {
   /**
    * Month by month for one client in a year: hours of demands launched vs. contract allowance
    * (fixed hours of the contracts in force that month + extra hours registered for the month).
-   * With `analystId`, only the demands that analyst took part in count.
+   * Several `clientIds` ("Todos") add up their demands and contracts. With `analystId`, only the
+   * demands that analyst took part in count.
    */
-  async yearlyUsage(organizationId: string, clientId: string, year: number, analystId?: string | null): Promise<YearlyUsageRow[]> {
+  async yearlyUsage(organizationId: string, clientIds: string[], year: number, analystId?: string | null): Promise<YearlyUsageRow[]> {
     const start = new Date(Date.UTC(year, 0, 1))
     const end = new Date(Date.UTC(year + 1, 0, 1))
     const [demands, contracts, extras] = await Promise.all([
       prisma.demand.findMany({
         where: {
           organizationId,
-          clientId,
+          clientId: { in: clientIds },
+          client: { deletedAt: null },
           deletedAt: null,
           date: { gte: start, lt: end },
           ...(analystId ? { demandAnalysts: { some: { analystId } } } : {}),
@@ -36,8 +38,8 @@ export const dashboardClientUsageService = {
       }),
       prisma.clientContract.findMany({
         where: {
-          clientId,
-          client: { organizationId },
+          clientId: { in: clientIds },
+          client: { organizationId, deletedAt: null },
           status: { notIn: ["CANCELLED", "SUSPENDED"] },
           startDate: { lt: end },
           OR: [{ endDate: null }, { endDate: { gte: start } }],
@@ -45,7 +47,10 @@ export const dashboardClientUsageService = {
         select: { contractedHours: true, startDate: true, endDate: true },
       }),
       prisma.contractExtraHours.findMany({
-        where: { period: { startsWith: `${year}-` }, contract: { clientId, client: { organizationId } } },
+        where: {
+          period: { startsWith: `${year}-` },
+          contract: { clientId: { in: clientIds }, status: { notIn: ["CANCELLED", "SUSPENDED"] }, client: { organizationId, deletedAt: null } },
+        },
         select: { period: true, hours: true },
       }),
     ])
