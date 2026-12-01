@@ -145,6 +145,8 @@ export const contractService = {
       },
     };
     if (params.filters?.status) where.status = params.filters.status;
+    // "Contratos" opened from a client's row actions (Cadastros › Clientes).
+    if (params.filters?.clientId) where.clientId = { in: allowedClientIds.filter((id) => id === params.filters!.clientId) };
 
     if (!params.sort || params.sort.field === USAGE_SORT_FIELD) {
       // No explicit column sort: default view groups by hours desc, with expired contracts

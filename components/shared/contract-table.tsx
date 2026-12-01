@@ -264,18 +264,20 @@ export function ContractTable({
     {
       id: "analysts",
       header: "Analistas",
+      meta: { minWidth: 170 },
       cell: ({ row }) => {
         const contractAnalysts = row.original.contractAnalysts
         if (!contractAnalysts.length) return <span className="text-muted-foreground">-</span>
         return (
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-2">
             {contractAnalysts.map(({ analyst }) => (
-              <div key={analyst.id} className="flex items-center gap-2 text-xs">
+              // Rates below the name: the column stays narrow and readable on small screens.
+              <div key={analyst.id} className="flex flex-col items-start gap-0.5 text-xs">
                 <ColorBadge label={analyst.name} color={analyst.color} />
-                <span className="text-muted-foreground">
-                  {formatCurrency(analyst.hourlyRate ?? 0)}
-                  {analyst.excessHourlyRate != null && ` + Exced.: ${formatCurrency(analyst.excessHourlyRate)}`}
-                </span>
+                <span className="whitespace-nowrap text-muted-foreground tabular-nums">{formatCurrency(analyst.hourlyRate ?? 0)}/h</span>
+                {analyst.excessHourlyRate != null && (
+                  <span className="whitespace-nowrap text-muted-foreground tabular-nums">Exced.: {formatCurrency(analyst.excessHourlyRate)}/h</span>
+                )}
               </div>
             ))}
           </div>
@@ -305,14 +307,15 @@ export function ContractTable({
     {
       accessorKey: "contractedHours",
       header: "Horas Contratadas",
+      meta: { minWidth: 150 },
       cell: ({ row }) => {
         const base = (row.getValue("contractedHours") as number).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
         const extra = row.original.monthExtraHours
-        if (!extra) return base
+        if (!extra) return <span className="tabular-nums">{base}</span>
         return (
-          <span className="tabular-nums">
-            {base}{" "}
-            <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+          <span className="flex flex-col tabular-nums">
+            <span>{base}</span>
+            <span className="text-xs font-medium whitespace-nowrap text-emerald-600 dark:text-emerald-400">
               + {extra.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} extra
             </span>
           </span>

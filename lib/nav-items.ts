@@ -7,6 +7,8 @@ export type NavLeaf = {
   resource: string | null;
   action?: string;
   superAdminOnly?: boolean;
+  /** Route still gated by proxy.ts but not listed in the sidebar (reached from another screen). */
+  hidden?: boolean;
 };
 
 export type NavGroup = {
@@ -43,7 +45,8 @@ export const navGroups: NavGroup[] = [
     section: "Operação",
     label: "Contratos",
     icon: "FileSignature",
-    items: [{ href: "/operations/contracts", label: "Contratos", icon: "FileSignature", resource: "contracts" }],
+    // Opened from Cadastros › Clientes (row actions › Contratos), no longer a sidebar entry.
+    items: [{ href: "/operations/contracts", label: "Contratos", icon: "FileSignature", resource: "contracts", hidden: true }],
   },
   {
     section: "Operação",
@@ -228,7 +231,7 @@ export function visibleNavGroups(permissions: string[]): NavGroup[] {
     .filter((g) => g.label !== "Conta")
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => !item.resource || hasPermission(permissions, item.resource, item.action ?? "read")),
+      items: group.items.filter((item) => !item.hidden && (!item.resource || hasPermission(permissions, item.resource, item.action ?? "read"))),
     }))
     .filter((group) => group.items.length > 0);
 }
