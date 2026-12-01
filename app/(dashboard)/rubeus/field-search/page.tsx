@@ -51,6 +51,8 @@ import {
 import { parseCookieString, type PsCredentials } from "@/lib/ps-docs/credential"
 import { psDocsSchema, type PsDocsFormInput } from "@/schemas/ps-docs.schema"
 import type { PortalOverviewSpec } from "@/lib/ps-docs/types"
+import { RubeusClientField } from "@/components/rubeus-history/rubeus-client-field"
+import { useRubeusHistory } from "@/components/rubeus-history/use-rubeus-history"
 import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
 
 type DocMode = "processo" | "portal" | "ambiente"
@@ -147,6 +149,30 @@ function PsFieldSearchPage() {
   const [formOpen, setFormOpen] = useState(true)
   const [resultsOpen, setResultsOpen] = useState(true)
 
+  // Cliente (obrigatório) + histórico: cada busca de elementos fica salva no cliente; `?history=<id>`
+  // reabre a tabela de ocorrências (com cópia/.xlsx) sem varrer o portal de novo.
+  type FieldSearchParams = { docMode: DocMode; termo: string; exact: boolean; idPs: string; idPortal: string; localId: string; crmDomain: string }
+  const history = useRubeusHistory<FieldSearchParams, { hits: FieldSearchHit[]; warnings: string[] }>("FIELD_SEARCH", ({ params, result }) => {
+    setValue("docMode", params.docMode)
+    setValue("idPs", params.idPs ?? "")
+    setValue("idPortal", params.idPortal ?? "")
+    setValue("localId", params.localId || "2")
+    setValue("crmDomain", params.crmDomain ?? "")
+    setTermo(params.termo)
+    setExact(!!params.exact)
+    setSearched({ termo: params.termo, mode: params.docMode })
+    setHits(result.hits)
+    setWarnings(result.warnings ?? [])
+    setResultsOpen(true)
+    setFormOpen(false)
+  })
+  const saveSearch = (data: PsDocsFormInput, found: FieldSearchHit[], found_warnings: string[]) =>
+    void history.save(
+      `"${termo.trim()}" — ${data.docMode === "portal" ? `portal ${data.idPortal}` : data.docMode === "processo" ? `processo ${data.idPs}` : "ambiente"} (${found.length} ocorrência${found.length === 1 ? "" : "s"})`,
+      { docMode: data.docMode as DocMode, termo: termo.trim(), exact, idPs: data.idPs, idPortal: data.idPortal, localId: data.localId, crmDomain: data.crmDomain },
+      { hits: found, warnings: found_warnings }
+    )
+
   const toCredentials = (d: PsDocsFormInput): PsCredentials => parseCookieString(d.cookie)
 
   // The sweep in flight — a new search or leaving the page cancels it (and its Rubeus requests).
@@ -228,6 +254,7 @@ function PsFieldSearchPage() {
   }
 
   async function onSubmit(data: PsDocsFormInput, forceReload = false) {
+    if (!history.requireClient()) return
     if (searchKind === "totvs") {
       if (await audit.run(toCredentials(data))) setFormOpen(false)
       return
@@ -245,6 +272,7 @@ function PsFieldSearchPage() {
       const result = runQuery(cached, q)
       setHits(result)
       if (result.length > 0) setFormOpen(false)
+      saveSearch(data, result, cached.warnings)
       return
     }
 
@@ -268,6 +296,7 @@ function PsFieldSearchPage() {
       setHits(result)
       if (result.length > 0) setFormOpen(false)
       toast.success(`${result.length} ocorrência(s) encontrada(s)`)
+      saveSearch(data, result, scope.warnings)
       if (scope.warnings.length > 0) toast.warning(`${scope.warnings.length} aviso(s) durante a leitura — confira abaixo da tabela.`)
     } catch (e) {
       if (!controller.signal.aborted) toast.error((e as Error).message)
@@ -530,6 +559,7 @@ function PsFieldSearchPage() {
         />
         <CardContent id="ps-field-search-form" hidden={!formOpen}>
           <form onSubmit={(e) => handleSubmit((d) => onSubmit(d))(e)} className="space-y-4" noValidate>
+            <RubeusClientField history={history} onLinkCrm={(link) => setValue("crmDomain", link, { shouldValidate: true })} disabled={loading} />
             <Field>
               <FieldLabel>O que buscar?</FieldLabel>
               <RadioGroup value={searchKind} onValueChange={(v) => changeSearchKind(v as SearchKind)} className="flex-row flex-wrap gap-x-6 gap-y-2 pt-1">

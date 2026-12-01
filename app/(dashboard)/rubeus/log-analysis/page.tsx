@@ -39,6 +39,8 @@ import type { LogTypeFilter, RubeusLogCategory, RubeusLogDetail, RubeusLogRow } 
 import { exportRowsAsCsv, exportRowsAsPdf, exportRowsAsXlsx } from "@/lib/table-export"
 import { toast } from "@/lib/toast"
 import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
+import { RubeusClientField } from "@/components/rubeus-history/rubeus-client-field"
+import { useRubeusHistory } from "@/components/rubeus-history/use-rubeus-history"
 import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
 
 const TYPE_OPTIONS: { value: LogTypeFilter; label: string }[] = [
@@ -156,10 +158,20 @@ function LogAnalysisPage() {
     }
   }
 
+  // Cliente (obrigatório) + histórico: cada busca fica salva no cliente; `?history=<id>` reabre a
+  // tabela (filtros, exportações). Detalhes/arquivos de um log reaberto pedem o cookie de novo.
+  const history = useRubeusHistory<Searched, { logs: RubeusLogRow[]; categories: RubeusLogCategory[] }>("LOG_ANALYSIS", ({ params, result }) => {
+    setLogs(result.logs)
+    setCategories(result.categories)
+    setSearched(params)
+    detailsCache.current = new Map()
+  })
+
   async function search() {
     const portal = portals?.find((p) => String(p.id) === portalId)
     if (!cookieReady) return void toast.error("Cole o cookie completo da sessão do portal admin")
     if (!portal) return void toast.error("Selecione o portal")
+    if (!history.requireClient()) return
     const process = processes?.find((p) => String(p.id) === processId) ?? null
     const from = range?.from ? format(range.from, "yyyy-MM-dd") : undefined
     const to = range?.from ? format(range.to ?? range.from, "yyyy-MM-dd") : undefined
@@ -189,6 +201,11 @@ function LogAnalysisPage() {
       setCategoryFilter("")
       setTypeFilter("")
       if (res.logs.length === 0) toast.info("Nenhum log encontrado para os filtros informados")
+      else
+        void history.save(`${searchSummary({ portal, process, from, to, type, minDuration })} (${res.logs.length} log${res.logs.length === 1 ? "" : "s"})`, { portal, process, from, to, type, minDuration }, {
+          logs: res.logs,
+          categories: res.categories,
+        })
     } catch (e) {
       setSearchError((e as Error).message)
       toast.error((e as Error).message)
@@ -432,6 +449,7 @@ function LogAnalysisPage() {
           <CardTitle>Filtros</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
+          <RubeusClientField history={history} disabled={searching} />
           <CredentialsFields value={cookie} onChange={setCookie} />
           <LoadPortalsButton onClick={loadPortals} loading={loadingPortals} disabled={!cookieReady} count={portals?.length} />
 

@@ -6,6 +6,8 @@ import { AlertTriangle, ClipboardPaste, Database, FileUp, Loader2, RotateCcw, Sp
 import { getSqlDocsPageData } from "@/actions/integrations/sql-docs"
 import { StylePanel } from "@/components/ps-docs/style-panel"
 import { SqlDocResult } from "@/components/sql-docs/sql-doc-result"
+import { RubeusClientField } from "@/components/rubeus-history/rubeus-client-field"
+import { useRubeusHistory } from "@/components/rubeus-history/use-rubeus-history"
 import { SqlQueryInputCard } from "@/components/sql-docs/sql-query-input-card"
 import { newQueryItem, readSqlFile, SQL_FILE_ACCEPT, type QueryItem, type SentenceOption } from "@/components/sql-docs/types"
 import { Button } from "@/components/ui/button"
@@ -66,10 +68,29 @@ async function analyzeQuery(item: QueryItem, onProgress: (chars: number) => void
 function SqlDocsPage() {
   const [docTitle, setDocTitle] = useState(DEFAULT_SQL_DOC_TITLE)
   const [docSubtitle, setDocSubtitle] = useState(DEFAULT_SQL_DOC_SUBTITLE)
+
   const [items, setItems] = useState<QueryItem[]>(() => [newQueryItem("upload")])
   const [options, setOptions] = useState<SqlDocOptions>(DEFAULT_SQL_DOC_OPTIONS)
   const [style, setStyle] = useState<StyleConfig>(DEFAULT_STYLE)
   const [running, setRunning] = useState(false)
+  // Cliente (obrigatório) + histórico: o documento gerado fica salvo no cliente; `?history=<id>`
+  // reabre as consultas já documentadas (com SQL e regras) para revisar, exportar ou regerar.
+  const history = useRubeusHistory<{ title: string; subtitle: string }, { doc: SqlDocument; style: StyleConfig; options: SqlDocOptions }>(
+    "SQL_DOCS",
+    ({ result }) => {
+      setDocTitle(result.doc.title)
+      setDocSubtitle(result.doc.subtitle)
+      setStyle(result.style)
+      setOptions(result.options)
+      setItems(
+        result.doc.entries.map((entry) =>
+          newQueryItem("upload", { code: entry.code, title: entry.title, sql: entry.sql, status: "done", entry, rulesText: entry.rules.join("\n") })
+        )
+      )
+    }
+  )
+  // Set when a run starts; the effect below saves the document once the run finishes.
+  const saveAfterRun = useRef(false)
   const [pageData, setPageData] = useState<{ sentences: SentenceOption[]; dictionaryRows: number } | null>(null)
   const [pageError, setPageError] = useState<string | null>(null)
   const filesRef = useRef<HTMLInputElement>(null)
@@ -102,6 +123,8 @@ function SqlDocsPage() {
       toast.error("Informe o SQL de pelo menos uma consulta")
       return
     }
+    if (!history.requireClient()) return
+    saveAfterRun.current = true
     setRunning(true)
     // One at a time: each call already takes a while and the cards show their own progress.
     for (const item of valid) {
@@ -137,6 +160,12 @@ function SqlDocsPage() {
       }))
     return entries.length ? { title: docTitle.trim() || DEFAULT_SQL_DOC_TITLE, subtitle: docSubtitle.trim(), entries } : null
   }, [items, docTitle, docSubtitle])
+
+  useEffect(() => {
+    if (running || !saveAfterRun.current) return
+    saveAfterRun.current = false
+    if (doc) void history.save(`${doc.title} (${doc.entries.length} consulta${doc.entries.length === 1 ? "" : "s"})`, { title: doc.title, subtitle: doc.subtitle }, { doc, style, options })
+  }, [running, doc, history, style, options])
 
   const doneCount = items.filter((i) => i.status === "done").length
   const analyzingIndex = items.findIndex((i) => i.status === "analyzing")
@@ -184,6 +213,7 @@ function SqlDocsPage() {
           <CardTitle className="text-sm">Documento</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
+          <RubeusClientField history={history} disabled={running} />
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="doc-title">Título do documento</FieldLabel>

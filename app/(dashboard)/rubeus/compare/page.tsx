@@ -18,6 +18,8 @@ import { toast } from "@/lib/toast"
 import { AlertTriangle, GitCompare, Loader2 } from "lucide-react"
 import { useMemo, useRef, useState } from "react"
 import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
+import { RubeusClientField } from "@/components/rubeus-history/rubeus-client-field"
+import { useRubeusHistory } from "@/components/rubeus-history/use-rubeus-history"
 import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
 
 type SideKey = "a" | "b"
@@ -51,6 +53,14 @@ function ComparePsPage() {
   const [error, setError] = useState<string | null>(null)
   // Ignore process lists that arrive after the user already switched portals.
   const processRequest = useRef<Record<SideKey, number>>({ a: 0, b: 0 })
+  // Cliente (obrigatório) + histórico: a comparação concluída fica salva no cliente; `?history=<id>`
+  // reabre o checklist (com a exportação .xlsx) sem consultar o portal de novo.
+  type CompareParams = { crmDomain: string; a: { portalId: string; psId: string }; b: { portalId: string; psId: string } }
+  const history = useRubeusHistory<CompareParams, { result: CompareResult; warnings: string[] }>("COMPARE", ({ params, result: saved }) => {
+    setCrmDomain(params.crmDomain ?? "")
+    setResult(saved.result)
+    setWarnings(saved.warnings ?? [])
+  })
 
   const credentials = useMemo(() => parseCookieString(cookie), [cookie])
   const crmInvalid = !!crmDomain.trim() && !isHttpUrl(crmDomain.trim())
@@ -98,6 +108,7 @@ function ComparePsPage() {
     if (!cookieReady) return void toast.error("Cole o cookie completo da sessão do portal admin")
     if (!sides.a.psId || !sides.b.psId) return void toast.error("Selecione o processo seletivo dos dois lados")
     if (crmInvalid) return void toast.error("Informe um link do CRM válido (ex: https://crm.exemplo.com.br/)")
+    if (!history.requireClient()) return
 
     setComparing(true)
     setError(null)
@@ -140,6 +151,11 @@ function ComparePsPage() {
       setResult(res)
       setWarnings(allWarnings)
       toast.success("Comparação concluída")
+      void history.save(
+        `${processName("a") ?? `PS ${sides.a.psId}`} × ${processName("b") ?? `PS ${sides.b.psId}`}`,
+        { crmDomain: crmDomain.trim(), a: { portalId: sides.a.portalId, psId: sides.a.psId }, b: { portalId: sides.b.portalId, psId: sides.b.psId } },
+        { result: res, warnings: allWarnings }
+      )
       if (allWarnings.length > 0) toast.warning(`${allWarnings.length} aviso(s) durante a leitura da estrutura — confira o resultado.`)
     } catch (e) {
       setError((e as Error).message)
@@ -168,6 +184,7 @@ function ComparePsPage() {
           <CardTitle>Sessão do portal admin</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
+          <RubeusClientField history={history} onLinkCrm={setCrmDomain} disabled={comparing} />
           <CredentialsFields value={cookie} onChange={setCookie} />
           <Field>
             <FieldLabel htmlFor="crmDomain">Link do CRM</FieldLabel>

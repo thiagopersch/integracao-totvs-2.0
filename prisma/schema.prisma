@@ -178,6 +178,7 @@ model Organization {
   usageAlerts            ContractUsageAlert[]
   messageTemplates       MessageTemplate[]
   fichaAutomationRuns    FichaAutomationRun[]
+  rubeusGenerations      RubeusGeneration[]
   mapeadorProjetos       MapeadorProjeto[]
   mapeadorTemas          MapeadorTema[]
   mapeadorTemplates      MapeadorTemplateProjeto[]
@@ -263,6 +264,7 @@ model User {
   backupsRestored      Backup[]
   allowedClients       UserClient[]
   fichaAutomationRuns  FichaAutomationRun[]
+  rubeusGenerations    RubeusGeneration[]
   managedProjects      Project[]             @relation("ProjectManager")
   projectMemberships   ProjectMember[]
   assignedProjectTasks ProjectTask[]         @relation("ProjectTaskAssignee")
@@ -355,6 +357,7 @@ model Client {
   projects          Project[]
   requesterClients  RequesterClient[]
   departmentClients DepartmentClient[]
+  rubeusGenerations RubeusGeneration[]
 
   @@unique([organizationId, linkCrm])
   @@map("clients")
@@ -2050,4 +2053,39 @@ model TotvsDictionaryColumn {
 
   @@id([table, column])
   @@map("totvs_dictionary_columns")
+}
+
+/// Rubeus tool that produced a saved generation (history per client).
+enum RubeusTool {
+  DOCS
+  SQL_DOCS
+  LOGIC_DOCS
+  COMPARE
+  FIELD_SEARCH
+  LOG_ANALYSIS
+  FORM_TESTS
+}
+
+/// One output of a Rubeus tool (docs, SQL docs, logic trails, comparison, field search, log analysis,
+/// form tests) linked to the client it was generated for. `params` holds the form inputs (never the
+/// session cookies) and `result` the structured output, so the original screens re-render it and
+/// rebuild every download without calling Rubeus again.
+model RubeusGeneration {
+  id             String     @id @default(uuid())
+  organizationId String     @map("organization_id")
+  clientId       String     @map("client_id")
+  userId         String?    @map("user_id")
+  tool           RubeusTool
+  title          String
+  params         Json       @default("{}")
+  result         Json
+  createdAt      DateTime   @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  client       Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([clientId, tool, createdAt])
+  @@index([organizationId])
+  @@map("rubeus_generations")
 }

@@ -1,10 +1,10 @@
 "use client"
 
 import DOMPurify from "dompurify"
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { Download, ClipboardCopy } from "lucide-react"
+import { ChevronDown, ChevronUp, ClipboardCopy, Download } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { renderPortalOverviewHtml } from "@/lib/ps-docs/render-html"
 import { portalOverviewToMarkdown } from "@/lib/ps-docs/export-markdown"
@@ -22,6 +22,8 @@ interface PortalOverviewPreviewProps {
  *  seletivo's own documentation (rendered per-tab by `ProcessDocResult`). */
 export function PortalOverviewPreview({ overview, style, options = DEFAULT_DOC_OPTIONS }: PortalOverviewPreviewProps) {
   const html = useMemo(() => renderPortalOverviewHtml(overview, style, options), [overview, style, options])
+  // The portal document is long; it can be minimized so the processes list below is reachable.
+  const [open, setOpen] = useState(true)
 
   async function handleDownloadDocx() {
     // The docx library is only downloaded when the user actually exports.
@@ -53,7 +55,12 @@ export function PortalOverviewPreview({ overview, style, options = DEFAULT_DOC_O
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-medium">Documentação do portal{overview.geral.nome ? ` — ${overview.geral.nome}` : ""}</span>
         <div className="flex-1" />
+        <Button type="button" variant="ghost" size="sm" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+          {open ? <ChevronUp className="h-4 w-4 mr-2" /> : <ChevronDown className="h-4 w-4 mr-2" />}
+          {open ? "Minimizar documentação" : "Expandir documentação"}
+        </Button>
         <Button type="button" variant="outline" size="sm" onClick={handleDownloadDocx}>
           <Download className="h-4 w-4 mr-2" /> Baixar .docx
         </Button>
@@ -64,7 +71,7 @@ export function PortalOverviewPreview({ overview, style, options = DEFAULT_DOC_O
           <ClipboardCopy className="h-4 w-4 mr-2" /> Copiar para Google Docs
         </Button>
       </div>
-      <Card className={style.followAppTheme ? undefined : "doc-preview-light"}>
+      <Card className={style.followAppTheme ? undefined : "doc-preview-light"} hidden={!open}>
         <CardContent className="pt-6">
           <div className="max-w-none" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(html) }} />
         </CardContent>

@@ -5,9 +5,12 @@ import { CredentialsFormFields } from "@/components/ps-docs/credentials-form-fie
 import { DocOptionsPanel, docOptionsSummary } from "@/components/ps-docs/doc-options-panel"
 import { PortalOverviewPreview } from "@/components/ps-docs/portal-overview-preview"
 import { ProcessDocResult } from "@/components/ps-docs/process-doc-result"
+import { PortalProcessesCard, PortalProcessesExport, portalRunSettled, settledProcessDocs } from "@/components/ps-docs/portal-processes-card"
+import { RubeusClientField } from "@/components/rubeus-history/rubeus-client-field"
+import { useRubeusHistory } from "@/components/rubeus-history/use-rubeus-history"
+import type { PsDocsHistoryParams, PsDocsHistoryResult } from "@/lib/rubeus-history/types"
 import { StylePanel } from "@/components/ps-docs/style-panel"
 import { CollapsibleCardHeader } from "@/components/shared/collapsible-card-header"
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
@@ -17,8 +20,6 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { loadProcessDoc } from "@/lib/ps-docs/client/load-process-doc"
 import { parseCookieString, type PsCredentials } from "@/lib/ps-docs/credential"
-import { docDocx, docStandaloneHtml } from "@/lib/ps-docs/doc-exports"
-import { downloadBlob, slugify } from "@/lib/ps-docs/download-utils"
 import {
   DEFAULT_DOC_OPTIONS,
   DEFAULT_STYLE,
@@ -31,11 +32,10 @@ import {
 } from "@/lib/ps-docs/types"
 import { psDocsSchema, type PsDocsFormInput } from "@/schemas/ps-docs.schema"
 import { zodResolver } from "@hookform/resolvers/zod"
-import Chip from "@mui/material/Chip"
 import ToggleButton from "@mui/material/ToggleButton"
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup"
-import { AlertCircle, CheckCircle2, Download, FileCode, FileText, Globe, Info, Loader2, Sparkles, Workflow } from "lucide-react"
-import { useState } from "react"
+import { FileText, Globe, Info, Loader2, Sparkles, Workflow } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 import { useForm, useWatch, type Resolver } from "react-hook-form"
 import { toast } from "@/lib/toast"
 import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
@@ -86,6 +86,48 @@ function PsDocsPage() {
   const [portalOverview, setPortalOverview] = useState<PortalOverviewSpec | null>(null)
   const [processDocs, setProcessDocs] = useState<PortalProcessDocState[]>([])
 
+  // Cliente (obrigatório) + histórico: a geração concluída fica salva no cliente e `?history=<id>`
+  // reabre uma geração salva.
+  const history = useRubeusHistory<PsDocsHistoryParams, PsDocsHistoryResult>("DOCS", ({ params, result }) => {
+    setValue("docMode", params.docMode)
+    setValue("idPs", params.idPs ?? "")
+    setValue("idPortal", params.idPortal ?? "")
+    setValue("localId", params.localId || "2")
+    setValue("crmDomain", params.crmDomain ?? "")
+    setStyle(result.style)
+    setDocOptions(result.options)
+    if (result.mode === "processo") {
+      setModel(result.model)
+      setWarnings(result.warnings)
+    } else {
+      setPortalOverview(result.overview)
+      setProcessDocs(result.processDocs)
+    }
+    setFormOpen(false)
+  })
+  // Portal runs finish asynchronously (one request per process); saved once every process settles.
+  const pendingPortalSave = useRef<{ params: PsDocsHistoryParams; overview: PortalOverviewSpec | null } | null>(null)
+  useEffect(() => {
+    const pending = pendingPortalSave.current
+    if (!pending || !portalRunSettled(processDocs)) return
+    pendingPortalSave.current = null
+    void history.save(`Portal ${pending.params.idPortal}${pending.overview?.geral.nome ? ` — ${pending.overview.geral.nome}` : ""}`, pending.params, {
+      mode: "portal",
+      overview: pending.overview,
+      processDocs: settledProcessDocs(processDocs),
+      style,
+      options: docOptions,
+    })
+  }, [processDocs, history, style, docOptions])
+
+  const historyParams = (d: PsDocsFormInput): PsDocsHistoryParams => ({
+    docMode: d.docMode as PsDocsHistoryParams["docMode"],
+    idPs: d.idPs,
+    idPortal: d.idPortal,
+    localId: d.localId,
+    crmDomain: d.crmDomain,
+  })
+
   function updateProcessDoc(
     id: string,
     patch: Partial<PortalProcessDocState> | ((prev: PortalProcessDocState) => Partial<PortalProcessDocState>)
@@ -134,6 +176,13 @@ function PsDocsPage() {
       setWarnings(allWarnings)
       setFormOpen(false)
       toast.success("Documentação gerada com sucesso")
+      void history.save(`Processo ${idPs}${res.doc.tituloPortal ? ` — ${res.doc.tituloPortal}` : ""}`, historyParams(data), {
+        mode: "processo",
+        model: res.doc,
+        warnings: allWarnings,
+        style,
+        options: docOptions,
+      })
       if (allWarnings.length > 0)
         toast.warning(`${allWarnings.length} aviso(s) durante a leitura da estrutura — confira o resultado.`)
     } finally {
@@ -184,6 +233,13 @@ function PsDocsPage() {
           setPortalOverview(overviewRes.overview)
           setFormOpen(false)
           toast.success("Documentação do portal gerada com sucesso")
+          void history.save(`Portal ${idPortal} — ${overviewRes.overview.geral.nome || "configuração"}`, historyParams(data), {
+            mode: "portal",
+            overview: overviewRes.overview,
+            processDocs: [],
+            style,
+            options: docOptions,
+          })
         } else toast.error(overviewRes.error || "Erro ao consultar os dados gerais do portal")
         return
       }
@@ -211,6 +267,7 @@ function PsDocsPage() {
         status: "pending",
         warnings: [],
       }))
+      pendingPortalSave.current = { params: historyParams(data), overview: overviewRes.success ? (overviewRes.overview ?? null) : null }
       setProcessDocs(initial)
       setProcessesOpen(true)
       // Each process reports its own progress in the list below, so the form can step aside now.
@@ -261,10 +318,17 @@ function PsDocsPage() {
         />
         <CardContent id="ps-docs-form" hidden={!formOpen}>
           <form
-            onSubmit={handleSubmit((d) => (d.docMode === "processo" ? handleSubmitProcesso(d) : handleSubmitPortal(d)))}
+            onSubmit={(e) => {
+              if (!history.requireClient()) {
+                e.preventDefault()
+                return
+              }
+              void handleSubmit((d) => (d.docMode === "processo" ? handleSubmitProcesso(d) : handleSubmitPortal(d)))(e)
+            }}
             className="space-y-4"
             noValidate
           >
+            <RubeusClientField history={history} onLinkCrm={(link) => setValue("crmDomain", link, { shouldValidate: true })} disabled={loading || portalSubmitting} />
             <Field>
               <FieldLabel>
                 Deseja realizar a documentação de um processo seletivo específico ou do portal inteiro?
@@ -425,129 +489,19 @@ function PsDocsPage() {
         <PortalOverviewPreview overview={portalOverview} style={style} options={docOptions} />
       )}
 
-      {docMode === "portal" && processDocs.length > 0 && (
-        <Card>
-          <CollapsibleCardHeader
-            title={`Processos seletivos do portal (${processDocs.length})`}
-            open={processesOpen}
-            onToggle={() => setProcessesOpen((open) => !open)}
-            controlsId="ps-docs-processes"
-            expandLabel="Expandir processos"
-            collapseLabel="Recolher processos"
-          />
-          <CardContent id="ps-docs-processes" hidden={!processesOpen}>
-            <PortalProcessesExport processDocs={processDocs} portalName={portalOverview?.geral.nome} style={style} options={docOptions} />
-            <Accordion defaultValue={[processDocs[0].ref.id]}>
-              {processDocs.map((p) => (
-                <AccordionItem key={p.ref.id} value={p.ref.id}>
-                  <AccordionTrigger className="gap-1.5">
-                    <span className="flex flex-1 flex-wrap items-center gap-2">
-                      <span>
-                        {p.ref.identifier} | {p.ref.name}
-                      </span>
-                      <ProcessStatusChip doc={p} />
-                    </span>
-                  </AccordionTrigger>
-                  <AccordionContent>
-                    {p.status === "pending" && (
-                      <div className="space-y-3">
-                        <Skeleton className="h-6 w-1/3" />
-                        <Skeleton className="h-40 w-full" />
-                      </div>
-                    )}
-                    {p.status === "error" && (
-                      <p className="text-sm text-destructive">
-                        {p.error ?? "Falha ao gerar a documentação deste processo."}
-                      </p>
-                    )}
-                    {p.doc && (
-                      <div className="space-y-3">
-                        {p.status === "loading" && p.progress && (
-                          <div className="max-w-xs space-y-1">
-                            <Progress value={(p.progress.done / Math.max(p.progress.total, 1)) * 100} />
-                            <p className="text-xs text-muted-foreground">
-                              {p.progress.done}/{p.progress.total} etapa(s) processada(s)
-                            </p>
-                          </div>
-                        )}
-                        <ProcessDocResult model={p.doc} warnings={p.warnings} style={style} options={docOptions} />
-                      </div>
-                    )}
-                  </AccordionContent>
-                </AccordionItem>
-              ))}
-            </Accordion>
-          </CardContent>
-        </Card>
-      )}
-    </div>
-  )
-}
-
-/** "Todos os processos" exports of the portal mode: one .html (index grouped by process) and one
- *  .docx (a section per process) with every process that already has etapas. */
-function PortalProcessesExport({
-  processDocs,
-  portalName,
-  style,
-  options,
-}: {
-  processDocs: PortalProcessDocState[]
-  portalName?: string
-  style: StyleConfig
-  options: DocOptions
-}) {
-  const ready = processDocs.flatMap((p) => (p.doc && p.doc.etapas.length > 0 ? [p.doc] : []))
-  const stillRunning = processDocs.some((p) => p.status === "pending" || p.status === "loading")
-  if (ready.length === 0) return null
-  const base = `portal-${slugify(portalName ?? "processos")}-processos`
-
-  function handleHtml() {
-    const html = docStandaloneHtml(ready, style, options, portalName ? `${portalName} — Documentação técnica` : undefined)
-    downloadBlob(new Blob([html], { type: "text/html" }), `${base}.html`)
-  }
-  // The detailed .docx is per process only, so this button exists just in the RB-33 model.
-  async function handleDocx() {
-    downloadBlob(await docDocx(ready, style, options), `${base}.docx`)
-  }
-
-  return (
-    <div className="mb-3 flex flex-wrap items-center gap-2">
-      <span className="text-sm text-muted-foreground">
-        Todos os processos ({ready.length}){stillRunning ? " — alguns ainda estão sendo gerados" : ""}:
-      </span>
-      <div className="flex-1" />
-      <Button type="button" variant="outline" size="sm" onClick={handleHtml}>
-        <FileCode className="h-4 w-4 mr-2" /> Baixar .html
-      </Button>
-      {options.modelo === "resumido" && (
-        <Button type="button" variant="outline" size="sm" onClick={handleDocx}>
-          <Download className="h-4 w-4 mr-2" /> Baixar .docx
-        </Button>
-      )}
-    </div>
-  )
-}
-
-/** Material status chip for one process of the "portal inteiro" list. */
-function ProcessStatusChip({ doc }: { doc: PortalProcessDocState }) {
-  switch (doc.status) {
-    case "pending":
-      return <Chip variant="outlined" label="Na fila" icon={<Loader2 className="h-3.5 w-3.5 animate-spin" />} />
-    case "loading":
-      return (
-        <Chip
-          color="info"
-          variant="outlined"
-          label={doc.progress ? `Gerando ${doc.progress.done}/${doc.progress.total}` : "Gerando"}
-          icon={<Loader2 className="h-3.5 w-3.5 animate-spin" />}
+      {docMode === "portal" && (
+        <PortalProcessesCard
+          processDocs={processDocs}
+          open={processesOpen}
+          onToggle={() => setProcessesOpen((open) => !open)}
+          controlsId="ps-docs-processes"
+          errorFallback="Falha ao gerar a documentação deste processo."
+          toolbar={<PortalProcessesExport processDocs={processDocs} portalName={portalOverview?.geral.nome} style={style} options={docOptions} />}
+          renderDoc={(doc, p) => <ProcessDocResult model={doc} warnings={p.warnings} style={style} options={docOptions} />}
         />
-      )
-    case "done":
-      return <Chip color="success" label="Concluído" icon={<CheckCircle2 className="h-3.5 w-3.5" />} />
-    case "error":
-      return <Chip color="error" label="Erro" icon={<AlertCircle className="h-3.5 w-3.5" />} />
-  }
+      )}
+    </div>
+  )
 }
 
 export default function Page() {

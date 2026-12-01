@@ -4,9 +4,12 @@ import { fetchStageDocumentation, listSelectiveProcessStages } from "@/actions/i
 import { fetchPortalOverview, listPortalSelectiveProcesses } from "@/actions/integrations/ps-portal-docs"
 import { CredentialsFormFields } from "@/components/ps-docs/credentials-form-fields"
 import { LogicTrailResult } from "@/components/ps-docs/logic-trail-result"
+import { PortalProcessesCard, portalRunSettled, settledProcessDocs } from "@/components/ps-docs/portal-processes-card"
+import { RubeusClientField } from "@/components/rubeus-history/rubeus-client-field"
+import { useRubeusHistory } from "@/components/rubeus-history/use-rubeus-history"
+import type { PsDocsHistoryParams, PsDocsHistoryResult } from "@/lib/rubeus-history/types"
 import { StylePanel } from "@/components/ps-docs/style-panel"
 import { CollapsibleCardHeader } from "@/components/shared/collapsible-card-header"
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
@@ -17,6 +20,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { extractLogicTrails, extractPortalLogicTrails } from "@/lib/ps-docs/logic-trail"
 import { parseCookieString, type PsCredentials } from "@/lib/ps-docs/credential"
 import {
+  DEFAULT_DOC_OPTIONS,
   DEFAULT_STYLE,
   type DocumentacaoPS,
   type PortalOverviewSpec,
@@ -26,11 +30,10 @@ import {
 } from "@/lib/ps-docs/types"
 import { psDocsSchema, type PsDocsFormInput } from "@/schemas/ps-docs.schema"
 import { zodResolver } from "@hookform/resolvers/zod"
-import Chip from "@mui/material/Chip"
 import ToggleButton from "@mui/material/ToggleButton"
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup"
-import { AlertCircle, CheckCircle2, GitBranch, Globe, Info, Loader2, Sparkles, Workflow } from "lucide-react"
-import { useMemo, useState } from "react"
+import { GitBranch, Globe, Info, Loader2, Sparkles, Workflow } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useForm, useWatch, type Resolver } from "react-hook-form"
 import { toast } from "@/lib/toast"
 import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
@@ -78,6 +81,44 @@ function PsLogicDocsPage() {
   const [portalOverviewLoading, setPortalOverviewLoading] = useState(false)
   const [portalOverview, setPortalOverview] = useState<PortalOverviewSpec | null>(null)
   const [processDocs, setProcessDocs] = useState<PortalProcessDocState[]>([])
+
+  // Cliente (obrigatório) + histórico — ver "Gerar documentação".
+  const history = useRubeusHistory<PsDocsHistoryParams, PsDocsHistoryResult>("LOGIC_DOCS", ({ params, result }) => {
+    setValue("docMode", params.docMode)
+    setValue("idPs", params.idPs ?? "")
+    setValue("idPortal", params.idPortal ?? "")
+    setValue("localId", params.localId || "2")
+    setValue("crmDomain", params.crmDomain ?? "")
+    setStyle(result.style)
+    if (result.mode === "processo") {
+      setModel(result.model)
+      setWarnings(result.warnings)
+    } else {
+      setPortalOverview(result.overview)
+      setProcessDocs(result.processDocs)
+    }
+    setFormOpen(false)
+  })
+  const pendingPortalSave = useRef<{ params: PsDocsHistoryParams; overview: PortalOverviewSpec | null } | null>(null)
+  useEffect(() => {
+    const pending = pendingPortalSave.current
+    if (!pending || !portalRunSettled(processDocs)) return
+    pendingPortalSave.current = null
+    void history.save(`Portal ${pending.params.idPortal}${pending.overview?.geral.nome ? ` — ${pending.overview.geral.nome}` : ""}`, pending.params, {
+      mode: "portal",
+      overview: pending.overview,
+      processDocs: settledProcessDocs(processDocs),
+      style,
+      options: DEFAULT_DOC_OPTIONS,
+    })
+  }, [processDocs, history, style])
+  const historyParams = (d: PsDocsFormInput): PsDocsHistoryParams => ({
+    docMode: d.docMode as PsDocsHistoryParams["docMode"],
+    idPs: d.idPs,
+    idPortal: d.idPortal,
+    localId: d.localId,
+    crmDomain: d.crmDomain,
+  })
   const portalLogicDoc = useMemo(
     () =>
       portalOverview
@@ -116,11 +157,12 @@ function PsLogicDocsPage() {
         return
       }
 
-      setModel({
+      let built: DocumentacaoPS = {
         tituloPortal: listRes.tituloPortal ?? `Processo Seletivo ${idPs}`,
         idPs: listRes.idPs ?? idPs,
         etapas: [],
-      })
+      }
+      setModel(built)
       setProgress({ done: 0, total: listRes.stages.length })
 
       const allWarnings: string[] = [...(listRes.catalogWarnings ?? [])]
@@ -133,7 +175,8 @@ function PsLogicDocsPage() {
           actionCatalogEntries: listRes.actionCatalogEntries,
         })
         if (stageRes.success && stageRes.etapa) {
-          setModel((prev) => (prev ? { ...prev, etapas: [...prev.etapas, stageRes.etapa!] } : prev))
+          built = { ...built, etapas: [...built.etapas, stageRes.etapa] }
+          setModel(built)
           if (stageRes.warnings) allWarnings.push(...stageRes.warnings)
         } else {
           allWarnings.push(`Etapa "${stage.label}": ${stageRes.error ?? "falha ao consultar"}`)
@@ -144,6 +187,13 @@ function PsLogicDocsPage() {
       setWarnings(allWarnings)
       setFormOpen(false)
       toast.success("Trilhas de lógica geradas com sucesso")
+      void history.save(`Processo ${idPs} — ${built.tituloPortal}`, historyParams(data), {
+        mode: "processo",
+        model: built,
+        warnings: allWarnings,
+        style,
+        options: DEFAULT_DOC_OPTIONS,
+      })
       if (allWarnings.length > 0)
         toast.warning(`${allWarnings.length} aviso(s) durante a leitura da estrutura — confira o resultado.`)
     } finally {
@@ -218,6 +268,13 @@ function PsLogicDocsPage() {
           setPortalOverview(overviewRes.overview)
           setFormOpen(false)
           toast.success("Trilhas de lógica do portal geradas com sucesso")
+          void history.save(`Portal ${idPortal} — ${overviewRes.overview.geral.nome || "configuração"}`, historyParams(data), {
+            mode: "portal",
+            overview: overviewRes.overview,
+            processDocs: [],
+            style,
+            options: DEFAULT_DOC_OPTIONS,
+          })
         } else toast.error(overviewRes.error || "Erro ao consultar os dados gerais do portal")
         return
       }
@@ -245,6 +302,7 @@ function PsLogicDocsPage() {
         status: "pending",
         warnings: [],
       }))
+      pendingPortalSave.current = { params: historyParams(data), overview: overviewRes.success ? (overviewRes.overview ?? null) : null }
       setProcessDocs(initial)
       setProcessesOpen(true)
       setFormOpen(false)
@@ -291,10 +349,17 @@ function PsLogicDocsPage() {
         />
         <CardContent id="ps-logic-docs-form" hidden={!formOpen}>
           <form
-            onSubmit={handleSubmit((d) => (d.docMode === "processo" ? handleSubmitProcesso(d) : handleSubmitPortal(d)))}
+            onSubmit={(e) => {
+              if (!history.requireClient()) {
+                e.preventDefault()
+                return
+              }
+              void handleSubmit((d) => (d.docMode === "processo" ? handleSubmitProcesso(d) : handleSubmitPortal(d)))(e)
+            }}
             className="space-y-4"
             noValidate
           >
+            <RubeusClientField history={history} onLinkCrm={(link) => setValue("crmDomain", link, { shouldValidate: true })} disabled={loading || portalSubmitting} />
             <Field>
               <FieldLabel>
                 Deseja as trilhas de lógica de um processo seletivo específico ou do portal inteiro?
@@ -470,83 +535,18 @@ function PsLogicDocsPage() {
         <LogicTrailResult model={portalLogicDoc} warnings={portalOverview?.warnings ?? []} style={style} />
       )}
 
-      {docMode === "portal" && processDocs.length > 0 && (
-        <Card>
-          <CollapsibleCardHeader
-            title={`Processos seletivos do portal (${processDocs.length})`}
-            open={processesOpen}
-            onToggle={() => setProcessesOpen((open) => !open)}
-            controlsId="ps-logic-docs-processes"
-            expandLabel="Expandir processos"
-            collapseLabel="Recolher processos"
-          />
-          <CardContent id="ps-logic-docs-processes" hidden={!processesOpen}>
-            <Accordion defaultValue={[processDocs[0].ref.id]}>
-              {processDocs.map((p) => (
-                <AccordionItem key={p.ref.id} value={p.ref.id}>
-                  <AccordionTrigger className="gap-1.5">
-                    <span className="flex flex-1 flex-wrap items-center gap-2">
-                      <span>
-                        {p.ref.identifier} | {p.ref.name}
-                      </span>
-                      <ProcessStatusChip doc={p} />
-                    </span>
-                  </AccordionTrigger>
-                  <AccordionContent>
-                    {p.status === "pending" && (
-                      <div className="space-y-3">
-                        <Skeleton className="h-6 w-1/3" />
-                        <Skeleton className="h-40 w-full" />
-                      </div>
-                    )}
-                    {p.status === "error" && (
-                      <p className="text-sm text-destructive">
-                        {p.error ?? "Falha ao gerar as trilhas deste processo."}
-                      </p>
-                    )}
-                    {p.doc && (
-                      <div className="space-y-3">
-                        {p.status === "loading" && p.progress && (
-                          <div className="max-w-xs space-y-1">
-                            <Progress value={(p.progress.done / Math.max(p.progress.total, 1)) * 100} />
-                            <p className="text-xs text-muted-foreground">
-                              {p.progress.done}/{p.progress.total} etapa(s) processada(s)
-                            </p>
-                          </div>
-                        )}
-                        <LogicTrailResult model={extractLogicTrails(p.doc)} warnings={p.warnings} style={style} />
-                      </div>
-                    )}
-                  </AccordionContent>
-                </AccordionItem>
-              ))}
-            </Accordion>
-          </CardContent>
-        </Card>
+      {docMode === "portal" && (
+        <PortalProcessesCard
+          processDocs={processDocs}
+          open={processesOpen}
+          onToggle={() => setProcessesOpen((open) => !open)}
+          controlsId="ps-logic-docs-processes"
+          errorFallback="Falha ao gerar as trilhas deste processo."
+          renderDoc={(doc, p) => <LogicTrailResult model={extractLogicTrails(doc)} warnings={p.warnings} style={style} />}
+        />
       )}
     </div>
   )
-}
-
-/** Material status chip for one process of the "portal inteiro" list. */
-function ProcessStatusChip({ doc }: { doc: PortalProcessDocState }) {
-  switch (doc.status) {
-    case "pending":
-      return <Chip variant="outlined" label="Na fila" icon={<Loader2 className="h-3.5 w-3.5 animate-spin" />} />
-    case "loading":
-      return (
-        <Chip
-          color="info"
-          variant="outlined"
-          label={doc.progress ? `Gerando ${doc.progress.done}/${doc.progress.total}` : "Gerando"}
-          icon={<Loader2 className="h-3.5 w-3.5 animate-spin" />}
-        />
-      )
-    case "done":
-      return <Chip color="success" label="Concluído" icon={<CheckCircle2 className="h-3.5 w-3.5" />} />
-    case "error":
-      return <Chip color="error" label="Erro" icon={<AlertCircle className="h-3.5 w-3.5" />} />
-  }
 }
 
 export default function Page() {

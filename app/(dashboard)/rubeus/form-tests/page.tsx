@@ -35,8 +35,10 @@ import {
   Play,
   Square,
 } from "lucide-react"
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "@/lib/toast"
+import { RubeusClientField } from "@/components/rubeus-history/rubeus-client-field"
+import { useRubeusHistory } from "@/components/rubeus-history/use-rubeus-history"
 import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
 
 type CheckStatus = "pending" | "running" | "success" | "failed" | "skipped"
@@ -117,6 +119,31 @@ function PsFichaTestPage() {
    *  anterior; um `ref` sempre reflete o clique mais recente do usuário. */
   const controlRef = useRef<"run" | "pause" | "stop">("run")
 
+  // Cliente (obrigatório) + histórico: o resultado de cada execução (testes e automação) fica salvo
+  // no cliente; `?history=<id>` reabre as checagens.
+  type FormTestsParams = { idPs: string; pageUrl: string; crmDomain: string; kind: "tests" | "automation" }
+  const history = useRubeusHistory<FormTestsParams, { checks: CheckItem[]; automationChecks: AutomationCheckItem[] }>("FORM_TESTS", ({ params, result }) => {
+    setIdPs(params.idPs ?? "")
+    setPageUrl(params.pageUrl ?? "")
+    setCrmDomain(params.crmDomain ?? "")
+    setChecks(result.checks ?? [])
+    setAutomationChecks(result.automationChecks ?? [])
+  })
+  const pendingSave = useRef<FormTestsParams["kind"] | null>(null)
+  useEffect(() => {
+    const kind = pendingSave.current
+    if (!kind || running || automationRunning) return
+    pendingSave.current = null
+    const list = kind === "tests" ? checks : automationChecks
+    if (list.length === 0) return
+    const failed = list.filter((c) => c.status === "failed").length
+    void history.save(
+      `${kind === "tests" ? "Testes" : "Automação"} — PS ${idPs.trim()} (${failed ? `${failed} falha(s)` : "sem falhas"})`,
+      { idPs: idPs.trim(), pageUrl: pageUrl.trim(), crmDomain: crmDomain.trim(), kind },
+      { checks: kind === "tests" ? checks : [], automationChecks: kind === "automation" ? automationChecks : [] }
+    )
+  }, [running, automationRunning, checks, automationChecks, history, idPs, pageUrl, crmDomain])
+
   function updateCheck(id: string, patch: Partial<CheckItem>) {
     setChecks((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)))
   }
@@ -139,6 +166,8 @@ function PsFichaTestPage() {
       toast.error("Preencha os 4 cookies da sessão e o ID do Processo Seletivo")
       return
     }
+    if (!history.requireClient()) return
+    pendingSave.current = "tests"
 
     setRunning(true)
     setAborted(false)
@@ -322,6 +351,8 @@ function PsFichaTestPage() {
       )
       return
     }
+    if (!history.requireClient()) return
+    pendingSave.current = "automation"
 
     controlRef.current = "run"
     setAutomationAborted(false)
@@ -468,6 +499,7 @@ function PsFichaTestPage() {
       <Card>
         <CardContent className="pt-6">
           <form onSubmit={handleRunTests} className="space-y-4">
+            <RubeusClientField history={history} onLinkCrm={setCrmDomain} disabled={running || automationRunning} />
             <CredentialsFields value={cookie} onChange={setCookie} />
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
