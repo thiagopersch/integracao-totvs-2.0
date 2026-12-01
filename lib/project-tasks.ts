@@ -156,15 +156,30 @@ export function statusSideEffects(
 }
 
 /**
- * Progress derived from the checklist (items done) and subtasks (status DONE; cancelled ones don't
- * count), each one unit. Null when the task has neither — its progress stays manual.
+ * Automatic progress, in equal units: each checklist item (done), each subtask (DONE; cancelled ones
+ * don't count), each predecessor dependency (completed) and — when the task has an estimate and
+ * hours logged — the hours as one more unit (logged ÷ estimate, capped at 1). Never above 100.
+ * Null when the task has none of these — its progress stays manual.
  */
-export function autoTaskProgress(checklist: { done: boolean }[], children: { status: TaskStatus }[]): number | null {
+export function autoTaskProgress(
+  checklist: { done: boolean }[],
+  children: { status: TaskStatus }[],
+  extras: { predecessors?: { status: TaskStatus }[]; loggedMinutes?: number; estimateHours?: number | null } = {},
+): number | null {
   const live = children.filter((c) => c.status !== "CANCELLED");
-  const total = checklist.length + live.length;
+  const preds = (extras.predecessors ?? []).filter((p) => p.status !== "CANCELLED");
+  const hasHours = !!extras.estimateHours && extras.estimateHours > 0 && (extras.loggedMinutes ?? 0) > 0;
+  const total = checklist.length + live.length + preds.length + (hasHours ? 1 : 0);
   if (total === 0) return null;
-  const done = checklist.filter((i) => i.done).length + live.filter((c) => c.status === "DONE").length;
-  return Math.round((done / total) * 100);
+  const hoursUnit = hasHours ? Math.min(1, (extras.loggedMinutes ?? 0) / 60 / extras.estimateHours!) : 0;
+  const done =
+    checklist.filter((i) => i.done).length + live.filter((c) => c.status === "DONE").length + preds.filter((p) => p.status === "DONE").length + hoursUnit;
+  return Math.min(100, Math.round((done / total) * 100));
+}
+
+/** Logged hours beyond the estimate (the "ultrapassou 100% das horas" alert). */
+export function hoursExceeded(loggedMinutes: number, estimateHours: number | null | undefined) {
+  return !!estimateHours && estimateHours > 0 && loggedMinutes > estimateHours * 60;
 }
 
 /**

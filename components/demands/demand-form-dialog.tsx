@@ -126,7 +126,15 @@ export type DemandFormEntity = {
   recurrence?: { frequency: string; weekdays: number[]; startDate: string | Date; endDate: string | Date } | null
 }
 
-export type DemandFormDefaults = { projectId?: string; projectTaskId?: string; clientId?: string; name?: string }
+export type DemandFormDefaults = {
+  projectId?: string
+  projectTaskId?: string
+  clientId?: string
+  name?: string
+  description?: string
+  /** Pre-selected analysts (e.g. the task assignee's); falls back to the current user's analyst. */
+  analystIds?: string[]
+}
 
 type TaskOption = { id: string; number: number; title: string }
 
@@ -163,14 +171,14 @@ function initialValues(demand: DemandFormEntity | null | undefined, defaults: De
   }
   return {
     name: defaults.name ?? "",
-    description: "",
+    description: defaults.description ?? "",
     date: today,
     startTime: "08:00",
     endTime: "09:00",
     priority: "MEDIUM",
     status: "PENDING",
     notes: "",
-    analystIds: myAnalystId ? [myAnalystId] : [],
+    analystIds: defaults.analystIds?.length ? defaults.analystIds : myAnalystId ? [myAnalystId] : [],
     clientId: defaults.clientId ?? "",
     requesterIds: [],
     departmentIds: [],

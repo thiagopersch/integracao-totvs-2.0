@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { toast } from "@/lib/toast"
-import { Diamond, Loader2, Pencil, Plus, ShieldAlert, Trash2 } from "lucide-react"
+import { Bot, Diamond, Loader2, Pencil, Plus, ShieldAlert, Trash2 } from "lucide-react"
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -288,6 +288,13 @@ export function ProjectOverview({ project, tasks, dashboard, risks, defs, usersB
                     <div className="flex flex-wrap items-center gap-2">
                       <ColorBadge label={`${severity.label} · ${risk.probability * risk.impact}`} color={severity.color} />
                       <span className="flex-1 text-sm font-medium">{risk.title}</span>
+                      {risk.source === "AUTO" && (
+                        <WithTooltip label="Criado pela automação de riscos (tarefas sem datas, atrasadas, com horas acima da estimativa ou paradas na etapa). Fecha sozinho quando a condição deixa de existir.">
+                          <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
+                            <Bot className="h-3 w-3" /> Automático
+                          </span>
+                        </WithTooltip>
+                      )}
                       <ColorBadge label={RISK_STATUS_LABELS[risk.status]} color={RISK_STATUS_COLORS[risk.status]} />
                       {canUpdate && (
                         <div className="flex opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100">
@@ -300,6 +307,7 @@ export function ProjectOverview({ project, tasks, dashboard, risks, defs, usersB
                         </div>
                       )}
                     </div>
+                    {risk.source === "AUTO" && risk.description && <p className="mt-1.5 text-xs text-muted-foreground">{risk.description}</p>}
                     {risk.mitigationPlan && <p className="mt-1.5 whitespace-pre-wrap text-xs text-muted-foreground">Resposta: {risk.mitigationPlan}</p>}
                     <p className="mt-1 text-xs text-muted-foreground">
                       {risk.owner?.name ?? "Sem responsável"}

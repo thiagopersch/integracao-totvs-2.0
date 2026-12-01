@@ -22,6 +22,16 @@ export const CRON_TASKS = {
       return outcome.skipped ? { created: 0, skipped: "locked" } : outcome.value;
     },
   },
+  "project-risks": {
+    // Daily at 08:00 UTC (05:00 BRT): auto risks re-evaluated + one e-mail per analyst and project.
+    cron: "0 8 * * *",
+    async run() {
+      const { withLock } = await import("@/lib/locks");
+      const { projectRiskAutomationService } = await import("@/services/project-risk-automation.service");
+      const outcome = await withLock("scheduler:project-risks", 30 * 60_000, () => projectRiskAutomationService.runDaily());
+      return outcome.skipped ? { skipped: "locked" } : outcome.value;
+    },
+  },
   "demand-report": {
     cron: "* * * * *",
     async run() {

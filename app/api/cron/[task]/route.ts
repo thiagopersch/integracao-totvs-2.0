@@ -5,7 +5,7 @@ import { hasValidCronSecret, verifyQstashRequest } from "@/lib/jobs/verify";
 export const maxDuration = 300;
 
 /**
- * Periodic task trigger: `POST /api/cron/{backup|project-deadline|demand-report|sheet-sync}` from a
+ * Periodic task trigger: `POST /api/cron/{backup|project-deadline|project-risks|demand-report|sheet-sync}` from a
  * QStash schedule (signed), or `GET`/`POST` with `Authorization: Bearer $CRON_SECRET` (Vercel Cron,
  * manual runs). The tick only enqueues the due work — the jobs themselves run in /api/jobs/*.
  */

@@ -17,6 +17,8 @@ export const NOTIFICATION_TYPES = {
   PROJECT_TASK_DUE_SOON: "projects.task.due_soon",
   PROJECT_TASK_OVERDUE: "projects.task.overdue",
   PROJECT_TASK_DUE_DIGEST: "projects.task.due_digest",
+  PROJECT_TASK_HOURS_EXCEEDED: "projects.task.hours_exceeded",
+  PROJECT_RISKS_DETECTED: "projects.risk.detected",
   SHEET_SYNC_FAILED: "integrations.sheet_sync.failed",
 } as const;
 
@@ -285,5 +287,24 @@ export function buildProjectTaskDueDigestNotification(params: { dueSoon: number;
     title: `Prazos de projetos: ${parts.join(" e ")}`,
     body: `Você tem ${parts.join(" e ")}: ${params.tasks.slice(0, 5).join("; ")}${params.tasks.length > 5 ? "; …" : ""}.`,
     data: { href: "/operations/projects?mine=true", source: "project", sourceLabel: "Gestão de Projetos" },
+  };
+}
+
+export function buildProjectTaskHoursExceededNotification(params: ProjectTaskRef & { loggedHours: number; estimateHours: number }): BuiltNotification {
+  const pct = Math.round((params.loggedHours / params.estimateHours) * 100);
+  return {
+    type: NOTIFICATION_TYPES.PROJECT_TASK_HOURS_EXCEEDED,
+    title: `Horas excedidas: ${params.projectCode}-${params.taskNumber} ${params.taskTitle}`,
+    body: `A tarefa "${params.taskTitle}" do projeto ${params.projectName} ultrapassou 100% da estimativa: ${params.loggedHours.toLocaleString("pt-BR")}h apontadas de ${params.estimateHours.toLocaleString("pt-BR")}h (${pct}%).`,
+    data: projectTaskData(params, { loggedHours: params.loggedHours, estimateHours: params.estimateHours }),
+  };
+}
+
+export function buildProjectRisksDetectedNotification(params: { projectId: string; projectCode: string; projectName: string; risks: string[] }): BuiltNotification {
+  return {
+    type: NOTIFICATION_TYPES.PROJECT_RISKS_DETECTED,
+    title: `Riscos automáticos: ${params.projectCode} — ${params.risks.length} novo(s)`,
+    body: `O projeto ${params.projectName} tem ${params.risks.length} novo(s) risco(s): ${params.risks.slice(0, 5).join("; ")}${params.risks.length > 5 ? "; …" : ""}.`,
+    data: { href: `/operations/projects/${params.projectId}?view=overview`, source: "project", sourceLabel: `Projeto ${params.projectCode} — ${params.projectName}`, projectId: params.projectId },
   };
 }

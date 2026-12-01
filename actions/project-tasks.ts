@@ -1,6 +1,8 @@
 "use server"
 
-import { updateTag } from "next/cache";
+import { revalidateTag, updateTag } from "next/cache";
+import { after } from "next/server";
+import { projectRiskAutomationService } from "@/services/project-risk-automation.service";
 import { projectTaskService } from "@/services/project-task.service";
 import { auditService } from "@/services/audit.service";
 import {
@@ -19,12 +21,21 @@ import { formatBlockingReferences } from "@/lib/entity-relations";
 
 const ENTITY = "ProjectTask";
 
-/** Task mutations change the project's progress/health/hours too (list + header). */
+/**
+ * Task mutations: the task lists/detail are read back right away (immediate expiry), while the
+ * project header/risks and the portfolio list only change their aggregates (progress, health,
+ * hours) — those are marked stale and refresh in the background, so a field edit doesn't make the
+ * next render recompute every project. The automatic risks are re-evaluated after the response.
+ */
 function invalidate(projectId: string, taskId?: string) {
   updateTag(`project-tasks-${projectId}`);
-  updateTag(`project-${projectId}`);
-  updateTag("projects");
   if (taskId) updateTag(`project-task-${taskId}`);
+  revalidateTag(`project-${projectId}`, "max");
+  revalidateTag("projects", "max");
+  after(async () => {
+    const opened = await projectRiskAutomationService.evaluateProjectQuietly(projectId);
+    if (opened.length) revalidateTag(`project-${projectId}`, "max");
+  });
 }
 
 function fail(error: unknown) {
@@ -87,14 +98,17 @@ export async function patchProjectTask(projectId: string, taskId: string, input:
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
   try {
     const { task, old, warning } = await projectTaskService.patch(taskId, projectId, parsed.data, { organizationId, userId, allowedClientIds });
-    await auditService.log({
-      action: "UPDATE",
-      entity: ENTITY,
-      entityId: taskId,
-      oldData: { title: old.title, status: old.status, priority: old.priority, assigneeId: old.assigneeId, dueDate: old.dueDate },
-      newData: { title: task.title, status: task.status, priority: task.priority, assigneeId: task.assigneeId, dueDate: task.dueDate },
-      notify: false,
-    });
+    // Inline field edits answer first; the audit row is written right after the response.
+    after(() =>
+      auditService.log({
+        action: "UPDATE",
+        entity: ENTITY,
+        entityId: taskId,
+        oldData: { title: old.title, status: old.status, priority: old.priority, assigneeId: old.assigneeId, dueDate: old.dueDate },
+        newData: { title: task.title, status: task.status, priority: task.priority, assigneeId: task.assigneeId, dueDate: task.dueDate },
+        notify: false,
+      }),
+    );
     invalidate(projectId, taskId);
     return { success: true, warning };
   } catch (error) {
@@ -223,6 +237,18 @@ export async function addChecklistItem(projectId: string, taskId: string, input:
   try {
     await projectTaskService.addChecklistItem(taskId, projectId, parsed.data.title, { organizationId, userId, allowedClientIds });
     invalidate(projectId, taskId);
+    return { success: true };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function reorderChecklistItems(projectId: string, taskId: string, orderedIds: string[]) {
+  const { organizationId, userId, allowedClientIds } = await requirePermission("project_tasks", "update");
+  if (!Array.isArray(orderedIds) || orderedIds.some((id) => typeof id !== "string")) return { success: false, error: "Ordem inválida" };
+  try {
+    await projectTaskService.reorderChecklistItems(taskId, projectId, orderedIds, { organizationId, userId, allowedClientIds });
+    updateTag(`project-task-${taskId}`);
     return { success: true };
   } catch (error) {
     return fail(error);

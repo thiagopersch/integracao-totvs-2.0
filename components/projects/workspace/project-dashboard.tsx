@@ -136,6 +136,23 @@ export function ProjectDashboard({ data, projectCode, actions }: { data: Project
         )}
       </div>
 
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm">Resumo por etapa (tabela)</CardTitle>
+        </CardHeader>
+        <CardContent className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+          {data.stageCounts.map((s) => (
+            <div key={s.id} className="rounded-md border p-2">
+              <StageBadge stage={s} />
+              <p className="mt-1 text-lg font-semibold tabular-nums">{s.count}</p>
+            </div>
+          ))}
+          <div className="col-span-full pt-2">
+            <ProgressCell value={kpis.progress} />
+          </div>
+        </CardContent>
+      </Card>
+
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
@@ -272,22 +289,6 @@ export function ProjectDashboard({ data, projectCode, actions }: { data: Project
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-sm">Resumo por etapa (tabela)</CardTitle>
-        </CardHeader>
-        <CardContent className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-          {data.stageCounts.map((s) => (
-            <div key={s.id} className="rounded-md border p-2">
-              <StageBadge stage={s} />
-              <p className="mt-1 text-lg font-semibold tabular-nums">{s.count}</p>
-            </div>
-          ))}
-          <div className="col-span-full pt-2">
-            <ProgressCell value={kpis.progress} />
-          </div>
-        </CardContent>
-      </Card>
     </div>
   )
 }

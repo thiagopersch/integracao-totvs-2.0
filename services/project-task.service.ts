@@ -5,6 +5,7 @@ import { getTodayDateOnly } from "@/lib/export-period";
 import { buildCustomFieldWhere, parseCustomFieldValues, type CustomFieldDef } from "@/lib/custom-fields";
 import {
   autoTaskProgress,
+  hoursExceeded,
   descendantIds,
   insertAfter,
   needsRebalance,
@@ -17,7 +18,7 @@ import {
 } from "@/lib/project-tasks";
 import { CLOSED_TASK_STATUSES, parseProjectSettings, type TaskStatus } from "@/lib/projects";
 import type { TaskFilters } from "@/lib/project-workspace-params";
-import { buildProjectTaskAssignedNotification } from "@/lib/notification-types";
+import { buildProjectTaskAssignedNotification, buildProjectTaskHoursExceededNotification } from "@/lib/notification-types";
 import { customFieldService } from "@/services/custom-field.service";
 import { notificationService } from "@/services/notification.service";
 import { projectService, type ProjectCtx } from "@/services/project.service";
@@ -138,9 +139,8 @@ async function endOfColumn(tx: Tx, projectId: string, stageId: string, excludeId
 }
 
 /**
- * Recomputes `progress` of tasks that have a checklist and/or subtasks (`autoTaskProgress`). DONE
- * tasks stay at 100 and tasks with neither keep their manual value. Only the subtasks' status
- * counts, so this never needs to cascade further up the tree.
+ * Recomputes `progress` of tasks with checklist, subtasks, predecessors or logged hours against an
+ * estimate (`autoTaskProgress`). DONE tasks stay at 100 and tasks with none keep their manual value.
  */
 async function syncTaskProgress(tx: Tx, taskIds: (string | null | undefined)[]) {
   for (const id of new Set(taskIds.filter((x): x is string => !!x))) {
@@ -149,12 +149,19 @@ async function syncTaskProgress(tx: Tx, taskIds: (string | null | undefined)[]) 
       select: {
         status: true,
         progress: true,
+        loggedMinutes: true,
+        estimateHours: true,
         checklistItems: { select: { done: true } },
         children: { where: { deletedAt: null }, select: { status: true } },
+        predecessors: { where: { predecessor: { deletedAt: null } }, select: { predecessor: { select: { status: true } } } },
       },
     });
     if (!task || task.status === "DONE") continue;
-    const progress = autoTaskProgress(task.checklistItems, task.children);
+    const progress = autoTaskProgress(task.checklistItems, task.children, {
+      predecessors: task.predecessors.map((d) => d.predecessor),
+      loggedMinutes: task.loggedMinutes,
+      estimateHours: task.estimateHours,
+    });
     if (progress !== null && progress !== task.progress) await tx.projectTask.update({ where: { id }, data: { progress } });
   }
 }
@@ -200,7 +207,48 @@ export async function syncTaskLoggedMinutes(taskIds: (string | null | undefined)
     _sum: { durationMinutes: true },
   });
   const byTask = new Map(sums.map((s) => [s.projectTaskId, s._sum.durationMinutes ?? 0]));
+  const before = await prisma.projectTask.findMany({
+    where: { id: { in: ids } },
+    select: {
+      id: true,
+      number: true,
+      title: true,
+      loggedMinutes: true,
+      estimateHours: true,
+      assigneeId: true,
+      organizationId: true,
+      project: { select: { id: true, code: true, name: true, managerId: true } },
+    },
+  });
   await prisma.$transaction(ids.map((id) => prisma.projectTask.update({ where: { id }, data: { loggedMinutes: byTask.get(id) ?? 0 } })));
+  // Hours are one unit of the automatic progress.
+  await prisma.$transaction((tx) => syncTaskProgress(tx, ids));
+
+  // Crossing the estimate (not already over it) alerts the assignee — or the manager when unassigned.
+  for (const task of before) {
+    const now = byTask.get(task.id) ?? 0;
+    if (!hoursExceeded(now, task.estimateHours) || hoursExceeded(task.loggedMinutes, task.estimateHours)) continue;
+    const userId = task.assigneeId ?? task.project.managerId;
+    if (!userId) continue;
+    try {
+      await notificationService.create({
+        organizationId: task.organizationId,
+        userId,
+        ...buildProjectTaskHoursExceededNotification({
+          projectId: task.project.id,
+          projectCode: task.project.code,
+          projectName: task.project.name,
+          taskId: task.id,
+          taskNumber: task.number,
+          taskTitle: task.title,
+          loggedHours: Math.round((now / 60) * 100) / 100,
+          estimateHours: task.estimateHours!,
+        }),
+      });
+    } catch (error) {
+      logger.error("Falha ao notificar horas excedidas da tarefa", { taskId: task.id, error: (error as Error).message });
+    }
+  }
 }
 
 /** WIP limit of a column a task is entering (only when the project opted in via `settings.wipEnforced`). */
@@ -392,6 +440,7 @@ export const projectTaskService = {
             title: input.title,
             description: input.description || null,
             stageId: stage.id,
+            stageChangedAt: new Date(),
             phaseId,
             status: stage.category,
             priority: input.priority,
@@ -436,6 +485,7 @@ export const projectTaskService = {
             number: await nextNumber(tx, projectId),
             title: input.title,
             stageId: stage.id,
+            stageChangedAt: new Date(),
             phaseId: parent?.phaseId ?? null,
             status: stage.category,
             assigneeId,
@@ -483,7 +533,14 @@ export const projectTaskService = {
     const stage = old.stageId || !opts.fromPatch ? await resolveStage(projectId, input.stageId) : null;
     if (stage && old.stageId !== stage.id) await assertWipRoom(projectId, stage, project.settings);
     const phaseId = await resolvePhase(projectId, input.phaseId);
-    const stageData = stage ? { stageId: stage.id, status: stage.category, ...statusSideEffects(old.status, stage.category, new Date()) } : {};
+    const stageData = stage
+      ? {
+          stageId: stage.id,
+          status: stage.category,
+          ...(stage.id !== old.stageId ? { stageChangedAt: new Date() } : {}),
+          ...statusSideEffects(old.status, stage.category, new Date()),
+        }
+      : {};
 
     const task = await prisma.$transaction(async (tx) => {
       await tx.projectTaskTag.deleteMany({ where: { taskId, tagId: { notIn: tagIds } } });
@@ -597,10 +654,18 @@ export const projectTaskService = {
 
       const updated = await tx.projectTask.update({
         where: { id: taskId },
-        data: { stageId: stage.id, status: stage.category, boardPosition, ...statusSideEffects(old.status, stage.category, new Date()) },
+        data: {
+          stageId: stage.id,
+          status: stage.category,
+          boardPosition,
+          ...(old.stageId !== stage.id ? { stageChangedAt: new Date() } : {}),
+          ...statusSideEffects(old.status, stage.category, new Date()),
+        },
       });
       if (old.status !== stage.category) {
-        await syncTaskProgress(tx, [taskId, old.parentId]);
+        // Successors count this task (as a completed predecessor) in their automatic progress.
+        const successors = await tx.projectTaskDependency.findMany({ where: { predecessorId: taskId }, select: { successorId: true } });
+        await syncTaskProgress(tx, [taskId, old.parentId, ...successors.map((d) => d.successorId)]);
         await projectService.recomputeProgress(tx, projectId);
       }
       return updated;
@@ -692,7 +757,9 @@ export const projectTaskService = {
       throw new Error("Esta dependência criaria um ciclo entre as tarefas");
     }
     try {
-      return await prisma.projectTaskDependency.create({ data: input });
+      const dependency = await prisma.projectTaskDependency.create({ data: input });
+      await prisma.$transaction((tx) => syncTaskProgress(tx, [input.successorId]));
+      return dependency;
     } catch (error) {
       if (isUniqueViolation(error)) throw new Error("Dependência já existe");
       throw error;
@@ -704,6 +771,7 @@ export const projectTaskService = {
     const dependency = await prisma.projectTaskDependency.findFirst({ where: { id: dependencyId, predecessor: { projectId } } });
     if (!dependency) throw new Error("Dependência não encontrada");
     await prisma.projectTaskDependency.delete({ where: { id: dependencyId } });
+    await prisma.$transaction((tx) => syncTaskProgress(tx, [dependency.successorId]));
     return dependency;
   },
 
@@ -728,6 +796,15 @@ export const projectTaskService = {
       if (data.done !== undefined && data.done !== item.done) await this.syncChecklistProgress(tx, item.taskId, projectId);
       return updated;
     });
+  },
+
+  /** Saves the checklist order chosen by drag and drop (`orderedIds` = every item of the task). */
+  async reorderChecklistItems(taskId: string, projectId: string, orderedIds: string[], ctx: ProjectCtx) {
+    await this.loadTask(taskId, projectId, ctx);
+    const items = await prisma.projectTaskChecklistItem.findMany({ where: { taskId }, select: { id: true } });
+    const known = new Set(items.map((i) => i.id));
+    if (orderedIds.length !== known.size || orderedIds.some((id) => !known.has(id))) throw new Error("A lista do checklist mudou — recarregue a tarefa");
+    await prisma.$transaction(orderedIds.map((id, index) => prisma.projectTaskChecklistItem.update({ where: { id }, data: { position: (index + 1) * POSITION_STEP } })));
   },
 
   async deleteChecklistItem(itemId: string, projectId: string, ctx: ProjectCtx) {

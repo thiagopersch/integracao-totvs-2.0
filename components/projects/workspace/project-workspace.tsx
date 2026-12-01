@@ -130,15 +130,26 @@ export function ProjectWorkspace({
     try {
       const { form, demand } = await openDemandForm(demandId ?? null, !demandForm)
       if (form) setDemandForm(form)
+      const catalogs = (form ?? demandForm)?.catalogs
       if (demandId) {
         if (!demand) return void toast.error("Demanda não encontrada ou fora do seu escopo")
         setDemandDialog({ open: true, demand })
       } else {
         const task = taskId ? taskOptions.tasks.find((t) => t.id === taskId) : undefined
+        // From the open task: its description (or, without one, its title) and its assignee's analyst.
+        const detail = sheetTask && sheetTask.id === taskId ? sheetTask : null
+        const assigneeAnalyst = detail?.assigneeId ? catalogs?.analysts.find((a) => a.userId === detail.assigneeId) : undefined
         setDemandDialog({
           open: true,
           demand: null,
-          defaults: { projectId: project.id, projectTaskId: taskId, clientId: project.client.id, name: task?.title },
+          defaults: {
+            projectId: project.id,
+            projectTaskId: taskId,
+            clientId: project.client.id,
+            name: task?.title ?? detail?.title,
+            description: detail ? detail.description?.trim() || detail.title : task?.title,
+            analystIds: assigneeAnalyst ? [assigneeAnalyst.id] : undefined,
+          },
         })
       }
     } catch {
@@ -376,6 +387,7 @@ export function ProjectWorkspace({
           editDemand: can.updateDemand,
           deleteDemand: can.deleteDemand,
           moderate: can.deleteTask,
+          updateProject: can.updateProject,
         }}
         onClose={() => sheetNav.pushParams({ task: undefined })}
         onOpenTask={actions.openTask}

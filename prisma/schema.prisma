@@ -1663,6 +1663,8 @@ model ProjectTask {
   projectId       String            @map("project_id")
   parentId        String?           @map("parent_id")
   stageId         String?           @map("stage_id")
+  /// When the task entered its current stage — feeds the "parada na etapa" risk rule.
+  stageChangedAt  DateTime?         @map("stage_changed_at")
   phaseId         String?           @map("phase_id")
   number          Int
   title           String
@@ -1797,6 +1799,11 @@ model ProjectTaskTag {
   @@map("project_task_tags")
 }
 
+enum ProjectRiskSource {
+  MANUAL
+  AUTO
+}
+
 model ProjectRisk {
   id             String            @id @default(uuid())
   projectId      String            @map("project_id")
@@ -1810,6 +1817,13 @@ model ProjectRisk {
   ownerId        String?           @map("owner_id")
   mitigationPlan String?           @map("mitigation_plan") @db.Text
   dueDate        DateTime?         @map("due_date")
+  /// MANUAL = registered by a person; AUTO = created/closed by the risk automation.
+  source         ProjectRiskSource @default(MANUAL)
+  /// Automation key ("<rule>:<taskId>") — one auto risk per rule and task.
+  autoKey        String?           @map("auto_key")
+  taskId         String?           @map("task_id")
+  /// When the project's analysts were e-mailed about this (auto) risk.
+  notifiedAt     DateTime?         @map("notified_at")
   createdAt      DateTime          @default(now()) @map("created_at")
   updatedAt      DateTime          @updatedAt @map("updated_at")
   deletedAt      DateTime?         @map("deleted_at")
@@ -1817,6 +1831,7 @@ model ProjectRisk {
   project Project @relation(fields: [projectId], references: [id])
   owner   User?   @relation("ProjectRiskOwner", fields: [ownerId], references: [id])
 
+  @@unique([projectId, autoKey])
   @@index([projectId])
   @@map("project_risks")
 }

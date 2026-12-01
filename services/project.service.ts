@@ -375,7 +375,8 @@ export const projectService = {
 
     // Paginated in the database when neither the filter nor the sort depends on a computed value
     // (health, task/hour counts, custom fields): only the current page and its task stats are loaded.
-    const dbOrderBy = params.sort ? projectDbOrderBy(params.sort) : [{ updatedAt: "desc" as const }];
+    // No explicit sort = the portfolio default (health, then priority — computed), sorted in memory.
+    const dbOrderBy = params.sort ? projectDbOrderBy(params.sort) : null;
     if (!filters.health && dbOrderBy) {
       const [pageRows, total] = await Promise.all([
         prisma.project.findMany({
@@ -404,8 +405,19 @@ export const projectService = {
     if (filters.health) rows = rows.filter((r) => r.health === filters.health);
 
     const defsById = new Map(defs.map((d) => [d.id, d]));
-    const sort = params.sort ?? { field: "updatedAt", direction: "desc" as const };
-    rows.sort((a, b) => compareRows(a, b, sort.field, sort.direction, defsById));
+    if (params.sort) {
+      const sort = params.sort;
+      rows.sort((a, b) => compareRows(a, b, sort.field, sort.direction, defsById));
+    } else {
+      // Default: most critical health first (Crítico → Atenção → No prazo), then highest priority
+      // (Urgente → Baixa), then most recently updated.
+      rows.sort(
+        (a, b) =>
+          compareRows(a, b, "health", "desc", defsById) ||
+          compareRows(a, b, "priority", "desc", defsById) ||
+          compareRows(a, b, "updatedAt", "desc", defsById),
+      );
+    }
 
     return {
       data: rows.slice((page - 1) * pageSize, page * pageSize),

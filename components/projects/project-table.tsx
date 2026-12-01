@@ -44,6 +44,7 @@ import {
 import { formatDateOnly } from "@/utils/format"
 import type { ProjectRow } from "@/services/project.service"
 import type { PaginationMeta } from "@/types/common"
+import { useMediaQuery } from "@/hooks/use-media-query"
 
 interface ProjectTableProps {
   data: ProjectRow[]
@@ -109,6 +110,8 @@ export function ProjectTable({ data, meta, options, defs }: ProjectTableProps) {
     } else toast.error(result.error || "Erro ao alterar status")
   }
 
+  const isMobile = useMediaQuery("(max-width: 639px)")
+  const isNarrow = useMediaQuery("(max-width: 1279px)")
   const columns: ColumnDef<ProjectRow>[] = useMemo(() => {
     const cols: ColumnDef<ProjectRow>[] = [
       createSelectColumn<ProjectRow>(),
@@ -120,14 +123,16 @@ export function ProjectTable({ data, meta, options, defs }: ProjectTableProps) {
       {
         accessorKey: "name",
         header: "Projeto",
+        // The name wraps instead of being cut; narrower screens get a wider column so it stays readable.
+        meta: { flex: 2, minWidth: isMobile ? 320 : isNarrow ? 280 : 240 },
         cell: ({ row }) => (
           <Link
             href={`/operations/projects/${row.original.id}`}
-            className="flex items-center gap-2 font-medium hover:underline"
+            className="flex items-start gap-2 py-1 font-medium leading-snug break-words whitespace-normal hover:underline"
             onClick={(e) => e.stopPropagation()}
           >
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: row.original.color }} />
-            {row.original.name}
+            <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: row.original.color }} />
+            <span className="min-w-0">{row.original.name}</span>
           </Link>
         ),
       },
@@ -238,7 +243,7 @@ export function ProjectTable({ data, meta, options, defs }: ProjectTableProps) {
     })
     return cols
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canUpdate, canDelete, listDefs, usersById])
+  }, [canUpdate, canDelete, listDefs, usersById, isMobile, isNarrow])
 
   // Filter box order: select fields first, then text inputs, then switches.
   const filterableDefs = defs.filter((d) => FILTERABLE_TYPES.has(d.type))

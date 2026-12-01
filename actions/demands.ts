@@ -1,5 +1,7 @@
 "use server"
 
+import { after } from "next/server";
+
 import { updateTag, cacheLife, cacheTag } from "next/cache";
 import { demandService, demandHasAnalyst } from "@/services/demand.service";
 import { contractUsageService, type UsageExceed } from "@/services/contract-usage.service";
@@ -82,6 +84,11 @@ async function syncProjectHours(links: { projectIds: (string | null | undefined)
     updateTag(`project-tasks-${id}`);
   }
   for (const id of taskIds) updateTag(`project-task-${id}`);
+  // Logged hours feed the "horas acima da estimativa" automatic risk.
+  after(async () => {
+    const { projectRiskAutomationService } = await import("@/services/project-risk-automation.service");
+    for (const id of projectIds) await projectRiskAutomationService.evaluateProjectQuietly(id);
+  });
 }
 
 function parseDemandForm(formData: FormData) {

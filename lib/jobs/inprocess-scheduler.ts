@@ -5,6 +5,7 @@ import { CRON_TASKS, runCronTask, type CronTask } from "@/lib/jobs/cron";
 const INTERVAL_MS: Record<CronTask, number> = {
   backup: 60_000,
   "project-deadline": 15 * 60_000,
+  "project-risks": 24 * 60 * 60_000,
   "demand-report": 60_000,
   "sheet-sync": 60_000,
 };

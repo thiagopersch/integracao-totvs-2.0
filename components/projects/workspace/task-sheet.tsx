@@ -1,6 +1,10 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
+import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
+import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
+import { CSS } from "@dnd-kit/utilities"
+import Link from "next/link"
 import { toast } from "@/lib/toast"
 import {
   CalendarCheck,
@@ -12,6 +16,9 @@ import {
   Diamond,
   Flag,
   GitBranch,
+  GripVertical,
+  Info,
+  TriangleAlert,
   Hourglass,
   Layers,
   Link2,
@@ -38,7 +45,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { MarkdownEditor, MarkdownView } from "@/components/shared/markdown-editor"
 import { ColorBadge } from "@/components/shared/color-badge"
-import { autoTaskProgress } from "@/lib/project-tasks"
+import { autoTaskProgress, hoursExceeded } from "@/lib/project-tasks"
 import { WithTooltip } from "@/components/shared/with-tooltip"
 import { PendingRegion } from "@/components/shared/pending-region"
 import { OptionSelect } from "@/components/projects/option-select"
@@ -56,6 +63,7 @@ import {
   patchProjectTask,
   quickCreateProjectTask,
   removeTaskDependency,
+  reorderChecklistItems,
   updateChecklistItem,
 } from "@/actions/project-tasks"
 import { deleteDemand } from "@/actions/demands"
@@ -82,7 +90,7 @@ interface TaskSheetProps {
   /** Assignee choices (project team). */
   team: TeamMember[]
   /** logTime = demands:create, editDemand/deleteDemand = demands:update/delete. */
-  can: { update: boolean; delete: boolean; logTime: boolean; editDemand: boolean; deleteDemand: boolean; moderate: boolean }
+  can: { update: boolean; delete: boolean; logTime: boolean; editDemand: boolean; deleteDemand: boolean; moderate: boolean; updateProject?: boolean }
   onClose: () => void
   onOpenTask: (taskId: string) => void
   onEdit: () => void
@@ -120,11 +128,34 @@ function autosize(el: HTMLTextAreaElement) {
 
 const dateValue = (value: Date | string | null) => (value ? new Date(value).toISOString().slice(0, 10) : "")
 
+/** What each property is for — shown by the (i) next to its label. */
+const PROPERTY_HELP: Record<string, string> = {
+  Etapa: "Coluna do quadro (Kanban) em que a tarefa está. Mudar a etapa também muda o status (ex.: concluída) e registra há quanto tempo ela está parada nessa etapa.",
+  Prioridade: "Urgência da tarefa. Define a cor da tarefa e a ordem nas listas.",
+  Responsável: "Pessoa da equipe do projeto que executa a tarefa. Recebe as notificações de prazo, atribuição e horas excedidas.",
+  Fase: "Agrupamento macro do cronograma (ex.: Levantamento, Desenvolvimento, Homologação). As fases são cadastradas em Configurações do projeto.",
+  Início: "Data planejada para começar. Junto com o prazo, posiciona a tarefa no cronograma (Gantt) e no calendário.",
+  Prazo: "Data limite. Gera alertas de prazo próximo/atraso e o risco automático de tarefa atrasada.",
+  Estimativa: "Horas previstas para a tarefa. Comparada às horas apontadas: passar de 100% gera alerta e risco automático.",
+  "Horas apontadas":
+    "Soma das demandas vinculadas a esta tarefa. É preenchida pelo botão \"Apontar horas\" (cria uma demanda ligada à tarefa) — também aparece em Demandas e consome o contrato do cliente.",
+  Progresso:
+    "Percentual concluído (0 a 100%). Fica automático quando a tarefa tem checklist, subtarefas, dependências ou horas apontadas com estimativa; caso contrário é informado manualmente.",
+  Marco: "Marca a tarefa como marco (entrega importante) — aparece com destaque no cronograma.",
+  Tags: "Etiquetas livres para filtrar e agrupar tarefas.",
+}
+
 function Property({ icon: Icon, label, children }: { icon: React.ComponentType<{ className?: string }>; label: string; children: React.ReactNode }) {
+  const help = PROPERTY_HELP[label]
   return (
-    <div className="grid min-h-9 grid-cols-[150px_1fr] items-center gap-2 text-sm">
+    <div className="grid min-h-9 grid-cols-[176px_1fr] items-center gap-2 text-sm">
       <span className="flex items-center gap-2 text-muted-foreground">
         <Icon className="h-4 w-4 shrink-0" /> {label}
+        {help && (
+          <WithTooltip label={help}>
+            <Info className="h-3.5 w-3.5 shrink-0 cursor-help opacity-60 hover:opacity-100" aria-label={`Sobre ${label}`} />
+          </WithTooltip>
+        )}
       </span>
       <div className="min-w-0">{children}</div>
     </div>
@@ -210,6 +241,10 @@ function NumberProperty({
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         onBlur={(e) => {
           const raw = e.currentTarget.value.trim()
+          if (raw !== "" && Number(raw) > max) {
+            toast.warning(`Valor máximo: ${max}${suffix === "%" ? "%" : ` ${suffix}`}`)
+            e.currentTarget.value = String(max)
+          }
           const next = raw === "" ? null : Math.min(max, Math.max(min, Number(raw)))
           if (next !== value && (next === null || Number.isFinite(next))) onSave(next)
         }}
@@ -280,10 +315,53 @@ function DescriptionBlock({
   )
 }
 
+type ChecklistItem = TaskDetail["checklistItems"][number]
+
+/** One checklist row; the grip (shown on hover) drags it to a new position. */
+function SortableChecklistRow({
+  item,
+  canUpdate,
+  onToggle,
+  onDelete,
+}: {
+  item: ChecklistItem
+  canUpdate: boolean
+  onToggle: (done: boolean) => void
+  onDelete: () => void
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id, disabled: !canUpdate })
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={cn("group flex items-center gap-2 rounded-md px-2 py-1 hover:bg-muted/50", isDragging && "relative z-10 bg-muted shadow-md")}
+    >
+      {canUpdate && (
+        <button
+          type="button"
+          className="-ml-1 cursor-grab touch-none text-muted-foreground opacity-0 group-hover:opacity-100 active:cursor-grabbing pointer-coarse:opacity-100"
+          aria-label="Arrastar para reordenar"
+          {...attributes}
+          {...listeners}
+        >
+          <GripVertical className="h-4 w-4" />
+        </button>
+      )}
+      <Checkbox checked={item.done} disabled={!canUpdate} onCheckedChange={(checked) => onToggle(!!checked)} />
+      <span className={cn("flex-1 text-sm", item.done && "text-muted-foreground line-through")}>{item.title}</span>
+      {canUpdate && (
+        <Button size="icon" variant="ghost" className="h-7 w-7 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100" aria-label="Remover item" onClick={onDelete}>
+          <Trash2 className="h-3.5 w-3.5" />
+        </Button>
+      )}
+    </li>
+  )
+}
+
 export function TaskSheet({
   open,
   pending,
-  task,
+  task: serverTask,
   projectId,
   projectCode,
   options,
@@ -301,6 +379,11 @@ export function TaskSheet({
   team,
 }: TaskSheetProps) {
   const [busy, setBusy] = useState(false)
+  // Optimistic edits: the sheet shows the new value at once while the save and the background
+  // refresh run. Tied to the task object it was made on — the refreshed task replaces it.
+  const [overlay, setOverlay] = useState<{ base: TaskDetail; data: Partial<TaskDetail> } | null>(null)
+  const task: TaskDetail | null = serverTask && overlay?.base === serverTask ? ({ ...serverTask, ...overlay.data } as TaskDetail) : serverTask
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [newComment, setNewComment] = useState("")
   const [newPredecessor, setNewPredecessor] = useState("")
@@ -347,10 +430,10 @@ export function TaskSheet({
     return () => observer.disconnect()
   }, [])
 
-  async function run(action: () => Promise<ActionResult>, success?: string) {
-    setBusy(true)
+  async function run(action: () => Promise<ActionResult>, success?: string, opts: { silent?: boolean } = {}) {
+    if (!opts.silent) setBusy(true)
     const result = await action().catch((): ActionResult => ({ success: false }))
-    setBusy(false)
+    if (!opts.silent) setBusy(false)
     if (result.success) {
       if (success) toast.success(success)
       if (result.warning) toast.warning(result.warning)
@@ -358,11 +441,39 @@ export function TaskSheet({
       return true
     }
     toast.error(result.error || "Erro ao salvar")
+    setOverlay(null)
     return false
   }
 
+  /** Shows `data` right away (optimistic) — dropped when the refreshed task arrives or the save fails. */
+  function optimistic(data: Partial<TaskDetail>) {
+    if (!serverTask) return
+    setOverlay((prev) => ({ base: serverTask, data: { ...(prev?.base === serverTask ? prev.data : {}), ...data } }))
+  }
+
   /** Inline property edits save silently (only errors/warnings toast), like Notion. */
-  const patch = (data: ProjectTaskPatch) => (task ? run(() => patchProjectTask(projectId, task.id, data)) : Promise.resolve(false))
+  const patch = (data: ProjectTaskPatch) => {
+    if (!task) return Promise.resolve(false)
+    const view: Partial<TaskDetail> = { ...(data as Partial<TaskDetail>) }
+    if ("assigneeId" in data) {
+      const member = team.find((m) => m.id === data.assigneeId)
+      view.assignee = (member ? { ...(task.assignee ?? {}), id: member.id, name: member.name } : null) as TaskDetail["assignee"]
+    }
+    if ("tagIds" in data && data.tagIds) view.tags = options.tags.filter((t) => data.tagIds!.includes(t.id)) as TaskDetail["tags"]
+    if ("startDate" in data) view.startDate = (data.startDate ? new Date(data.startDate) : null) as TaskDetail["startDate"]
+    if ("dueDate" in data) view.dueDate = (data.dueDate ? new Date(data.dueDate) : null) as TaskDetail["dueDate"]
+    delete (view as Record<string, unknown>).tagIds
+    optimistic(view)
+    return run(() => patchProjectTask(projectId, task.id, data), undefined, { silent: true })
+  }
+
+  function onChecklistDragEnd(event: DragEndEvent) {
+    if (!task || !event.over || event.active.id === event.over.id) return
+    const ids = task.checklistItems.map((i) => i.id)
+    const ordered = arrayMove(ids, ids.indexOf(String(event.active.id)), ids.indexOf(String(event.over.id)))
+    optimistic({ checklistItems: ordered.map((id) => task.checklistItems.find((i) => i.id === id)!) })
+    void run(() => reorderChecklistItems(projectId, task.id, ordered), undefined, { silent: true })
+  }
 
   async function sendComment() {
     if (!task || !newComment.trim()) return
@@ -373,11 +484,22 @@ export function TaskSheet({
   const loggedMinutes = task?.loggedMinutes ?? 0
   const checklistDone = task?.checklistItems.filter((i) => i.done).length ?? 0
   // With a checklist and/or subtasks the server derives the progress — the field is read-only then.
-  const autoProgress = !!task && autoTaskProgress(task.checklistItems, task.children) !== null
-  const predecessorIds = new Set(task?.predecessors.map((p) => p.predecessorId))
-  const predecessorOptions = options.tasks
-    .filter((t) => task && t.id !== task.id && !predecessorIds.has(t.id))
-    .map((t) => ({ value: t.id, label: `${taskKey(projectCode, t.number)} ${t.title}` }))
+  const autoProgress =
+    !!task &&
+    autoTaskProgress(task.checklistItems, task.children, {
+      predecessors: task.predecessors.map((d) => d.predecessor),
+      loggedMinutes: task.loggedMinutes,
+      estimateHours: task.estimateHours,
+    }) !== null
+  const overEstimate = !!task && hoursExceeded(task.loggedMinutes, task.estimateHours)
+  const taskId = task?.id
+  const predecessors = task?.predecessors
+  const predecessorOptions = useMemo(() => {
+    const taken = new Set(predecessors?.map((p) => p.predecessorId))
+    return options.tasks
+      .filter((t) => t.id !== taskId && !taken.has(t.id))
+      .map((t) => ({ value: t.id, label: `${taskKey(projectCode, t.number)} ${t.title}` }))
+  }, [options.tasks, taskId, predecessors, projectCode])
   const filledDefs = task ? defs.filter((d) => !isEmptyCustomFieldValue(task.customFields[d.id])) : []
   const currentUserName = usersById[currentUserId] ?? "Você"
   const readOnly = !can.update
@@ -452,14 +574,15 @@ export function TaskSheet({
                     <SheetDescription className="sr-only">Detalhes da tarefa</SheetDescription>
                     <div className="flex items-start gap-2">
                       {task.isMilestone && <Diamond className="mt-2.5 h-5 w-5 shrink-0 fill-amber-500 text-amber-500" />}
-                      <Textarea
+                      <textarea
                         key={`${task.id}:${task.title}`}
                         ref={titleRef}
                         rows={1}
                         defaultValue={task.title}
                         readOnly={readOnly}
                         aria-label="Título da tarefa"
-                        className="min-h-0 resize-none overflow-hidden border-transparent bg-transparent px-0 py-1 text-2xl font-bold leading-tight shadow-none focus-visible:border-transparent focus-visible:ring-0 md:text-2xl dark:bg-transparent"
+                        placeholder="Sem título"
+                        className="min-h-0 w-full resize-none overflow-hidden border-0 bg-transparent p-0 py-1 text-2xl font-bold leading-tight text-foreground outline-none placeholder:text-muted-foreground/60 focus:outline-none"
                         onInput={(e) => autosize(e.currentTarget)}
                         onKeyDown={(e) => {
                           if (e.key === "Enter") {
@@ -520,7 +643,18 @@ export function TaskSheet({
                       )}
                     </Property>
                     <Property icon={Layers} label="Fase">
-                      {readOnly || phases.length === 0 ? (
+                      {!readOnly && phases.length === 0 ? (
+                        <span className="px-2.5 text-xs text-muted-foreground">
+                          O projeto não tem fases.{" "}
+                          {can.updateProject ? (
+                            <Link href={`/operations/projects/${projectId}/configuracoes`} className="text-primary underline underline-offset-2">
+                              Cadastre as fases em Configurações do projeto
+                            </Link>
+                          ) : (
+                            "Peça ao gerente do projeto para cadastrar as fases em Configurações do projeto."
+                          )}
+                        </span>
+                      ) : readOnly ? (
                         <PhaseBadge phase={phases.find((ph) => ph.id === task.phaseId)} />
                       ) : (
                         <OptionSelect
@@ -562,9 +696,16 @@ export function TaskSheet({
                       />
                     </Property>
                     <Property icon={Timer} label="Horas apontadas">
-                      <span className="px-2.5 tabular-nums">
-                        {formatHours(task.loggedMinutes, "minutes")}
-                        {task.estimateHours ? <span className="text-muted-foreground"> de {formatHours(task.estimateHours)}</span> : null}
+                      <span className="flex flex-wrap items-center gap-2 px-2.5 tabular-nums">
+                        <span>
+                          {formatHours(task.loggedMinutes, "minutes")}
+                          {task.estimateHours ? <span className="text-muted-foreground"> de {formatHours(task.estimateHours)}</span> : null}
+                        </span>
+                        {overEstimate && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
+                            <TriangleAlert className="h-3 w-3" /> Ultrapassou {Math.round((task.loggedMinutes / 60 / task.estimateHours!) * 100)}% da estimativa
+                          </span>
+                        )}
                       </span>
                     </Property>
                     <Property icon={ListTodo} label="Progresso">
@@ -581,7 +722,7 @@ export function TaskSheet({
                         <div className="w-40">
                           <ProgressCell value={task.status === "DONE" ? 100 : task.progress} />
                         </div>
-                        {autoProgress && <span className="text-xs text-muted-foreground">Automático (checklist e subtarefas)</span>}
+                        {autoProgress && <span className="text-xs text-muted-foreground">Automático (checklist, subtarefas, dependências e horas)</span>}
                       </div>
                     </Property>
                     <Property icon={Diamond} label="Marco">
@@ -669,29 +810,24 @@ export function TaskSheet({
                   {/* Checklist */}
                   <Section icon={CheckSquare} title="Checklist" count={task.checklistItems.length ? `${checklistDone}/${task.checklistItems.length}` : undefined}>
                     {task.checklistItems.length > 0 && <ProgressCell value={(checklistDone / task.checklistItems.length) * 100} />}
-                    <ul className="space-y-0.5">
-                      {task.checklistItems.map((item) => (
-                        <li key={item.id} className="group flex items-center gap-2 rounded-md px-2 py-1 hover:bg-muted/50">
-                          <Checkbox
-                            checked={item.done}
-                            disabled={!can.update}
-                            onCheckedChange={(checked) => run(() => updateChecklistItem(projectId, item.id, { done: !!checked }))}
-                          />
-                          <span className={cn("flex-1 text-sm", item.done && "text-muted-foreground line-through")}>{item.title}</span>
-                          {can.update && (
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="h-7 w-7 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100"
-                              aria-label="Remover item"
-                              onClick={() => run(() => deleteChecklistItem(projectId, item.id))}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
+                    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onChecklistDragEnd}>
+                      <SortableContext items={task.checklistItems.map((i) => i.id)} strategy={verticalListSortingStrategy}>
+                        <ul className="space-y-0.5">
+                          {task.checklistItems.map((item) => (
+                            <SortableChecklistRow
+                              key={item.id}
+                              item={item}
+                              canUpdate={can.update}
+                              onToggle={(done) => {
+                                optimistic({ checklistItems: task.checklistItems.map((i) => (i.id === item.id ? { ...i, done } : i)) })
+                                void run(() => updateChecklistItem(projectId, item.id, { done }), undefined, { silent: true })
+                              }}
+                              onDelete={() => run(() => deleteChecklistItem(projectId, item.id))}
+                            />
+                          ))}
+                        </ul>
+                      </SortableContext>
+                    </DndContext>
                     {can.update && <AddRow placeholder="Adicionar item" disabled={busy} onAdd={(title) => run(() => addChecklistItem(projectId, task.id, { title }))} />}
                   </Section>
 
@@ -703,10 +839,12 @@ export function TaskSheet({
                         {task.predecessors.length === 0 && <p className="px-2 text-sm text-muted-foreground">Nenhuma.</p>}
                         {task.predecessors.map((dep) => (
                           <div key={dep.id} className="group flex items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted/50">
-                            <button type="button" className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left" onClick={() => onOpenTask(dep.predecessor.id)}>
-                              <span className="font-mono text-xs text-muted-foreground">{taskKey(projectCode, dep.predecessor.number)}</span>
-                              <span className="truncate">{dep.predecessor.title}</span>
-                            </button>
+                            <WithTooltip label={`${taskKey(projectCode, dep.predecessor.number)} ${dep.predecessor.title}`}>
+                              <button type="button" className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left" onClick={() => onOpenTask(dep.predecessor.id)}>
+                                <span className="font-mono text-xs text-muted-foreground">{taskKey(projectCode, dep.predecessor.number)}</span>
+                                <span className="truncate">{dep.predecessor.title}</span>
+                              </button>
+                            </WithTooltip>
                             <StageBadge stage={dep.predecessor.stage} />
                             {can.update && (
                               <Button
@@ -741,16 +879,17 @@ export function TaskSheet({
                         <p className="text-xs font-medium text-muted-foreground">Bloqueia</p>
                         {task.successors.length === 0 && <p className="px-2 text-sm text-muted-foreground">Nenhuma.</p>}
                         {task.successors.map((dep) => (
-                          <button
-                            key={dep.id}
-                            type="button"
-                            className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-muted/50"
-                            onClick={() => onOpenTask(dep.successor.id)}
-                          >
-                            <span className="font-mono text-xs text-muted-foreground">{taskKey(projectCode, dep.successor.number)}</span>
-                            <span className="flex-1 truncate">{dep.successor.title}</span>
-                            <StageBadge stage={dep.successor.stage} />
-                          </button>
+                          <WithTooltip key={dep.id} label={`${taskKey(projectCode, dep.successor.number)} ${dep.successor.title}`}>
+                            <button
+                              type="button"
+                              className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-muted/50"
+                              onClick={() => onOpenTask(dep.successor.id)}
+                            >
+                              <span className="font-mono text-xs text-muted-foreground">{taskKey(projectCode, dep.successor.number)}</span>
+                              <span className="flex-1 truncate">{dep.successor.title}</span>
+                              <StageBadge stage={dep.successor.stage} />
+                            </button>
+                          </WithTooltip>
                         ))}
                       </div>
                     </div>
