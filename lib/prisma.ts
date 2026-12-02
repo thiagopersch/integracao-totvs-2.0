@@ -16,6 +16,7 @@ export const GLOBAL_OMIT = {
   soapLog: { xmlRequest: true, xmlResponse: true, jsonResponse: true },
   backup: { contentSentence: true },
   sentence: { content: true },
+  dataSourcePage: { content: true },
   mapeadorProjeto: { prototipoConfig: true },
   mapeadorEtapa: { camposPorEtapa: true },
   auditLog: { oldData: true, newData: true },

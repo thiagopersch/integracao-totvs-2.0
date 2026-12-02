@@ -127,6 +127,15 @@ export const navGroups: NavGroup[] = [
   },
   {
     section: "TOTVS RM",
+    label: "Fontes de dados",
+    icon: "Library",
+    items: [
+      { href: "/totvs/data-sources", label: "Fontes de dados", icon: "Library", resource: "data_sources" },
+      { href: "/totvs/data-source-categories", label: "Categorias", icon: "FolderTree", resource: "data_source_categories" },
+    ],
+  },
+  {
+    section: "TOTVS RM",
     label: "SOAP",
     icon: "Radio",
     items: [

@@ -43,6 +43,8 @@ export interface SqlDocEntry {
   fields: SqlDocField[];
   parameters: string[];
   sql: string;
+  /** Documentation pages (data sources) the AI was given while writing this entry. */
+  referencedSources?: { title: string; link: string }[];
 }
 
 export interface SqlDocOptions {

@@ -314,6 +314,19 @@ export function SqlQueryInputCard({ item, index, total, sentences, canUseSentenc
                   disabled={disabled}
                   onChange={(e) => onChange({ rulesText: e.target.value })}
                 />
+                {item.entry?.referencedSources?.length ? (
+                  <div className="mt-2 text-xs text-muted-foreground">
+                    <span className="font-medium">Documentação consultada: </span>
+                    {item.entry.referencedSources.map((source, i) => (
+                      <span key={source.link}>
+                        {i > 0 && " · "}
+                        <a href={source.link} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">
+                          {source.title}
+                        </a>
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
               </CollapsibleSection>
             )}
           </CardContent>

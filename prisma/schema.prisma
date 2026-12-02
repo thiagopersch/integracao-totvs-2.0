@@ -192,6 +192,8 @@ model Organization {
   expenses               Expense[]
   shareLinks             ClientShareLink[]
   rubeusCredentials      RubeusCredential[]
+  dataSourceCategories   DataSourceCategory[]
+  dataSources            DataSource[]
 
   integrationSettings IntegrationSettings[]
 
@@ -643,6 +645,69 @@ model Sentence {
   @@unique([organizationId, code])
   @@index([sentenceCategoryId])
   @@map("sentences")
+}
+
+enum DataSourceSyncStatus {
+  PENDING
+  OK
+  ERROR
+}
+
+model DataSourceCategory {
+  id             String    @id @default(uuid())
+  organizationId String    @map("organization_id")
+  name           String
+  description    String?
+  status         Boolean   @default(true)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  dataSources  DataSource[]
+
+  @@unique([organizationId, name])
+  @@map("data_source_categories")
+}
+
+model DataSource {
+  id              String               @id @default(uuid())
+  organizationId  String               @map("organization_id")
+  categoryId      String               @map("category_id")
+  title           String
+  link            String
+  includeChildren Boolean              @default(true) @map("include_children")
+  status          Boolean              @default(true)
+  syncStatus      DataSourceSyncStatus @default(PENDING) @map("sync_status")
+  syncError       String?              @map("sync_error")
+  syncedAt        DateTime?            @map("synced_at")
+  pageCount       Int                  @default(0) @map("page_count")
+  createdAt       DateTime             @default(now()) @map("created_at")
+  updatedAt       DateTime             @updatedAt @map("updated_at")
+  deletedAt       DateTime?            @map("deleted_at")
+
+  organization Organization       @relation(fields: [organizationId], references: [id])
+  category     DataSourceCategory @relation(fields: [categoryId], references: [id])
+  pages        DataSourcePage[]
+
+  @@index([categoryId])
+  @@index([organizationId, status])
+  @@map("data_sources")
+}
+
+model DataSourcePage {
+  id           String   @id @default(uuid())
+  dataSourceId String   @map("data_source_id")
+  url          String
+  title        String
+  content      String   @db.Text
+  contentHash  String   @map("content_hash")
+  fetchedAt    DateTime @default(now()) @map("fetched_at")
+
+  dataSource DataSource @relation(fields: [dataSourceId], references: [id], onDelete: Cascade)
+
+  @@unique([dataSourceId, url])
+  @@map("data_source_pages")
 }
 
 model TotvsSystem {

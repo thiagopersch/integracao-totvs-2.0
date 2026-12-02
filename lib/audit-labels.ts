@@ -21,4 +21,5 @@ export const ACTION_LABELS: Record<string, string> = {
   ROTATE: "gerou um novo link para",
   RENEW: "alterou a validade de",
   TEST_CONNECTION: "testou a conexão de",
+  SYNC: "sincronizou",
 };

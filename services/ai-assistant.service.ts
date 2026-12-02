@@ -12,6 +12,8 @@ import {
   type AiRecordProposal,
 } from "@/lib/ai/entities";
 import { aiSettingsService } from "@/services/ai-settings.service";
+import { dataSourceKnowledgeService } from "@/services/data-source-knowledge.service";
+import { DOCUMENTATION_GUIDANCE } from "@/lib/data-sources/prompt";
 import { APP_TIME_ZONE } from "@/utils/format";
 
 /** Max records per answer — keeps the preview reviewable and the tool output well under the token cap. */
@@ -156,6 +158,8 @@ export function buildSystemPrompt(input: {
   demandDefaults: string;
   instructions: string | null;
   now: Date;
+  /** `<documentacao_referencia>` block from the data sources ("" when none matched). */
+  documentation?: string;
 }) {
   const { catalogs, entities } = input;
   const defaultAnalyst = catalogs.analysts?.find((a) => a.id === input.defaultAnalystId);
@@ -192,6 +196,7 @@ export function buildSystemPrompt(input: {
     "",
     ...catalogSections.flatMap((s) => [s, ""]),
     ...(entities.includes("demand") ? [`ÚLTIMOS LANÇAMENTOS POR CLIENTE:\n${input.demandDefaults || "(nenhum)"}`, ""] : []),
+    ...(input.documentation ? [DOCUMENTATION_GUIDANCE, input.documentation, ""] : []),
     `HOJE: ${todayLabel(input.now)}`,
   ].join("\n");
 }
@@ -286,7 +291,11 @@ export const aiAssistantService = {
     const demandDefaults = input.entities.includes("demand")
       ? await recentDefaults(input.organizationId, (input.catalogs.clients ?? []).map((c) => c.id))
       : "";
+    // Documentation (data sources) relevant to what the user just asked, for filling fields and answering questions.
+    const lastUserText = [...input.messages].reverse().find((m) => m.role === "user")?.content ?? "";
+    const documentation = await dataSourceKnowledgeService.retrieve(input.organizationId, lastUserText);
     const system = buildSystemPrompt({
+      documentation: documentation.block,
       entities: input.entities,
       catalogs: input.catalogs,
       defaultAnalystId: input.defaultAnalystId,

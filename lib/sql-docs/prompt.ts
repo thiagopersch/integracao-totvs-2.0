@@ -87,7 +87,16 @@ export const DOCUMENT_SQL_QUERY_TOOL: AiToolDefinition = {
   },
 };
 
-export function buildUserMessage(input: { code: string; title: string; sql: string }, extraction: SqlExtraction, dictionary: DictionaryTable[]): string {
+/** Appended to the system prompt when documentation excerpts accompany the query. */
+export const SQL_DOC_DOCUMENTATION_NOTE = `Junto com a consulta vão trechos de documentação de referência e o dicionário TOTVS. Combine os dois: para nomes e descrições de tabelas e colunas, prefira o dicionário; use a documentação para entender funções, valores codificados e regras de negócio. Só use a documentação quando ela for pertinente à consulta e não invente o que nenhum dos dois diz.`;
+
+export function buildUserMessage(
+  input: { code: string; title: string; sql: string },
+  extraction: SqlExtraction,
+  dictionary: DictionaryTable[],
+  /** `<documentacao_referencia>` block from the data sources ("" when none matched). */
+  documentation = ""
+): string {
   const known = new Set(dictionary.map((d) => d.table));
   const dictText = dictionary.length
     ? dictionary
@@ -105,6 +114,7 @@ export function buildUserMessage(input: { code: string; title: string; sql: stri
     extraction.parameters.length ? `Parâmetros detectados: ${extraction.parameters.join(", ")}` : "",
     `Dicionário TOTVS das tabelas usadas (tabela: descrição; colunas citadas: descrição):\n${dictText}`,
     missing.length ? `Tabelas sem descrição no dicionário (deduza pelo nome/uso): ${missing.join(", ")}` : "",
+    documentation,
     `Consulta SQL:\n\`\`\`sql\n${input.sql}\n\`\`\``,
   ]
     .filter(Boolean)

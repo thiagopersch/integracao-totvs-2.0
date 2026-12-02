@@ -52,6 +52,7 @@ import {
   GitCompare,
   Link2,
   KeyRound,
+  Library,
   type LucideIcon,
 } from "lucide-react";
 
@@ -109,4 +110,5 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   GitCompare,
   Link2,
   KeyRound,
+  Library,
 };

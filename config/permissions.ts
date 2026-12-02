@@ -31,6 +31,8 @@ export const PERMISSIONS: PermissionDef[] = [
   ...crud("sentence_categories", "Categorias de Sentença", "totvs"),
   ...crud("sentences", "Sentenças Padrões", "totvs"),
   ...crud("totvs_dictionary", "Dicionário de dados TOTVS", "totvs"),
+  ...crud("data_source_categories", "Categorias de Fonte de dados", "totvs"),
+  ...crud("data_sources", "Fontes de dados", "totvs"),
   ...crud("sistemas", "Sistemas TOTVS", "totvs"),
   ...crud("analysts", "Analistas", "demands"),
   ...crud("contracts", "Contratos", "demands"),
@@ -188,7 +190,7 @@ export const SYSTEM_ROLE_NAMES = { ADMIN: "admin", MANAGER: "manager", USER: "us
 export const DEFAULT_ROLE_PERMISSIONS: Record<"ADMIN" | "MANAGER" | "USER", string[]> = {
   ADMIN: PERMISSIONS.map(toKey),
   MANAGER: PERMISSIONS.filter((p) =>
-    ["clients", "tbcs", "filters", "backups", "sentence_categories", "sentences", "sistemas", "totvs_dictionary"].includes(p.resource)
+    ["clients", "tbcs", "filters", "backups", "sentence_categories", "sentences", "sistemas", "totvs_dictionary", "data_source_categories", "data_sources"].includes(p.resource)
       ? p.action !== "delete"
       : ["dataservers", "processes"].includes(p.resource)
         ? p.action === "read"
