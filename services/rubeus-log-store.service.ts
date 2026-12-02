@@ -112,6 +112,26 @@ export const rubeusLogStoreService = {
     }))
   },
 
+  /** Table rows only (no `detail` payloads, which can be large) — for the read-only share view. */
+  async listRows(organizationId: string, clientId: string, take = 2000) {
+    const rows = await prisma.rubeusLog.findMany({
+      where: { organizationId, clientId },
+      select: { row: true },
+      orderBy: [{ createdAtRubeus: "desc" }, { rubeusLogId: "desc" }],
+      take,
+    });
+    return rows.map((r) => r.row as unknown as RubeusLogRow);
+  },
+
+  /** One saved `log-show` payload, or `null` when the log is not this client's or has none saved. */
+  async getDetail(organizationId: string, clientId: string, rubeusLogId: number) {
+    const found = await prisma.rubeusLog.findFirst({
+      where: { organizationId, clientId, rubeusLogId },
+      select: { detail: true },
+    });
+    return (found?.detail as unknown as RubeusLogDetail | null) ?? null;
+  },
+
   count(organizationId: string, clientId: string, filter: StoredLogFilter) {
     return prisma.rubeusLog.count({ where: where(organizationId, clientId, filter) })
   },

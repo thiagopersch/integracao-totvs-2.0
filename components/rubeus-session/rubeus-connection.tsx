@@ -1,7 +1,8 @@
 "use client"
 
-import { CheckCircle2, Loader2, LogIn, LogOut, PlugZap } from "lucide-react"
+import { CheckCircle2, KeyRound, Loader2, LogIn, LogOut, PlugZap } from "lucide-react"
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from "react"
+import { listUsableRubeusCredentials } from "@/actions/admin/rubeus-credentials"
 import { CredentialsFields } from "@/components/ps-docs/credentials-fields"
 import { RubeusClientField } from "@/components/rubeus-history/rubeus-client-field"
 import type { RubeusHistoryField } from "@/components/rubeus-history/use-rubeus-history"
@@ -9,9 +10,11 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { PasswordInput } from "@/components/ui/password-input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useDestroyOnLeave } from "@/hooks/use-destroy-on-leave"
-import { rubeusAccess, rubeusLogin } from "@/lib/rubeus-account/client"
+import { useHasPermission } from "@/hooks/use-permissions"
+import { rubeusAccess, rubeusLogin, rubeusLoginSaved } from "@/lib/rubeus-account/client"
 import type { RubeusLoginResponse } from "@/lib/rubeus-account/types"
 import { toast } from "@/lib/toast"
 
@@ -46,6 +49,10 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
   const [accessing, setAccessing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [manual, setManual] = useState(false)
+  // Accounts the team saved (name + e-mail only — the password never reaches the browser).
+  const canUseSaved = useHasPermission("rubeus_credentials", "use")
+  const [savedAccounts, setSavedAccounts] = useState<{ id: string; name: string; email: string }[]>([])
+  const [savedId, setSavedId] = useState("")
   // Bumped on leave/sign-out, so a request still in flight can't bring the data back.
   const generation = useRef(0)
 
@@ -65,6 +72,19 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
     onCookieChange("")
   }
   useDestroyOnLeave(destroy)
+
+  useEffect(() => {
+    if (!canUseSaved) return
+    let cancelled = false
+    void listUsableRubeusCredentials().then((accounts) => {
+      if (cancelled) return
+      setSavedAccounts(accounts)
+      setSavedId((current) => current || accounts[0]?.id || "")
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [canUseSaved])
 
   // A cookie belongs to one client: it never follows the user to another one.
   const previousClient = useRef(clientId)
@@ -104,6 +124,22 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
       return
     }
     setEmail("")
+    setSession(res.data)
+    setManual(false)
+  }
+
+  async function signInSaved() {
+    if (signingIn || !savedId) return
+    const current = generation.current
+    setSigningIn(true)
+    setError(null)
+    const res = await rubeusLoginSaved({ credentialId: savedId })
+    if (current !== generation.current) return
+    setSigningIn(false)
+    if (!res.success) {
+      setError(res.error)
+      return
+    }
     setSession(res.data)
     setManual(false)
   }
@@ -167,8 +203,39 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
           </div>
         ) : (
           <>
+            {savedAccounts.length > 0 && (
+              <div className="space-y-2 border-b pb-3">
+                <div>
+                  <p className="text-sm font-medium">Usar conta salva</p>
+                  <p className="text-xs text-muted-foreground">A senha fica criptografada no servidor: você não precisa digitá-la.</p>
+                </div>
+                <div className="flex flex-col gap-2 md:flex-row md:items-center">
+                  <Select
+                    items={savedAccounts.map((a) => ({ value: a.id, label: `${a.name} — ${a.email}` }))}
+                    value={savedId}
+                    onValueChange={(id) => id && setSavedId(id)}
+                    disabled={signingIn || !!disabled}
+                  >
+                    <SelectTrigger className="w-full md:w-96">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {savedAccounts.map((a) => (
+                        <SelectItem key={a.id} value={a.id}>
+                          {a.name} — {a.email}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button type="button" onClick={() => void signInSaved()} disabled={signingIn || !!disabled || !savedId} className="w-full md:w-auto">
+                    {signingIn ? <Loader2 className="size-4 animate-spin" /> : <KeyRound className="size-4" />}
+                    Entrar com conta salva
+                  </Button>
+                </div>
+              </div>
+            )}
             <div>
-              <p className="text-sm font-medium">Entrar na Rubeus</p>
+              <p className="text-sm font-medium">{savedAccounts.length ? "Ou entrar com e-mail e senha" : "Entrar na Rubeus"}</p>
               <p className="text-xs text-muted-foreground">
                 O e-mail e a senha servem só para este acesso: nada é salvo e tudo é apagado quando você sai desta página.
               </p>

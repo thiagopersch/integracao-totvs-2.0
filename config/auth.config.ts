@@ -14,6 +14,8 @@ export const AUTH_CONFIG = {
     API_USER: { window: 60 * 1000, max: 300 },
     /** Signed-in route data (client navigations and link prefetches), counted apart from API_USER. */
     API_USER_ROUTE_DATA: { window: 60 * 1000, max: 600 },
+    /** Share-link visitors (no account), per IP: a page is a few requests, the checklist loads in batches. */
+    SHARE: { window: 60 * 1000, max: 240 },
   },
   BCRYPT_SALT_ROUNDS: 12,
 } as const;

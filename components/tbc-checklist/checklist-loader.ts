@@ -1,11 +1,10 @@
-import {
-  fetchChecklistMainRecords,
-  fetchChecklistMainView,
-  type ChecklistContext,
-  type ChecklistParent,
-  type ChecklistTableMeta,
-  type ChecklistTableResult,
-} from "@/actions/integrations/tbc-checklist"
+import type {
+  ChecklistContext,
+  ChecklistParent,
+  ChecklistTableMeta,
+  ChecklistTableResult,
+} from "@/lib/tbc-checklist-types"
+import { internalChecklistSource, type ChecklistDataSource, type ChecklistTarget } from "@/lib/tbc-checklist-source"
 import type { LinkFilter } from "@/lib/tbc-checklist-filtro"
 import { assembleMainTable, buildTableResult, type ChecklistMainRecord } from "@/lib/tbc-checklist-records"
 
@@ -36,9 +35,11 @@ const CANCELLED = { success: false as const, error: "Carregamento cancelado.", p
 export async function loadMainTable(
   input: { tbcId: string; dataserverCode: string; pkValues: Record<string, string>; links?: LinkFilter[]; context: ChecklistContext },
   onRecords: (done: number, total: number) => void,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  target: ChecklistTarget,
+  source: ChecklistDataSource = internalChecklistSource
 ): Promise<MainTableLoad> {
-  const view = await fetchChecklistMainView(input)
+  const view = await source.mainView(input, target)
   if (!view.success) return view
   if (!isCurrent()) return CANCELLED
   const mainMeta = view.tables.find((t) => t.name === view.mainTable) ?? view.tables[0]
@@ -60,13 +61,16 @@ export async function loadMainTable(
   const records: ChecklistMainRecord[] = []
   for (let start = 0; start < total; start += RECORDS_PER_BATCH) {
     if (!isCurrent()) return CANCELLED
-    const batch = await fetchChecklistMainRecords({
-      tbcId: input.tbcId,
-      dataserverCode: input.dataserverCode,
-      context: input.context,
-      mainTable: view.mainTable,
-      primaryKeys: view.primaryKeys.slice(start, start + RECORDS_PER_BATCH),
-    })
+    const batch = await source.mainRecords(
+      {
+        tbcId: input.tbcId,
+        dataserverCode: input.dataserverCode,
+        context: input.context,
+        mainTable: view.mainTable,
+        primaryKeys: view.primaryKeys.slice(start, start + RECORDS_PER_BATCH),
+      },
+      target
+    )
     if (!batch.success) return batch
     records.push(...batch.records)
     onRecords(records.length, total)

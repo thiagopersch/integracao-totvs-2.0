@@ -50,6 +50,8 @@ import {
   Sparkles,
   GitBranch,
   GitCompare,
+  Link2,
+  KeyRound,
   type LucideIcon,
 } from "lucide-react";
 
@@ -105,4 +107,6 @@ export const NAV_ICONS: Record<string, LucideIcon> = {
   Sparkles,
   GitBranch,
   GitCompare,
+  Link2,
+  KeyRound,
 };

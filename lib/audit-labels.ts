@@ -17,4 +17,8 @@ export const ACTION_LABELS: Record<string, string> = {
   RESCHEDULE: "reagendou",
   LOG_TIME: "apontou horas em",
   SEND_REPORT: "enviou o relatório de demandas da regra",
+  REVOKE: "revogou",
+  ROTATE: "gerou um novo link para",
+  RENEW: "alterou a validade de",
+  TEST_CONNECTION: "testou a conexão de",
 };

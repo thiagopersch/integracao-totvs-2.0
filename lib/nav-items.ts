@@ -151,6 +151,7 @@ export const navGroups: NavGroup[] = [
       { href: "/rubeus/field-search", label: "Buscar elementos", icon: "SearchCode", resource: "ps_field_search", action: "execute" },
       { href: "/rubeus/log-analysis", label: "Análise de logs", icon: "ScrollText", resource: "ps_log_analysis", action: "execute" },
       { href: "/rubeus/form-tests", label: "Testes automatizados", icon: "FlaskConical", resource: "ps_ficha_test", action: "execute" },
+      { href: "/rubeus/accounts", label: "Contas Rubeus", icon: "KeyRound", resource: "rubeus_credentials", action: "read" },
     ],
   },
 
@@ -172,6 +173,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { href: "/integrations/report-schedules", label: "Envio de relatórios", icon: "CalendarClock", resource: "report_schedules", action: "read" },
       { href: "/integrations/sheet-syncs", label: "Planilhas Google", icon: "FileSpreadsheet", resource: "sheet_syncs", action: "read" },
+      { href: "/integrations/share-links", label: "Links compartilhados", icon: "Link2", resource: "share_links", action: "read" },
     ],
   },
   {

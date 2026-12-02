@@ -62,6 +62,22 @@ export const PERMISSIONS: PermissionDef[] = [
     description: "Atualizar agora a planilha do Google Sheets com as demandas e horas do período",
     module: "integrations",
   },
+  ...crud("share_links", "Links compartilhados", "integrations"),
+  {
+    resource: "share_links",
+    action: "revoke",
+    name: "Revogar Link compartilhado",
+    description: "Cancelar definitivamente um link compartilhado ou gerar um novo link (o anterior deixa de funcionar)",
+    module: "integrations",
+  },
+  ...crud("rubeus_credentials", "Contas Rubeus", "integrations"),
+  {
+    resource: "rubeus_credentials",
+    action: "use",
+    name: "Usar Conta Rubeus salva",
+    description: "Entrar nas ferramentas Rubeus com uma conta salva, sem digitar e-mail e senha",
+    module: "integrations",
+  },
   { resource: "soap", action: "execute", name: "Executar SOAP", description: "Executar chamadas SOAP", module: "soap" },
   { resource: "soap", action: "history", name: "Visualizar Histórico", description: "Visualizar histórico SOAP", module: "soap" },
   {
@@ -178,12 +194,13 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<"ADMIN" | "MANAGER" | "USER", stri
         ? p.action === "read"
         : ["soap", "integrations", "tbc_reports", "ps_docs", "ps_ficha_test", "ps_field_search", "ps_log_analysis", "ps_compare", "sql_docs", "dashboard", "notifications", "reports", "deletion_logs", "activity_logs"].includes(p.resource)
           ? true
-          : ["analysts", "contracts", "expenses", "requesters", "departments", "demand_types", "tags", "demands", "mapeador_projetos", "mapeador_temas", "message_templates", "report_schedules", "sheet_syncs", "projects", "project_tasks", "project_custom_fields"].includes(p.resource)
+          : ["analysts", "contracts", "expenses", "requesters", "departments", "demand_types", "tags", "demands", "mapeador_projetos", "mapeador_temas", "message_templates", "report_schedules", "sheet_syncs", "share_links", "rubeus_credentials", "projects", "project_tasks", "project_custom_fields"].includes(p.resource)
             ? p.action !== "delete"
             : false
   ).map(toKey),
   USER: PERMISSIONS.filter((p) =>
-    p.action === "read" ||
+    // Share links and saved Rubeus accounts are managed by the team, not listed to every user.
+    (p.action === "read" && !["share_links", "rubeus_credentials"].includes(p.resource)) ||
     (p.resource === "soap" && (p.action === "execute" || p.action === "history")) ||
     (p.resource === "dashboard" && p.action === "view") ||
     (p.resource === "notifications" && p.action === "read") ||

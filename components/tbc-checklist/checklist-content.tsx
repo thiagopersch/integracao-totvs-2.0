@@ -53,6 +53,8 @@ interface ChecklistContentProps {
   onLoadTables: LoadTables
   /** Fetches the selected processo's Data Servers again from TOTVS. */
   onRefreshProcesso: () => void
+  /** Share-link view: the structure can't be edited, reordered or removed from. */
+  readOnly?: boolean
 }
 
 /** TBC user for the "sem permissão" messages deep in the tab tree, without prop-drilling it. */
@@ -549,7 +551,7 @@ function DataserverView({ dataserver, onLoadTables }: { dataserver: AddedDataser
 }
 
 /** One row of the structure list, dragged by its handle to change the checklist's order. */
-function SortableStructureRow({ id, disabled, children }: { id: string; disabled: boolean; children: ReactNode }) {
+function SortableStructureRow({ id, disabled, readOnly, children }: { id: string; disabled: boolean; readOnly?: boolean; children: ReactNode }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled })
   return (
     <li
@@ -557,16 +559,18 @@ function SortableStructureRow({ id, disabled, children }: { id: string; disabled
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn("flex items-center gap-2 bg-background p-3", isDragging && "relative z-10 shadow-md")}
     >
-      <button
-        type="button"
-        className="shrink-0 cursor-grab touch-none text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
-        aria-label="Arrastar para reordenar"
-        disabled={disabled}
-        {...attributes}
-        {...listeners}
-      >
-        <GripVertical className="h-4 w-4" />
-      </button>
+      {!readOnly && (
+        <button
+          type="button"
+          className="shrink-0 cursor-grab touch-none text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
+          aria-label="Arrastar para reordenar"
+          disabled={disabled}
+          {...attributes}
+          {...listeners}
+        >
+          <GripVertical className="h-4 w-4" />
+        </button>
+      )}
       <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">{children}</div>
     </li>
   )
@@ -583,9 +587,10 @@ function ChecklistStructure({
   onRemoveDataserver,
   onReorder,
   reordering,
+  readOnly,
 }: Pick<
   ChecklistContentProps,
-  "checklist" | "dataserverName" | "onEditFields" | "onEditLinks" | "onRemoveDataserver" | "onReorder" | "reordering"
+  "checklist" | "dataserverName" | "onEditFields" | "onEditLinks" | "onRemoveDataserver" | "onReorder" | "reordering" | "readOnly"
 >) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
   // Empty: the hint above the structure already says what to do.
@@ -609,7 +614,7 @@ function ChecklistStructure({
       <SortableContext items={codes} strategy={verticalListSortingStrategy}>
         <ul className="flex flex-col divide-y rounded-md border">
           {checklist.dataservers.map((d) => (
-            <SortableStructureRow key={d.dataserverCode} id={d.dataserverCode} disabled={reordering}>
+            <SortableStructureRow key={d.dataserverCode} id={d.dataserverCode} disabled={reordering || !!readOnly} readOnly={readOnly}>
               <div className="min-w-0">
                 <p className="text-sm font-medium break-words">{dataserverName(d.dataserverCode)}</p>
                 <p className="text-xs text-muted-foreground">
@@ -621,13 +626,15 @@ function ChecklistStructure({
                   dataserverName={dataserverName}
                 />
               </div>
-              <DataserverActions
-                code={d.dataserverCode}
-                linkCount={d.links.length}
-                onEditFields={onEditFields}
-                onEditLinks={onEditLinks}
-                onRemove={onRemoveDataserver}
-              />
+              {!readOnly && (
+                <DataserverActions
+                  code={d.dataserverCode}
+                  linkCount={d.links.length}
+                  onEditFields={onEditFields}
+                  onEditLinks={onEditLinks}
+                  onRemove={onRemoveDataserver}
+                />
+              )}
             </SortableStructureRow>
           ))}
         </ul>
@@ -665,8 +672,9 @@ export function ChecklistContent({
   onOpenAddDialog,
   onLoadTables,
   onRefreshProcesso,
+  readOnly = false,
 }: ChecklistContentProps) {
-  const addButton = (
+  const addButton = readOnly ? null : (
     <Button type="button" size="sm" onClick={onOpenAddDialog}>
       <Plus className="mr-2 h-4 w-4" />
       Adicionar Data Server
@@ -681,7 +689,8 @@ export function ChecklistContent({
     return index === -1 ? order.length : index
   }
   const pending = (loadProgress ?? []).filter((p) => !isFinished(p))
-  const actionsOf = (code: string) => (
+  const actionsOf = (code: string) =>
+    readOnly ? null : (
     <DataserverActions
       code={code}
       linkCount={checklist.dataservers.find((d) => d.dataserverCode === code)?.links.length ?? 0}
@@ -706,7 +715,9 @@ export function ChecklistContent({
           {addButton}
         </div>
         <p className="text-xs text-muted-foreground">
-          {checklist.dataservers.length
+          {readOnly
+            ? "Selecione um processo seletivo ao lado para consultar no TOTVS os campos validados por este checklist."
+            : checklist.dataservers.length
             ? "Selecione um processo seletivo ao lado para validar no TOTVS os campos escolhidos abaixo. Arraste os Data Servers para mudar a ordem em que são buscados — um Data Server fica sempre abaixo dos que o filtram."
             : "Adicione um Data Server e escolha os campos que devem ser validados. Depois disso, a busca de processos seletivos aparece ao lado."}
         </p>
@@ -718,6 +729,7 @@ export function ChecklistContent({
           onRemoveDataserver={onRemoveDataserver}
           onReorder={onReorder}
           reordering={reordering}
+          readOnly={readOnly}
         />
       </div>
     )

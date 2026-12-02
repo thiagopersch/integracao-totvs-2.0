@@ -23,6 +23,10 @@ interface LogDetailDialogProps {
   storedDetail?: RubeusLogDetail | null
   /** Called with a freshly fetched detail (e.g. to store it for the client). */
   onDetailLoaded?: (detail: RubeusLogDetail) => void
+  /** Loads the stored detail on demand when there is no Rubeus session (share links). Resolves `null` when none is saved. */
+  loadDetail?: (row: RubeusLogRow) => Promise<RubeusLogDetail | null>
+  /** `false` hides "Baixar arquivo" (the download route needs an app session). Default `true`. */
+  allowFileDownload?: boolean
 }
 
 type DetailState = { status: "loading" } | { status: "error"; error: string } | { status: "done"; log: RubeusLogDetail }
@@ -49,7 +53,19 @@ async function downloadLogFile(url: string, fileName: string) {
   downloadBlob(await res.blob(), fileName)
 }
 
-function PayloadSection({ value, label, fileLabel, fileName }: { value: string | null; label: string; fileLabel: string; fileName: string }) {
+function PayloadSection({
+  value,
+  label,
+  fileLabel,
+  fileName,
+  allowFileDownload,
+}: {
+  value: string | null
+  label: string
+  fileLabel: string
+  fileName: string
+  allowFileDownload: boolean
+}) {
   const [downloading, setDownloading] = useState(false)
   const isFile = isDownloadUrl(value)
   const payload = isFile ? null : formatPayload(value)
@@ -86,9 +102,13 @@ function PayloadSection({ value, label, fileLabel, fileName }: { value: string |
               <FileText className="size-8 text-muted-foreground" />
               <span>{fileLabel}</span>
             </div>
-            <Button variant="outline" onClick={handleDownload} disabled={downloading}>
-              {downloading ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />} Baixar arquivo
-            </Button>
+            {allowFileDownload ? (
+              <Button variant="outline" onClick={handleDownload} disabled={downloading}>
+                {downloading ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />} Baixar arquivo
+              </Button>
+            ) : (
+              <span className="text-xs text-muted-foreground">Arquivo disponível apenas no painel interno</span>
+            )}
           </div>
         ) : payload?.kind === "empty" ? (
           <p className="text-muted-foreground">{payload.text}</p>
@@ -108,20 +128,41 @@ function PayloadSection({ value, label, fileLabel, fileName }: { value: string |
 }
 
 /** "Log {id}" dialog: identification, log data and the sent/returned payloads (formatted or as a .txt download). */
-export function LogDetailDialog({ row, credentials, onOpenChange, storedDetail, onDetailLoaded }: LogDetailDialogProps) {
+export function LogDetailDialog({ row, credentials, onOpenChange, storedDetail, onDetailLoaded, loadDetail, allowFileDownload = true }: LogDetailDialogProps) {
   // Result tagged with the log it belongs to: a different (or no) id means the clicked log is still loading.
   const [fetched, setFetched] = useState<{ id: number; state: DetailState } | null>(null)
 
   const hasStored = !!row && storedDetail?.id === row.id
   const loadedRef = useRef(onDetailLoaded)
+  const loaderRef = useRef(loadDetail)
+  const canLoad = !!loadDetail
   useEffect(() => {
     loadedRef.current = onDetailLoaded
+    loaderRef.current = loadDetail
   })
 
   useEffect(() => {
-    if (!row?.categories_id || !credentials || hasStored) return
+    if (!row || hasStored) return
     let cancelled = false
     const id = row.id
+    // Share links: the saved detail comes from the link's own route (no Rubeus, no cookie).
+    if (canLoad) {
+      loaderRef
+        .current?.(row)
+        .then((log) =>
+          cancelled
+            ? undefined
+            : setFetched({
+                id,
+                state: log ? { status: "done", log } : { status: "error", error: "O detalhe deste log não foi salvo." },
+              })
+        )
+        .catch((e: Error) => !cancelled && setFetched({ id, state: { status: "error", error: e.message } }))
+      return () => {
+        cancelled = true
+      }
+    }
+    if (!row.categories_id || !credentials) return
     fetchRubeusLogDetail({ credentials, categoriesId: row.categories_id, id })
       .then((res) => {
         if (cancelled) return
@@ -132,15 +173,15 @@ export function LogDetailDialog({ row, credentials, onOpenChange, storedDetail, 
     return () => {
       cancelled = true
     }
-  }, [row, credentials, hasStored])
+  }, [row, credentials, hasStored, canLoad])
 
   const state: DetailState = !row
     ? { status: "loading" }
     : hasStored
       ? { status: "done", log: storedDetail! }
-      : !row.categories_id
+      : !row.categories_id && !canLoad
         ? { status: "error", error: "Este log não informa a categoria — não é possível abrir os detalhes." }
-        : !credentials
+        : !credentials && !canLoad
           ? { status: "error", error: "O detalhe deste log ainda não foi salvo — acesse o cliente na Rubeus e busque os logs novamente para carregá-lo." }
           : fetched?.id === row.id
             ? fetched.state
@@ -206,8 +247,8 @@ export function LogDetailDialog({ row, credentials, onOpenChange, storedDetail, 
               </AccordionItem>
 
               <div className="pt-2 text-sm font-medium text-muted-foreground">Detalhes</div>
-              <PayloadSection value={log.sent} label="Dados enviados" fileLabel="Detalhes do envio" fileName={`log-${log.id}-enviado.txt`} />
-              <PayloadSection value={log.result} label="Dados retornados" fileLabel="Detalhes do retorno" fileName={`log-${log.id}-retornado.txt`} />
+              <PayloadSection value={log.sent} label="Dados enviados" fileLabel="Detalhes do envio" fileName={`log-${log.id}-enviado.txt`} allowFileDownload={allowFileDownload} />
+              <PayloadSection value={log.result} label="Dados retornados" fileLabel="Detalhes do retorno" fileName={`log-${log.id}-retornado.txt`} allowFileDownload={allowFileDownload} />
             </Accordion>
           )}
         </DialogBody>

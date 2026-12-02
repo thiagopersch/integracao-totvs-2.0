@@ -36,3 +36,31 @@ describe("getFirstAllowedRoute", () => {
     }
   });
 });
+
+describe("share links and saved Rubeus accounts", () => {
+  it("gates the manager screens by their own permissions", () => {
+    expect(canOpen("/integrations/share-links", [])).toBe(false);
+    expect(canOpen("/integrations/share-links", ["share_links:read"])).toBe(true);
+    expect(canOpen("/rubeus/accounts", ["ps_docs:execute"])).toBe(false);
+    expect(canOpen("/rubeus/accounts", ["rubeus_credentials:read"])).toBe(true);
+  });
+
+  it("keeps them away from the default USER profile, listing included", () => {
+    expect(canOpen("/integrations/share-links", DEFAULT_ROLE_PERMISSIONS.USER)).toBe(false);
+    expect(canOpen("/rubeus/accounts", DEFAULT_ROLE_PERMISSIONS.USER)).toBe(false);
+    expect(DEFAULT_ROLE_PERMISSIONS.USER).not.toContain("share_links:revoke");
+    expect(DEFAULT_ROLE_PERMISSIONS.USER).not.toContain("rubeus_credentials:use");
+  });
+
+  it("lets MANAGER manage links but not delete them or revoke without the grant", () => {
+    expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).toContain("share_links:create");
+    expect(DEFAULT_ROLE_PERMISSIONS.MANAGER).not.toContain("share_links:delete");
+    expect(DEFAULT_ROLE_PERMISSIONS.ADMIN).toContain("share_links:revoke");
+  });
+
+  it("public share routes are outside the sidebar gate (proxy.ts handles them)", () => {
+    for (const path of ["/s", "/share/abcdefghijklmnop", "/api/share/session"]) {
+      expect(findNavItemByPathname(path)).toBeUndefined();
+    }
+  });
+});

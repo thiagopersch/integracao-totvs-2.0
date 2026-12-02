@@ -27,6 +27,24 @@ export const rubeusHistoryService = {
     })
   },
 
+  /** Share-link listing: only what the table needs (no `params`, no author names, no `result`). */
+  listForShare(clientId: string, organizationId: string, tools: RubeusTool[]) {
+    return prisma.rubeusGeneration.findMany({
+      where: { clientId, organizationId, tool: { in: tools } },
+      select: { id: true, tool: true, title: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+    })
+  },
+
+  /** One saved generation of THIS client and one of the allowed tools — anything else is `null`. */
+  getForShare(id: string, clientId: string, organizationId: string, tools: RubeusTool[]) {
+    return prisma.rubeusGeneration.findFirst({
+      where: { id, clientId, organizationId, tool: { in: tools } },
+      select: { id: true, tool: true, title: true, result: true, createdAt: true },
+    })
+  },
+
   get(id: string, organizationId: string) {
     return prisma.rubeusGeneration.findFirst({
       where: { id, organizationId },

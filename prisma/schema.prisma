@@ -190,6 +190,8 @@ model Organization {
   customFieldDefinitions CustomFieldDefinition[]
   projectTaskDueAlerts   ProjectTaskDueAlert[]
   expenses               Expense[]
+  shareLinks             ClientShareLink[]
+  rubeusCredentials      RubeusCredential[]
 
   integrationSettings IntegrationSettings[]
 
@@ -362,6 +364,7 @@ model Client {
   rubeusGenerations RubeusGeneration[]
   rubeusLogs        RubeusLog[]
   expenses          Expense[]
+  shareLinks        ClientShareLink[]
 
   @@unique([organizationId, linkCrm])
   @@map("clients")
@@ -2181,4 +2184,90 @@ model RubeusLog {
   @@index([organizationId, clientId, createdAtRubeus])
   @@index([organizationId])
   @@map("rubeus_logs")
+}
+
+/// Public, login-less link that exposes read-only slices of ONE client (logs, demands, checklist,
+/// generated docs). The secret token is never stored: only its SHA-256 (`tokenHash`). `publicId` is
+/// not secret — it names the page URL and the visitor's session cookie. Every request re-reads this
+/// row, so pausing, revoking, expiring or rotating (`tokenVersion`) takes effect immediately.
+model ClientShareLink {
+  id             String    @id @default(uuid())
+  organizationId String    @map("organization_id")
+  clientId       String    @map("client_id")
+  name           String
+  publicId       String    @unique @map("public_id")
+  tokenHash      String    @unique @map("token_hash")
+  /// Bumped to rotate the link: every session cookie issued for an older version stops working.
+  tokenVersion   Int       @default(1) @map("token_version")
+  /// LOGS | DEMANDS | CHECKLIST | DOCS
+  features       String[]  @default([])
+  /// { tbcIds: string[], checklistIds: string[], docTools: RubeusTool[] }
+  config         Json      @default("{}")
+  /// Label of the preset the expiry was set from ("15m"…"1M" | "forever" | "custom"); `expiresAt` rules.
+  durationPreset String?   @map("duration_preset")
+  /// null = never expires.
+  expiresAt      DateTime? @map("expires_at")
+  /// Reversible pause. Revoking (`revokedAt`) is permanent.
+  isActive       Boolean   @default(true) @map("is_active")
+  revokedAt      DateTime? @map("revoked_at")
+  revokedById    String?   @map("revoked_by_id")
+  /// Optional access code (bcrypt) asked before the session cookie is issued.
+  pinHash        String?   @map("pin_hash")
+  pinFailedCount Int       @default(0) @map("pin_failed_count")
+  pinLockedUntil DateTime? @map("pin_locked_until")
+  lastAccessAt   DateTime? @map("last_access_at")
+  accessCount    Int       @default(0) @map("access_count")
+  createdById    String    @map("created_by_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  organization Organization            @relation(fields: [organizationId], references: [id])
+  client       Client                  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  accesses     ClientShareLinkAccess[]
+
+  @@index([organizationId, deletedAt])
+  @@index([clientId])
+  @@map("client_share_links")
+}
+
+/// One visit (or refused attempt) to a share link. Never holds the token or the PIN; the IP is kept
+/// only as a salted hash.
+model ClientShareLinkAccess {
+  id             String   @id @default(uuid())
+  linkId         String   @map("link_id")
+  organizationId String   @map("organization_id")
+  /// OK | PIN_REQUIRED | PIN_INVALID | PIN_LOCKED
+  outcome        String
+  ipHash         String?  @map("ip_hash")
+  userAgent      String?  @map("user_agent")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  link ClientShareLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  @@index([linkId, createdAt])
+  @@index([organizationId])
+  @@map("client_share_link_accesses")
+}
+
+/// Saved Rubeus account (e-mail + password) the team picks on the /rubeus/* pages instead of typing
+/// the credentials. The password is AES-256-GCM encrypted (`enc:v1:…`, lib/secret-box) and never
+/// returned by any read. Accounts with 2FA are not supported (the Rubeus login rejects them).
+model RubeusCredential {
+  id             String    @id @default(uuid())
+  organizationId String    @map("organization_id")
+  name           String
+  email          String
+  password       String
+  isActive       Boolean   @default(true) @map("is_active")
+  lastCheckedAt  DateTime? @map("last_checked_at")
+  lastError      String?   @map("last_error")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId, deletedAt])
+  @@map("rubeus_credentials")
 }

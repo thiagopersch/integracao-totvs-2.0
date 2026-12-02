@@ -7,6 +7,13 @@ import { AUTH_CONFIG } from "@/config/auth.config";
 import { getClientIp } from "@/lib/client-ip";
 
 const PUBLIC_ROUTES = ["/login", "/forgot-password", "/api/auth"];
+/** Share links (see lib/share): the visitor authenticates with the link's own signed cookie, never with
+ *  an app session, so these skip the login redirect. `/s` is an exact match — a prefix would also
+ *  let `/settings…` through. Each handler/page resolves the link itself (getShareContext). */
+const SHARE_EXACT_ROUTES = ["/s"];
+const SHARE_ROUTE_PREFIXES = ["/share/", "/api/share/"];
+const isShareRoute = (pathname: string) =>
+  SHARE_EXACT_ROUTES.includes(pathname) || SHARE_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 /** Machine-to-machine routes that authenticate themselves (QStash signature / CRON_SECRET, see
  *  lib/jobs/verify.ts): no session, no per-IP rate limit (QStash calls from shared IPs). */
 const SELF_AUTHENTICATED_ROUTES = ["/api/jobs/", "/api/cron/"];
@@ -15,8 +22,11 @@ export default auth(async (request) => {
   const { pathname } = request.nextUrl;
   if (SELF_AUTHENTICATED_ROUTES.some((route) => pathname.startsWith(route))) return NextResponse.next();
 
-  const isPublicRoute = PUBLIC_ROUTES.some((route) => pathname.startsWith(route));
-  const session = request.auth;
+  const isShare = isShareRoute(pathname);
+  const isPublicRoute = isShare || PUBLIC_ROUTES.some((route) => pathname.startsWith(route));
+  // Share routes never read the app session — keeping it out of the key means a signed-in teammate
+  // previewing a link is limited like any visitor, per IP.
+  const session = isShare ? null : request.auth;
 
   // Per user when signed in (users behind the same corporate NAT/proxy no longer share one bucket),
   // per IP otherwise. Signed-in route data has its own, larger bucket: the sidebar alone prefetches
@@ -25,8 +35,18 @@ export default auth(async (request) => {
   const userId = session?.user?.id;
   const isRouteData = request.method === "GET" && !pathname.startsWith("/api/") && request.headers.get("sec-fetch-dest") === "empty";
   const { RATE_LIMIT } = AUTH_CONFIG;
-  const { window, max } = !userId ? RATE_LIMIT.API : isRouteData ? RATE_LIMIT.API_USER_ROUTE_DATA : RATE_LIMIT.API_USER;
-  const rateKey = userId ? `${isRouteData ? "route" : "api"}:user:${userId}` : `api:ip:${getClientIp(request.headers)}`;
+  const { window, max } = isShare
+    ? RATE_LIMIT.SHARE
+    : !userId
+      ? RATE_LIMIT.API
+      : isRouteData
+        ? RATE_LIMIT.API_USER_ROUTE_DATA
+        : RATE_LIMIT.API_USER;
+  const rateKey = isShare
+    ? `share:ip:${getClientIp(request.headers)}`
+    : userId
+      ? `${isRouteData ? "route" : "api"}:user:${userId}`
+      : `api:ip:${getClientIp(request.headers)}`;
   // Sliding window in Upstash Redis — one counter for all instances (per-process fallback without Redis).
   const limit = await rateLimit(rateKey, window, max);
   if (!limit.allowed) {

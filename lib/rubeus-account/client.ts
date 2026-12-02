@@ -21,3 +21,6 @@ async function post<T>(url: string, body: unknown): Promise<Result<T>> {
 export const rubeusLogin = (input: { email: string; password: string }) => post<RubeusLoginResponse>("/api/rubeus-session", input)
 
 export const rubeusAccess = (input: { ticket: string; clientId: string }) => post<RubeusAccessResponse>("/api/rubeus-session/access", input)
+
+/** "Entrar com conta salva": the server decrypts the account — the browser only names it. */
+export const rubeusLoginSaved = (input: { credentialId: string }) => post<RubeusLoginResponse>("/api/rubeus-session/saved", input)

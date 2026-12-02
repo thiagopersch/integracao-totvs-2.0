@@ -18,6 +18,14 @@ const SECURITY_HEADERS = [
     : []),
 ];
 
+/** Share-link pages and handlers (lib/share): never cached, never indexed, and no Referer at all —
+ *  the page URLs carry the link's public id. Listed after SECURITY_HEADERS so these keys win. */
+const SHARE_HEADERS = [
+  { key: "Cache-Control", value: "no-store" },
+  { key: "Referrer-Policy", value: "no-referrer" },
+  { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+];
+
 /**
  * Host of this project's own Vercel Blob store (`<storeId>.public.blob.vercel-storage.com`). The id is the
  * lowercase 4th segment of BLOB_READ_WRITE_TOKEN (`vercel_blob_rw_<storeId>_<secret>`), or BLOB_STORE_ID
@@ -127,6 +135,9 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
+      { source: "/s", headers: SHARE_HEADERS },
+      { source: "/share/:path*", headers: SHARE_HEADERS },
+      { source: "/api/share/:path*", headers: SHARE_HEADERS },
       { source: "/fonts/:path*", headers: IMMUTABLE },
       // Uploads stored locally in dev/Docker are content-hash named (lib/upload.ts) — never change.
       { source: "/storage/:path*", headers: IMMUTABLE },

@@ -5,13 +5,9 @@ import Link from "next/link"
 import { ArrowLeft, ClipboardList, ListChecks, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { DialogPresence } from "@/components/ui/dialog-motion"
-import {
-  fetchChecklistRelatedTable,
-  type ChecklistContext,
-  type ChecklistParent,
-  type ChecklistTableMeta,
-  type ChecklistTableResult,
-} from "@/actions/integrations/tbc-checklist"
+import type { ChecklistContext, ChecklistParent, ChecklistTableMeta, ChecklistTableResult } from "@/lib/tbc-checklist-types"
+import { internalChecklistSource, type ChecklistDataSource, type ChecklistTarget } from "@/lib/tbc-checklist-source"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   addTbcChecklistProcessos,
   removeTbcChecklistDataserver,
@@ -46,7 +42,6 @@ import { isFinished, type DataserverLoadProgress } from "@/lib/tbc-checklist-pro
 import type { ProcessoSeletivoOption } from "@/lib/tbc-checklist-processos"
 import type { TbcChecklistField, TbcChecklistLink } from "@/schemas/tbc-checklist.schema"
 import type { TbcChecklistImportSource, TbcChecklistView } from "@/services/tbc-checklist.service"
-import type { TbcRow } from "@/services/tbc.service"
 import type { Dataserver } from "@/generated/prisma/client"
 import { toast } from "@/lib/toast"
 import { WithTooltip } from "@/components/shared/with-tooltip"
@@ -89,11 +84,16 @@ export type AddedDataserver = {
 }
 
 interface TbcChecklistClientProps {
-  tbc: TbcRow
+  /** Only what the screen shows — a share link passes no TBC user. */
+  tbc: { id: string; name: string; user?: string; client?: { name: string } | null }
   dataservers: Dataserver[]
   checklists: TbcChecklistView[]
   /** `?checklist=` of the URL — falls back to the most recently changed checklist. */
   initialChecklistId?: string
+  /** Where TOTVS data comes from — the signed-in user's actions unless a share link says otherwise. */
+  source?: ChecklistDataSource
+  /** Share-link view: no editing of the checklist, its processos or its Data Servers. */
+  readOnly?: boolean
 }
 
 let loadCounter = 0
@@ -139,7 +139,16 @@ function syncChecklistParam(id: string | null) {
   window.history.replaceState(null, "", url)
 }
 
-export function TbcChecklistClient({ tbc, dataservers, checklists: initialChecklists, initialChecklistId }: TbcChecklistClientProps) {
+const NOOP_SEARCH = { dataserverCode: null, context: EMPTY_CONTEXT_FORM }
+
+export function TbcChecklistClient({
+  tbc,
+  dataservers,
+  checklists: initialChecklists,
+  initialChecklistId,
+  source = internalChecklistSource,
+  readOnly = false,
+}: TbcChecklistClientProps) {
   const [checklists, setChecklists] = useState(initialChecklists)
   const [activeId, setActiveId] = useState<string | null>(
     () => initialChecklists.find((c) => c.id === initialChecklistId)?.id ?? initialChecklists[0]?.id ?? null
@@ -251,13 +260,16 @@ export function TbcChecklistClient({ tbc, dataservers, checklists: initialCheckl
     pkValues: Record<string, string>,
     fields: TbcChecklistField[],
     selectionId: number,
+    target: ChecklistTarget,
     linked?: { filters: LinkFilter[]; linkedBy: LinkedBy[] }
   ): Promise<LoadOutcome> {
     updateProgress(selectionId, code, { phase: "view" })
     const result = await loadMainTable(
       { tbcId: tbc.id, dataserverCode: code, pkValues, links: linked?.filters, context },
       (done, total) => updateProgress(selectionId, code, { phase: "records", done, total }),
-      isCurrent(selectionId)
+      isCurrent(selectionId),
+      target,
+      source
     )
     if (!result.success) {
       if (result.cancelled) return { kind: "cancelled" }
@@ -314,14 +326,16 @@ export function TbcChecklistClient({ tbc, dataservers, checklists: initialCheckl
     processo: ProcessoSeletivo,
     order: string[],
     selectionId: number,
+    checklistId: string,
     onScreen: AddedDataserver[] = []
   ) {
+    const target: ChecklistTarget = { checklistId, processoId: processo.id }
     const outcomes = new Map<string, LoadOutcome>(onScreen.map((d) => [d.code, { kind: "loaded", dataserver: d }]))
 
     async function runEntry(entry: ChecklistEntry): Promise<LoadOutcome> {
       const code = entry.dataserverCode
       const pkValues = contextValues(processo.pkValues, entry.links)
-      if (!entry.links.length) return loadDataserver(code, processo.context, pkValues, entry.fields, selectionId)
+      if (!entry.links.length) return loadDataserver(code, processo.context, pkValues, entry.fields, selectionId, target)
       const parents = entry.links.map((link) => ({ link, outcome: outcomes.get(link.parentCode) ?? { kind: "failed" as const } }))
       const missing = parents.filter((p) => !isLoaded(p.outcome)).map((p) => `"${nameOf(p.link.parentCode)}"`)
       if (missing.length) {
@@ -330,7 +344,7 @@ export function TbcChecklistClient({ tbc, dataservers, checklists: initialCheckl
         return { kind: "failed" }
       }
       const loadedParents = parents.flatMap(({ link, outcome }) => (isLoaded(outcome) ? [{ link, parent: outcome.dataserver }] : []))
-      return loadDataserver(code, processo.context, pkValues, entry.fields, selectionId, {
+      return loadDataserver(code, processo.context, pkValues, entry.fields, selectionId, target, {
         filters: loadedParents.map(({ link, parent }) => ({
           fields: link.fields.map((f) => f.child),
           tuples: linkTuples(parent.mainResult, link.fields.map((f) => f.parent)),
@@ -376,7 +390,7 @@ export function TbcChecklistClient({ tbc, dataservers, checklists: initialCheckl
     }
     setLoadProgress(checklist.dataservers.map(waitingProgress))
     const order = checklist.dataservers.map((d) => d.dataserverCode)
-    await loadDataservers(checklist.dataservers, processo, order, selectionId)
+    await loadDataservers(checklist.dataservers, processo, order, selectionId, checklist.id)
   }
 
   function handleRefreshProcesso(processo: ProcessoSeletivo) {
@@ -467,7 +481,7 @@ export function TbcChecklistClient({ tbc, dataservers, checklists: initialCheckl
       const entry = saved.dataservers.find((d) => d.dataserverCode === code)
       if (!entry) return
       setLoadProgress([...(progressRef.current ?? []).filter((p) => p.code !== code), waitingProgress(entry)])
-      await loadDataservers([entry], selectedProcesso, saved.dataservers.map((d) => d.dataserverCode), selectionId, addedDataservers)
+      await loadDataservers([entry], selectedProcesso, saved.dataservers.map((d) => d.dataserverCode), selectionId, saved.id, addedDataservers)
     }
   }
 
@@ -595,14 +609,17 @@ export function TbcChecklistClient({ tbc, dataservers, checklists: initialCheckl
     const keys = tableList.flatMap((table) => parentList.map((parentKey) => flightKey(table, parentKey)))
     keys.forEach((key) => inFlightRef.current.add(key))
     setRelatedStates(dataserver.id, tableList, parentList, () => ({ status: "loading" }))
-    const result = await fetchChecklistRelatedTable({
-      tbcId: tbc.id,
-      dataserverCode: dataserver.code,
-      tables,
-      parents,
-      matchValues: dataserver.matchValues,
-      context: dataserver.context,
-    })
+    const result = await source.relatedTable(
+      {
+        tbcId: tbc.id,
+        dataserverCode: dataserver.code,
+        tables,
+        parents,
+        matchValues: dataserver.matchValues,
+        context: dataserver.context,
+      },
+      { checklistId: active?.id ?? "", processoId: selectedProcesso?.id ?? "" }
+    )
     keys.forEach((key) => inFlightRef.current.delete(key))
     setRelatedStates(dataserver.id, tableList, parentList, (table, parentKey) => {
       if (!result.success) return { status: "error", error: result.error, permissionDenied: result.permissionDenied }
@@ -624,13 +641,15 @@ export function TbcChecklistClient({ tbc, dataservers, checklists: initialCheckl
   return (
     <div className="flex h-full flex-col gap-4">
       <div className="flex min-w-0 items-center gap-3">
-        <Link href="/totvs/tbcs">
-          <WithTooltip label="Voltar">
-            <Button variant="ghost" size="icon" aria-label="Voltar">
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-          </WithTooltip>
-        </Link>
+        {!readOnly && (
+          <Link href="/totvs/tbcs">
+            <WithTooltip label="Voltar">
+              <Button variant="ghost" size="icon" aria-label="Voltar">
+                <ArrowLeft className="h-4 w-4" />
+              </Button>
+            </WithTooltip>
+          </Link>
+        )}
         <div>
           <h1 className="flex items-center gap-2 text-base font-bold sm:text-lg">
             <ListChecks className="h-5 w-5 shrink-0" />
@@ -642,6 +661,29 @@ export function TbcChecklistClient({ tbc, dataservers, checklists: initialCheckl
         </div>
       </div>
 
+      {readOnly ? (
+        checklists.length > 1 && (
+          <div className="flex max-w-md flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground">Checklist</span>
+            <Select
+              items={checklists.map((c) => ({ value: c.id, label: c.name }))}
+              value={activeId}
+              onValueChange={(id) => id && handleSelectChecklist(id)}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {checklists.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )
+      ) : (
       <ChecklistSelector
         tbcId={tbc.id}
         checklists={checklists}
@@ -651,9 +693,9 @@ export function TbcChecklistClient({ tbc, dataservers, checklists: initialCheckl
           replaceChecklist(checklist)
           handleSelectChecklist(checklist.id)
         }}
-        onImported={(checklist: TbcChecklistView, source: TbcChecklistImportSource) => {
+        onImported={(checklist: TbcChecklistView, importSource: TbcChecklistImportSource) => {
           replaceChecklist(checklist)
-          toast.success(`Estrutura importada de "${source.name}"`)
+          toast.success(`Estrutura importada de "${importSource.name}"`)
           // Cards on screen follow the new structure.
           clearCache()
           if (selectedProcesso) void handleSelectProcesso(selectedProcesso, checklist, { force: true })
@@ -669,6 +711,7 @@ export function TbcChecklistClient({ tbc, dataservers, checklists: initialCheckl
         createRequest={createRequest}
         sqlContext={toChecklistContext(dialogContext) ?? undefined}
       />
+      )}
 
       {!active ? (
         <div className="flex min-h-48 flex-1 flex-col items-center justify-center gap-3 surface p-4 text-center text-muted-foreground">
@@ -676,9 +719,11 @@ export function TbcChecklistClient({ tbc, dataservers, checklists: initialCheckl
           <p className="max-w-sm text-sm">
             {checklists.length
               ? "Selecione um checklist acima para começar."
-              : "Este TBC ainda não tem checklist. Crie um e escolha os campos de cada Data Server que devem ser validados."}
+              : readOnly
+                ? "Nenhum checklist disponível neste link."
+                : "Este TBC ainda não tem checklist. Crie um e escolha os campos de cada Data Server que devem ser validados."}
           </p>
-          {!checklists.length && (
+          {!checklists.length && !readOnly && (
             <Button type="button" onClick={() => setCreateRequest((n) => n + 1)}>
               <Plus className="mr-2 h-4 w-4" />
               Criar checklist
@@ -697,12 +742,13 @@ export function TbcChecklistClient({ tbc, dataservers, checklists: initialCheckl
               selectedProcesso={selectedProcesso}
               onSelectProcesso={handleSelectProcesso}
               tbcUser={tbc.user}
-              initialSearch={searchSetupOf(active)}
+              initialSearch={readOnly ? NOOP_SEARCH : searchSetupOf(active)}
               onSearched={handleSearched}
               onAddProcessos={handleAddProcessos}
               onRemoveProcesso={handleRemoveProcesso}
               onRefreshProcesso={handleRefreshProcesso}
               onRefreshAll={handleRefreshAll}
+              readOnly={readOnly}
             />
           )}
 
@@ -724,6 +770,7 @@ export function TbcChecklistClient({ tbc, dataservers, checklists: initialCheckl
             onOpenAddDialog={() => openFieldsDialog({ kind: "add" })}
             onRefreshProcesso={() => selectedProcesso && handleRefreshProcesso(selectedProcesso)}
             onLoadTables={handleLoadTables}
+            readOnly={readOnly}
           />
         </div>
       )}

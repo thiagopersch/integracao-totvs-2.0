@@ -61,6 +61,8 @@ interface ProcessoSeletivoSidebarProps {
   onRefreshProcesso: (processo: ProcessoSeletivo) => void
   /** Drops the loaded data of every processo, so each one is fetched again. */
   onRefreshAll: () => void
+  /** Share-link view: no search, no adding or removing — only the saved processos to open/refresh. */
+  readOnly?: boolean
 }
 
 export function toProcessoSeletivo(p: TbcChecklistProcessoView): ProcessoSeletivo {
@@ -87,11 +89,12 @@ export function ProcessoSeletivoSidebar({
   onRemoveProcesso,
   onRefreshProcesso,
   onRefreshAll,
+  readOnly = false,
 }: ProcessoSeletivoSidebarProps) {
   const [collapsed, setCollapsed] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   // A checklist with no processo (new, or its last one removed) shows the search — nothing to list.
-  const searching = searchOpen || processos.length === 0
+  const searching = !readOnly && (searchOpen || processos.length === 0)
   const [search, setSearch] = useState("")
 
   const [dataserverId, setDataserverId] = useState(
@@ -235,11 +238,13 @@ export function ProcessoSeletivoSidebar({
                 <RefreshCcw className="h-4 w-4" />
               </Button>
             </WithTooltip>
-            <WithTooltip label="Adicionar processo seletivo">
-              <Button type="button" variant="ghost" size="icon" aria-label="Adicionar processo seletivo" onClick={openSearch}>
-                <Plus className="h-4 w-4" />
-              </Button>
-            </WithTooltip>
+            {!readOnly && (
+              <WithTooltip label="Adicionar processo seletivo">
+                <Button type="button" variant="ghost" size="icon" aria-label="Adicionar processo seletivo" onClick={openSearch}>
+                  <Plus className="h-4 w-4" />
+                </Button>
+              </WithTooltip>
+            )}
           </>
         )}
         <WithTooltip label="Recolher">
@@ -426,18 +431,20 @@ export function ProcessoSeletivoSidebar({
                         <RefreshCw className="h-3.5 w-3.5" />
                       </Button>
                     </WithTooltip>
-                    <WithTooltip label="Remover do checklist">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
-                        aria-label="Remover do checklist"
-                        onClick={() => setRemovingId(processo.id)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </WithTooltip>
+                    {!readOnly && (
+                      <WithTooltip label="Remover do checklist">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
+                          aria-label="Remover do checklist"
+                          onClick={() => setRemovingId(processo.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </WithTooltip>
+                    )}
                   </div>
                 )
               })}
