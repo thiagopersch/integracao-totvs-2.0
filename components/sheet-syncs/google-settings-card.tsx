@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { saveGoogleSettings } from "@/actions/integrations/google-settings"
 import { useUrlParams } from "@/hooks/use-url-params"
 import type { GoogleAccount } from "./shared"
+import { ActionBar } from "@/components/shared/action-bar"
 
 function copy(text: string) {
   navigator.clipboard.writeText(text).then(
@@ -95,7 +96,7 @@ export function GoogleSettingsCard({ google, canManage }: { google: GoogleAccoun
               <Switch id="gs-enabled" checked={enabled} onCheckedChange={setEnabled} />
               <Label htmlFor="gs-enabled">Integração ativa</Label>
             </div>
-            <div className="flex gap-2">
+            <ActionBar>
               <Button onClick={handleSave} disabled={saving}>
                 {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Salvar
@@ -105,7 +106,7 @@ export function GoogleSettingsCard({ google, canManage }: { google: GoogleAccoun
                   Cancelar
                 </Button>
               )}
-            </div>
+            </ActionBar>
           </div>
         )}
       </CardContent>

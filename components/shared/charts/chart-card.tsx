@@ -35,6 +35,9 @@ export interface ChartCardProps {
   tooltipDetails?: MultiTypeChartProps["tooltipDetails"]
   /** Data depends on the selected period and a new one is loading. */
   pending?: boolean
+  stacked?: boolean
+  area?: boolean
+  decimal?: boolean
 }
 
 export function ChartCard({
@@ -55,11 +58,14 @@ export function ChartCard({
   valueFormatter,
   tooltipDetails,
   pending = false,
+  stacked,
+  area,
+  decimal,
 }: ChartCardProps) {
   return (
     <PendingRegion pending={pending} skeleton={<div className="h-full surface p-4"><ChartSkeleton height={height ?? 260} /></div>}>
       <Card className="h-full">
-        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+        <CardHeader className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:justify-between">
           <CardTitle className="min-w-0 text-sm">{title}</CardTitle>
           <ChartTypeSelect
             value={kind}
@@ -84,6 +90,9 @@ export function ChartCard({
             height={height ?? 260}
             valueFormatter={valueFormatter}
             tooltipDetails={tooltipDetails}
+            stacked={stacked}
+            area={area}
+            decimal={decimal}
           />
         </CardContent>
       </Card>

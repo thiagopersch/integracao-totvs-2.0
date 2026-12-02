@@ -37,9 +37,9 @@ export function WorkspaceFilters({ view, filters, stages, phases, swimlane, team
   const set = (updates: ParamUpdates) => pushParams({ ...updates, page: undefined })
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="grid grid-cols-1 gap-2 md:flex md:flex-wrap md:items-center">
       <form
-        className="relative w-full sm:w-64"
+        className="relative w-full md:w-64"
         onSubmit={(e) => {
           e.preventDefault()
           const value = String(new FormData(e.currentTarget).get("q") ?? "").trim()
@@ -56,7 +56,7 @@ export function WorkspaceFilters({ view, filters, stages, phases, swimlane, team
           className="pl-8"
         />
       </form>
-      <div className="w-44">
+      <div className="w-full md:w-44">
         <OptionSelect
           options={[
             { value: "me", label: "Minhas tarefas" },
@@ -68,7 +68,7 @@ export function WorkspaceFilters({ view, filters, stages, phases, swimlane, team
           emptyLabel="Todos os responsáveis"
         />
       </div>
-      <div className="w-48">
+      <div className="w-full md:w-48">
         <MultiSelect
           items={stages.map((s) => ({ value: s.id, label: s.name, color: s.color }))}
           value={filters.stage}
@@ -77,7 +77,7 @@ export function WorkspaceFilters({ view, filters, stages, phases, swimlane, team
         />
       </div>
       {phases.length > 0 && (
-        <div className="w-44">
+        <div className="w-full md:w-44">
           <OptionSelect
             options={[...phases.map((p) => ({ value: p.id, label: p.name, color: p.color })), { value: "none", label: "Sem fase" }]}
             value={filters.phase}
@@ -86,7 +86,7 @@ export function WorkspaceFilters({ view, filters, stages, phases, swimlane, team
           />
         </div>
       )}
-      <div className="w-40">
+      <div className="w-full md:w-40">
         <OptionSelect
           options={[
             { value: "overdue", label: "Atrasadas" },
@@ -99,7 +99,7 @@ export function WorkspaceFilters({ view, filters, stages, phases, swimlane, team
         />
       </div>
       {view === "kanban" && (
-        <div className="w-44">
+        <div className="w-full md:w-44">
           <OptionSelect
             options={[
               { value: "assignee", label: "Raias por responsável" },
@@ -113,7 +113,7 @@ export function WorkspaceFilters({ view, filters, stages, phases, swimlane, team
       )}
 
       <Popover>
-        <PopoverTrigger render={<Button variant="outline" size="sm" className="h-9" />}>
+        <PopoverTrigger render={<Button variant="outline" size="sm" className="h-9 max-md:w-full" />}>
           <Filter className="mr-1.5 h-4 w-4" /> Mais filtros
         </PopoverTrigger>
         <PopoverContent className="w-80 space-y-3" align="start">

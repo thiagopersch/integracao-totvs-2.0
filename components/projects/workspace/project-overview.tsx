@@ -143,7 +143,7 @@ function RiskFormBody({
             <FieldLabel htmlFor="risk-desc">Causa / impacto esperado</FieldLabel>
             <Textarea id="risk-desc" rows={2} value={form.description} onChange={(e) => set("description", e.target.value)} />
           </Field>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field>
               <FieldLabel>Probabilidade</FieldLabel>
               <OptionSelect options={scaleOptions} value={String(form.probability)} onChange={(v) => set("probability", Number(v) || 3)} />
@@ -156,7 +156,7 @@ function RiskFormBody({
           <p className="text-sm">
             Severidade: <ColorBadge label={`${severity.label} (${form.probability * form.impact})`} color={severity.color} />
           </p>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field>
               <FieldLabel>Status</FieldLabel>
               <OptionSelect options={toOptions(RISK_STATUS_LABELS, RISK_STATUS_COLORS)} value={form.status} onChange={(v) => set("status", (v || "OPEN") as RiskStatus)} />
@@ -432,7 +432,7 @@ export function ProjectOverview({ project, tasks, dashboard, risks, defs, usersB
             </CardHeader>
             <CardContent className="space-y-2">
               {filledDefs.map((d) => (
-                <div key={d.id} className="grid grid-cols-[120px_1fr] gap-2 text-sm">
+                <div key={d.id} className="grid grid-cols-1 gap-0.5 text-sm md:grid-cols-[120px_1fr] md:gap-2">
                   <span className="text-muted-foreground">{d.label}</span>
                   <CustomFieldValueView def={d} value={project.customFields[d.id]} usersById={usersById} />
                 </div>

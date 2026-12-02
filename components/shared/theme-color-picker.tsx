@@ -59,7 +59,7 @@ export function ThemeColorPicker() {
     <Field>
       <FieldLabel>Cor do tema</FieldLabel>
       <Select items={items} value={themeColor} onValueChange={choose} disabled={pending}>
-        <SelectTrigger className="w-full sm:w-72">
+        <SelectTrigger className="w-full md:w-72">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

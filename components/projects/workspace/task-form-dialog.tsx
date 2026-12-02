@@ -199,7 +199,7 @@ function TaskFormBody({ onOpenChange, projectId, projectCode, task, defaults = {
             </Field>
           </TabsContent>
           <TabsContent value="planejamento" className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <Field>
                 <FieldLabel>Etapa</FieldLabel>
                 <Controller
@@ -247,7 +247,7 @@ function TaskFormBody({ onOpenChange, projectId, projectCode, task, defaults = {
                 />
               </Field>
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Field>
                 <FieldLabel>Responsável</FieldLabel>
                 <Combobox
@@ -265,7 +265,7 @@ function TaskFormBody({ onOpenChange, projectId, projectCode, task, defaults = {
                 />
               </Field>
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <Field>
                 <FieldLabel>Início</FieldLabel>
                 <Controller control={form.control} name="startDate" render={({ field }) => <DatePicker value={field.value ?? ""} onValueChange={field.onChange} />} />
@@ -302,7 +302,7 @@ function TaskFormBody({ onOpenChange, projectId, projectCode, task, defaults = {
                 placeholder="Selecione tags"
               />
             </Field>
-            <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 items-end gap-4 md:grid-cols-2">
               <Field>
                 <FieldLabel>Progresso: {progress}%</FieldLabel>
                 <Slider value={progress} min={0} max={100} step={5} onValueChange={(v) => form.setValue("progress", v as number)} disabled={stage?.category === "DONE"} />

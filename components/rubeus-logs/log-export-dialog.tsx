@@ -65,7 +65,7 @@ function FieldGroup({
           </Button>
         </div>
       </div>
-      <div className="grid grid-cols-1 gap-x-4 gap-y-1 rounded-md border p-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-x-4 gap-y-1 rounded-md border p-3 md:grid-cols-3">
         {fields.map((f) => (
           <label key={f.key} className="flex cursor-pointer items-center gap-1 text-sm">
             <Checkbox checked={selected.has(f.key)} disabled={disabled} onCheckedChange={(c) => onToggle(f.key, c)} />

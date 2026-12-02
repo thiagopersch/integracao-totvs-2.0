@@ -159,7 +159,7 @@ export function DateRangePicker({
         </PopoverTrigger>
       )}
       <PopoverContent className="w-auto p-0" align="start">
-        <div className="flex flex-col sm:flex-row" onMouseLeave={() => setHover(null)}>
+        <div className="flex flex-col md:flex-row" onMouseLeave={() => setHover(null)}>
           {[0, 1].map((offset) => (
             <DateCalendar
               key={offset}
@@ -169,7 +169,7 @@ export function DateRangePicker({
               onMonthChange={(m) => setMonth(addMonths(m, -offset))}
               slots={{ day: RangeDay as React.ComponentType<PickersDayProps> }}
               slotProps={{ day: dayProps as PickersDayProps }}
-              className={cn(offset === 1 && "max-sm:hidden")}
+              className={cn(offset === 1 && "max-md:hidden")}
               sx={{ width: 296, height: "auto", "& .MuiDayCalendar-slideTransition": { minHeight: 220 } }}
             />
           ))}

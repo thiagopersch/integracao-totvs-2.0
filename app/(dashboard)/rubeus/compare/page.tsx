@@ -1,9 +1,9 @@
 "use client"
 
-import { listComparePortals } from "@/actions/integrations/ps-compare"
 import { listPortalSelectiveProcesses } from "@/actions/integrations/ps-portal-docs"
 import { CompareResultView } from "@/components/ps-compare/compare-result"
-import { ProcessPicker, type Portal } from "@/components/ps-compare/process-picker"
+import { ProcessPicker } from "@/components/ps-compare/process-picker"
+import { usePortals } from "@/components/ps-docs/portal-select"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -11,11 +11,10 @@ import { Input } from "@/components/ui/input"
 import { compareProcesses } from "@/lib/ps-compare/compare"
 import type { CompareResult } from "@/lib/ps-compare/types"
 import { loadProcessDoc } from "@/lib/ps-docs/client/load-process-doc"
-import { hasRequiredCredentials, missingCookieNames, parseCookieString } from "@/lib/ps-docs/credential"
 import type { PortalProcessRef } from "@/lib/ps-docs/types"
 import { toast } from "@/lib/toast"
 import { AlertTriangle, GitCompare, Loader2 } from "lucide-react"
-import { useMemo, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
 import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
 import { useLeaveSignal } from "@/hooks/use-destroy-on-leave"
@@ -45,8 +44,8 @@ const emptySide = (): SideState => ({ portalId: "", processes: null, loadingProc
 function ComparePsPage() {
   const [cookie, setCookie] = useState("")
   const [crmDomain, setCrmDomain] = useState("")
-  const [portals, setPortals] = useState<Portal[] | null>(null)
-  const [loadingPortals, setLoadingPortals] = useState(false)
+  // Compare keeps the manual "Carregar portais": no automatic load, as before.
+  const { portals, loading: loadingPortals, load: loadPortals, forget: forgetLoadedPortals, credentials, cookieReady } = usePortals({ cookie, autoLoad: false })
   const [sides, setSides] = useState<Record<SideKey, SideState>>({ a: emptySide(), b: emptySide() })
   const [comparing, setComparing] = useState(false)
   const [result, setResult] = useState<CompareResult | null>(null)
@@ -63,9 +62,7 @@ function ComparePsPage() {
     setWarnings(saved.warnings ?? [])
   })
 
-  const credentials = useMemo(() => parseCookieString(cookie), [cookie])
   const crmInvalid = !!crmDomain.trim() && !isHttpUrl(crmDomain.trim())
-  const cookieReady = !!cookie.trim() && missingCookieNames(cookie).length === 0 && hasRequiredCredentials(credentials)
 
   const patchSide = (key: SideKey, patch: Partial<SideState>) => setSides((prev) => ({ ...prev, [key]: { ...prev[key], ...patch } }))
 
@@ -75,23 +72,8 @@ function ComparePsPage() {
   function forgetPortals() {
     processRequest.current.a++
     processRequest.current.b++
-    setPortals(null)
+    forgetLoadedPortals()
     setSides({ a: emptySide(), b: emptySide() })
-  }
-
-  async function loadPortals() {
-    if (!cookieReady) return void toast.error(NO_PORTAL_SESSION_MESSAGE)
-    setLoadingPortals(true)
-    try {
-      const res = await listComparePortals({ credentials })
-      if (!res.success) return void toast.error(res.error)
-      setPortals(res.portals)
-      if (res.warning) toast.warning(res.warning)
-    } catch (e) {
-      toast.error((e as Error).message)
-    } finally {
-      setLoadingPortals(false)
-    }
   }
 
   async function selectPortal(key: SideKey, portalId: string) {
@@ -221,7 +203,7 @@ function ComparePsPage() {
               <p className="text-xs text-muted-foreground">Usado para resolver o nome dos eventos Rubeus nas ações dos botões.</p>
             )}
           </Field>
-          <LoadPortalsButton onClick={loadPortals} loading={loadingPortals} disabled={!cookieReady || comparing} count={portals?.length} />
+          <LoadPortalsButton onClick={() => void loadPortals()} loading={loadingPortals} disabled={!cookieReady || comparing} count={portals?.length} />
         </CardContent>
       </Card>
 

@@ -106,10 +106,10 @@ export function RestorePasswordConfirmDialog({
           </Field>
         </DialogBody>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={loading} className="w-full sm:w-auto">
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={loading} className="w-full md:w-auto">
             Cancelar
           </Button>
-          <Button type="button" onClick={handleConfirm} disabled={loading || !password} className="w-full sm:w-auto">
+          <Button type="button" onClick={handleConfirm} disabled={loading || !password} className="w-full md:w-auto">
             {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
             Confirmar Restauração
           </Button>

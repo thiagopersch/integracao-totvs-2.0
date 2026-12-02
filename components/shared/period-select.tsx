@@ -29,13 +29,13 @@ export function PeriodSelect({ years, monthsByYear, value, onChange }: Props) {
   const availableMonths = value ? (monthsByYear[value.year] ?? []) : [];
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="grid grid-cols-2 items-center gap-2 max-md:w-full md:flex">
       <Select
         items={[{ value: "all", label: "Todos" }, ...years.map((y) => ({ value: String(y), label: String(y) }))]}
         value={value ? String(value.year) : "all"}
         onValueChange={(v) => onChange(v === "all" || !v ? null : { year: Number(v) })}
       >
-        <SelectTrigger className="w-[110px]">
+        <SelectTrigger className="md:w-[110px]">
           <SelectValue placeholder="Ano" />
         </SelectTrigger>
         <SelectContent>
@@ -60,7 +60,7 @@ export function PeriodSelect({ years, monthsByYear, value, onChange }: Props) {
         }}
         disabled={!value}
       >
-        <SelectTrigger className="w-[140px]">
+        <SelectTrigger className="md:w-[140px]">
           <SelectValue placeholder="Mês" />
         </SelectTrigger>
         <SelectContent>

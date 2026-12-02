@@ -433,7 +433,7 @@ export function AiAssistant({ onCreated }: AiAssistantProps) {
       <Sheet open={open} onOpenChange={(next) => (next ? setOpen(true) : requestClose())}>
         <SheetContent
           side="right"
-          className="gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:w-(--ai-panel-width) data-[side=right]:sm:max-w-[50vw]"
+          className="gap-0 p-0 data-[side=right]:w-full data-[side=right]:md:w-(--ai-panel-width) data-[side=right]:sm:max-w-[50vw]"
           style={{ "--ai-panel-width": `${width}px` } as React.CSSProperties}
         >
           <div

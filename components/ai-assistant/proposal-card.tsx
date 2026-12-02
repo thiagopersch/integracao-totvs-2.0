@@ -68,7 +68,7 @@ export function ProposalCard({ proposal: p, index, catalogs, batch, waitingFor, 
         {p.created && <span className="ml-auto shrink-0 text-xs text-emerald-700 dark:text-emerald-400">Criado</span>}
       </div>
       {!p.created && (
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
           {def.fields.map((field) => (
             <FieldShell key={field.key} field={field} error={p.errors[field.key]}>
               <FieldInput
@@ -80,8 +80,8 @@ export function ProposalCard({ proposal: p, index, catalogs, batch, waitingFor, 
               />
             </FieldShell>
           ))}
-          {waitingFor && <p className="text-xs text-muted-foreground sm:col-span-2">Confirme &quot;{waitingFor}&quot; primeiro.</p>}
-          {p.errors._form && <p className="text-xs text-destructive sm:col-span-2">{p.errors._form}</p>}
+          {waitingFor && <p className="text-xs text-muted-foreground md:col-span-2">Confirme &quot;{waitingFor}&quot; primeiro.</p>}
+          {p.errors._form && <p className="text-xs text-destructive md:col-span-2">{p.errors._form}</p>}
         </div>
       )}
     </div>
@@ -90,7 +90,7 @@ export function ProposalCard({ proposal: p, index, catalogs, batch, waitingFor, 
 
 function FieldShell({ field, error, children }: { field: AiFieldDef; error?: string; children: React.ReactNode }) {
   return (
-    <div className={cn("space-y-1", (field.wide || field.kind === "textarea") && "sm:col-span-2")}>
+    <div className={cn("space-y-1", (field.wide || field.kind === "textarea") && "md:col-span-2")}>
       <Label className={cn("text-xs", error && "text-destructive")}>
         {field.label}
         {field.required && " *"}

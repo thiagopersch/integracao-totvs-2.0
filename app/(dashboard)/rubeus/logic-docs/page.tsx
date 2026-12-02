@@ -4,6 +4,8 @@ import { fetchStageDocumentation, listSelectiveProcessStages } from "@/actions/i
 import { fetchPortalOverview, listPortalSelectiveProcesses } from "@/actions/integrations/ps-portal-docs"
 import { LogicTrailResult } from "@/components/ps-docs/logic-trail-result"
 import { PortalProcessesCard, portalRunSettled, settledProcessDocs } from "@/components/ps-docs/portal-processes-card"
+import { PortalSelect, useFormPortals } from "@/components/ps-docs/portal-select"
+import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
 import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
 import { useFormCookie } from "@/components/rubeus-session/use-form-cookie"
 import { useRubeusHistory } from "@/components/rubeus-history/use-rubeus-history"
@@ -49,6 +51,7 @@ function PsLogicDocsPage() {
     control,
     handleSubmit,
     setValue,
+    getValues,
     formState: { errors, isValid },
   } = useForm<PsDocsFormInput>({
     mode: "onChange",
@@ -139,6 +142,7 @@ function PsLogicDocsPage() {
   }
 
   const [cookie, setCookie] = useFormCookie(setValue)
+  const portalPicker = useFormPortals(cookie, getValues, setValue)
   const leaveSignal = useLeaveSignal()
   // An interrupted portal run is not saved as if it had finished.
   useDestroyOnLeave(() => {
@@ -382,6 +386,7 @@ function PsLogicDocsPage() {
               history={history}
               cookie={cookie}
               onCookieChange={setCookie}
+              onClientSwitch={portalPicker.forgetClient}
               onLinkCrm={(link) => setValue("crmDomain", link, { shouldValidate: true })}
               disabled={loading || portalSubmitting || generating}
             />
@@ -451,14 +456,16 @@ function PsLogicDocsPage() {
               ) : (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                   <Field>
-                    <FieldLabel htmlFor="idPortal">ID do portal no I&M</FieldLabel>
-                    <Input
+                    <FieldLabel htmlFor="idPortal">Portal no I&M</FieldLabel>
+                    <PortalSelect
                       id="idPortal"
-                      inputMode="numeric"
-                      {...register("idPortal")}
-                      placeholder="Ex: 3734"
-                      aria-invalid={!!errors.idPortal}
+                      portals={portalPicker.portals}
+                      loading={portalPicker.loading}
+                      value={idPortalValue}
+                      onChange={portalPicker.select}
+                      invalid={!!errors.idPortal}
                     />
+                    <LoadPortalsButton onClick={() => void portalPicker.load()} loading={portalPicker.loading} disabled={!portalPicker.cookieReady} count={portalPicker.portals?.length} />
                     <FieldError errors={[errors.idPortal]} />
                   </Field>
                   <Field>

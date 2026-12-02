@@ -43,6 +43,7 @@ function Tooltip({
   open,
   onOpenChange,
   disabled,
+  tapToOpen,
 }: {
   children?: React.ReactNode
   open?: boolean
@@ -50,6 +51,8 @@ function Tooltip({
   onOpenChange?: (open: boolean) => void
   disabled?: boolean
   delay?: number
+  /** Open on a plain tap on touch screens (default MUI needs a long press). */
+  tapToOpen?: boolean
 }) {
   const parts = React.Children.toArray(children)
   const contentEl = parts.find((child) => React.isValidElement(child) && child.type === TooltipContent) as
@@ -71,6 +74,7 @@ function Tooltip({
       onOpen={onOpenChange ? () => onOpenChange(true) : undefined}
       onClose={onOpenChange ? () => onOpenChange(false) : undefined}
       arrow={!surface}
+      {...(tapToOpen ? { enterTouchDelay: 0, leaveTouchDelay: 4000 } : {})}
       slotProps={{
         tooltip: {
           className: cn("text-xs", className),

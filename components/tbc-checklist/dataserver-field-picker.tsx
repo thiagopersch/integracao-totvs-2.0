@@ -205,7 +205,7 @@ function PickerSectionBox({
           </Button>
         </div>
       </div>
-      <div id={contentId} className={cn("grid grid-cols-1 gap-2 border-t p-3 sm:grid-cols-2 lg:grid-cols-3", !open && "hidden")}>
+      <div id={contentId} className={cn("grid grid-cols-1 gap-2 border-t p-3 md:grid-cols-2 lg:grid-cols-3", !open && "hidden")}>
         {section.fields.map((field) => {
           const key = fieldKey(section.table, field.name)
           const locked = field.isPrimaryKey

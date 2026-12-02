@@ -47,7 +47,7 @@ function KpiCard({
         </CardHeader>
         <CardContent>
           <div
-            className="text-2xl font-bold"
+            className="text-xl md:text-2xl font-bold"
             style={tone ? { color: tone === "danger" ? "var(--chart-critical)" : "var(--chart-warning)" } : undefined}
           >
             {value}

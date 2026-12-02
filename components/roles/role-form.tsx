@@ -16,6 +16,7 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { WithTooltip } from "@/components/shared/with-tooltip"
+import { ActionBar } from "@/components/shared/action-bar"
 
 const LIST_HREF = "/admin/roles"
 
@@ -101,8 +102,8 @@ export function RoleForm({ role, permissions, canSave }: RoleFormProps) {
           </WithTooltip>
           <h1 className="text-lg font-bold">{role ? role.name : "Novo Papel"}</h1>
           {role?.isSystem && <Badge variant="secondary">sistema</Badge>}
-          <div className="ml-auto flex items-center gap-2">
-            {form.formState.isDirty && <span className="text-xs text-muted-foreground">Alterações não salvas</span>}
+          <ActionBar className="max-md:w-full md:ml-auto">
+            {form.formState.isDirty && <span className="text-xs text-muted-foreground max-md:col-span-2">Alterações não salvas</span>}
             <Button type="button" variant="outline" onClick={handleCancel} disabled={loading}>
               Cancelar
             </Button>
@@ -112,7 +113,7 @@ export function RoleForm({ role, permissions, canSave }: RoleFormProps) {
                 Salvar
               </Button>
             )}
-          </div>
+          </ActionBar>
         </div>
 
         <Tabs value={tab} onValueChange={(v) => setTab(v as string)}>
@@ -127,7 +128,7 @@ export function RoleForm({ role, permissions, canSave }: RoleFormProps) {
           </TabsList>
 
           <TabsContent value="general" className="pt-2">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="name">Nome</FieldLabel>
                 <Input

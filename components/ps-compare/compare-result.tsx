@@ -175,7 +175,7 @@ export function CompareResultView({ result }: { result: CompareResult }) {
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
           {STATUSES.map((s) => (
             <button
               key={s}
@@ -185,13 +185,13 @@ export function CompareResultView({ result }: { result: CompareResult }) {
             >
               <StatusIcon status={s} className="size-5" />
               <div>
-                <div className="text-2xl font-semibold tabular-nums">{summary[s]}</div>
+                <div className="text-xl md:text-2xl font-semibold tabular-nums">{summary[s]}</div>
                 <div className="text-xs text-muted-foreground">{STATUS_LABELS[s]}</div>
               </div>
             </button>
           ))}
           <div className="flex flex-col justify-center rounded-md border p-3">
-            <div className="text-2xl font-semibold tabular-nums">
+            <div className="text-xl md:text-2xl font-semibold tabular-nums">
               {doneCount}/{pendingRows.length}
             </div>
             <div className="text-xs text-muted-foreground">Ajustes marcados</div>

@@ -176,11 +176,11 @@ export function LogDetailDialog({ row, credentials, onOpenChange, storedDetail, 
             <Accordion multiple defaultValue={["identificacao", "dados", "Dados enviados", "Dados retornados"]} className="space-y-4">
               <AccordionItem value="identificacao" className="rounded-md border bg-card shadow-md">
                 <AccordionTrigger className="px-4 text-base font-semibold">Identificação</AccordionTrigger>
-                <AccordionContent className="grid grid-cols-1 gap-4 px-4 pb-2 sm:grid-cols-3">
+                <AccordionContent className="grid grid-cols-1 gap-4 px-4 pb-2 md:grid-cols-3">
                   <InfoItem label="Candidato" value={dash(log.person_name ?? row.person_name)} />
                   <InfoItem label="Categoria" value={dash(log.categories_title ?? row.categories_title)} />
                   <InfoItem label="Portal" value={dash(log.portal_title ?? row.portal_title)} />
-                  <InfoItem label="PS" value={dash(log.selective_process_title ?? row.selective_process_title)} className="sm:col-span-3" />
+                  <InfoItem label="PS" value={dash(log.selective_process_title ?? row.selective_process_title)} className="md:col-span-3" />
                   <InfoItem label="Etapa" value={dash(log.stage_title)} />
                   <InfoItem label="Passo" value={dash(log.step_title)} />
                   <InfoItem label="Localização" value={dash(log.log_location_title)} />
@@ -190,13 +190,13 @@ export function LogDetailDialog({ row, credentials, onOpenChange, storedDetail, 
               <AccordionItem value="dados" className="rounded-md border bg-card shadow-md">
                 <AccordionTrigger className="px-4 text-base font-semibold">Dados do log</AccordionTrigger>
                 <AccordionContent className="space-y-4 px-4 pb-2">
-                  <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
                     <InfoItem label="ID" value={log.id} />
                     <InfoItem label="Criado em" value={formatLogDate(log.created_at)} />
                     <InfoItem label="Descrição" value={dash(log.description)} />
                     <InfoItem label="Duração" value={formatDurationSeconds(log.duration)} />
                   </div>
-                  <div className="grid grid-cols-2 gap-4 border-t pt-4 sm:grid-cols-4">
+                  <div className="grid grid-cols-1 gap-4 border-t pt-4 md:grid-cols-4">
                     <InfoItem label="Tipo" value={logTypeLabel(row.log_type_id)} />
                     <InfoItem label="Última alteração" value={log.updated_at && log.updated_at !== log.created_at ? formatLogDate(log.updated_at) : "-"} />
                     <InfoItem label="Usuário" value={dash(log.user_name)} />

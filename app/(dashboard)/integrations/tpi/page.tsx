@@ -174,7 +174,7 @@ export default function TpiIntegrationPage() {
               </Field>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
               <Field>
                 <FieldLabel htmlFor="tipoIdentificacao">Tipo de Identificação</FieldLabel>
                 <Input id="tipoIdentificacao" type="number" value={form.tipoIdentificacao} onChange={(e) => update("tipoIdentificacao", e.target.value)} />
@@ -218,12 +218,12 @@ export default function TpiIntegrationPage() {
               <Input readOnly value={pixEndpointPreview} className="font-mono text-xs" placeholder="Informe o link do portal para ver o endpoint" />
             </Field>
 
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-              <Button type="submit" disabled={busy} className="w-full sm:w-auto">
+            <div className="flex flex-col gap-2 md:flex-row sm:flex-wrap">
+              <Button type="submit" disabled={busy} className="w-full md:w-auto">
                 {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
                 Testar Conexão
               </Button>
-              <Button type="button" variant="outline" disabled={busy} onClick={handleGeneratePix} className="w-full sm:w-auto">
+              <Button type="button" variant="outline" disabled={busy} onClick={handleGeneratePix} className="w-full md:w-auto">
                 {pixLoading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <QrCode className="h-4 w-4 mr-2" />}
                 Login + Gerar PIX
               </Button>
@@ -252,12 +252,12 @@ export default function TpiIntegrationPage() {
               {pixResult.login.error ? (
                 <p className="text-sm text-destructive">{pixResult.login.error}</p>
               ) : (
-                <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-                  <div className="flex flex-col gap-0.5 sm:flex-row sm:justify-between sm:gap-4">
+                <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm md:grid-cols-2">
+                  <div className="flex flex-col gap-0.5 md:flex-row md:justify-between sm:gap-4">
                     <dt className="text-muted-foreground">Nome</dt>
                     <dd className="font-medium break-words sm:text-right">{pixLoginData?.NOME ?? "—"}</dd>
                   </div>
-                  <div className="flex flex-col gap-0.5 sm:flex-row sm:justify-between sm:gap-4">
+                  <div className="flex flex-col gap-0.5 md:flex-row md:justify-between sm:gap-4">
                     <dt className="text-muted-foreground">Cód. usuário PS</dt>
                     <dd className="font-medium sm:text-right">{pixLoginData?.CODUSUARIOPS ?? "—"}</dd>
                   </div>

@@ -62,7 +62,7 @@ function SheetContent({
         paper: {
           "data-slot": "sheet-content",
           "data-side": side,
-          className: cn("flex flex-col gap-4 text-sm", horizontal ? "h-full w-3/4 sm:max-w-sm" : "h-auto", className),
+          className: cn("flex flex-col gap-4 text-sm", horizontal ? "h-full w-full md:w-3/4 md:max-w-sm" : "h-auto", className),
           style,
           ...props,
         } as React.ComponentProps<"div">,

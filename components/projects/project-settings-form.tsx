@@ -22,7 +22,9 @@ import { Combobox } from "@/components/ui/combobox"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Tabs, TabsContent, ScrollableTabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ActionBar } from "@/components/shared/action-bar"
 import { ColorBadge } from "@/components/shared/color-badge"
+import { ClientSelect } from "@/components/shared/client-select"
 import { WithTooltip } from "@/components/shared/with-tooltip"
 import { MarkdownEditor } from "@/components/shared/markdown-editor"
 import { OptionSelect, toOptions } from "@/components/projects/option-select"
@@ -416,20 +418,20 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
 
   return (
     <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="space-y-4">
-      <div className="sticky top-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 border-b bg-background/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6">
+      <div className="sticky top-0 z-20 -mx-4 flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between border-b bg-background/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6">
         <div className="min-w-0">
           <Link href={backHref} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-4 w-4" /> {project ? project.name : "Projetos"}
           </Link>
-          <h1 className="text-2xl font-bold tracking-tight">{project ? `Configurações — ${project.code}` : "Novo projeto"}</h1>
+          <h1 className="text-xl md:text-2xl font-bold tracking-tight">{project ? `Configurações — ${project.code}` : "Novo projeto"}</h1>
         </div>
-        <div className="flex gap-2">
+        <ActionBar className="max-md:w-full">
           <Button type="button" variant="outline" onClick={() => router.push(backHref)} disabled={saving}>Cancelar</Button>
           <Button type="submit" disabled={saving}>
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {project ? "Salvar alterações" : "Criar projeto"}
           </Button>
-        </div>
+        </ActionBar>
       </div>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
@@ -445,7 +447,7 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
         <TabsContent value="geral" className="mt-4">
           <Card>
             <CardContent className="space-y-4 pt-6">
-              <div className={cn("grid grid-cols-1 gap-4", project ? "sm:grid-cols-[160px_1fr_120px]" : "sm:grid-cols-[1fr_120px]")}>
+              <div className={cn("grid grid-cols-1 gap-4", project ? "md:grid-cols-[160px_1fr_120px]" : "md:grid-cols-[1fr_120px]")}>
                 {/* The code is generated on create (PRJ-0001…) and kept on update. */}
                 {project && (
                   <Field>
@@ -465,11 +467,13 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
                   <FieldDescription>Herdada do cliente</FieldDescription>
                 </Field>
               </div>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <Field>
                   <FieldLabel>Cliente</FieldLabel>
-                  <Combobox
-                    items={[{ value: "", label: "Projeto interno (sem cliente)" }, ...options.clients.map((c) => ({ value: c.id, label: c.name }))]}
+                  <ClientSelect
+                    searchable
+                    emptyLabel="Projeto interno (sem cliente)"
+                    clients={options.clients}
                     value={clientId}
                     onValueChange={(v) => {
                       form.setValue("clientId", v, { shouldValidate: true })
@@ -479,10 +483,6 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
                       if (!options.contracts.some((c) => c.id === form.getValues("contractId") && c.clientId === v)) {
                         form.setValue("contractId", "", { shouldValidate: true })
                       }
-                    }}
-                    renderItem={(item) => {
-                      const client = options.clients.find((c) => c.id === item.value)
-                      return client ? <ColorBadge label={client.name} color={client.color} solid /> : item.label
                     }}
                   />
                   <FieldDescription>Necessário para apontar horas (as horas viram demandas do cliente).</FieldDescription>
@@ -510,7 +510,7 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
                   <FieldError errors={[errors.contractId]} />
                 </Field>
               </div>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <Field>
                   <FieldLabel>Status</FieldLabel>
                   <Controller
@@ -643,7 +643,7 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
             <CardContent className="space-y-6 pt-6">
               <div className="space-y-3">
                 <SectionTitle title="Prazos" description="O início real é preenchido ao entrar em andamento e o término real ao concluir." />
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
                   {(["plannedStartDate", "plannedEndDate", "actualStartDate", "actualEndDate"] as const).map((name) => (
                     <Field key={name}>
                       <FieldLabel>{{ plannedStartDate: "Início previsto", plannedEndDate: "Término previsto", actualStartDate: "Início real", actualEndDate: "Término real" }[name]}</FieldLabel>
@@ -659,7 +659,7 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
               </div>
               <div className="space-y-3">
                 <SectionTitle title="Orçamento" />
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
                   <Field>
                     <FieldLabel htmlFor="budgetHours">Orçamento em horas</FieldLabel>
                     <Input
@@ -714,7 +714,7 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
         <TabsContent value="equipe" className="mt-4">
           <Card>
             <CardContent className="space-y-4 pt-6">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <Field>
                   <FieldLabel>Gerente do projeto</FieldLabel>
                   <Combobox
@@ -797,7 +797,7 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
               <CardDescription>Escolha quais visões a equipe usa neste projeto e qual abre por padrão.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
                 {WORKSPACE_VIEWS.map((view) => {
                   const enabled = settings.enabledViews.includes(view)
                   return (

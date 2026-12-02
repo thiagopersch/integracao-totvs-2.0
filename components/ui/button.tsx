@@ -99,6 +99,17 @@ function Button({ variant = "default", size = "default", render, nativeButton: _
           fontSize: size === "xs" ? "0.75rem" : size === "sm" ? "0.8125rem" : "0.875rem",
           ...(isIcon && { borderRadius: "50%" }),
           lineHeight: 1,
+          // Phones: touch-friendly height and labels that wrap instead of overflowing a narrow (grid) cell.
+          ...(!isIcon && {
+            "@media (max-width: 767px)": {
+              height: "auto",
+              minHeight: Math.max(height, 40),
+              whiteSpace: "normal",
+              py: 0.75,
+              lineHeight: 1.2,
+              textAlign: "center",
+            },
+          }),
           "& svg": { flexShrink: 0, pointerEvents: "none" },
           [`& svg:not([class*="size-"])`]: { width: iconSize, height: iconSize },
         },
@@ -135,7 +146,7 @@ const LINK_SIZE_CLASSES: Record<ButtonSize, string> = {
 /** Classes that make a plain element (e.g. a next/link `<Link>`) look like <Button>. */
 function buttonVariants({ variant = "default", size = "default" }: { variant?: ButtonVariant | null; size?: ButtonSize | null } = {}) {
   return [
-    "inline-flex shrink-0 items-center justify-center gap-2 rounded-lg text-sm font-medium tracking-[0.02em] whitespace-nowrap transition-colors select-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+    "inline-flex shrink-0 items-center justify-center gap-2 rounded-lg max-md:min-h-10 text-sm font-medium tracking-[0.02em] whitespace-nowrap transition-colors select-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
     LINK_VARIANT_CLASSES[variant ?? "default"],
     LINK_SIZE_CLASSES[size ?? "default"],
   ].join(" ")

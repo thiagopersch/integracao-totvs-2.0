@@ -26,6 +26,11 @@ interface ComboboxProps {
   className?: string
   /** Custom content for an item, used in the list (e.g. a colored badge). Search still matches `label`. */
   renderItem?: (item: ComboboxItem) => React.ReactNode
+  /**
+   * Custom content for the selected value while the list is closed (e.g. a colored badge). While the
+   * list is open the input shows plain text again so the user can search.
+   */
+  renderValue?: (item: ComboboxItem) => React.ReactNode
   "aria-invalid"?: boolean
   id?: string
 }
@@ -40,6 +45,7 @@ export function Combobox({
   disabled,
   className,
   renderItem,
+  renderValue,
   id,
   ...props
 }: ComboboxProps) {
@@ -56,6 +62,10 @@ export function Combobox({
   const selected = React.useMemo(() => options.find((item) => item.value === value) ?? null, [options, value])
   const virtualize = options.length > VIRTUALIZE_OPTIONS_AT
   const floating = useFloatingLabel(id)
+  const [open, setOpen] = React.useState(false)
+  const inputRef = React.useRef<HTMLInputElement | null>(null)
+  // The badge replaces the input text only while closed; opening the list brings the text back for searching.
+  const valueNode = renderValue && selected && !open ? renderValue(selected) : null
 
   return (
     <Autocomplete
@@ -64,6 +74,9 @@ export function Combobox({
       options={options}
       value={selected}
       disabled={disabled}
+      open={open}
+      onOpen={() => setOpen(true)}
+      onClose={() => setOpen(false)}
       onChange={(_event, next) => onValueChange(next?.value ?? "")}
       getOptionLabel={(option) => option.label}
       isOptionEqualToValue={(a, b) => a.value === b.value}
@@ -89,7 +102,39 @@ export function Combobox({
           slotProps={{
             ...params.slotProps,
             ...floatingTextFieldProps(floating, params.slotProps.inputLabel).slotProps,
-            htmlInput: { ...params.slotProps.htmlInput, "aria-invalid": props["aria-invalid"] },
+            input: {
+              ...params.slotProps.input,
+              ...(valueNode
+                ? {
+                    startAdornment: (
+                      <span
+                        className="mr-1 flex min-w-0 max-w-[calc(100%-3.5rem)] cursor-pointer items-center overflow-hidden"
+                        onMouseDown={(event) => {
+                          // Behave like the rest of the field: a click anywhere opens the list.
+                          event.preventDefault()
+                          if (disabled) return
+                          inputRef.current?.focus()
+                          setOpen(true)
+                        }}
+                      >
+                        {valueNode}
+                      </span>
+                    ),
+                  }
+                : {}),
+            },
+            htmlInput: {
+              ...params.slotProps.htmlInput,
+              "aria-invalid": props["aria-invalid"],
+              ref: (node: HTMLInputElement | null) => {
+                inputRef.current = node
+                const forwarded = (params.slotProps.htmlInput as { ref?: React.Ref<HTMLInputElement> }).ref
+                if (typeof forwarded === "function") forwarded(node)
+                else if (forwarded) (forwarded as React.MutableRefObject<HTMLInputElement | null>).current = node
+              },
+              // The badge stands in for the text: keep the (identical) text and caret invisible beneath it.
+              ...(valueNode ? { style: { color: "transparent", caretColor: "transparent" } } : {}),
+            },
           }}
           sx={floating ? undefined : { "& .MuiInputBase-root": { minHeight: 36, py: "0 !important" } }}
         />

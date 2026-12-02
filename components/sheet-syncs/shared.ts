@@ -26,6 +26,7 @@ export interface GoogleAccount {
 }
 
 export type SelectItemOption = { id: string; name: string }
+export type ClientOption = SelectItemOption & { color: string }
 
 export const STATUS_BADGE: Record<string, { label: string; variant: "success" | "destructive" }> = {
   SUCCESS: { label: "Atualizada", variant: "success" },

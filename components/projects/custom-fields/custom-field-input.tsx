@@ -145,7 +145,7 @@ export function CustomFieldsFormSection<T extends FieldValues>({ control, defs, 
     )
   }
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       {defs.map((def) => (
         <Controller
           key={def.id}
@@ -172,7 +172,7 @@ export function CustomFieldsFormSection<T extends FieldValues>({ control, defs, 
               </div>
             )
             return (
-              <Field className={WIDE_TYPES.has(def.type) ? "sm:col-span-2" : undefined} data-invalid={!!fieldState.error || undefined}>
+              <Field className={WIDE_TYPES.has(def.type) ? "md:col-span-2" : undefined} data-invalid={!!fieldState.error || undefined}>
                 {INLINE_TYPES.has(def.type) ? (
                   <div className="flex items-start gap-3">
                     {input}

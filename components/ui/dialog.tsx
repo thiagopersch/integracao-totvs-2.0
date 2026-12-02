@@ -121,7 +121,7 @@ function DialogContent({
           className: cn(
             "relative flex flex-col overflow-hidden text-sm",
             SIZE_CLASSES[shownSize],
-            shownSize !== "fullscreen" && "max-sm:max-h-[90vh]! max-sm:w-[95vw]! max-sm:min-w-0! max-sm:max-w-[95vw]!",
+            shownSize !== "fullscreen" && "max-md:max-h-[92dvh]! max-md:w-[calc(100vw-1rem)]! max-md:min-w-0! max-md:max-w-[calc(100vw-1rem)]!",
             className
           ),
           style,
@@ -172,7 +172,7 @@ function DialogFooter({
   return (
     <div
       data-slot="dialog-footer"
-      className={cn("flex shrink-0 flex-col-reverse gap-2 px-6 pt-3 pb-5 sm:flex-row sm:justify-end", className)}
+      className={cn("grid shrink-0 grid-cols-2 gap-2 px-6 pt-3 pb-5 md:flex md:flex-row md:justify-end max-md:*:w-full max-md:*:min-w-0 max-md:[&>:last-child:nth-child(odd)]:col-span-2", className)}
       {...props}
     >
       {children}

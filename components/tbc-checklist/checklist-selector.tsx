@@ -99,7 +99,7 @@ export function ChecklistSelector({
 
   return (
     <div className="flex flex-wrap items-end gap-2">
-      <Field className="w-full sm:w-80">
+      <Field className="w-full md:w-80">
         <FieldLabel>Checklist</FieldLabel>
         <Combobox
           items={checklists.map((c) => ({ value: c.id, label: c.name }))}

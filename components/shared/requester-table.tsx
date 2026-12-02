@@ -198,7 +198,7 @@ export function RequesterTable({ data, meta, clients }: RequesterTableProps) {
             />
             <FieldError errors={[form.formState.errors.clientIds]} />
           </Field>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="email">E-mail</FieldLabel>
               <Input id="email" type="email" {...form.register("email")} placeholder="email@exemplo.com" aria-invalid={!!form.formState.errors.email} />

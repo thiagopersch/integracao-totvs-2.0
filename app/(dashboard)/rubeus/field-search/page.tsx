@@ -50,6 +50,8 @@ import {
 import { parseCookieString, type PsCredentials } from "@/lib/ps-docs/credential"
 import { psDocsSchema, type PsDocsFormInput } from "@/schemas/ps-docs.schema"
 import type { PortalOverviewSpec } from "@/lib/ps-docs/types"
+import { PortalSelect, useFormPortals } from "@/components/ps-docs/portal-select"
+import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
 import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
 import { useFormCookie } from "@/components/rubeus-session/use-form-cookie"
 import { useDestroyOnLeave } from "@/hooks/use-destroy-on-leave"
@@ -108,6 +110,7 @@ function PsFieldSearchPage() {
     control,
     handleSubmit,
     setValue,
+    getValues,
     formState: { errors, isValid },
   } = useForm<PsDocsFormInput>({
     mode: "onChange",
@@ -176,6 +179,7 @@ function PsFieldSearchPage() {
     )
 
   const [cookie, setCookie] = useFormCookie(setValue)
+  const portalPicker = useFormPortals(cookie, getValues, setValue)
   /** Drops the session kept with the loaded results (the results themselves stay on screen). */
   const forgetSession = () => setLoadedScope((scope) => scope && { ...scope, key: "", credentials: null })
   useDestroyOnLeave(forgetSession)
@@ -575,7 +579,10 @@ function PsFieldSearchPage() {
               history={history}
               cookie={cookie}
               onCookieChange={setCookie}
-              onClientSwitch={forgetSession}
+              onClientSwitch={() => {
+                forgetSession()
+                portalPicker.forgetClient()
+              }}
               onLinkCrm={(link) => setValue("crmDomain", link, { shouldValidate: true })}
               disabled={loading || audit.loading}
             />
@@ -645,8 +652,16 @@ function PsFieldSearchPage() {
             ) : (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <Field>
-                  <FieldLabel htmlFor="idPortal">ID do portal no I&M</FieldLabel>
-                  <Input id="idPortal" inputMode="numeric" {...register("idPortal")} placeholder="Ex: 3734" aria-invalid={!!errors.idPortal} />
+                  <FieldLabel htmlFor="idPortal">Portal no I&M</FieldLabel>
+                  <PortalSelect
+                    id="idPortal"
+                    portals={portalPicker.portals}
+                    loading={portalPicker.loading}
+                    value={idPortalValue}
+                    onChange={portalPicker.select}
+                    invalid={!!errors.idPortal}
+                  />
+                  <LoadPortalsButton onClick={() => void portalPicker.load()} loading={portalPicker.loading} disabled={!portalPicker.cookieReady} count={portalPicker.portals?.length} />
                   <FieldError errors={[errors.idPortal]} />
                 </Field>
                 <Field>

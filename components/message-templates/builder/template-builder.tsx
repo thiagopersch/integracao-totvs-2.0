@@ -68,6 +68,7 @@ import { AttachmentsEditor } from "./attachments-editor"
 import { EmailWidthField } from "./email-width-field"
 import { DEFAULT_EMAIL_WIDTH } from "@/lib/message-templates/render-email"
 import { WithTooltip } from "@/components/shared/with-tooltip"
+import { ActionBar } from "@/components/shared/action-bar"
 
 export interface TemplateBuilderValue {
   name: string
@@ -378,7 +379,7 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
           value={value.name}
           onChange={(e) => patch({ name: e.target.value })}
           placeholder="Nome do template"
-          className="w-full sm:w-64"
+          className="w-full md:w-64"
           maxLength={120}
           aria-invalid={!!errors.name}
         />
@@ -392,7 +393,7 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
             setValue((cur) => ({ ...cur, channel, scope: channel === "EMAIL" ? cur.scope : "PER_CLIENT" }))
           }}
         >
-          <SelectTrigger className="w-full sm:w-36">
+          <SelectTrigger className="w-full md:w-36">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -408,7 +409,7 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
           value={value.event}
           onValueChange={(v) => v && changeKind(v as MessageTemplateEvent, value.scope)}
         >
-          <SelectTrigger className="w-full sm:w-64" title={MESSAGE_EVENT_DESCRIPTIONS[value.event]}>
+          <SelectTrigger className="w-full md:w-64" title={MESSAGE_EVENT_DESCRIPTIONS[value.event]}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -430,7 +431,7 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
             value={value.scope}
             onValueChange={(v) => v && changeKind(value.event, v as MessageTemplateScope)}
           >
-            <SelectTrigger className="w-full sm:w-44" title={MESSAGE_SCOPE_DESCRIPTIONS[value.scope]} aria-label="Escopo">
+            <SelectTrigger className="w-full md:w-44" title={MESSAGE_SCOPE_DESCRIPTIONS[value.scope]} aria-label="Escopo">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -448,8 +449,8 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
             Ativo
           </Label>
         </div>
-        <div className="ml-auto flex items-center gap-2">
-          {dirty && <span className="text-xs text-muted-foreground">Alterações não salvas</span>}
+        <ActionBar className="md:ml-auto max-md:w-full">
+          {dirty && <span className="text-xs text-muted-foreground max-md:col-span-2">Alterações não salvas</span>}
           <Button type="button" variant="ghost" onClick={handleCancel}>
             Cancelar
           </Button>
@@ -470,7 +471,7 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
               Salvar
             </Button>
           )}
-        </div>
+        </ActionBar>
       </div>
       <p className="-mt-2 text-xs text-muted-foreground">
         {value.scope === "ALL_CLIENTS"

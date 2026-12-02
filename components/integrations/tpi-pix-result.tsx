@@ -115,9 +115,9 @@ export function TpiPixResult({ data, httpStatus, open, onToggle }: TpiPixResultP
               )}
             </div>
 
-            <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm md:grid-cols-2">
               {summary.map(([label, value]) => (
-                <div key={label} className="flex flex-col gap-0.5 border-b border-border/50 py-1 sm:flex-row sm:justify-between sm:gap-4">
+                <div key={label} className="flex flex-col gap-0.5 border-b border-border/50 py-1 md:flex-row md:justify-between sm:gap-4">
                   <dt className="shrink-0 text-muted-foreground">{label}</dt>
                   <dd className="min-w-0 font-medium break-words sm:text-right">{value}</dd>
                 </div>

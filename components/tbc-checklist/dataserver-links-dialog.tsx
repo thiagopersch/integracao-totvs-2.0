@@ -293,7 +293,7 @@ export function DataserverLinksDialog({
                           <span />
                         </div>
                         {link.fields.map((pair, index) => (
-                          <div key={index} className="flex flex-col gap-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] sm:items-center">
+                          <div key={index} className="flex flex-col gap-2 sm:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] md:items-center">
                             <Combobox
                               items={fieldItems(parentState.main, [pair.parent])}
                               value={pair.parent}

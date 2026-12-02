@@ -34,6 +34,7 @@ export const PERMISSIONS: PermissionDef[] = [
   ...crud("sistemas", "Sistemas TOTVS", "totvs"),
   ...crud("analysts", "Analistas", "demands"),
   ...crud("contracts", "Contratos", "demands"),
+  ...crud("expenses", "Despesas", "demands"),
   ...crud("requesters", "Solicitantes", "demands"),
   ...crud("departments", "Setores", "demands"),
   ...crud("demand_types", "Tipos de Demanda", "demands"),
@@ -177,7 +178,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<"ADMIN" | "MANAGER" | "USER", stri
         ? p.action === "read"
         : ["soap", "integrations", "tbc_reports", "ps_docs", "ps_ficha_test", "ps_field_search", "ps_log_analysis", "ps_compare", "sql_docs", "dashboard", "notifications", "reports", "deletion_logs", "activity_logs"].includes(p.resource)
           ? true
-          : ["analysts", "contracts", "requesters", "departments", "demand_types", "tags", "demands", "mapeador_projetos", "mapeador_temas", "message_templates", "report_schedules", "sheet_syncs", "projects", "project_tasks", "project_custom_fields"].includes(p.resource)
+          : ["analysts", "contracts", "expenses", "requesters", "departments", "demand_types", "tags", "demands", "mapeador_projetos", "mapeador_temas", "message_templates", "report_schedules", "sheet_syncs", "projects", "project_tasks", "project_custom_fields"].includes(p.resource)
             ? p.action !== "delete"
             : false
   ).map(toKey),

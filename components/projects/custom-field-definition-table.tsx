@@ -223,9 +223,9 @@ function ValidationRules({ form, type }: { form: DefinitionForm; type: CustomFie
           Regras aplicadas ao preencher o campo nos formulários. Deixe em branco para não limitar.
         </p>
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {keys.includes("placeholder") && (
-          <Field className="sm:col-span-2">
+          <Field className="md:col-span-2">
             <FieldLabel htmlFor="cfg-placeholder">Texto de exemplo (placeholder)</FieldLabel>
             <Input
               id="cfg-placeholder"
@@ -285,7 +285,7 @@ function ValidationRules({ form, type }: { form: DefinitionForm; type: CustomFie
           </Field>
         )}
         {keys.includes("integer") && (
-          <Field orientation="horizontal" className="sm:col-span-2">
+          <Field orientation="horizontal" className="md:col-span-2">
             <Switch id="cfg-integer" checked={!!config.integer} onCheckedChange={(c) => setConfig("integer", c)} />
             <FieldLabel htmlFor="cfg-integer">Somente números inteiros</FieldLabel>
           </Field>
@@ -600,7 +600,7 @@ export function CustomFieldDefinitionTable({ data, meta, orderLists }: CustomFie
         >
           <DialogBody className="lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6 lg:space-y-0">
             <div className="min-w-0 space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <Field>
                   <FieldLabel>Aplica-se a</FieldLabel>
                   <Select
@@ -691,7 +691,7 @@ export function CustomFieldDefinitionTable({ data, meta, orderLists }: CustomFie
                 </Field>
               )}
               <ValidationRules form={form} type={type} />
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                 <Field orientation="horizontal">
                   <Switch
                     id="required"

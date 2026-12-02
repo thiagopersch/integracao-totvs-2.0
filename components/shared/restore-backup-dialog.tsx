@@ -115,14 +115,14 @@ export function RestoreBackupDialog({
           )}
         </DialogBody>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="w-full sm:w-auto">
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="w-full md:w-auto">
             Cancelar
           </Button>
           <Button
             type="button"
             onClick={handleContinue}
             disabled={target === "other" && !otherTbcId}
-            className="w-full sm:w-auto"
+            className="w-full md:w-auto"
           >
             Continuar
           </Button>

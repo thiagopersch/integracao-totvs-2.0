@@ -23,7 +23,7 @@ export function TbcPermissionsClient({ tbc, models }: TbcPermissionsClientProps)
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex items-center gap-3">
           <Link href="/totvs/tbcs">
             <WithTooltip label="Voltar">
@@ -33,7 +33,7 @@ export function TbcPermissionsClient({ tbc, models }: TbcPermissionsClientProps)
             </WithTooltip>
           </Link>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">Validar permissões</h1>
+            <h1 className="text-xl md:text-2xl font-bold tracking-tight">Validar permissões</h1>
             <p className="text-sm text-muted-foreground">
               {tbc.name} — usuário <strong>{tbc.user}</strong>. Nenhuma chamada grava dados no RM.
             </p>
@@ -44,7 +44,7 @@ export function TbcPermissionsClient({ tbc, models }: TbcPermissionsClientProps)
           value={modelKey}
           onValueChange={(v) => v && setModelKey(v)}
         >
-          <SelectTrigger className="w-full sm:w-56">
+          <SelectTrigger className="w-full md:w-56">
             <SelectValue placeholder="Modelo" />
           </SelectTrigger>
           <SelectContent>

@@ -15,6 +15,7 @@ import { EntityActionsCell } from "@/components/shared/entity-actions-cell"
 import { createSelectColumn } from "@/components/shared/select-column"
 import { DateCell } from "@/components/shared/date-cell"
 import { WithTooltip } from "@/components/shared/with-tooltip"
+import { ClientSelect } from "@/components/shared/client-select"
 import { ColorBadge } from "@/components/shared/color-badge"
 import { ContractUsageBar } from "@/components/shared/contract-usage-bar"
 import { ContractExtraHoursDialog } from "@/components/shared/contract-extra-hours-dialog"
@@ -64,6 +65,7 @@ import type { PaginationMeta } from "@/types/common"
 type ContractRow = {
   id: string
   contractedHours: number
+  monthlyValue: number | null
   startDate: string | Date
   endDate: string | Date | null
   status: string
@@ -192,6 +194,7 @@ export function ContractTable({
       ? {
           clientId: editDialog.entity.client.id,
           contractedHours: editDialog.entity.contractedHours,
+          monthlyValue: editDialog.entity.monthlyValue ?? undefined,
           startDate: toDateInputValue(editDialog.entity.startDate),
           endDate: editDialog.entity.endDate ? toDateInputValue(editDialog.entity.endDate) : "",
           status: editDialog.entity.status as CreateContractInput["status"],
@@ -202,6 +205,7 @@ export function ContractTable({
       : {
           clientId: "",
           contractedHours: 40,
+          monthlyValue: undefined,
           startDate: new Date().toISOString().slice(0, 10),
           endDate: "",
           status: "ACTIVE",
@@ -426,30 +430,17 @@ export function ContractTable({
             <TabsContent value="identificacao" className="mt-4 space-y-4">
               <Field>
                 <FieldLabel htmlFor="clientId">Cliente</FieldLabel>
-                <Select
-                  items={clients.map((c) => ({ value: c.id, label: c.name }))}
-                  value={form.watch("clientId") || null}
-                  onValueChange={(v) => form.setValue("clientId", v || "", { shouldValidate: true })}
-                >
-                  <SelectTrigger className="w-full" aria-invalid={!!form.formState.errors.clientId}>
-                    <SelectValue placeholder="Selecione um cliente">
-                      {(value: string) => {
-                        const client = clients.find((c) => c.id === value)
-                        return client ? <ColorBadge label={client.name} color={client.color} solid /> : "Selecione um cliente"
-                      }}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {clients.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        <ColorBadge label={c.name} color={c.color} solid />
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <ClientSelect
+                  id="clientId"
+                  searchable
+                  clients={clients}
+                  value={form.watch("clientId")}
+                  onValueChange={(v) => form.setValue("clientId", v, { shouldValidate: true })}
+                  invalid={!!form.formState.errors.clientId}
+                />
                 <FieldError errors={[form.formState.errors.clientId]} />
               </Field>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor="contractedHours">Horas Contratadas</FieldLabel>
                   <Controller
@@ -470,6 +461,32 @@ export function ContractTable({
                     )}
                   />
                   <FieldError errors={[form.formState.errors.contractedHours]} />
+                </Field>
+                <Field>
+                  <FieldLabel
+                    htmlFor="monthlyValue"
+                    hint="Quanto o cliente paga por mês por este contrato (R$). Base da receita, margem e ROI no dashboard financeiro."
+                  >
+                    Valor mensal (R$)
+                  </FieldLabel>
+                  <Controller
+                    control={form.control}
+                    name="monthlyValue"
+                    render={({ field }) => (
+                      <Input
+                        id="monthlyValue"
+                        inputMode="decimal"
+                        value={field.value == null ? "" : formatDecimal(String(Math.round(field.value * 100)))}
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/\D/g, "")
+                          field.onChange(digits ? Number(digits) / 100 : undefined)
+                        }}
+                        placeholder="0,00"
+                        aria-invalid={!!form.formState.errors.monthlyValue}
+                      />
+                    )}
+                  />
+                  <FieldError errors={[form.formState.errors.monthlyValue]} />
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="status">Status</FieldLabel>
@@ -522,7 +539,7 @@ export function ContractTable({
               )}
             </TabsContent>
             <TabsContent value="vigencia" className="mt-4 space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor="startDate">Início</FieldLabel>
                   <DatePicker

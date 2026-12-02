@@ -69,7 +69,7 @@ function AlertDialogContent({
           "data-slot": "alert-dialog-content",
           "data-size": size,
           "data-state": open ? "open" : "closed",
-          className: cn("grid w-full gap-4 p-4 text-sm", size === "sm" ? "max-w-xs" : "max-w-xs sm:max-w-sm", className),
+          className: cn("grid w-full gap-4 p-4 text-sm", size === "sm" ? "max-w-xs" : "max-w-[calc(100vw-2rem)] md:max-w-sm", className),
           sx: { m: 2, borderRadius: 4 },
           ...props,
         } as React.ComponentProps<"div">,
@@ -88,7 +88,7 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<"div">)
   return (
     <div
       data-slot="alert-dialog-footer"
-      className={cn("-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl px-4 pt-2 pb-4 sm:flex-row sm:justify-end", className)}
+      className={cn("-mx-4 -mb-4 grid grid-cols-2 gap-2 rounded-b-xl px-4 pt-2 pb-4 md:flex md:flex-row md:justify-end max-md:*:w-full max-md:*:min-w-0 max-md:[&>:last-child:nth-child(odd)]:col-span-2", className)}
       {...props}
     />
   )

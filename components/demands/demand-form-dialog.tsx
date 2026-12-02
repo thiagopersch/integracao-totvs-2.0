@@ -5,6 +5,7 @@ import { useForm, Controller, type Resolver, type FieldErrors } from "react-hook
 import { zodResolver } from "@hookform/resolvers/zod"
 import { toast } from "@/lib/toast"
 import { Loader2, Maximize2, Minimize2 } from "lucide-react"
+import { ClientSelect } from "@/components/shared/client-select"
 import { ColorBadge } from "@/components/shared/color-badge"
 import { WithTooltip } from "@/components/shared/with-tooltip"
 import { MarkdownEditor } from "@/components/shared/markdown-editor"
@@ -486,28 +487,15 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
               </Field>
               <Field>
                 <FieldLabel htmlFor="clientId">Cliente</FieldLabel>
-                <Select
-                  items={clients.map((c) => ({ value: c.id, label: c.name }))}
-                  value={form.watch("clientId") || null}
-                  onValueChange={(v) => selectClient(v || "")}
+                <ClientSelect
+                  id="clientId"
+                  searchable
+                  clients={clients}
+                  value={form.watch("clientId")}
+                  onValueChange={selectClient}
                   disabled={!!project}
-                >
-                  <SelectTrigger className="w-full" aria-invalid={!!errors.clientId}>
-                    <SelectValue placeholder="Selecione um cliente">
-                      {(value: string) => {
-                        const client = clients.find((c) => c.id === value)
-                        return client ? <ColorBadge label={client.name} color={client.color} solid /> : "Selecione um cliente"
-                      }}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {clients.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        <ColorBadge label={c.name} color={c.color} solid />
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  invalid={!!errors.clientId}
+                />
                 {project && <FieldDescription>Definido pelo projeto.</FieldDescription>}
                 <FieldError errors={[errors.clientId]} />
               </Field>

@@ -50,7 +50,7 @@ export default function ResetPasswordPage() {
           <div className="mx-auto bg-primary/10 p-3 rounded-full w-fit">
             <KeyRound className="h-8 w-8 text-primary" />
           </div>
-          <CardTitle className="text-2xl font-bold">Redefinir senha</CardTitle>
+          <CardTitle className="text-xl md:text-2xl font-bold">Redefinir senha</CardTitle>
           <CardDescription>Defina uma nova senha para continuar acessando o sistema</CardDescription>
         </CardHeader>
         <CardContent>

@@ -336,7 +336,7 @@ export const soapService = {
             entity ? `o ${entity.type === "process" ? "processo" : "Data Server"} "${entity.name}"` : "o recurso solicitado"
           } no TOTVS. Detalhe: ${rawErrorMsg}`
         : rawErrorMsg;
-    const logId = await this.log(request, envelope, lastResponseXml, null, 0, duration, errorMsg, organizationId, userId);
+    const logId = await this.log(request, envelope, lastResponseXml, null, 0, duration, errorMsg, organizationId, userId, lastErrorKind);
 
     // Only for user-initiated calls — internal/scheduled dispatches (no userId, e.g. backups)
     // are already covered by their own caller's failure notification, avoiding duplicate alerts.
@@ -384,13 +384,18 @@ export const soapService = {
     duration: number,
     error: string | null | undefined,
     organizationId: string,
-    userId?: string
+    userId?: string,
+    errorKind?: ErrorKind
   ): Promise<string | null> {
     try {
       const created = await prisma.soapLog.create({
         data: {
           organizationId,
           userId,
+          // Denormalized so the dashboard groups calls by client/TBC without joining on the link.
+          clientId: request.tbc.clientId,
+          tbcId: request.tbc.id,
+          errorKind: error ? (errorKind ?? "unknown") : null,
           dataserver: request.tbc.link,
           process: request.wsName,
           method: request.method,

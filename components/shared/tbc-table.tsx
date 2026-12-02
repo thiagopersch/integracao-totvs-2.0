@@ -1,6 +1,7 @@
 "use client"
 
 import { createTbc, deleteTbc, restoreTbc, updateTbc, bulkDeleteTbcs, setTbcStatus, testTbcConnection, testTbcConnectionById } from "@/actions/admin/tbcs"
+import { ClientSelect } from "@/components/shared/client-select"
 import { ColorBadge } from "@/components/shared/color-badge"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { DataTable } from "@/components/shared/data-table"
@@ -12,7 +13,6 @@ import { TruncatedText } from "@/components/shared/truncated-text"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Combobox, type ComboboxItem } from "@/components/ui/combobox"
 import {
   Dialog,
   DialogBody,
@@ -152,12 +152,6 @@ export function TbcTable({ data, meta, clients, filterClients }: TbcTableProps) 
     setValidating(false)
   }
 
-  const clientById = useMemo(() => new Map(clients.map((client) => [client.id, client])), [clients])
-  function renderClientItem(item: ComboboxItem) {
-    const client = clientById.get(item.value)
-    return client ? <ColorBadge label={client.name} color={client.color} solid /> : item.label
-  }
-
   const watchedFields = form.watch(["clientId", "name", "link", "user", "password"])
   const [watchedClientId, watchedName, watchedLink, watchedUser, watchedPassword] = watchedFields
   const coreFieldsFilled = !!watchedClientId && !!watchedName && !!watchedLink && !!watchedUser
@@ -271,7 +265,7 @@ export function TbcTable({ data, meta, clients, filterClients }: TbcTableProps) 
         </DialogHeader>
         <form onSubmit={form.handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <DialogBody>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="flex items-center gap-2">
                 <Controller
                   control={form.control}
@@ -307,19 +301,17 @@ export function TbcTable({ data, meta, clients, filterClients }: TbcTableProps) 
             </div>
             <Field>
               <FieldLabel htmlFor="clientId">Cliente</FieldLabel>
-              <Combobox
-                items={clients.map((client) => ({ value: client.id, label: client.name }))}
+              <ClientSelect
+                id="clientId"
+                searchable
+                clients={clients}
                 value={form.watch("clientId")}
                 onValueChange={(v) => form.setValue("clientId", v, { shouldValidate: true })}
-                renderItem={renderClientItem}
-                placeholder="Selecione um cliente"
-                searchPlaceholder="Buscar cliente..."
-                emptyText="Nenhum cliente encontrado."
-                aria-invalid={!!form.formState.errors.clientId}
+                invalid={!!form.formState.errors.clientId}
               />
               <FieldError errors={[form.formState.errors.clientId]} />
             </Field>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="name">Nome</FieldLabel>
                 <Input
@@ -343,7 +335,7 @@ export function TbcTable({ data, meta, clients, filterClients }: TbcTableProps) 
                 <FieldError errors={[form.formState.errors.link]} />
               </Field>
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="user">Usuário</FieldLabel>
                 <Input
@@ -422,28 +414,7 @@ export function TbcTable({ data, meta, clients, filterClients }: TbcTableProps) 
     >
       <Field>
         <FieldLabel>Clientes</FieldLabel>
-        <Select
-          items={[{ value: "all", label: "Todos" }, ...filterClients.map((c) => ({ value: c.id, label: c.name }))]}
-          value={clientFilter || "all"}
-          onValueChange={(v) => setClientFilter(v === "all" || !v ? "" : v)}
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue placeholder="Todos">
-              {(value: string) => {
-                const client = filterClients.find((c) => c.id === value)
-                return client ? <ColorBadge label={client.name} color={client.color} solid /> : "Todos"
-              }}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos</SelectItem>
-            {filterClients.map((c) => (
-              <SelectItem key={c.id} value={c.id}>
-                <ColorBadge label={c.name} color={c.color} solid />
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <ClientSelect clients={filterClients} value={clientFilter} onValueChange={setClientFilter} emptyLabel="Todos" />
       </Field>
       <Field>
         <FieldLabel>Ativo</FieldLabel>

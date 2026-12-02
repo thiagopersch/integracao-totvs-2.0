@@ -66,7 +66,7 @@ export function InformacoesAdicionaisTab() {
         <CardTitle>Informações adicionais</CardTitle>
         <CardDescription>Dados de apoio do processo, sem relação direta com um campo específico.</CardDescription>
       </CardHeader>
-      <CardContent className="grid gap-4 sm:grid-cols-2">
+      <CardContent className="grid gap-4 md:grid-cols-2">
         {CAMPOS.map(([field, label]) => {
           const grupos = SELECT_CAMPOS[field]
           return (

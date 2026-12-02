@@ -50,6 +50,12 @@ export const navGroups: NavGroup[] = [
   },
   {
     section: "Operação",
+    label: "Despesas",
+    icon: "Receipt",
+    items: [{ href: "/operations/expenses", label: "Despesas", icon: "Receipt", resource: "expenses" }],
+  },
+  {
+    section: "Operação",
     label: "Projetos",
     icon: "FolderKanban",
     forceCollapsible: true,

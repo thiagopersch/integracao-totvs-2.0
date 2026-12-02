@@ -94,7 +94,7 @@ function FieldGroups({ groups }: { groups: FieldGroup[] }) {
                             {block.title}
                           </p>
                         )}
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                           {block.fields.map((field) => (
                             <Field key={field.key}>
                               <FieldLabel htmlFor={field.key} title={`${field.label} (${field.name})`} className="text-xs">

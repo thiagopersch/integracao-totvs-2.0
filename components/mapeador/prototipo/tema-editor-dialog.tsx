@@ -6,7 +6,7 @@ import { Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { ClientSelect } from "@/components/shared/client-select"
 import {
   Dialog,
   DialogBody,
@@ -130,22 +130,7 @@ export function TemaEditorDialog({ open, onOpenChange, tema, onSaved }: TemaEdit
           {origem === "cliente" ? (
             <Field>
               <FieldLabel className="text-xs text-muted-foreground">Cliente</FieldLabel>
-              <Select
-                items={clientes.map((c) => ({ value: c.id, label: c.name }))}
-                value={config.clienteId ?? null}
-                onValueChange={(v) => v && handleClienteChange(v as string)}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Selecione um cliente" />
-                </SelectTrigger>
-                <SelectContent>
-                  {clientes.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <ClientSelect searchable clients={clientes} value={config.clienteId ?? ""} onValueChange={(v) => v && handleClienteChange(v)} />
               {config.clienteId && (
                 <div className="mt-2 flex items-center gap-3 rounded-md border p-2">
                   <span className="h-6 w-6 shrink-0 rounded border" style={{ backgroundColor: config.corMarca }} />
@@ -156,7 +141,7 @@ export function TemaEditorDialog({ open, onOpenChange, tema, onSaved }: TemaEdit
               )}
             </Field>
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Field>
                 <FieldLabel className="text-xs text-muted-foreground">Cor da marca</FieldLabel>
                 <Input type="color" value={config.corMarca} onChange={(e) => patch({ corMarca: e.target.value })} className="h-8 w-full p-1" />
@@ -164,7 +149,7 @@ export function TemaEditorDialog({ open, onOpenChange, tema, onSaved }: TemaEdit
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {origem === "manual" && (
               <>
                 <Field>

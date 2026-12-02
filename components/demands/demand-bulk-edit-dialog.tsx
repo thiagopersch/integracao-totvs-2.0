@@ -197,13 +197,13 @@ function DemandBulkEditBody({ onOpenChange, rows, catalogs, context, onSaved }: 
     const modes = options.modes ?? (["add", "replace", "remove"] as BulkListMode[])
     return (
       <BulkField label={label} checked={!!enabled[key]} onCheckedChange={(on) => toggle(key, on)} locked={peopleLocked && (key === "requesterIds" || key === "departmentIds")} disabledReason={options.disabledReason}>
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="flex flex-col gap-2 md:flex-row">
           <Select
             items={modes.map((m) => ({ value: m, label: MODE_LABELS[m] }))}
             value={lists[key].mode}
             onValueChange={(v) => v && setList(key, { mode: v as BulkListMode })}
           >
-            <SelectTrigger className="w-full sm:w-40">
+            <SelectTrigger className="w-full md:w-40">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -264,7 +264,7 @@ function DemandBulkEditBody({ onOpenChange, rows, catalogs, context, onSaved }: 
         {listField("demandTypeIds", "Tipos", demandTypes.map((t) => ({ value: t.id, label: t.name, color: t.color })))}
 
         <BulkField label="Projeto" checked={!!enabled.project} onCheckedChange={(on) => toggle("project", on)} disabledReason={noClientReason}>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
             <Combobox
               items={[{ value: "", label: "Sem projeto" }, ...projectItems]}
               value={values.projectId}
@@ -283,7 +283,7 @@ function DemandBulkEditBody({ onOpenChange, rows, catalogs, context, onSaved }: 
           </div>
         </BulkField>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <BulkField label="Data" checked={!!enabled.date} onCheckedChange={(on) => toggle("date", on)}>
             <DatePicker value={values.date} onValueChange={(v) => setValue("date", v)} />
           </BulkField>
@@ -295,7 +295,7 @@ function DemandBulkEditBody({ onOpenChange, rows, catalogs, context, onSaved }: 
           </BulkField>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <BulkField label="Prioridade" checked={!!enabled.priority} onCheckedChange={(on) => toggle("priority", on)}>
             <BadgeSelect labels={DEMAND_PRIORITY_LABELS} colors={DEMAND_PRIORITY_COLORS} value={values.priority} onValueChange={(v) => setValue("priority", v)} />
           </BulkField>

@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { DataTable } from "@/components/shared/data-table"
 import { DataTableFilterPanel } from "@/components/shared/data-table-filter-panel"
 import { PageHeader } from "@/components/shared/page-header"
+import { ClientSelect } from "@/components/shared/client-select"
 import { ColorBadge } from "@/components/shared/color-badge"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { EntityActionsCell } from "@/components/shared/entity-actions-cell"
@@ -18,7 +19,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Field, FieldLabel, FieldError } from "@/components/ui/field"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Combobox, type ComboboxItem } from "@/components/ui/combobox"
+import { Combobox } from "@/components/ui/combobox"
 import { TimePicker } from "@/components/ui/time-picker"
 import {
   Select,
@@ -201,12 +202,6 @@ export function FilterTable({ data, meta, clients, tbcs, sistemas, categories, f
           scheduleCategoryId: "",
         },
   })
-
-  const clientById = useMemo(() => new Map(clients.map((client) => [client.id, client])), [clients])
-  function renderClientItem(item: ComboboxItem) {
-    const client = clientById.get(item.value)
-    return client ? <ColorBadge label={client.name} color={client.color} solid /> : item.label
-  }
 
   const selectedClientId = form.watch("clientId")
   const availableTbcs = tbcs.filter((t) => t.clientId === selectedClientId)
@@ -440,8 +435,10 @@ export function FilterTable({ data, meta, clients, tbcs, sistemas, categories, f
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="clientId">Cliente</FieldLabel>
-              <Combobox
-                items={clients.map((client) => ({ value: client.id, label: client.name }))}
+              <ClientSelect
+                id="clientId"
+                searchable
+                clients={clients}
                 value={form.watch("clientId")}
                 onValueChange={(v) => {
                   form.setValue("clientId", v, { shouldValidate: true })
@@ -453,11 +450,7 @@ export function FilterTable({ data, meta, clients, tbcs, sistemas, categories, f
                     form.setValue("tbcId", "")
                   }
                 }}
-                renderItem={renderClientItem}
-                placeholder="Selecione um cliente"
-                searchPlaceholder="Buscar cliente..."
-                emptyText="Nenhum cliente encontrado."
-                aria-invalid={!!form.formState.errors.clientId}
+                invalid={!!form.formState.errors.clientId}
               />
               <FieldError errors={[form.formState.errors.clientId]} />
             </Field>
@@ -485,7 +478,7 @@ export function FilterTable({ data, meta, clients, tbcs, sistemas, categories, f
             <FieldError errors={[form.formState.errors.filter]} />
           </Field>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="codColigadaSentenca">Cód. Coligada Sentença</FieldLabel>
               <Input
@@ -607,8 +600,8 @@ export function FilterTable({ data, meta, clients, tbcs, sistemas, categories, f
           </fieldset>
         </DialogBody>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={handleCancel} disabled={loading} className="w-full sm:w-auto">Cancelar</Button>
-          <Button type="submit" disabled={loading} className="w-full sm:w-auto">
+          <Button type="button" variant="outline" onClick={handleCancel} disabled={loading} className="w-full md:w-auto">Cancelar</Button>
+          <Button type="submit" disabled={loading} className="w-full md:w-auto">
             {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
             Salvar
           </Button>
@@ -698,28 +691,7 @@ export function FilterTable({ data, meta, clients, tbcs, sistemas, categories, f
     >
       <Field>
         <FieldLabel>Clientes</FieldLabel>
-        <Select
-          items={[{ value: "all", label: "Todos" }, ...filterClients.map((c) => ({ value: c.id, label: c.name }))]}
-          value={clientFilter || "all"}
-          onValueChange={(v) => setClientFilter(v === "all" || !v ? "" : v)}
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue placeholder="Todos">
-              {(value: string) => {
-                const client = filterClients.find((c) => c.id === value)
-                return client ? <ColorBadge label={client.name} color={client.color} solid /> : "Todos"
-              }}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todos</SelectItem>
-            {filterClients.map((c) => (
-              <SelectItem key={c.id} value={c.id}>
-                <ColorBadge label={c.name} color={c.color} solid />
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <ClientSelect clients={filterClients} value={clientFilter} onValueChange={setClientFilter} emptyLabel="Todos" />
       </Field>
       <Field>
         <FieldLabel>Ativo</FieldLabel>

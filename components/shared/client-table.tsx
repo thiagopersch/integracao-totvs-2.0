@@ -470,7 +470,7 @@ export function ClientTable({ data, meta }: ClientTableProps) {
               />
               <div className="space-y-2">
                 <p className="text-sm font-medium">Cor</p>
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+                <div className="flex flex-col gap-4 md:flex-row md:items-start">
                   <Controller
                     control={form.control}
                     name="color"
@@ -530,11 +530,11 @@ export function ClientTable({ data, meta }: ClientTableProps) {
             variant="outline"
             onClick={handleCancel}
             disabled={loading}
-            className="w-full sm:w-auto"
+            className="w-full md:w-auto"
           >
             Cancelar
           </Button>
-          <Button type="submit" disabled={loading} className="w-full sm:w-auto">
+          <Button type="submit" disabled={loading} className="w-full md:w-auto">
             {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
             Salvar
           </Button>

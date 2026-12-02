@@ -64,6 +64,7 @@ export const ENTITY_LABELS: Record<string, string> = {
   ProjectRisk: "Riscos de Projeto",
   CustomFieldDefinition: "Propriedades",
   ProjectTaskDueAlert: "Alertas de Prazo",
+  Expense: "Despesas",
 };
 
 export interface BlockingReference {

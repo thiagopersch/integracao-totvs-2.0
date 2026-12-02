@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Combobox, type ComboboxItem } from "@/components/ui/combobox"
-import { ColorBadge } from "@/components/shared/color-badge"
+import { Combobox } from "@/components/ui/combobox"
+import { ClientSelect } from "@/components/shared/client-select"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -172,14 +172,6 @@ export function SoapBuilderClient({
   const endpointTypes = initialEndpointTypes
   const tbcs = initialTbcs
   const clients = initialClients
-  const clientById = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients])
-  const renderClientItem = useCallback(
-    (item: ComboboxItem) => {
-      const client = clientById.get(item.value)
-      return client ? <ColorBadge label={client.name} color={client.color} solid /> : item.label
-    },
-    [clientById],
-  )
   const sistemas = initialSistemas
   const dataservers = initialDataservers
   const processes = initialProcesses
@@ -1110,7 +1102,7 @@ export function SoapBuilderClient({
     <div className="p-4 md:p-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold font-heading">Integração SOAP</h1>
+          <h1 className="text-xl md:text-2xl font-bold font-heading">Integração SOAP</h1>
           <p className="text-sm text-muted-foreground">Builder de chamadas SOAP para TOTVS RM</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -1227,14 +1219,12 @@ export function SoapBuilderClient({
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Field>
                 <FieldLabel>Cliente</FieldLabel>
-                <Combobox
-                  items={clients.map((c) => ({ value: c.id, label: c.name }))}
-                  renderItem={renderClientItem}
+                <ClientSelect
+                  searchable
+                  clients={clients}
                   value={selectedClientId}
                   onValueChange={handleSelectClient}
                   placeholder="Selecionar cliente..."
-                  searchPlaceholder="Buscar cliente..."
-                  emptyText="Nenhum cliente encontrado."
                 />
               </Field>
               <Field>

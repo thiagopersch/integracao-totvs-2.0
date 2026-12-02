@@ -761,7 +761,7 @@ export function DataTable<TData, TValue>({
       {selectable && selectedCount > 0 && (
         <div className="flex flex-col gap-2 rounded-lg bg-destructive/8 px-4 py-2 md:flex-row md:items-center md:justify-between">
           <span className="text-sm text-muted-foreground">{selectedCount} registro(s) selecionado(s)</span>
-          <div className="flex flex-col items-stretch gap-2 max-md:*:w-full md:flex-row md:items-center">
+          <div className="grid grid-cols-2 gap-2 max-md:*:w-full max-md:*:min-w-0 max-md:[&>:last-child:nth-child(odd)]:col-span-2 md:flex md:flex-row md:items-center">
             {bulkActions?.(selectedRows, clearSelection)}
             {bulkDelete && (
               <Button type="button" variant="destructive" size="sm" onClick={() => setBulkDeleteOpen(true)}>

@@ -10,6 +10,7 @@ import { DataTableFilterPanel } from "@/components/shared/data-table-filter-pane
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
+import { ClientSelect } from "@/components/shared/client-select"
 import { Combobox } from "@/components/ui/combobox"
 import { MultiSelect } from "@/components/ui/multi-select"
 import { Slider } from "@/components/ui/slider"
@@ -268,14 +269,15 @@ export function ActivityLogTable({
     <DataTableFilterPanel onApply={applyFilters} onClear={clearFilters}>
       <Field>
         <FieldLabel>Cliente</FieldLabel>
-        <Combobox
-          items={clients.map((c) => ({ value: c.id, label: c.name }))}
+        <ClientSelect
+          searchable
+          clients={clients}
           value={clientFilter}
+          emptyLabel="Todos"
           onValueChange={(v) => {
             setClientFilter(v)
             setTbcFilter("")
           }}
-          placeholder="Todos"
         />
       </Field>
       <Field>
@@ -575,7 +577,7 @@ function DetailSection({ title, children }: { title: string; children: ReactNode
 
 function DetailGrid({ wide, children }: { wide?: boolean; children: ReactNode }) {
   return (
-    <dl className={cn("grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2", wide && "lg:grid-cols-4")}>
+    <dl className={cn("grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-2", wide && "lg:grid-cols-4")}>
       {children}
     </dl>
   )

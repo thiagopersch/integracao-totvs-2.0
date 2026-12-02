@@ -215,7 +215,7 @@ function SelectTrigger({
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       endAdornment={<ChevronDownIcon className={cn("pointer-events-none mr-2 size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />}
-      className={cn("text-sm", height, floating ? "w-full" : cn("w-fit", rest), box)}
+      className={cn("text-sm", height, floating ? "w-full" : cn("w-fit max-md:w-full", rest), box)}
       sx={{
         pr: 0,
         cursor: isDisabled ? "default" : "pointer",

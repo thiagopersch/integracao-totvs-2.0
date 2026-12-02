@@ -13,6 +13,7 @@ import { resetIntegrationSettings, saveIntegrationSettings } from "@/actions/int
 import { INTEGRATION_LABELS, INTEGRATION_LIMITS, RETRYABLE_INTEGRATIONS } from "@/lib/integration-config-shared"
 import type { IntegrationSettingsRow } from "@/services/integration-settings.service"
 import { Field, FieldLabel } from "@/components/ui/field"
+import { ActionBar } from "@/components/shared/action-bar"
 
 const seconds = (ms: number) => String(Math.round(ms / 100) / 10)
 
@@ -20,7 +21,7 @@ export function IntegrationSettingsClient({ rows }: { rows: IntegrationSettingsR
   return (
     <div className="space-y-4 p-4 md:p-6">
       <div>
-        <h1 className="flex items-center gap-2 text-2xl font-bold">
+        <h1 className="flex items-center gap-2 text-xl md:text-2xl font-bold">
           <Settings className="h-5 w-5" /> Configurações de integrações
         </h1>
         <p className="text-sm text-muted-foreground">
@@ -85,7 +86,7 @@ function IntegrationCard({ row }: { row: IntegrationSettingsRow }) {
             </div>
             <Badge variant={row.customized ? "default" : "secondary"}>{row.customized ? "Personalizado" : "Padrão"}</Badge>
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 md:grid-cols-3">
             <Field>
               <FieldLabel htmlFor={id("timeout")}>Tempo limite (s)</FieldLabel>
               <Input
@@ -132,7 +133,7 @@ function IntegrationCard({ row }: { row: IntegrationSettingsRow }) {
           <p className="text-xs text-muted-foreground">
             Padrão: {seconds(row.defaults.timeoutMs)} s{retryable ? `, ${row.defaults.maxRetries} tentativas a cada ${seconds(row.defaults.retryDelayMs)} s` : ""}.
           </p>
-          <div className="flex justify-end gap-2">
+          <ActionBar align="end">
             {row.customized && (
               <Button type="button" variant="outline" onClick={reset} disabled={pending}>
                 <RotateCcw className="h-4 w-4" /> Restaurar padrão
@@ -141,7 +142,7 @@ function IntegrationCard({ row }: { row: IntegrationSettingsRow }) {
             <Button type="submit" disabled={pending}>
               <Save className="h-4 w-4" /> Salvar
             </Button>
-          </div>
+          </ActionBar>
         </form>
       </CardContent>
     </Card>

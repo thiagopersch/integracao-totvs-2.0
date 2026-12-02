@@ -205,7 +205,7 @@ export function ProjectWorkspace({
             <div className="flex items-center gap-2">
               <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: project.color }} />
               <span className="font-mono text-sm text-muted-foreground">{project.code}</span>
-              <h1 className="truncate text-2xl font-bold tracking-tight">{project.name}</h1>
+              <h1 className="truncate text-xl md:text-2xl font-bold tracking-tight">{project.name}</h1>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {can.updateProject ? (
@@ -231,7 +231,7 @@ export function ProjectWorkspace({
             </div>
           </div>
           <div className="flex flex-col gap-2 lg:items-end">
-            <div className="w-64">
+            <div className="w-full md:w-64">
               <ProgressCell value={project.progress} color={project.color} />
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {project.doneCount}/{project.taskCount} tarefas · {formatHours(project.loggedHours)}

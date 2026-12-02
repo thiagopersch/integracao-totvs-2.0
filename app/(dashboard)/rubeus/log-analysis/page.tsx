@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { format } from "date-fns"
 import { AlertTriangle, ClipboardCopy, Database, Loader2, RefreshCw, ScrollText, Search } from "lucide-react"
 import Chip from "@mui/material/Chip"
@@ -21,7 +21,7 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Slider } from "@/components/ui/slider"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { hasRequiredCredentials, missingCookieNames, parseCookieString, type PsCredentials } from "@/lib/ps-docs/credential"
+import type { PsCredentials } from "@/lib/ps-docs/credential"
 import { slugify } from "@/lib/ps-docs/download-utils"
 import { streamLogDetails } from "@/lib/rubeus-logs/details-stream"
 import {
@@ -37,6 +37,7 @@ import type { LogTypeFilter, RubeusLogCategory, RubeusLogDetail, RubeusLogRow } 
 import { exportRowsAsCsv, exportRowsAsPdf, exportRowsAsXlsx } from "@/lib/table-export"
 import { toast } from "@/lib/toast"
 import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
+import { PortalSelect, usePortals, type Portal } from "@/components/ps-docs/portal-select"
 import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
 import { useDestroyOnLeave } from "@/hooks/use-destroy-on-leave"
 import { NO_PORTAL_SESSION_MESSAGE } from "@/lib/rubeus-account/messages"
@@ -49,7 +50,6 @@ const TYPE_OPTIONS: { value: LogTypeFilter; label: string }[] = [
   { value: "all", label: "Todos" },
 ]
 
-type Portal = { id: number; title: string }
 type Process = { id: number; name: string }
 /** `from`/`to` absent = no period (Rubeus returns the most recent logs). */
 /** `portal: null` = every portal. */
@@ -81,10 +81,6 @@ function LogAnalysisPage() {
   // "Today" only exists in the browser's timezone — on the server (UTC) it can be another day.
   const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false)
   const [cookie, setCookie] = useState("")
-  const [portals, setPortals] = useState<Portal[] | null>(null)
-  const [loadingPortals, setLoadingPortals] = useState(false)
-  // Bumped when the client changes or a new load starts, so a stale answer is dropped.
-  const portalsRequest = useRef(0)
   const [portalId, setPortalId] = useState<string>("")
   const [type, setType] = useState<LogTypeFilter>("error")
   const [processes, setProcesses] = useState<Process[] | null>(null)
@@ -123,9 +119,6 @@ function LogAnalysisPage() {
   const detailsCache = useRef(new Map<number, RubeusLogDetail>())
   const exportAbort = useRef<AbortController | null>(null)
 
-  const credentials = useMemo(() => parseCookieString(cookie), [cookie])
-  const cookieReady = !!cookie.trim() && missingCookieNames(cookie).length === 0 && hasRequiredCredentials(credentials)
-
   useDestroyOnLeave(() => {
     exportAbort.current?.abort()
     setSearchCredentials(null)
@@ -133,11 +126,9 @@ function LogAnalysisPage() {
 
   /** Another client: nothing loaded with the previous session may be reused or saved under it. */
   function forgetClientData() {
-    portalsRequest.current++
-    setLoadingPortals(false)
+    forgetPortals()
     closeExport()
     detailsCache.current = new Map()
-    setPortals(null)
     setPortalId("")
     setProcesses(null)
     setProcessId("")
@@ -154,42 +145,6 @@ function LogAnalysisPage() {
     setStoredDetails(new Map())
     setSyncTarget(null)
   }
-
-  /** `silent`: automatic load (client picked / cookie changed) — no toast when there's no session yet. */
-  async function loadPortals({ silent = false }: { silent?: boolean } = {}) {
-    if (!cookieReady) {
-      if (!silent) toast.error(NO_PORTAL_SESSION_MESSAGE)
-      return
-    }
-    const request = ++portalsRequest.current
-    setLoadingPortals(true)
-    try {
-      const res = await fetchLogPortals({ credentials })
-      // Another client/cookie was picked meanwhile: this answer belongs to a session that's gone.
-      if (request !== portalsRequest.current) return
-      if (!res.success) {
-        toast.error(res.error)
-        return
-      }
-      setPortals(res.portals)
-      if (res.warning) toast.warning(res.warning)
-      if (res.portals.length === 1) void selectPortal(String(res.portals[0].id))
-      else if (portalId && !res.portals.some((p) => String(p.id) === portalId)) void selectPortal("")
-    } catch (e) {
-      if (request === portalsRequest.current) toast.error((e as Error).message)
-    } finally {
-      if (request === portalsRequest.current) setLoadingPortals(false)
-    }
-  }
-
-  // The portals load by themselves once there is a session for the picked client (Acessar, a cookie
-  // kept from this visit, or a pasted cookie — debounced, since each keystroke changes it).
-  const autoLoadPortals = useEffectEvent(() => void loadPortals({ silent: true }))
-  useEffect(() => {
-    if (!cookieReady) return
-    const timer = setTimeout(autoLoadPortals, 400)
-    return () => clearTimeout(timer)
-  }, [cookie, cookieReady])
 
   /** Choosing a portal resets the process and loads that portal's processes. */
   async function selectPortal(id: string) {
@@ -211,6 +166,24 @@ function LogAnalysisPage() {
       setLoadingProcesses(false)
     }
   }
+
+  // Portals load by themselves once there is a session for the picked client (Acessar, a cookie kept
+  // from this visit, or a pasted cookie). A single portal is picked; a picked one that is gone is cleared.
+  const {
+    portals,
+    loading: loadingPortals,
+    load: loadPortals,
+    forget: forgetPortals,
+    credentials,
+    cookieReady,
+  } = usePortals({
+    cookie,
+    loader: fetchLogPortals,
+    onLoaded: (list) => {
+      if (list.length === 1) void selectPortal(String(list[0].id))
+      else if (portalId && !list.some((p) => String(p.id) === portalId)) void selectPortal("")
+    },
+  })
 
   // Cliente (obrigatório) + histórico: cada busca fica salva no cliente; `?history=<id>` reabre a
   // tabela (filtros, exportações). Detalhes/arquivos de um log reaberto pedem o cookie de novo.
@@ -556,17 +529,13 @@ function LogAnalysisPage() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,0.7fr)_minmax(15rem,1.2fr)]">
             <Field>
               <FieldLabel>Portal</FieldLabel>
-              {loadingPortals ? (
-                <Skeleton className="h-10 w-full" />
-              ) : (
-                <Combobox
-                  items={(portals ?? []).map((p) => ({ value: String(p.id), label: `${p.title} (${p.id})` }))}
-                  value={portalId}
-                  onValueChange={(v) => void selectPortal(v ?? "")}
-                  placeholder={portals ? "Todos os portais" : "Conecte o cliente para carregar"}
-                  disabled={!portals || portals.length === 0}
-                />
-              )}
+              <PortalSelect
+                portals={portals}
+                loading={loadingPortals}
+                value={portalId}
+                onChange={(v) => void selectPortal(v)}
+                placeholder="Todos os portais"
+              />
             </Field>
             <Field>
               <FieldLabel>Processo seletivo</FieldLabel>

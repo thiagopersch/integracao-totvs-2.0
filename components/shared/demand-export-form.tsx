@@ -11,6 +11,7 @@ import type { Client } from "@/generated/prisma/client"
 import { Loader2, FileSpreadsheet, FileText } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { Field, FieldLabel } from "@/components/ui/field"
+import { ActionBar } from "@/components/shared/action-bar"
 
 // jspdf + jspdf-autotable + html-to-image + the charts only load when a PDF is actually generated.
 const DemandExportPdfBuilder = dynamic(
@@ -119,7 +120,7 @@ export function DemandExportForm({ clients, years, monthsByYear }: Props) {
         <ExportPeriodSelect years={years} monthsByYear={monthsByYear} value={periodSelection} onChange={setPeriodSelection} />
       </div>
 
-      <div className="flex gap-2">
+      <ActionBar>
         <Button type="button" variant="outline" onClick={handleXlsx} disabled={loadingXlsx || periodPending}>
           {loadingXlsx ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <FileSpreadsheet className="h-4 w-4 mr-2" />}
           Exportar XLSX
@@ -128,7 +129,7 @@ export function DemandExportForm({ clients, years, monthsByYear }: Props) {
           {loadingPdf ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <FileText className="h-4 w-4 mr-2" />}
           Exportar PDF
         </Button>
-      </div>
+      </ActionBar>
 
       {pdfExportData?.success && (
         <DemandExportPdfBuilder

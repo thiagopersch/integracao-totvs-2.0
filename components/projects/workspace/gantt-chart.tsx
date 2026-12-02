@@ -304,8 +304,8 @@ export function GanttChart({ projectId, projectCode, tasks, stages, phases, zoom
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="w-36">
+      <div className="grid grid-cols-1 gap-2 md:flex md:flex-wrap md:items-center">
+        <div className="w-full md:w-36">
           <OptionSelect
             options={[
               { value: "day", label: "Dias" },

@@ -3,9 +3,12 @@
 import * as React from "react"
 import { useMemo } from "react"
 
+import { InfoIcon } from "lucide-react"
+
 import { cn } from "@/lib/utils"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
   return (
@@ -51,7 +54,7 @@ function FieldGroup({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-const FIELD_BASE = "group/field flex w-full gap-2 data-[invalid=true]:text-destructive"
+const FIELD_BASE = "group/field relative flex w-full gap-2 data-[invalid=true]:text-destructive"
 const FIELD_ORIENTATION = {
         vertical: "flex-col *:w-full [&>.sr-only]:w-auto",
         horizontal:
@@ -183,7 +186,7 @@ function Field({
         role="group"
         data-slot="field"
         data-orientation={orientation}
-        className={cn(fieldVariants({ orientation }), "[&:has([data-floating-label])_[data-field-label]]:hidden", className)}
+        className={cn(fieldVariants({ orientation }), "[&:has([data-floating-label])_[data-field-label]]:hidden [&:has([data-floating-label])>[data-field-hint-floating]]:flex", className)}
         {...props}
       />
     </FieldContext.Provider>
@@ -200,21 +203,60 @@ function FieldContent({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-function FieldLabel({ className, ...props }: React.ComponentProps<typeof Label>) {
-  const ctx = React.useContext(FieldContext)
-  // Written during render on purpose: the control below reads it in this same render pass.
-  ctx?.store.setLabel({ node: props.children, htmlFor: props.htmlFor })
+/** ⓘ help icon: hover/focus on desktop, tap on phones (the tooltip stays open a few seconds). */
+function FieldHint({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <Label
-      data-slot="field-label"
-      data-field-label=""
-      className={cn(
-        "group/field-label peer/field-label flex w-fit gap-2 leading-snug group-data-[disabled=true]/field:opacity-50 has-[.Mui-checked]:border-primary/30 has-[.Mui-checked]:bg-primary/5 has-[>[data-slot=field]]:rounded-lg has-[>[data-slot=field]]:border *:data-[slot=field]:p-2.5 dark:has-[.Mui-checked]:border-primary/20 dark:has-[.Mui-checked]:bg-primary/10",
-        "has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col",
-        className
+    <Tooltip tapToOpen>
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            aria-label="Ajuda"
+            className={cn(
+              "inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary md:size-7",
+              className
+            )}
+          >
+            <InfoIcon className="size-4" />
+          </button>
+        }
+      />
+      <TooltipContent side="top">{children}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/**
+ * Label of a <Field>. `hint` adds an ⓘ help tooltip: next to the label text when the label is
+ * shown, or — when a control draws the label floating in its notch — at the control's right edge,
+ * so the label text stays plain and is never clipped or squeezed by the icon.
+ */
+function FieldLabel({ className, hint, children, ...props }: React.ComponentProps<typeof Label> & { hint?: React.ReactNode }) {
+  const ctx = React.useContext(FieldContext)
+  const variant = React.useContext(InputVariantContext)
+  // Written during render on purpose: the control below reads it in this same render pass.
+  ctx?.store.setLabel({ node: children, htmlFor: props.htmlFor })
+  return (
+    <>
+      <Label
+        data-slot="field-label"
+        data-field-label=""
+        className={cn(
+          "group/field-label peer/field-label flex w-fit items-center gap-2 leading-snug group-data-[disabled=true]/field:opacity-50 has-[.Mui-checked]:border-primary/30 has-[.Mui-checked]:bg-primary/5 has-[>[data-slot=field]]:rounded-lg has-[>[data-slot=field]]:border *:data-[slot=field]:p-2.5 dark:has-[.Mui-checked]:border-primary/20 dark:has-[.Mui-checked]:bg-primary/10",
+          "has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col",
+          className
+        )}
+        {...props}
+      >
+        {children}
+        {hint && <FieldHint className="-my-1.5">{hint}</FieldHint>}
+      </Label>
+      {hint && (
+        <span data-field-hint-floating="" className={cn("absolute right-0.5 z-10 hidden w-auto!", variant === "filled" ? "top-2" : "top-1")}>
+          <FieldHint>{hint}</FieldHint>
+        </span>
       )}
-      {...props}
-    />
+    </>
   )
 }
 
@@ -323,6 +365,7 @@ export {
   useFloatingLabel,
   Field,
   FieldLabel,
+  FieldHint,
   FieldDescription,
   FieldError,
   FieldGroup,

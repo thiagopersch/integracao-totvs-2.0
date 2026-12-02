@@ -1,0 +1,18 @@
+import { z } from "zod";
+
+const periodSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mês inválido");
+
+export const createExpenseSchema = z.object({
+  category: z.string().trim().min(1, "Categoria é obrigatória").max(60, "Categoria deve ter no máximo 60 caracteres"),
+  description: z.string().trim().min(1, "Descrição é obrigatória").max(200, "Descrição deve ter no máximo 200 caracteres"),
+  amount: z.coerce.number().min(0.01, "Valor deve ser maior que zero").max(100_000_000, "Valor muito alto"),
+  period: periodSchema,
+  /** Empty = despesa geral (não vinculada a um cliente). */
+  clientId: z.string().min(1).nullable().optional(),
+  projectId: z.string().min(1).nullable().optional(),
+});
+
+export const updateExpenseSchema = createExpenseSchema.partial();
+
+export type CreateExpenseInput = z.output<typeof createExpenseSchema>;
+export type UpdateExpenseInput = z.output<typeof updateExpenseSchema>;

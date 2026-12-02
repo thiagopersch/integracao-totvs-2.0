@@ -34,7 +34,7 @@ export function ImageUploadPreview({
   return (
     <div className="space-y-2">
       <p className="text-sm font-medium">{label}</p>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+      <div className="flex flex-col gap-4 md:flex-row md:items-start">
         <div
           className={cn(
             "relative flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-dashed border-input bg-muted/30",

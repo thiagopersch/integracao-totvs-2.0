@@ -42,7 +42,7 @@ function Kpi({
         <Icon className={cn("h-4 w-4 text-muted-foreground", tone === "danger" && "text-destructive", tone === "warning" && "text-amber-500")} />
       </CardHeader>
       <CardContent>
-        <div className="text-2xl font-bold tabular-nums">{value}</div>
+        <div className="text-xl md:text-2xl font-bold tabular-nums">{value}</div>
         {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
       </CardContent>
     </Card>
@@ -68,7 +68,7 @@ export function ProjectDashboard({ data, projectCode, actions }: { data: Project
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Kpi
           icon={Gauge}
           label="Progresso"
@@ -122,7 +122,7 @@ export function ProjectDashboard({ data, projectCode, actions }: { data: Project
           }
         />
         {data.usage && (
-          <Card className="sm:col-span-2">
+          <Card className="md:col-span-2">
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-medium">Contrato do cliente — mês atual</CardTitle>
             </CardHeader>
@@ -140,7 +140,7 @@ export function ProjectDashboard({ data, projectCode, actions }: { data: Project
         <CardHeader>
           <CardTitle className="text-sm">Resumo por etapa (tabela)</CardTitle>
         </CardHeader>
-        <CardContent className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+        <CardContent className="grid grid-cols-1 gap-2 md:grid-cols-4 lg:grid-cols-7">
           {data.stageCounts.map((s) => (
             <div key={s.id} className="rounded-md border p-2">
               <StageBadge stage={s} />

@@ -47,6 +47,12 @@ export interface MultiTypeChartProps {
   valueFormatter?: (value: number) => string;
   /** Extra content under the hovered category's values (bar and line charts). */
   tooltipDetails?: (dataIndex: number) => React.ReactNode;
+  /** Bars: stack every series in one column (e.g. sucesso + falha). */
+  stacked?: boolean;
+  /** Lines: fill the area under each line. */
+  area?: boolean;
+  /** The values are fractions of a quantity (%, R$ cents…): keeps fractional ticks instead of whole numbers. */
+  decimal?: boolean;
 }
 
 const TooltipDetailsContext = createContext<MultiTypeChartProps["tooltipDetails"]>(undefined);
@@ -65,7 +71,7 @@ function DetailedAxisTooltipContent() {
   const axis = useAxesTooltip()?.[0];
   if (!axis) return null;
   return (
-    <div className="pointer-events-none min-w-56 max-w-sm overflow-hidden rounded-lg border bg-popover text-sm text-popover-foreground shadow-lg">
+    <div className="pointer-events-none w-max min-w-44 max-w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-lg border bg-popover text-sm text-popover-foreground shadow-lg">
       <p className="border-b px-3 py-1.5 font-medium">{axis.axisFormattedValue}</p>
       <div className="space-y-1 px-3 py-2">
         {axis.seriesItems.map((item) => (
@@ -121,9 +127,12 @@ export function MultiTypeChart({
   height = 260,
   valueFormatter = (v) => String(v),
   tooltipDetails,
+  stacked = false,
+  area = false,
+  decimal = false,
 }: MultiTypeChartProps) {
-  // Narrower category axis on phones so horizontal bars keep room to render.
-  const narrow = useMediaQuery("(max-width: 639px)");
+  // Phones (< md, same cutoff as the rest of the app): compact axes, legend under the chart, taller pies.
+  const narrow = useMediaQuery("(max-width: 767px)");
   if (data.length === 0 || series.length === 0) {
     return (
       <div className="flex items-center justify-center text-sm text-muted-foreground" style={{ height }}>
@@ -135,6 +144,14 @@ export function MultiTypeChart({
   const categories = data.map((entry) => String(entry[nameKey]));
   const formatValue = (value: number | null) => (value == null ? "" : valueFormatter(Number(value)));
   const hideLegend = series.length <= 1;
+  // Long category lists on phones: slanted, smaller labels and only every n-th one.
+  const crowded = narrow && categories.length > 4;
+  const tickEvery = narrow ? Math.max(1, Math.ceil(categories.length / 6)) : 1;
+  const xTickStyle = crowded ? { angle: -35, textAnchor: "end" as const, fontSize: 11 } : undefined;
+  const legendProps = narrow
+    ? { direction: "horizontal" as const, position: { vertical: "bottom" as const, horizontal: "center" as const }, sx: { fontSize: 11, color: "var(--muted-foreground)" } }
+    : { sx: { fontSize: 12, color: "var(--muted-foreground)" } };
+  const margin = { left: 8, right: narrow ? 8 : 16 };
 
   const tooltipSlots = tooltipDetails ? { tooltip: DetailedAxisTooltip } : undefined;
   const withDetails = (chart: React.ReactElement) => <TooltipDetailsContext.Provider value={tooltipDetails}>{chart}</TooltipDetailsContext.Provider>;
@@ -147,14 +164,26 @@ export function MultiTypeChart({
         grid={{ horizontal: true }}
         sx={axisSx}
         hideLegend={hideLegend}
-        xAxis={[{ scaleType: "point", data: categories, valueFormatter: (v: string) => truncateLabel(String(v), 10) }]}
-        yAxis={[{ tickMinStep: 1 }]}
+        margin={margin}
+        slotProps={{ legend: legendProps }}
+        xAxis={[
+          {
+            scaleType: "point",
+            data: categories,
+            valueFormatter: (v: string) => truncateLabel(String(v), narrow ? 7 : 10),
+            ...(crowded ? { height: 56 } : {}),
+            tickLabelStyle: xTickStyle,
+            tickLabelInterval: (_v: unknown, i: number) => i % tickEvery === 0,
+          },
+        ]}
+        yAxis={[decimal ? {} : { tickMinStep: 1 }]}
         series={series.map((s, i) => ({
           id: s.key,
           label: s.name,
           data: data.map((entry) => Number(entry[s.key]) || 0),
           color: s.color ?? CATEGORY_COLORS[i % CATEGORY_COLORS.length],
           curve: "monotoneX",
+          ...(area ? { area: true, ...(stacked ? { stack: "total" } : {}) } : {}),
           valueFormatter: formatValue,
         }))}
       />
@@ -166,10 +195,18 @@ export function MultiTypeChart({
     const bandAxis = {
       scaleType: "band" as const,
       data: categories,
-      valueFormatter: (v: string, ctx: { location: string }) => (ctx.location === "tick" ? truncateLabel(String(v), isHorizontal ? 16 : 10) : String(v)),
+      valueFormatter: (v: string, ctx: { location: string }) =>
+        ctx.location === "tick" ? truncateLabel(String(v), isHorizontal ? (narrow ? 10 : 16) : narrow ? 7 : 10) : String(v),
       categoryGapRatio: 0.35,
     };
-    const valueAxis = { tickMinStep: 1 };
+    // Only the horizontal (x) category axis of vertical bars can get crowded.
+    const bandX = {
+      ...bandAxis,
+      ...(crowded ? { height: 56 } : {}),
+      tickLabelStyle: xTickStyle,
+      tickLabelInterval: (_v: unknown, i: number) => i % tickEvery === 0,
+    };
+    const valueAxis = decimal ? {} : { tickMinStep: 1 };
     return withDetails(
       <BarChart
         slots={tooltipSlots}
@@ -179,15 +216,17 @@ export function MultiTypeChart({
         borderRadius={4}
         sx={axisSx}
         hideLegend={hideLegend}
-        xAxis={isHorizontal ? [valueAxis] : [bandAxis]}
+        xAxis={isHorizontal ? [valueAxis] : [bandX]}
         yAxis={isHorizontal ? [{ ...bandAxis, width: narrow ? 72 : 110 }] : [valueAxis]}
-        margin={{ left: 8, right: 16 }}
+        margin={margin}
+        slotProps={{ legend: legendProps }}
         series={series.map((s, si) => ({
           id: s.key,
           label: s.name,
           data: data.map((entry) => Number(entry[s.key]) || 0),
           color: s.color ?? CATEGORY_COLORS[si % CATEGORY_COLORS.length],
           valueFormatter: formatValue,
+          ...(stacked ? { stack: "total" } : {}),
           // Per-bar colors: a row's own color (shaded per series), the category palette, or a status map.
           ...(series.length === 1 || colorKey
             ? {
@@ -215,7 +254,7 @@ export function MultiTypeChart({
 
   return (
     <PieChart
-      height={height}
+      height={narrow ? height + 60 : height}
       series={[
         {
           data: pieData,
@@ -226,7 +265,7 @@ export function MultiTypeChart({
           valueFormatter: (item) => valueFormatter(Number(item.value)),
         },
       ]}
-      slotProps={{ legend: { sx: { fontSize: 12, color: "var(--muted-foreground)" } } }}
+      slotProps={{ legend: legendProps }}
     />
   );
 }

@@ -77,7 +77,7 @@ export function ViewBackupSentenceDialog({ open, onOpenChange, backup, onRestore
         <DialogBody>
           {backup && (
             <>
-              <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 text-sm md:grid-cols-2">
                 <div>
                   <p className="text-xs text-muted-foreground">Cód. Coligada</p>
                   <p>{backup.codColigada || "-"}</p>
@@ -122,14 +122,14 @@ export function ViewBackupSentenceDialog({ open, onOpenChange, backup, onRestore
           )}
         </DialogBody>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="w-full sm:w-auto">
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="w-full md:w-auto">
             Fechar
           </Button>
           <Button
             type="button"
             onClick={() => backup && onRestore(backup.id)}
             disabled={!backup}
-            className="w-full sm:w-auto"
+            className="w-full md:w-auto"
           >
             Restaurar
           </Button>

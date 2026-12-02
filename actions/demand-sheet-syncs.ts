@@ -25,7 +25,7 @@ export async function getSheetSyncsPageData(params: ListParams) {
     prisma.client.findMany({
       where: { organizationId: ctx.organizationId, deletedAt: null, id: { in: ctx.allowedClientIds } },
       orderBy: { name: "asc" },
-      select: { id: true, name: true },
+      select: { id: true, name: true, color: true },
     }),
     prisma.analyst.findMany({
       where: { organizationId: ctx.organizationId, deletedAt: null, status: true },

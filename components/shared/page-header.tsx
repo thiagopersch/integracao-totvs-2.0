@@ -1,3 +1,5 @@
+import { ActionBar } from "@/components/shared/action-bar"
+
 interface PageHeaderProps {
   title: string
   description?: string
@@ -6,12 +8,12 @@ interface PageHeaderProps {
 
 export function PageHeader({ title, description, children }: PageHeaderProps) {
   return (
-    <div className="flex flex-col gap-3 mb-6 sm:flex-row sm:items-center sm:justify-between">
-      <div>
-        <h1 className="font-heading text-2xl font-bold leading-tight">{title}</h1>
-        {description && <p className="text-sm text-muted-foreground mt-1">{description}</p>}
+    <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <div className="min-w-0">
+        <h1 className="font-heading text-[clamp(1.25rem,1rem+1.2vw,1.5rem)] font-bold leading-tight break-words">{title}</h1>
+        {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
       </div>
-      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+      {children && <ActionBar className="max-md:w-full">{children}</ActionBar>}
     </div>
   )
 }

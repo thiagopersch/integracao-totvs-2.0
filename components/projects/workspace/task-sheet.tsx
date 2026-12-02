@@ -73,6 +73,7 @@ import { formatDateOnly, formatRelativeTime } from "@/utils/format"
 import { cn } from "@/lib/utils"
 import type { TaskDetail, TaskOptions, TeamMember } from "@/components/projects/workspace/types"
 import type { ProjectTaskPatch } from "@/schemas/project-task.schema"
+import { ActionBar } from "@/components/shared/action-bar"
 
 interface TaskSheetProps {
   open: boolean
@@ -148,7 +149,7 @@ const PROPERTY_HELP: Record<string, string> = {
 function Property({ icon: Icon, label, children }: { icon: React.ComponentType<{ className?: string }>; label: string; children: React.ReactNode }) {
   const help = PROPERTY_HELP[label]
   return (
-    <div className="grid min-h-9 grid-cols-[176px_1fr] items-center gap-2 text-sm">
+    <div className="grid min-h-9 grid-cols-1 items-start gap-1 text-sm md:grid-cols-[176px_1fr] md:items-center md:gap-2">
       <span className="flex items-center gap-2 text-muted-foreground">
         <Icon className="h-4 w-4 shrink-0" /> {label}
         {help && (
@@ -272,7 +273,7 @@ function DescriptionBlock({
     return (
       <div className="space-y-2">
         <MarkdownEditor value={draft} onChange={setDraft} height={280} autoFocus label="Descrição da tarefa" placeholder="Contexto, passos, critérios de aceite… (aceita markdown)" />
-        <div className="flex justify-end gap-2">
+        <ActionBar align="end">
           <Button size="sm" variant="ghost" onClick={() => setDraft(null)} disabled={busy}>
             Cancelar
           </Button>
@@ -285,7 +286,7 @@ function DescriptionBlock({
           >
             Salvar
           </Button>
-        </div>
+        </ActionBar>
       </div>
     )
   }
@@ -507,7 +508,7 @@ export function TaskSheet({
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
       <SheetContent
-        className="gap-0 data-[side=right]:w-full data-[side=right]:sm:w-(--task-sheet-width) data-[side=right]:sm:max-w-[95vw]"
+        className="gap-0 data-[side=right]:w-full data-[side=right]:md:w-(--task-sheet-width) data-[side=right]:sm:max-w-[95vw]"
         style={{ "--task-sheet-width": `${width}px` } as React.CSSProperties}
       >
         <div
@@ -582,7 +583,7 @@ export function TaskSheet({
                         readOnly={readOnly}
                         aria-label="Título da tarefa"
                         placeholder="Sem título"
-                        className="min-h-0 w-full resize-none overflow-hidden border-0 bg-transparent p-0 py-1 text-2xl font-bold leading-tight text-foreground outline-none placeholder:text-muted-foreground/60 focus:outline-none"
+                        className="min-h-0 w-full resize-none overflow-hidden border-0 bg-transparent p-0 py-1 text-xl md:text-2xl font-bold leading-tight text-foreground outline-none placeholder:text-muted-foreground/60 focus:outline-none"
                         onInput={(e) => autosize(e.currentTarget)}
                         onKeyDown={(e) => {
                           if (e.key === "Enter") {
@@ -719,7 +720,7 @@ export function TaskSheet({
                           disabled={readOnly || autoProgress}
                           onSave={(progress) => void patch({ progress: progress ?? 0 })}
                         />
-                        <div className="w-40">
+                        <div className="w-full md:w-40">
                           <ProgressCell value={task.status === "DONE" ? 100 : task.progress} />
                         </div>
                         {autoProgress && <span className="text-xs text-muted-foreground">Automático (checklist, subtarefas, dependências e horas)</span>}

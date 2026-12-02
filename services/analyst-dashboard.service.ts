@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { periodKey, round2 } from "@/lib/contract-usage";
 import { periodToDateRange } from "@/lib/period";
 import { demandMinutesByAnalyst } from "@/services/demand-analyst-hours.service";
+import { splitContractHours } from "@/lib/contract-excess";
 
 type Month = { year: number; month: number };
 
@@ -61,23 +62,16 @@ export async function getContractAnalystExcess(
     OR: [{ clientId: contract.clientId, projectId: null }, ...(projectIds.length ? [{ projectId: { in: projectIds } }] : [])],
   });
 
-  const linkedIds = new Set(contract.contractAnalysts.map((ca) => ca.analystId));
-  const hoursByAnalyst = new Map(
-    minutesPerAnalyst.filter((m) => linkedIds.has(m.analystId)).map((m) => [m.analystId, round2(m.minutes / 60)])
-  );
+  // Rows are per (analyst, client): sum them, an analyst can appear once per client.
+  const minutesByAnalyst = new Map<string, number>();
+  for (const m of minutesPerAnalyst) minutesByAnalyst.set(m.analystId, (minutesByAnalyst.get(m.analystId) ?? 0) + m.minutes);
 
-  const totalUsedHours = round2([...hoursByAnalyst.values()].reduce((sum, h) => sum + h, 0));
-  const extraHours = round2(contract.extraHours.reduce((sum, e) => sum + e.hours, 0));
-  const allowance = round2(contract.contractedHours + extraHours);
-  const contractExcessHours = Math.max(0, round2(totalUsedHours - allowance));
-
-  const result = new Map<string, ContractAnalystExcess>();
-  for (const analystId of linkedIds) {
-    const hoursWorked = hoursByAnalyst.get(analystId) ?? 0;
-    const excessHours = totalUsedHours > 0 ? round2(contractExcessHours * (hoursWorked / totalUsedHours)) : 0;
-    result.set(analystId, { hoursWorked, excessHours });
-  }
-  return result;
+  return splitContractHours({
+    contractedHours: contract.contractedHours,
+    extraHours: contract.extraHours.reduce((sum, e) => sum + e.hours, 0),
+    linkedAnalystIds: contract.contractAnalysts.map((ca) => ca.analystId),
+    minutesByAnalyst,
+  });
 }
 
 /**

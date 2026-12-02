@@ -17,7 +17,7 @@ import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTi
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { MultiSelect } from "@/components/ui/multi-select"
+import { ClientMultiSelect } from "@/components/shared/client-select"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -61,7 +61,7 @@ export interface ScheduleRow {
 interface Props {
   schedules: ScheduleRow[]
   templates: ReportTemplate[]
-  clients: { id: string; name: string; email: string | null }[]
+  clients: { id: string; name: string; email: string | null; color: string }[]
   permissions: { create: boolean; update: boolean; delete: boolean; execute: boolean }
 }
 
@@ -271,7 +271,6 @@ export function ReportSchedulesClient({ schedules, templates, clients, permissio
     router.refresh()
   }
 
-  const clientItems = clients.map((c) => ({ value: c.id, label: c.name }))
 
   return (
     <div className="space-y-4 p-4 md:p-6">
@@ -486,12 +485,11 @@ export function ReportSchedulesClient({ schedules, templates, clients, permissio
 
             <Field>
               <FieldLabel>Clientes</FieldLabel>
-              <MultiSelect
-                items={clientItems}
+              <ClientMultiSelect
+                clients={clients}
                 value={form.clientIds}
                 onValueChange={(clientIds) => patch({ clientIds })}
                 placeholder={formUsage ? "Todos os clientes com contrato vigente" : "Todos os clientes com demandas no período"}
-                searchPlaceholder="Buscar cliente..."
               />
               <FieldDescription>
                 {formUsage

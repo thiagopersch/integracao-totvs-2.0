@@ -87,7 +87,7 @@ export function FieldVisibilityMatrix({ result }: { result: ChecklistTableResult
       {groups.map(({ group, fields }) => (
         <div key={group} className="flex flex-col gap-2">
           <h5 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{group}</h5>
-          <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2 lg:grid-cols-4">
             {fields.map((field) => (
               <PortalFieldCard key={field.key} field={field} />
             ))}

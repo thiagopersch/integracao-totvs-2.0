@@ -71,7 +71,7 @@ export const DataTableToolbar = memo(function DataTableToolbar({
       <div className="hidden flex-1 md:block" />
       {pageSizeSelect}
       {/* Pages pass buttons, links or a wrapper with several of them: all full width on phones. */}
-      <div className="flex w-full flex-col items-stretch gap-2 empty:hidden max-md:*:w-full max-md:[&>div]:flex-col max-md:[&_a]:w-full max-md:[&_button]:w-full md:w-auto md:flex-row md:flex-wrap md:items-center">
+      <div className="grid w-full grid-cols-2 gap-2 empty:hidden max-md:*:w-full max-md:*:min-w-0 max-md:[&>:last-child:nth-child(odd)]:col-span-2 max-md:[&>div]:grid max-md:[&>div]:grid-cols-2 max-md:[&>div]:gap-2 max-md:[&>div>:last-child:nth-child(odd)]:col-span-2 max-md:[&_a]:w-full max-md:[&_button]:w-full md:flex md:w-auto md:flex-row md:flex-wrap md:items-center">
         {toolbarActions}
       </div>
     </div>

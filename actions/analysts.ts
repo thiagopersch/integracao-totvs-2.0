@@ -16,6 +16,8 @@ function parseAnalystForm(formData: FormData) {
     role: (formData.get("role") as string) || undefined,
     hourlyRate: formData.get("hourlyRate") ? Number(formData.get("hourlyRate")) : undefined,
     excessHourlyRate: formData.get("excessHourlyRate") ? Number(formData.get("excessHourlyRate")) : undefined,
+    // Empty = no tax rate (clears it on update).
+    taxRate: formData.get("taxRate") ? Number(formData.get("taxRate")) : null,
     team: (formData.get("team") as string) || undefined,
     color: (formData.get("color") as string) || "#6366f1",
     level: formData.get("level") ? Number(formData.get("level")) : 1,

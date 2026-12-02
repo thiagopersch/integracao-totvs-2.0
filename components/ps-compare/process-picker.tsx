@@ -1,13 +1,14 @@
 "use client"
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { PortalSelect, type Portal } from "@/components/ps-docs/portal-select"
 import { Combobox } from "@/components/ui/combobox"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { PortalProcessRef } from "@/lib/ps-docs/types"
 
-export type Portal = { id: number; title: string }
+export type { Portal }
 
 export interface ProcessPickerProps {
   title: string
@@ -36,17 +37,14 @@ export function ProcessPicker(props: ProcessPickerProps) {
       <CardContent className="space-y-4">
         <Field>
           <FieldLabel>Portal *</FieldLabel>
-          {props.loadingPortals ? (
-            <Skeleton className="h-10 w-full" />
-          ) : (
-            <Combobox
-              items={(portals ?? []).map((p) => ({ value: String(p.id), label: `${p.title} (${p.id})` }))}
-              value={props.portalId}
-              onValueChange={props.onPortalChange}
-              placeholder={portals ? "Selecione o portal" : "Carregue os portais"}
-              disabled={props.disabled || !portals || portals.length === 0}
-            />
-          )}
+          <PortalSelect
+            portals={portals}
+            loading={props.loadingPortals}
+            value={props.portalId}
+            onChange={props.onPortalChange}
+            unloadedPlaceholder="Carregue os portais"
+            disabled={props.disabled}
+          />
         </Field>
         <Field>
           <FieldLabel>Processo seletivo *</FieldLabel>

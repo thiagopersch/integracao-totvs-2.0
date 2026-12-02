@@ -102,7 +102,7 @@ Abrir {RUBEUS_TOOL_META[t].label}
                       return (
                         <AccordionItem key={g.id} value={g.id} className="rounded-xl border">
                           <AccordionTrigger className="gap-3">
-                            <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left sm:flex-row sm:items-center sm:gap-4">
+                            <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left md:flex-row md:items-center sm:gap-4">
                               <LocalDateTime value={g.createdAt} className="shrink-0 font-mono text-xs text-muted-foreground" />
                               <span className="min-w-0 flex-1 truncate font-medium" title={g.title}>
                                 {g.title}

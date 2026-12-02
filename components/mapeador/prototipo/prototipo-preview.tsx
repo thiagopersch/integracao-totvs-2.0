@@ -639,7 +639,7 @@ export function PrototipoPreview({
           style={{ backgroundImage: `linear-gradient(rgba(0,0,0,.4),rgba(0,0,0,.4)), url(${bg})`, backgroundSize: "cover", backgroundPosition: "center" }}
         >
           <div className="mx-auto max-w-md text-white">
-            <h2 className="mb-4 text-2xl font-bold">
+            <h2 className="mb-4 text-xl md:text-2xl font-bold">
               <EditableText id="landing.titulo" value={t("landing.titulo", "Escolha o processo seletivo")} editing={editingTextos} onChange={onTextoChange} />
             </h2>
             <label className="p-lbl !text-white text-left block">

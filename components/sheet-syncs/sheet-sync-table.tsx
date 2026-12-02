@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Field, FieldLabel } from "@/components/ui/field"
+import { ClientSelect } from "@/components/shared/client-select"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { bulkDeleteSheetSyncs, deleteSheetSync, setSheetSyncActive } from "@/actions/demand-sheet-syncs"
 import { useCrudTable } from "@/hooks/use-crud-table"
@@ -30,6 +31,7 @@ import {
   describeSchedule,
   formatDateTime,
   type GoogleAccount,
+  type ClientOption,
   type SelectItemOption,
   type SheetSyncRow,
 } from "./shared"
@@ -74,7 +76,7 @@ function FilterSelect({
 interface Props {
   data: SheetSyncRow[]
   meta: PaginationMeta
-  clients: SelectItemOption[]
+  clients: ClientOption[]
   analysts: SelectItemOption[]
   google: GoogleAccount | null
   canManageGoogle: boolean
@@ -246,12 +248,10 @@ export function SheetSyncTable({ data, meta, clients, analysts, google, canManag
         pushParams({ ...Object.fromEntries(FILTER_KEYS.map((key) => [key, undefined])), page: 1 })
       }}
     >
-      <FilterSelect
-        label="Cliente"
-        value={filters.clientId}
-        onChange={setFilter("clientId")}
-        options={clients.map((c) => ({ value: c.id, label: c.name }))}
-      />
+      <Field>
+        <FieldLabel>Cliente</FieldLabel>
+        <ClientSelect clients={clients} value={filters.clientId} onValueChange={setFilter("clientId")} emptyLabel="Todos" />
+      </Field>
       <FilterSelect
         label="Frequência"
         value={filters.schedule}

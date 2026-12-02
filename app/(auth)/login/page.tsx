@@ -54,7 +54,7 @@ export default function LoginPage() {
           <div className="mx-auto bg-primary/10 p-3 rounded-full w-fit">
             <LogIn className="h-8 w-8 text-primary" />
           </div>
-          <CardTitle className="text-2xl font-bold">Integração TOTVS RM</CardTitle>
+          <CardTitle className="text-xl md:text-2xl font-bold">Integração TOTVS RM</CardTitle>
           <CardDescription>Faça login para acessar o painel</CardDescription>
         </CardHeader>
         <CardContent>

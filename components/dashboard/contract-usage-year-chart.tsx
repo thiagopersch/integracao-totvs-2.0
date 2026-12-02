@@ -6,6 +6,7 @@ import ToggleButtonGroup from "@mui/material/ToggleButtonGroup"
 import { getClientYearlyUsage, getDashboardUsageOptions, type DashboardUsageOptions } from "@/actions/dashboard"
 import { ChartCard } from "@/components/shared/charts/chart-card"
 import type { ChartKind, ChartSeries } from "@/components/shared/charts/chart-types"
+import { ClientSelect } from "@/components/shared/client-select"
 import { Combobox } from "@/components/ui/combobox"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { formatNumber } from "@/utils/format"
@@ -113,20 +114,19 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
 
   const clientName = clientId === ALL ? "Todos os clientes" : (options?.clients.find((c) => c.id === clientId)?.name ?? "cliente")
   const analystName = analystId === ALL ? "Todos os analistas" : options?.analysts.find((a) => a.id === analystId)?.name
-  const clientItems = [{ value: ALL, label: "Todos os clientes" }, ...(options?.clients ?? []).map((c) => ({ value: c.id, label: c.name }))]
   const analystItems = [{ value: ALL, label: "Todos os analistas" }, ...(options?.analysts ?? []).map((a) => ({ value: a.id, label: a.name }))]
   const title = `Consumo do contrato em ${year} — ${clientName}${withAnalyst && analystName ? ` · ${analystName}` : ""} (${formatNumber(Math.round(totals.horas * 10) / 10)}h de ${formatNumber(Math.round(totals.contrato * 10) / 10)}h · ${totals.pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)`
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-3">
-        <Field className="w-full sm:w-72">
+        <Field className="w-full md:w-72">
           <FieldLabel>Cliente</FieldLabel>
           {/* Clearing the field goes back to "Todos" where that option exists. */}
-          <Combobox items={clientItems} value={clientId} onValueChange={(v) => setClientId(v || ALL)} placeholder="Selecione o cliente" disabled={!options} />
+          <ClientSelect searchable clients={options?.clients ?? []} value={clientId === ALL ? "" : clientId} onValueChange={(v) => setClientId(v || ALL)} emptyLabel="Todos os clientes" disabled={!options} />
         </Field>
         {withAnalyst && (
-          <Field className="w-full sm:w-72">
+          <Field className="w-full md:w-72">
             <FieldLabel>Analista</FieldLabel>
             <Combobox items={analystItems} value={analystId} onValueChange={(v) => setAnalystId(v || ALL)} placeholder="Selecione o analista" disabled={!options} />
           </Field>

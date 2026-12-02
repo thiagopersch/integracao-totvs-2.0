@@ -125,7 +125,7 @@ export function ProfilesTab({ tbc, model }: ProfilesTabProps) {
   return (
     <div className="flex flex-col gap-4">
       <section className="flex flex-col gap-3 surface p-4">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
           <div>
             <h2 className="font-semibold">Perfis do usuário {tbc.user}</h2>
             <p className="text-xs text-muted-foreground">Consulta SQL no RM do cliente: a quais perfis o usuário do TBC está vinculado em cada sistema.</p>
@@ -154,7 +154,7 @@ export function ProfilesTab({ tbc, model }: ProfilesTabProps) {
           </Alert>
         )}
         {links.status === "loaded" && (
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid gap-2 md:grid-cols-3">
             {systems.map((sys) => (
               <SystemLinks key={sys} codSistema={sys} links={links.links.filter((l) => l.codSistema === sys)} />
             ))}
@@ -163,7 +163,7 @@ export function ProfilesTab({ tbc, model }: ProfilesTabProps) {
       </section>
 
       <section className="flex flex-col gap-3 surface p-4">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
           <div>
             <h2 className="font-semibold">Menus liberados × modelo {model.label}</h2>
             <p className="text-xs text-muted-foreground">
@@ -331,7 +331,7 @@ function ReferenceProfilePanel({ reference, uploaded, selected, onSelect, links 
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="text-sm">
           <p>
             <span className="text-muted-foreground">Sistema:</span> {RM_SYSTEM_NAMES[reference.codSistema] ?? reference.codSistema} ·{" "}
@@ -343,7 +343,7 @@ function ReferenceProfilePanel({ reference, uploaded, selected, onSelect, links 
           value={selected === undefined ? NONE : String(selected)}
           onValueChange={(v) => onSelect(!v || v === NONE ? undefined : Number(v))}
         >
-          <SelectTrigger className="w-full sm:w-80">
+          <SelectTrigger className="w-full md:w-80">
             <SelectValue placeholder="Perfil do cliente" />
           </SelectTrigger>
           <SelectContent>

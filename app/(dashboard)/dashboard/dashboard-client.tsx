@@ -29,8 +29,17 @@ import type { ProjectPortfolio } from "@/services/project-portfolio.service"
 import { AnalystDashboardTab } from "@/components/analysts/dashboard/analyst-dashboard-tab"
 import { ContractUsageYearChart, loadOptions as loadDashboardOptions } from "@/components/dashboard/contract-usage-year-chart"
 import { getClientIntegrations } from "@/actions/dashboard"
-import { Combobox } from "@/components/ui/combobox"
+import { ClientSelect, type ClientSelectOption } from "@/components/shared/client-select"
 import type { AnalystUsageRow } from "@/services/analyst-dashboard.service"
+import dynamic from "next/dynamic"
+import { Skeleton } from "@/components/ui/skeleton"
+
+// The new tabs are separate chunks: their code is only downloaded when the tab is opened.
+const tabFallback = () => <Skeleton className="h-64 w-full" />
+const IntegrationsInsights = dynamic(() => import("@/components/dashboard/insights/integrations-insights").then((m) => m.IntegrationsInsights), { ssr: false, loading: tabFallback })
+const ClientsInsights = dynamic(() => import("@/components/dashboard/insights/clients-insights").then((m) => m.ClientsInsights), { ssr: false, loading: tabFallback })
+const DemandsInsights = dynamic(() => import("@/components/dashboard/insights/demands-insights").then((m) => m.DemandsInsights), { ssr: false, loading: tabFallback })
+const FinanceTab = dynamic(() => import("@/components/dashboard/insights/finance-tab").then((m) => m.FinanceTab), { ssr: false, loading: tabFallback })
 
 type NamedValue = {
   name: string
@@ -85,6 +94,12 @@ interface DashboardClientProps {
   analystsUsage: AnalystUsageRow[]
   /** False (and `analystsUsage` empty) when the user can't see the Analistas module. */
   canSeeAnalystsDashboard: boolean
+  /** Revenue/cost/expenses/ROI tab: needs analysts, contracts and expenses read. */
+  canSeeFinance: boolean
+  /** Per-section access of the Integrações tab (the actions enforce the same grants). */
+  canSeeSoapInsights: boolean
+  canSeeBackupInsights: boolean
+  canSeeIntegrationApi: boolean
   period: Period | null
   years: number[]
   monthsByYear: Record<number, number[]>
@@ -118,6 +133,10 @@ export function DashboardClient({
   contractsUsageMonthLabel,
   analystsUsage,
   canSeeAnalystsDashboard,
+  canSeeFinance,
+  canSeeSoapInsights,
+  canSeeBackupInsights,
+  canSeeIntegrationApi,
   period: initialPeriod,
   years,
   monthsByYear,
@@ -130,7 +149,7 @@ export function DashboardClient({
 
   // Integrações: "Todos" uses the org-wide stats; a client shows only its TBCs' SOAP calls.
   const [integrationClient, setIntegrationClient] = useState("all")
-  const [integrationClients, setIntegrationClients] = useState<{ value: string; label: string }[]>([])
+  const [integrationClients, setIntegrationClients] = useState<ClientSelectOption[]>([])
   const [clientIntegrations, setClientIntegrations] = useState<{ key: string; chartData: typeof chartData; recentLogs: typeof recentLogs } | null>(null)
   // Primitives: `period` is a new object on every render when it comes from the URL.
   const periodYear = period?.year
@@ -139,7 +158,7 @@ export function DashboardClient({
   useEffect(() => {
     let alive = true
     loadDashboardOptions()
-      .then((o) => alive && setIntegrationClients(o.clients.map((c) => ({ value: c.id, label: c.name }))))
+      .then((o) => alive && setIntegrationClients(o.clients.map((c) => ({ id: c.id, name: c.name, color: c.color }))))
       .catch(() => {})
     return () => {
       alive = false
@@ -185,7 +204,7 @@ export function DashboardClient({
     <div className="p-4 md:p-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">Dashboard</h1>
+          <h1 className="text-xl md:text-2xl font-bold">Dashboard</h1>
           <p className="text-sm text-muted-foreground">Monitoramento do sistema de integração TOTVS RM</p>
         </div>
         <PeriodSelect years={years} monthsByYear={monthsByYear} value={period} onChange={setPeriod} />
@@ -199,6 +218,7 @@ export function DashboardClient({
           <TabsTrigger value="demands">Demandas</TabsTrigger>
           {projectPortfolio && <TabsTrigger value="projects">Projetos</TabsTrigger>}
           {canSeeAnalystsDashboard && <TabsTrigger value="analysts">Analistas</TabsTrigger>}
+          {canSeeFinance && <TabsTrigger value="finance">Financeiro</TabsTrigger>}
         </ScrollableTabsList>
 
         <TabsContent value="overview" className="pt-4">
@@ -209,7 +229,7 @@ export function DashboardClient({
                 <Building2 className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{stats.totalClients}</div>
+                <div className="text-xl md:text-2xl font-bold">{stats.totalClients}</div>
                 <p className="text-xs text-muted-foreground">Total: {stats.clientCount}</p>
               </CardContent>
             </Card>
@@ -219,7 +239,7 @@ export function DashboardClient({
                 <Server className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{stats.totalTbcs}</div>
+                <div className="text-xl md:text-2xl font-bold">{stats.totalTbcs}</div>
                 <p className="text-xs text-muted-foreground">Conexões configuradas</p>
               </CardContent>
             </Card>
@@ -229,7 +249,7 @@ export function DashboardClient({
                 <Users className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{stats.totalUsers}</div>
+                <div className="text-xl md:text-2xl font-bold">{stats.totalUsers}</div>
                 <p className="text-xs text-muted-foreground">Cadastrados no sistema</p>
               </CardContent>
             </Card>
@@ -240,7 +260,7 @@ export function DashboardClient({
                   <Radio className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold">{stats.todaySoapCalls}</div>
+                  <div className="text-xl md:text-2xl font-bold">{stats.todaySoapCalls}</div>
                   <p className="text-xs text-muted-foreground">Chamadas SOAP</p>
                 </CardContent>
               </Card>
@@ -252,7 +272,7 @@ export function DashboardClient({
                   <Activity className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold" style={{ color: "var(--chart-good)" }}>
+                  <div className="text-xl md:text-2xl font-bold" style={{ color: "var(--chart-good)" }}>
                     {successRate}%
                   </div>
                   <p className="text-xs text-muted-foreground">{period ? "No período" : "Últimas 24h"}</p>
@@ -266,7 +286,7 @@ export function DashboardClient({
                   <AlertTriangle className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold" style={{ color: "var(--chart-critical)" }}>
+                  <div className="text-xl md:text-2xl font-bold" style={{ color: "var(--chart-critical)" }}>
                     {stats.failedToday}
                   </div>
                   <p className="text-xs text-muted-foreground">
@@ -282,7 +302,7 @@ export function DashboardClient({
                   <Clock className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold">{formatDuration(stats.avgDuration)}</div>
+                  <div className="text-xl md:text-2xl font-bold">{formatDuration(stats.avgDuration)}</div>
                   <p className="text-xs text-muted-foreground">Resposta SOAP</p>
                 </CardContent>
               </Card>
@@ -294,7 +314,7 @@ export function DashboardClient({
                   <BarChart3 className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold">
+                  <div className="text-xl md:text-2xl font-bold">
                     {formatNumber(
                       chartData.length > 0 ? chartData.reduce((a, b) => a + b.calls, 0) / chartData.length : 0
                     )}
@@ -364,12 +384,13 @@ export function DashboardClient({
         </TabsContent>
 
         <TabsContent value="integrations" className="pt-4 space-y-4">
-          <div className="w-full sm:w-80">
-            <Combobox
-              items={[{ value: "all", label: "Todos os clientes" }, ...integrationClients]}
-              value={integrationClient}
+          <div className="w-full md:w-80">
+            <ClientSelect
+              searchable
+              clients={integrationClients}
+              value={integrationClient === "all" ? "" : integrationClient}
               onValueChange={(v) => setIntegrationClient(v || "all")}
-              placeholder="Cliente"
+              emptyLabel="Todos os clientes"
             />
           </div>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -429,9 +450,11 @@ export function DashboardClient({
               </Card>
             </PendingRegion>
           </div>
+
+          <IntegrationsInsights period={period} canSoap={canSeeSoapInsights} canBackups={canSeeBackupInsights} canIntegrationsApi={canSeeIntegrationApi} />
         </TabsContent>
 
-        <TabsContent value="clients" className="pt-4">
+        <TabsContent value="clients" className="pt-4 space-y-4">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             <ChartCard
               title="Clientes por Status"
@@ -467,6 +490,8 @@ export function DashboardClient({
               valueFormatter={formatNumber}
             />
           </div>
+
+          <ClientsInsights />
         </TabsContent>
 
         <TabsContent value="demands" className="pt-4 space-y-4">
@@ -573,6 +598,8 @@ export function DashboardClient({
               valueFormatter={formatNumber}
             />
           </div>
+
+          <DemandsInsights period={period} contractLevels={contractsUsage.map((c) => c.level)} />
         </TabsContent>
 
         {projectPortfolio && (
@@ -587,6 +614,12 @@ export function DashboardClient({
               <ContractUsageYearChart year={period?.year ?? new Date().getFullYear()} withAnalyst />
               <AnalystDashboardTab data={analystsUsage} periodLabel={contractsUsageMonthLabel} pending={isPending} />
             </div>
+          </TabsContent>
+        )}
+
+        {canSeeFinance && (
+          <TabsContent value="finance" className="pt-4">
+            <FinanceTab period={period} periodLabel={period ? (period.month ? `Mês selecionado` : `Ano ${period.year}`) : `Mês atual (${contractsUsageMonthLabel})`} />
           </TabsContent>
         )}
       </Tabs>

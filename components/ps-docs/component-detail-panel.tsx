@@ -106,7 +106,7 @@ function ActionBlock({ acao }: { acao: ComponentAction }) {
         {acao.descricao && <span className="text-sm">{acao.descricao}</span>}
         {acao.repetir && <Badge variant="outline">Repetir</Badge>}
       </div>
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-xs sm:grid-cols-2">
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-xs md:grid-cols-2">
         {acao.consulta && (
           <>
             <div>

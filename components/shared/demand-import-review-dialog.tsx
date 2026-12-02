@@ -16,6 +16,7 @@ import {
 import { toast } from "@/lib/toast"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { ClientSelect, type ClientSelectOption } from "@/components/shared/client-select"
 import { Combobox, type ComboboxItem } from "@/components/ui/combobox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -128,7 +129,7 @@ interface Props {
   onOpenChange: (open: boolean) => void
   fileName: string
   parsedRows: ParsedDemandRow[]
-  clients: ComboboxItem[]
+  clients: ClientSelectOption[]
   analysts: ComboboxItem[]
   requesters: ComboboxItem[]
   departments: ComboboxItem[]
@@ -179,7 +180,7 @@ export function DemandImportReviewDialog({
     setRows((prev) => prev.map((r) => (r.rowNumber === rowNumber ? { ...r, ...patch } : r)))
   }
 
-  const clientLabels = useMemo(() => new Map(clients.map((c) => [c.value, c.label])), [clients])
+  const clientLabels = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients])
   const analystLabels = useMemo(() => new Map(analysts.map((a) => [a.value, a.label])), [analysts])
   const requesterLabels = useMemo(() => new Map(requesters.map((r) => [r.value, r.label])), [requesters])
   const departmentLabels = useMemo(() => new Map(departments.map((d) => [d.value, d.label])), [departments])
@@ -273,12 +274,13 @@ export function DemandImportReviewDialog({
         </TableCell>
         <TableCell className={fields.clientId ? INVALID_CELL_CLASS : undefined} title={fields.clientId}>
           <div className="flex items-center gap-1">
-            <Combobox
-              items={clients}
+            <ClientSelect
+              searchable
+              clients={clients}
               value={row.clientId}
               onValueChange={(v) => updateRow(row.rowNumber, { clientId: v })}
               placeholder={row.clientHint || "Selecione..."}
-              aria-invalid={!!fields.clientId}
+              invalid={!!fields.clientId}
               className="flex-1 min-w-0"
             />
             {renderFillDownButton("clientId", row)}
@@ -572,12 +574,12 @@ export function DemandImportReviewDialog({
               </Table>
             </div>
           </DialogBody>
-          <DialogFooter className="items-center sm:justify-between">
-            <p className="text-sm text-muted-foreground flex items-center gap-1.5">
+          <DialogFooter className="items-center md:justify-between">
+            <p className="col-span-2 flex items-center gap-1.5 text-sm text-muted-foreground">
               {hasBlockingErrors && <AlertTriangle className="h-4 w-4 text-amber-500" />}
               {readyCount} de {rows.length} linha(s) prontas para importar
             </p>
-            <div className="flex gap-2">
+            <div className="col-span-2 grid grid-cols-2 gap-2 md:flex">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancelar
               </Button>

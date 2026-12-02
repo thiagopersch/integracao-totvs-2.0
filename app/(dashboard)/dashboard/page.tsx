@@ -27,6 +27,8 @@ async function DashboardData({ searchParams }: { searchParams: Promise<Record<st
   const canSeeProjects = hasPermission(permissions, "projects", "read")
   // Analysts' hours/billing breakdown only for who can see the Analistas module.
   const canSeeAnalystsDashboard = hasPermission(permissions, "analysts", "read")
+  // Money view (revenue, cost, expenses, ROI) only for who can read analysts, contracts and expenses.
+  const canSeeFinance = canSeeAnalystsDashboard && hasPermission(permissions, "contracts", "read") && hasPermission(permissions, "expenses", "read")
 
   const [
     {
@@ -76,6 +78,10 @@ async function DashboardData({ searchParams }: { searchParams: Promise<Record<st
       contractsUsageMonthLabel={contractsUsageMonthLabel}
       analystsUsage={canSeeAnalystsDashboard ? analystsUsage : []}
       canSeeAnalystsDashboard={canSeeAnalystsDashboard}
+      canSeeFinance={canSeeFinance}
+      canSeeSoapInsights={hasPermission(permissions, "soap", "history")}
+      canSeeBackupInsights={hasPermission(permissions, "backups", "read")}
+      canSeeIntegrationApi={hasPermission(permissions, "integrations", "execute")}
       period={period}
       years={periodOptions.years}
       monthsByYear={periodOptions.monthsByYear}

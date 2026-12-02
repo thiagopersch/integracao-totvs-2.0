@@ -23,6 +23,7 @@ import {
   AI_TIMEOUT_MIN_SECONDS,
   type AiProviderId,
 } from "@/lib/ai/types"
+import { ActionBar } from "@/components/shared/action-bar"
 
 interface AiSettingsClientProps {
   initialSettings: {
@@ -80,7 +81,7 @@ export function AiSettingsClient({ initialSettings }: AiSettingsClientProps) {
   return (
     <div className="space-y-4 p-4 md:p-6">
       <div>
-        <h1 className="flex items-center gap-2 text-2xl font-bold">
+        <h1 className="flex items-center gap-2 text-xl md:text-2xl font-bold">
           <Sparkles className="h-5 w-5" /> Assistente IA
         </h1>
         <p className="text-sm text-muted-foreground">
@@ -171,7 +172,7 @@ export function AiSettingsClient({ initialSettings }: AiSettingsClientProps) {
               <Label htmlFor="ai-enabled">Assistente ativo</Label>
             </div>
 
-            <div className="flex gap-2">
+            <ActionBar>
               <Button type="submit" disabled={saving}>
                 {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Salvar
@@ -180,7 +181,7 @@ export function AiSettingsClient({ initialSettings }: AiSettingsClientProps) {
                 {testing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlugZap className="mr-2 h-4 w-4" />}
                 Testar conexão
               </Button>
-            </div>
+            </ActionBar>
           </form>
         </CardContent>
       </Card>

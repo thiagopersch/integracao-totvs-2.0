@@ -37,7 +37,6 @@ export function DemandImportForm({ clients, analysts, requesters, departments, d
   const [parsedRows, setParsedRows] = useState<ParsedDemandRow[]>([])
   const [fileName, setFileName] = useState("")
 
-  const clientItems = toItems(clients)
   const analystItems = toItems(analysts)
   const requesterItems = toItems(requesters)
   const departmentItems = toItems(departments)
@@ -100,7 +99,7 @@ export function DemandImportForm({ clients, analysts, requesters, departments, d
         onOpenChange={setReviewOpen}
         fileName={fileName}
         parsedRows={parsedRows}
-        clients={clientItems}
+        clients={clients}
         analysts={analystItems}
         requesters={requesterItems}
         departments={departmentItems}

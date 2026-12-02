@@ -64,7 +64,7 @@ export function BlockPalette({ onAdd }: { onAdd: (type: PaletteBlockType) => voi
   return (
     <div className="space-y-2">
       <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Elementos</p>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7 xl:grid-cols-1">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-4 lg:grid-cols-7 xl:grid-cols-1">
         {PALETTE_ITEMS.map((item) => (
           <PaletteItem key={item.type} type={item.type} onAdd={onAdd} />
         ))}

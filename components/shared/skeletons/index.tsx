@@ -28,7 +28,7 @@ export function FormSkeleton({ fields = 6, className }: { fields?: number; class
 /** Grid of cards (dashboards, catalogs). */
 export function CardGridSkeleton({ cards = 6, className }: { cards?: number; className?: string }) {
   return (
-    <div className={cn("grid gap-4 sm:grid-cols-2 xl:grid-cols-3", className)}>
+    <div className={cn("grid gap-4 md:grid-cols-2 xl:grid-cols-3", className)}>
       {Array.from({ length: cards }).map((_, i) => (
         <div key={i} className="space-y-3 surface p-4">
           <Skeleton className="h-5 w-2/3" />
@@ -53,7 +53,7 @@ export function ChartSkeleton({ className, height = 260 }: { className?: string;
 /** KPI row. */
 export function StatCardsSkeleton({ count = 4, className }: { count?: number; className?: string }) {
   return (
-    <div className={cn("grid gap-4 sm:grid-cols-2 lg:grid-cols-4", className)}>
+    <div className={cn("grid gap-4 md:grid-cols-2 lg:grid-cols-4", className)}>
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="space-y-2 surface p-4">
           <Skeleton className="h-4 w-24" />

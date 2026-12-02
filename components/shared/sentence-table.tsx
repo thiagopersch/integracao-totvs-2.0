@@ -209,7 +209,7 @@ export function SentenceTable({ data, meta, categories }: SentenceTableProps) {
             />
             <Label htmlFor="status">Sentença ativa</Label>
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <Field>
               <FieldLabel htmlFor="sentenceCategoryId">Categoria</FieldLabel>
               <Select
@@ -239,7 +239,7 @@ export function SentenceTable({ data, meta, categories }: SentenceTableProps) {
               <FieldError errors={[form.formState.errors.codSystem]} />
             </Field>
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="code">Código</FieldLabel>
               <Input id="code" className="w-full" maxLength={16} {...form.register("code")} placeholder="Código único" aria-invalid={!!form.formState.errors.code} />
@@ -265,8 +265,8 @@ export function SentenceTable({ data, meta, categories }: SentenceTableProps) {
           </Field>
         </DialogBody>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={handleCancel} disabled={loading} className="w-full sm:w-auto">Cancelar</Button>
-          <Button type="submit" disabled={loading} className="w-full sm:w-auto">
+          <Button type="button" variant="outline" onClick={handleCancel} disabled={loading} className="w-full md:w-auto">Cancelar</Button>
+          <Button type="submit" disabled={loading} className="w-full md:w-auto">
             {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
             Salvar
           </Button>

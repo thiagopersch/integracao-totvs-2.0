@@ -85,7 +85,7 @@ function ContractValuesSummary({ contracts, totals }: Pick<AnalystUsageRow, "con
               {row.label}
               <span className="whitespace-nowrap text-base font-semibold tabular-nums">{formatCurrency(row.values.valueTotal)}</span>
             </div>
-            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 border-t pt-3">
+            <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-3 border-t pt-3 md:grid-cols-2">
               {VALUE_COLUMNS.map((column) => (
                 <div key={column.key}>
                   <dt className="text-xs text-muted-foreground">{column.label}</dt>

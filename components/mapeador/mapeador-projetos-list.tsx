@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { ClientSelect } from "@/components/shared/client-select"
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import {
   Dialog,
@@ -179,7 +180,7 @@ export function MapeadorProjetosList({ initialProjetos, templates, clientes }: M
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Mapeador de Experiências</h1>
+        <h1 className="text-xl md:text-2xl font-bold">Mapeador de Experiências</h1>
         <p className="text-sm text-muted-foreground">Mapeie as etapas, campos e o fluxo de fichas de inscrição e matrícula.</p>
       </div>
 
@@ -226,23 +227,7 @@ export function MapeadorProjetosList({ initialProjetos, templates, clientes }: M
         >
           <Field>
             <FieldLabel>Cliente</FieldLabel>
-            <Select
-              items={[{ value: "all", label: "Todos" }, ...clientes.map((c) => ({ value: c.id, label: c.name }))]}
-              value={clienteFilter || "all"}
-              onValueChange={(v) => setClienteFilter(v === "all" ? "" : (v as string))}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Todos" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos</SelectItem>
-                {clientes.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <ClientSelect clients={clientes} value={clienteFilter} onValueChange={setClienteFilter} emptyLabel="Todos" />
           </Field>
           <Field>
             <FieldLabel>Forma de ingresso</FieldLabel>
@@ -273,7 +258,7 @@ export function MapeadorProjetosList({ initialProjetos, templates, clientes }: M
             <DialogTitle>Novo projeto</DialogTitle>
             <DialogDescription>Como você quer começar este mapeamento?</DialogDescription>
           </DialogHeader>
-          <DialogBody className="grid gap-4 sm:grid-cols-2">
+          <DialogBody className="grid gap-4 md:grid-cols-2">
             <Card
               role="button"
               tabIndex={0}
@@ -349,23 +334,7 @@ export function MapeadorProjetosList({ initialProjetos, templates, clientes }: M
           <DialogBody className="space-y-4">
             <Field>
               <FieldLabel>Cliente (opcional)</FieldLabel>
-              <Select
-                items={[{ value: "none", label: "Nenhum cliente" }, ...clientes.map((c) => ({ value: c.id, label: c.name }))]}
-                value={dialogClienteId ?? "none"}
-                onValueChange={(v) => setDialogClienteId(v === "none" ? null : (v as string))}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Nenhum cliente" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Nenhum cliente</SelectItem>
-                  {clientes.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <ClientSelect searchable clients={clientes} value={dialogClienteId ?? ""} onValueChange={(v) => setDialogClienteId(v || null)} emptyLabel="Nenhum cliente" />
             </Field>
             <div className="space-y-2">
               {rubeusTemplates.map((template) => (
@@ -457,23 +426,7 @@ export function MapeadorProjetosList({ initialProjetos, templates, clientes }: M
             </Field>
             <Field>
               <FieldLabel>Cliente (opcional)</FieldLabel>
-              <Select
-                items={[{ value: "none", label: "Nenhum cliente" }, ...clientes.map((c) => ({ value: c.id, label: c.name }))]}
-                value={dialogClienteId ?? "none"}
-                onValueChange={(v) => setDialogClienteId(v === "none" ? null : (v as string))}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Nenhum cliente" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Nenhum cliente</SelectItem>
-                  {clientes.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <ClientSelect searchable clients={clientes} value={dialogClienteId ?? ""} onValueChange={(v) => setDialogClienteId(v || null)} emptyLabel="Nenhum cliente" />
             </Field>
           </DialogBody>
           <DialogFooter>
@@ -500,7 +453,7 @@ export function MapeadorProjetosList({ initialProjetos, templates, clientes }: M
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filteredProjetos.map((projeto) => (
             <Card key={projeto.id} className="group relative cursor-pointer transition-shadow hover:shadow-md" onClick={() => router.push(`/operations/projects/mapper/${projeto.id}`)}>
               <CardHeader>

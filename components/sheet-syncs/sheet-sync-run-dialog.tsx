@@ -65,7 +65,7 @@ export function SheetSyncRunDialog({ sync, years, open, onOpenChange, onFinished
           <DialogDescription>{sync.name}</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2">
             <Field>
               <FieldLabel>Mês de referência</FieldLabel>
               <Select

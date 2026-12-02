@@ -9,6 +9,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { MultiSelect } from "@/components/ui/multi-select"
+import { ClientMultiSelect } from "@/components/shared/client-select"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { TimePicker } from "@/components/ui/time-picker"
@@ -16,7 +17,7 @@ import { createSheetSync, updateSheetSync } from "@/actions/demand-sheet-syncs"
 import { testGoogleSheetAccess } from "@/actions/integrations/google-settings"
 import { REPORT_PERIOD_LABELS, SHEET_SYNC_PERIODS } from "@/lib/report-period"
 import { DEFAULT_REPORT_TIME, REPORT_SCHEDULES } from "@/lib/report-schedule"
-import { SCHEDULE_LABELS, type GoogleAccount, type SelectItemOption, type SheetSyncRow } from "./shared"
+import { SCHEDULE_LABELS, type ClientOption, type GoogleAccount, type SelectItemOption, type SheetSyncRow } from "./shared"
 
 interface FormState {
   name: string
@@ -71,7 +72,7 @@ interface Props {
   onOpenChange: (open: boolean) => void
   /** Record being edited; absent when creating. The parent remounts the dialog (`key`) per record. */
   sync?: SheetSyncRow
-  clients: SelectItemOption[]
+  clients: ClientOption[]
   analysts: SelectItemOption[]
   google: GoogleAccount | null
   onSaved: () => void
@@ -83,7 +84,6 @@ export function SheetSyncFormDialog({ open, onOpenChange, sync, clients, analyst
   const [testing, setTesting] = useState(false)
 
   const patch = (p: Partial<FormState>) => setForm((f) => ({ ...f, ...p }))
-  const clientItems = clients.map((c) => ({ value: c.id, label: c.name }))
   const analystItems = analysts.map((a) => ({ value: a.id, label: a.name }))
 
   async function handleTest() {
@@ -154,12 +154,11 @@ export function SheetSyncFormDialog({ open, onOpenChange, sync, clients, analyst
           <div className="grid gap-4 md:grid-cols-2">
             <Field>
               <FieldLabel>Clientes</FieldLabel>
-              <MultiSelect
-                items={clientItems}
+              <ClientMultiSelect
+                clients={clients}
                 value={form.clientIds}
                 onValueChange={(clientIds) => patch({ clientIds })}
                 placeholder="Todos os clientes com demandas no período"
-                searchPlaceholder="Buscar cliente..."
               />
               <FieldDescription>
                 Demandas destes clientes na aba do mês.

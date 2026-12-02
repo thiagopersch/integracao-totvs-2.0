@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { ClientSelect } from "@/components/shared/client-select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   DropdownMenu,
@@ -196,7 +196,7 @@ export function MapeadorClient({ initialProjeto, clientes }: MapeadorClientProps
             <Input
               value={projeto.nome}
               onChange={(e) => setNome(e.target.value)}
-              className="w-full border-none text-lg font-bold shadow-none focus-visible:ring-1 sm:w-56"
+              className="w-full border-none text-lg font-bold shadow-none focus-visible:ring-1 md:w-56"
             />
             <TabsList>
               <TabsTrigger value="mapeamento">Mapeamento</TabsTrigger>
@@ -299,22 +299,7 @@ export function MapeadorClient({ initialProjeto, clientes }: MapeadorClientProps
                   <DialogTitle>Selecione o cliente</DialogTitle>
                 </DialogHeader>
                 <DialogBody>
-                  <Select
-                    items={clientes.map((c) => ({ value: c.id, label: c.name }))}
-                    value={finalizarClienteId}
-                    onValueChange={(v) => setFinalizarClienteId(v as string)}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Selecione um cliente" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {clientes.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <ClientSelect searchable clients={clientes} value={finalizarClienteId ?? ""} onValueChange={setFinalizarClienteId} />
                 </DialogBody>
                 <DialogFooter>
                   <Button variant="outline" onClick={() => setFinalizarStep("pergunta")} disabled={savingFinalizar}>

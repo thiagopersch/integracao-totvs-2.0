@@ -5,6 +5,8 @@ import { DocOptionsPanel, docOptionsSummary } from "@/components/ps-docs/doc-opt
 import { PortalOverviewPreview } from "@/components/ps-docs/portal-overview-preview"
 import { ProcessDocResult } from "@/components/ps-docs/process-doc-result"
 import { PortalProcessesCard, PortalProcessesExport, portalRunSettled, settledProcessDocs } from "@/components/ps-docs/portal-processes-card"
+import { PortalSelect, useFormPortals } from "@/components/ps-docs/portal-select"
+import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
 import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
 import { useFormCookie } from "@/components/rubeus-session/use-form-cookie"
 import { useRubeusHistory } from "@/components/rubeus-history/use-rubeus-history"
@@ -49,6 +51,7 @@ function PsDocsPage() {
     control,
     handleSubmit,
     setValue,
+    getValues,
     formState: { errors, isValid },
   } = useForm<PsDocsFormInput>({
     mode: "onChange",
@@ -66,6 +69,7 @@ function PsDocsPage() {
   const idPsValue = useWatch({ control, name: "idPs" })
   const idPortalValue = useWatch({ control, name: "idPortal" })
   const [cookie, setCookie] = useFormCookie(setValue)
+  const portalPicker = useFormPortals(cookie, getValues, setValue)
   const leaveSignal = useLeaveSignal()
   const [style, setStyle] = useState<StyleConfig>(DEFAULT_STYLE)
   // "Conteúdo da documentação": the detail flags only affect rendering (preview + exports), so they
@@ -346,6 +350,7 @@ function PsDocsPage() {
               history={history}
               cookie={cookie}
               onCookieChange={setCookie}
+              onClientSwitch={portalPicker.forgetClient}
               onLinkCrm={(link) => setValue("crmDomain", link, { shouldValidate: true })}
               disabled={loading || portalSubmitting || generating}
             />
@@ -400,14 +405,16 @@ function PsDocsPage() {
               ) : (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                   <Field>
-                    <FieldLabel htmlFor="idPortal">ID do portal no I&M</FieldLabel>
-                    <Input
+                    <FieldLabel htmlFor="idPortal">Portal no I&M</FieldLabel>
+                    <PortalSelect
                       id="idPortal"
-                      inputMode="numeric"
-                      {...register("idPortal")}
-                      placeholder="Ex: 3734"
-                      aria-invalid={!!errors.idPortal}
+                      portals={portalPicker.portals}
+                      loading={portalPicker.loading}
+                      value={idPortalValue}
+                      onChange={portalPicker.select}
+                      invalid={!!errors.idPortal}
                     />
+                    <LoadPortalsButton onClick={() => void portalPicker.load()} loading={portalPicker.loading} disabled={!portalPicker.cookieReady} count={portalPicker.portals?.length} />
                     <FieldError errors={[errors.idPortal]} />
                   </Field>
                   <Field>

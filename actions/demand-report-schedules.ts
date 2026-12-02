@@ -23,7 +23,7 @@ export async function getReportSchedulesPageData() {
     prisma.client.findMany({
       where: { organizationId: ctx.organizationId, deletedAt: null, id: { in: ctx.allowedClientIds } },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, email: true },
+      select: { id: true, name: true, email: true, color: true },
     }),
   ]);
   return { schedules, templates, clients };

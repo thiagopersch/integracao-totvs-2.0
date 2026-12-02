@@ -12,6 +12,8 @@ function parseContractForm(formData: FormData) {
   return {
     clientId: formData.get("clientId") as string,
     contractedHours: formData.get("contractedHours") ? Number(formData.get("contractedHours")) : undefined,
+    // Empty = no revenue value (clears it on update).
+    monthlyValue: formData.get("monthlyValue") ? Number(formData.get("monthlyValue")) : null,
     startDate: formData.get("startDate") as string,
     endDate: (formData.get("endDate") as string) ?? "",
     status: (formData.get("status") as string) || "ACTIVE",

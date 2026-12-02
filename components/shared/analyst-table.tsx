@@ -63,6 +63,7 @@ const ANALYST_FIELD_TAB: Record<string, AnalystTab> = {
   team: "funcao",
   hourlyRate: "funcao",
   excessHourlyRate: "funcao",
+  taxRate: "funcao",
   level: "funcao",
   color: "visual",
 }
@@ -108,6 +109,7 @@ export function AnalystTable({ data, meta }: AnalystTableProps) {
           role: editDialog.entity.role || "",
           hourlyRate: editDialog.entity.hourlyRate ?? 0,
           excessHourlyRate: editDialog.entity.excessHourlyRate ?? 0,
+          taxRate: editDialog.entity.taxRate ?? undefined,
           team: editDialog.entity.team || "",
           color: editDialog.entity.color,
           level: editDialog.entity.level,
@@ -120,6 +122,7 @@ export function AnalystTable({ data, meta }: AnalystTableProps) {
           role: "",
           hourlyRate: 0,
           excessHourlyRate: 0,
+          taxRate: undefined,
           team: "",
           color: newColor,
           level: 1,
@@ -250,7 +253,7 @@ export function AnalystTable({ data, meta }: AnalystTableProps) {
                 <Input id="name" {...form.register("name")} placeholder="Nome do analista" aria-invalid={!!form.formState.errors.name} />
                 <FieldError errors={[form.formState.errors.name]} />
               </Field>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor="email">E-mail</FieldLabel>
                   <Input id="email" type="email" {...form.register("email")} placeholder="email@exemplo.com" aria-invalid={!!form.formState.errors.email} />
@@ -276,7 +279,7 @@ export function AnalystTable({ data, meta }: AnalystTableProps) {
               </div>
             </TabsContent>
             <TabsContent value="funcao" className="mt-4 space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor="role">Cargo</FieldLabel>
                   <Input id="role" {...form.register("role")} placeholder="Ex: Analista" />
@@ -286,7 +289,7 @@ export function AnalystTable({ data, meta }: AnalystTableProps) {
                   <Input id="team" {...form.register("team")} placeholder="Ex: Suporte" />
                 </Field>
               </div>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor="hourlyRate">Valor/hora</FieldLabel>
                   <Controller
@@ -328,6 +331,32 @@ export function AnalystTable({ data, meta }: AnalystTableProps) {
                     )}
                   />
                   <FieldError errors={[form.formState.errors.excessHourlyRate]} />
+                </Field>
+                <Field>
+                  <FieldLabel
+                    htmlFor="taxRate"
+                    hint="Percentual de imposto (ex.: imposto de renda) que o analista paga ao governo sobre o valor bruto recebido. O dashboard financeiro usa para calcular o líquido."
+                  >
+                    Alíquota de desconto (%)
+                  </FieldLabel>
+                  <Controller
+                    control={form.control}
+                    name="taxRate"
+                    render={({ field }) => (
+                      <Input
+                        id="taxRate"
+                        inputMode="decimal"
+                        value={field.value == null ? "" : formatDecimal(String(Math.round(field.value * 100)))}
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/\D/g, "")
+                          field.onChange(digits ? Math.min(100, Number(digits) / 100) : undefined)
+                        }}
+                        placeholder="0,00"
+                        aria-invalid={!!form.formState.errors.taxRate}
+                      />
+                    )}
+                  />
+                  <FieldError errors={[form.formState.errors.taxRate]} />
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="level">Nível</FieldLabel>

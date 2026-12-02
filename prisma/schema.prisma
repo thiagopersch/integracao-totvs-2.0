@@ -189,6 +189,7 @@ model Organization {
   projectTimeEntries     ProjectTimeEntry[]
   customFieldDefinitions CustomFieldDefinition[]
   projectTaskDueAlerts   ProjectTaskDueAlert[]
+  expenses               Expense[]
 
   integrationSettings IntegrationSettings[]
 
@@ -360,6 +361,7 @@ model Client {
   departmentClients DepartmentClient[]
   rubeusGenerations RubeusGeneration[]
   rubeusLogs        RubeusLog[]
+  expenses          Expense[]
 
   @@unique([organizationId, linkCrm])
   @@map("clients")
@@ -512,6 +514,7 @@ model BackupRun {
   backups      Backup[]
 
   @@index([filterId, startedAt])
+  @@index([organizationId, startedAt])
   @@index([executedByUserId])
   @@map("backup_runs")
 }
@@ -693,6 +696,10 @@ model SoapLog {
   duration       Int?
   error          String?
   context        Json?
+  /// Cliente/TBC da chamada e classe do erro (lib/error-kind.ts) — sem FK, para sobreviver à exclusão.
+  clientId       String?     @map("client_id")
+  tbcId          String?     @map("tbc_id")
+  errorKind      String?     @map("error_kind")
   favorite       Boolean     @default(false)
   createdAt      DateTime    @default(now()) @map("created_at")
 
@@ -704,7 +711,35 @@ model SoapLog {
   @@index([organizationId, createdAt])
   @@index([userId])
   @@index([organizationId, status, createdAt])
+  @@index([organizationId, clientId, createdAt])
   @@map("soap_logs")
+}
+
+/// Despesa operacional (infraestrutura, licenças, pessoal…) lançada por mês. Alimenta margem/ROI do
+/// dashboard financeiro; cliente/projeto são opcionais (despesa geral da empresa quando vazios).
+model Expense {
+  id             String    @id @default(uuid())
+  organizationId String    @map("organization_id")
+  category       String
+  description    String
+  amount         Float
+  /// "2026-12" — mesmo formato de periodKey() em lib/contract-usage.ts.
+  period         String
+  clientId       String?   @map("client_id")
+  projectId      String?   @map("project_id")
+  createdById    String?   @map("created_by_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  client       Client?      @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  project      Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, period])
+  @@index([clientId])
+  @@index([projectId])
+  @@map("expenses")
 }
 
 model EmailLog {
@@ -749,6 +784,7 @@ model ApiLog {
   user         User?        @relation(fields: [userId], references: [id])
 
   @@index([organizationId, createdAt])
+  @@index([organizationId, integration, createdAt])
   @@index([userId])
   @@map("api_logs")
 }
@@ -885,23 +921,25 @@ model UploadedFile {
 }
 
 model Analyst {
-  id             String    @id @default(uuid())
-  organizationId String    @map("organization_id")
-  userId         String?   @unique @map("user_id")
-  name           String
-  email          String?
-  phone          String?
-  role           String?
+  id               String    @id @default(uuid())
+  organizationId   String    @map("organization_id")
+  userId           String?   @unique @map("user_id")
+  name             String
+  email            String?
+  phone            String?
+  role             String?
   hourlyRate       Float?    @map("hourly_rate")
   excessHourlyRate Float?    @map("excess_hourly_rate")
-  status         Boolean   @default(true)
-  photo          String?
-  team           String?
-  color          String    @default("#6366f1")
-  level          Int       @default(1)
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
-  deletedAt      DateTime? @map("deleted_at")
+  /// Alíquota de desconto (imposto de renda etc.) em % sobre o bruto recebido — 0 a 100.
+  taxRate          Float?    @map("tax_rate")
+  status           Boolean   @default(true)
+  photo            String?
+  team             String?
+  color            String    @default("#6366f1")
+  level            Int       @default(1)
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  deletedAt        DateTime? @map("deleted_at")
 
   organization     Organization      @relation(fields: [organizationId], references: [id])
   user             User?             @relation(fields: [userId], references: [id])
@@ -916,6 +954,8 @@ model ClientContract {
   id              String         @id @default(uuid())
   clientId        String         @map("client_id")
   contractedHours Float          @map("contracted_hours")
+  /// Receita mensal do contrato em R$ (base de margem/ROI no dashboard).
+  monthlyValue    Float?         @map("monthly_value")
   startDate       DateTime       @map("start_date")
   endDate         DateTime?      @map("end_date")
   status          ContractStatus @default(ACTIVE)
@@ -1628,6 +1668,7 @@ model Project {
   stages       ProjectStage[]
   phases       ProjectPhase[]
   demands      Demand[]
+  expenses     Expense[]
 
   @@unique([organizationId, code])
   @@index([organizationId, deletedAt, status])
@@ -2103,6 +2144,7 @@ model RubeusGeneration {
   user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([clientId, tool, createdAt])
+  @@index([organizationId, clientId, createdAt])
   @@index([organizationId])
   @@map("rubeus_generations")
 }
@@ -2136,6 +2178,7 @@ model RubeusLog {
 
   @@unique([clientId, rubeusLogId])
   @@index([clientId, createdAtRubeus])
+  @@index([organizationId, clientId, createdAtRubeus])
   @@index([organizationId])
   @@map("rubeus_logs")
 }

@@ -66,7 +66,7 @@ export function DemandDeleteImpact({ ids }: { ids: string[] }) {
       </p>
       <dl className="max-h-72 space-y-2 overflow-y-auto rounded-xl border p-3 text-sm">
         {visibleGroups.map(([label, items]) => (
-          <div key={label} className="grid grid-cols-[8rem_1fr] items-start gap-2">
+          <div key={label} className="grid grid-cols-1 items-start gap-0.5 md:grid-cols-[8rem_1fr] md:gap-2">
             <dt className="pt-0.5 text-muted-foreground">{label}</dt>
             <dd className="flex flex-wrap gap-1">
               {items.map((item) => (
@@ -76,7 +76,7 @@ export function DemandDeleteImpact({ ids }: { ids: string[] }) {
           </div>
         ))}
         {visibleCounts.map(([label, count]) => (
-          <div key={label} className="grid grid-cols-[8rem_1fr] gap-2">
+          <div key={label} className="grid grid-cols-1 gap-0.5 md:grid-cols-[8rem_1fr] md:gap-2">
             <dt className="text-muted-foreground">{label}</dt>
             <dd>{count}</dd>
           </div>
