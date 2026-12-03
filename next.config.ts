@@ -88,6 +88,9 @@ const LEGACY_ROUTES: Array<[string, string]> = [
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  // <Link> prefetches one shared App Shell per route instead of each link's full render. No link here
+  // used the legacy `prefetch={true}`, so there was nothing to migrate.
+  partialPrefetching: true,
   // `next dev` prints every Server Action call with its arguments, and the Rubeus actions receive
   // the portal session cookie: nothing sensitive may reach the terminal.
   logging: {

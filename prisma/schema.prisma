@@ -653,6 +653,12 @@ enum DataSourceSyncStatus {
   ERROR
 }
 
+/// Where a data source's content comes from: downloaded from `link`, or pasted/uploaded by the user.
+enum DataSourceOrigin {
+  LINK
+  MANUAL
+}
+
 model DataSourceCategory {
   id             String    @id @default(uuid())
   organizationId String    @map("organization_id")
@@ -677,6 +683,7 @@ model DataSource {
   title           String
   link            String
   includeChildren Boolean              @default(true) @map("include_children")
+  origin          DataSourceOrigin     @default(LINK)
   status          Boolean              @default(true)
   syncStatus      DataSourceSyncStatus @default(PENDING) @map("sync_status")
   syncError       String?              @map("sync_error")

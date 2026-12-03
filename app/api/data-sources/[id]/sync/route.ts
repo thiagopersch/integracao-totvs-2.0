@@ -1,4 +1,4 @@
-import { updateTag } from "next/cache";
+import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { authorizeRoute } from "@/lib/api-auth";
 import { rateLimit } from "@/lib/rate-limiter";
@@ -29,9 +29,8 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     newData: { success: result.success, pageCount: result.pageCount, ...(result.error ? { error: result.error } : {}) },
     notify: false,
   });
-  updateTag("dataSources");
-  updateTag(`dataSource-${id}`);
-  updateTag("data-source-knowledge");
+  // Route handler: `updateTag` is Server Action only and throws here.
+  for (const tag of ["dataSources", `dataSource-${id}`, "data-source-knowledge"]) revalidateTag(tag, { expire: 0 });
 
   return NextResponse.json(result, { status: result.success ? 200 : 422 });
 }

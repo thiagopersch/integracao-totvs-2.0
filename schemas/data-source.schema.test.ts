@@ -9,6 +9,7 @@ describe("createDataSourceSchema", () => {
     const parsed = createDataSourceSchema.parse(valid);
     expect(parsed.status).toBe(true);
     expect(parsed.includeChildren).toBe(true);
+    expect(parsed.origin).toBe("LINK");
   });
 
   it("rejeita link que não é http(s)", () => {

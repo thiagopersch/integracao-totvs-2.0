@@ -19,6 +19,10 @@ export async function fetchDocPage(url: string): Promise<string> {
     if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET/i.test(message)) throw new Error("Não foi possível conectar ao site");
     throw new Error(message || "Falha ao baixar a página");
   }
+  // Bot protection (e.g. TDN behind Cloudflare). We don't disguise the client: the user provides the content.
+  if (response.status === 401 || response.status === 403) {
+    throw new Error(`O site bloqueou o download automático (HTTP ${response.status}). Edite a fonte, escolha “Colar ou enviar arquivo” e informe o conteúdo.`);
+  }
   if (response.status >= 400) throw new Error(`O site respondeu com erro HTTP ${response.status}`);
   const contentType = String(response.headers["content-type"] ?? "");
   if (!SUPPORTED_TYPES.test(contentType)) throw new Error("O link não é uma página HTML ou de texto");

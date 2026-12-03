@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { BaseRepository } from "@/repositories/base.repository";
 import type { SortParams } from "@/types/common";
 import { safeOrderBy } from "@/lib/sort";
+import { rebaseManualUrl } from "@/lib/data-sources/manual";
 import type { CreateDataSourceInput, UpdateDataSourceInput } from "@/schemas/data-source.schema";
 import type { DataSource } from "@/generated/prisma/client";
 
@@ -48,6 +49,13 @@ async function assertCategory(categoryId: string, organizationId: string) {
   if (!category) throw new Error("Categoria não encontrada");
 }
 
+async function rebasePages(dataSourceId: string, oldLink: string, newLink: string) {
+  const pages = await prisma.dataSourcePage.findMany({ where: { dataSourceId }, select: { id: true, url: true } });
+  for (const page of pages) {
+    await prisma.dataSourcePage.update({ where: { id: page.id }, data: { url: rebaseManualUrl(page.url, oldLink, newLink) } });
+  }
+}
+
 export const dataSourceService = {
   async list(params: Parameters<typeof dataSourceRepository.findAll>[0], organizationId: string) {
     return dataSourceRepository.findAll(params, organizationId);
@@ -71,10 +79,24 @@ export const dataSourceService = {
     const categoryId = input.categoryId ?? current.categoryId;
     if (input.link || input.categoryId) await assertUniqueLink(link, categoryId, organizationId, id);
 
-    // A new link or a different crawl scope makes the stored snapshot stale.
+    const origin = input.origin ?? current.origin;
+    const originChanged = origin !== current.origin;
+    const linkChanged = link !== current.link;
+
+    if (origin === "MANUAL") {
+      // Manual content doesn't depend on the link: keep it, just point the pages at the new address.
+      const entity = await dataSourceRepository.update(
+        id,
+        originChanged ? { ...input, syncStatus: current.pageCount > 0 ? "OK" : "PENDING", syncError: null } : input,
+        organizationId,
+      );
+      if (linkChanged) await rebasePages(id, current.link, link);
+      return entity;
+    }
+
+    // Back to downloading, a new link or a different crawl scope makes the stored snapshot stale.
     const stale =
-      (input.link !== undefined && input.link !== current.link) ||
-      (input.includeChildren !== undefined && input.includeChildren !== current.includeChildren);
+      originChanged || linkChanged || (input.includeChildren !== undefined && input.includeChildren !== current.includeChildren);
     return dataSourceRepository.update(id, stale ? { ...input, syncStatus: "PENDING", syncError: null } : input, organizationId);
   },
 

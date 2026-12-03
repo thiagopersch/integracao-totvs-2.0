@@ -1,14 +1,12 @@
-import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { fetchDocPage } from "@/lib/data-sources/fetch-docs";
 import { extractPage } from "@/lib/data-sources/extract";
 import { pickChildLinks } from "@/lib/data-sources/children";
+import { storeDataSourcePages } from "@/services/data-source-content.service";
 
 const DELAY_BETWEEN_PAGES_MS = 400;
-const MAX_CONTENT_CHARS = 200_000;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 
 export interface SyncResult {
   success: boolean;
@@ -26,6 +24,9 @@ export const dataSourceSyncService = {
   async sync(organizationId: string, id: string): Promise<SyncResult> {
     const source = await prisma.dataSource.findFirst({ where: { id, organizationId, deletedAt: null } });
     if (!source) return { success: false, pageCount: 0, warnings: [], error: "Fonte de dados não encontrada" };
+    if (source.origin === "MANUAL") {
+      return { success: false, pageCount: 0, warnings: [], error: "Esta fonte usa conteúdo manual. Edite-a para atualizar o conteúdo." };
+    }
 
     const warnings: string[] = [];
     try {
@@ -47,23 +48,7 @@ export const dataSourceSyncService = {
         }
       }
 
-      const now = new Date();
-      await prisma.$transaction(async (tx) => {
-        for (const page of pages) {
-          const content = page.text.slice(0, MAX_CONTENT_CHARS);
-          const data = { title: page.title.slice(0, 500), content, contentHash: hash(content), fetchedAt: now };
-          await tx.dataSourcePage.upsert({
-            where: { dataSourceId_url: { dataSourceId: id, url: page.url } },
-            create: { dataSourceId: id, url: page.url, ...data },
-            update: data,
-          });
-        }
-        await tx.dataSourcePage.deleteMany({ where: { dataSourceId: id, url: { notIn: pages.map((p) => p.url) } } });
-        await tx.dataSource.update({
-          where: { id },
-          data: { syncStatus: "OK", syncError: null, syncedAt: now, pageCount: pages.length },
-        });
-      });
+      await storeDataSourcePages(id, pages);
       return { success: true, pageCount: pages.length, warnings };
     } catch (error) {
       const message = (error as Error).message || "Falha ao sincronizar";

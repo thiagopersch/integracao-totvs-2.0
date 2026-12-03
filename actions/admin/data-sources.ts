@@ -6,15 +6,30 @@ import { auditService } from "@/services/audit.service";
 import { createDataSourceSchema, updateDataSourceSchema } from "@/schemas/data-source.schema";
 import { requirePermission } from "@/lib/rbac";
 import { formatBlockingReferences } from "@/lib/entity-relations";
+import { buildManualPages, type DocPage } from "@/lib/data-sources/manual";
+import { storeDataSourcePages } from "@/services/data-source-content.service";
 
 function readForm(formData: FormData) {
   return {
     categoryId: formData.get("categoryId") as string,
     title: formData.get("title") as string,
     link: formData.get("link") as string,
+    origin: (formData.get("origin") as string) || "LINK",
     includeChildren: formData.get("includeChildren") !== "false",
     status: formData.get("status") === "true",
   };
+}
+
+/** Pasted text and uploaded files of a manual source; [] keeps whatever is already stored. */
+async function readManualPages(formData: FormData, source: { origin: string; link: string; title: string }): Promise<DocPage[]> {
+  if (source.origin !== "MANUAL") return [];
+  const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+  return buildManualPages({
+    link: source.link,
+    title: source.title,
+    text: String(formData.get("manualText") ?? ""),
+    files: await Promise.all(files.map(async (f) => ({ name: f.name, size: f.size, content: await f.text() }))),
+  });
 }
 
 function invalidate(id?: string) {
@@ -32,8 +47,16 @@ export async function createDataSource(formData: FormData) {
   }
 
   try {
+    // Validated before anything is saved, so a bad file doesn't leave a half-created source.
+    const pages = await readManualPages(formData, parsed.data);
     const entity = await dataSourceService.create(parsed.data, organizationId);
-    await auditService.log({ action: "CREATE", entity: "DataSource", entityId: entity.id, newData: { title: entity.title, link: entity.link } });
+    if (pages.length) await storeDataSourcePages(entity.id, pages);
+    await auditService.log({
+      action: "CREATE",
+      entity: "DataSource",
+      entityId: entity.id,
+      newData: { title: entity.title, link: entity.link, origin: entity.origin, ...(pages.length ? { manualPages: pages.length } : {}) },
+    });
     invalidate();
     return { success: true, data: entity };
   } catch (error) {
@@ -50,13 +73,20 @@ export async function updateDataSource(id: string, formData: FormData) {
 
   try {
     const old = await dataSourceService.getById(id, organizationId);
+    if (!old) return { success: false, error: "Fonte de dados não encontrada" };
+    const pages = await readManualPages(formData, {
+      origin: parsed.data.origin ?? old.origin,
+      link: parsed.data.link ?? old.link,
+      title: parsed.data.title ?? old.title,
+    });
     const entity = await dataSourceService.update(id, parsed.data, organizationId);
+    if (pages.length) await storeDataSourcePages(id, pages);
     await auditService.log({
       action: "UPDATE",
       entity: "DataSource",
       entityId: id,
-      oldData: old ? { title: old.title, link: old.link } : undefined,
-      newData: { title: entity.title, link: entity.link },
+      oldData: { title: old.title, link: old.link, origin: old.origin },
+      newData: { title: entity.title, link: entity.link, origin: entity.origin, ...(pages.length ? { manualPages: pages.length } : {}) },
     });
     invalidate(id);
     return { success: true, data: entity };
