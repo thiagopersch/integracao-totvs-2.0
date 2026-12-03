@@ -22,6 +22,7 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
+import { TruncatedText } from "@/components/shared/truncated-text"
 import { useCrudTable } from "@/hooks/use-crud-table"
 import { useHasPermission } from "@/hooks/use-permissions"
 import { TABLE_DESCRIPTION_COLUMN, dictionaryKey, type DictionaryRow } from "@/lib/totvs-dictionary"
@@ -108,7 +109,7 @@ export function TotvsDictionaryTable({ data, meta, filters }: TotvsDictionaryTab
             <span className="font-mono text-sm">{row.original.column}</span>
           ),
       },
-      { accessorKey: "description", header: "Descrição", minSize: 300, cell: ({ row }) => <span className="whitespace-normal">{row.original.description || "—"}</span> },
+      { accessorKey: "description", header: "Descrição", minSize: 300, cell: ({ row }) => <TruncatedText text={row.original.description || "—"} className="max-w-[480px]" /> },
     ]
     if (canUpdate || canDelete) {
       cols.push({

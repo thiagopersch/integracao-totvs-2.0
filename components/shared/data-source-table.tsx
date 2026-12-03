@@ -217,7 +217,7 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
             href={row.original.link}
             target="_blank"
             rel="noopener noreferrer"
-            className="block w-full min-w-0 truncate text-primary underline-offset-2 hover:underline"
+            className="block w-full min-w-0 max-w-[480px] truncate text-primary underline-offset-2 hover:underline"
             title={row.original.link}
           >
             {row.original.link}
@@ -246,7 +246,7 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
                 </span>
               )}
               {source.syncStatus === "ERROR" && source.syncError && (
-                <span className="truncate text-xs text-destructive" title={source.syncError}>{source.syncError}</span>
+                <span className="max-w-[480px] truncate text-xs text-destructive" title={source.syncError}>{source.syncError}</span>
               )}
             </div>
           )

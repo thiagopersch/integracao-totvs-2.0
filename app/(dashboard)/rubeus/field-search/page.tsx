@@ -422,32 +422,28 @@ function PsFieldSearchPage() {
       {
         accessorKey: "componente",
         header: "Campo / componente",
-        cell: ({ row }) => (
-          <div className="min-w-40">
-            <div className="font-medium">
-              <span>
-                {row.original.componente}
-                {row.original.nomeComponente && componenteLabel(row.original) !== row.original.componente && (
-                  <span className="font-normal text-muted-foreground"> | {row.original.nomeComponente}</span>
-                )}
-              </span>
-            </div>
-            <div className="text-xs text-muted-foreground">
-              {row.original.categoria}
-              {row.original.fieldId ? ` · id ${row.original.fieldId}` : ""}
-            </div>
-            {row.original.caminho && <div className="text-xs text-muted-foreground">em {row.original.caminho}</div>}
-          </div>
-        ),
+        cell: ({ row }) => {
+          const hit = row.original
+          const details = [hit.categoria, hit.fieldId ? `id ${hit.fieldId}` : "", hit.caminho ? `em ${hit.caminho}` : ""].filter(Boolean).join(" · ")
+          return (
+            <span>
+              <span className="font-medium">{hit.componente}</span>
+              {hit.nomeComponente && componenteLabel(hit) !== hit.componente && (
+                <span className="text-muted-foreground"> | {hit.nomeComponente}</span>
+              )}
+              {details && <span className="text-xs text-muted-foreground"> · {details}</span>}
+            </span>
+          )
+        },
       },
       {
         accessorKey: "tipoUso",
         header: "Tipo de uso",
         cell: ({ row }) => (
-          <div className="min-w-40">
-            <div>{row.original.tipoUso}</div>
-            {row.original.detalheUso && <div className="text-xs text-muted-foreground whitespace-normal">{row.original.detalheUso}</div>}
-          </div>
+          <span>
+            {row.original.tipoUso}
+            {row.original.detalheUso && <span className="text-xs text-muted-foreground"> · {row.original.detalheUso}</span>}
+          </span>
         ),
       },
       {
@@ -467,6 +463,7 @@ function PsFieldSearchPage() {
       {
         id: "detalhes",
         header: () => <span className="sr-only">Detalhes</span>,
+        meta: { compact: true },
         cell: ({ row }) => {
           if (!row.original.componentId) return null
           const open = row.original.id === expandedId

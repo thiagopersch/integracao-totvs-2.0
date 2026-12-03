@@ -160,14 +160,14 @@ export function SheetSyncTable({ data, meta, clients, analysts, google, canManag
         meta: { minWidth: 160, exportValue: (row) => (row.clientIds.length ? clientNames(row.clientIds) : "Todos") },
         cell: ({ row }) => (
           <div className="min-w-0 py-1 text-xs">
-            <div className="truncate" title={clientNames(row.original.clientIds)}>
+            <div className="max-w-[480px] truncate" title={clientNames(row.original.clientIds)}>
               {describeClients(row.original.clientIds)}
             </div>
             <div className="truncate text-muted-foreground">
               Período: {isReportPeriodKind(row.original.period) ? REPORT_PERIOD_LABELS[row.original.period] : row.original.period}
             </div>
             {row.original.analystIds.length > 0 && (
-              <div className="truncate text-muted-foreground">
+              <div className="max-w-[480px] truncate text-muted-foreground">
                 Analistas: {row.original.analystIds.map((id) => analystName.get(id) ?? id).join(", ")}
               </div>
             )}
@@ -210,7 +210,7 @@ export function SheetSyncTable({ data, meta, clients, analysts, google, canManag
               <div>{formatDateTime(row.original.lastRunAt)}</div>
               {status && <Badge variant={status.variant}>{status.label}</Badge>}
               {row.original.lastRunStatus === "FAILED" && row.original.lastRunMessage && (
-                <div className="mt-1 line-clamp-2 whitespace-normal text-destructive">{row.original.lastRunMessage}</div>
+                <div className="mt-1 max-w-[480px] truncate text-destructive">{row.original.lastRunMessage}</div>
               )}
             </div>
           )

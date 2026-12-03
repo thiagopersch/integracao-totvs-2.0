@@ -145,7 +145,7 @@ export function DataserversTab({ tbc, model }: DataserversTabProps) {
         const { state } = row.original
         return "message" in state && state.message ? (
           <WithTooltip label={state.message}>
-            <span className="line-clamp-2 max-w-md text-xs text-muted-foreground">{state.message}</span>
+            <span className="block max-w-[480px] truncate text-xs text-muted-foreground">{state.message}</span>
           </WithTooltip>
         ) : null
       },

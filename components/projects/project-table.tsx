@@ -123,16 +123,16 @@ export function ProjectTable({ data, meta, options, defs }: ProjectTableProps) {
       {
         accessorKey: "name",
         header: "Projeto",
-        // The name wraps instead of being cut; narrower screens get a wider column so it stays readable.
+        // Narrower screens get a wider minimum so the name stays readable.
         meta: { flex: 2, minWidth: isMobile ? 320 : isNarrow ? 280 : 240 },
         cell: ({ row }) => (
           <Link
             href={`/operations/projects/${row.original.id}`}
-            className="flex items-start gap-2 py-1 font-medium leading-snug break-words whitespace-normal hover:underline"
+            className="flex items-center gap-2 py-1 font-medium hover:underline"
             onClick={(e) => e.stopPropagation()}
           >
-            <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: row.original.color }} />
-            <span className="min-w-0">{row.original.name}</span>
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: row.original.color }} />
+            <span>{row.original.name}</span>
           </Link>
         ),
       },

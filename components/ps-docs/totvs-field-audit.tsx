@@ -34,12 +34,6 @@ const STATUS_VARIANT: Record<TotvsAuditStatus, "success" | "secondary" | "destru
 
 const dash = (value?: string) => value || "—"
 
-/** Keeps the cell on one line at its natural width up to `max`; only text longer than that wraps
- *  to the next line, so no column grows past a standard width. */
-function Capped({ children, max = "max-w-xs", className }: { children: React.ReactNode; max?: string; className?: string }) {
-  return <div className={`w-max ${max} whitespace-normal break-words leading-snug ${className ?? ""}`}>{children}</div>
-}
-
 export interface TotvsFieldAuditState {
   rows: TotvsFieldAuditRow[]
   loading: boolean
@@ -203,20 +197,16 @@ export function TotvsFieldAuditResults({ audit }: { audit: TotvsFieldAuditState 
       {
         accessorKey: "nome",
         header: "Campo",
-        cell: ({ row }) => (
-          <Capped max="max-w-md" className="font-medium">
-            {row.original.nome}
-          </Capped>
-        ),
+        cell: ({ row }) => <span className="font-medium">{row.original.nome}</span>,
       },
-      { accessorKey: "tipo", header: "Tipo", cell: ({ row }) => <Capped>{row.original.tipo}</Capped> },
-      { accessorKey: "tabelaPs", header: "Tabela do PS", cell: ({ row }) => <Capped>{dash(row.original.tabelaPs)}</Capped> },
-      { accessorKey: "tabela", header: "Tabela TOTVS", cell: ({ row }) => <Capped>{dash(row.original.tabela)}</Capped> },
-      { accessorKey: "campo", header: "Campo TOTVS", cell: ({ row }) => <Capped>{dash(row.original.campo)}</Capped> },
+      { accessorKey: "tipo", header: "Tipo" },
+      { accessorKey: "tabelaPs", header: "Tabela do PS", cell: ({ row }) => dash(row.original.tabelaPs) },
+      { accessorKey: "tabela", header: "Tabela TOTVS", cell: ({ row }) => dash(row.original.tabela) },
+      { accessorKey: "campo", header: "Campo TOTVS", cell: ({ row }) => dash(row.original.campo) },
       {
         accessorKey: "nomeAlternativo",
         header: "Nome alternativo",
-        cell: ({ row }) => <Capped>{dash(row.original.nomeAlternativo)}</Capped>,
+        cell: ({ row }) => dash(row.original.nomeAlternativo),
       },
       {
         accessorKey: "status",
@@ -233,7 +223,7 @@ export function TotvsFieldAuditResults({ audit }: { audit: TotvsFieldAuditState 
             dash()
           ) : (
             <WithTooltip label={pendingMessage(row.original)}>
-              <div className="flex w-max max-w-xs flex-wrap gap-1">
+              <div className="flex gap-1">
                 {row.original.faltando.map((item) => (
                   <Badge key={item} variant="outline" className="font-normal">
                     {item}

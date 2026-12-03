@@ -508,7 +508,7 @@ export function CustomFieldDefinitionTable({ data, meta, orderLists }: CustomFie
         header: "Opções",
         cell: ({ row }) =>
           row.original.options?.length ? (
-            <div className="flex max-w-xs flex-wrap gap-1">
+            <div className="flex gap-1">
               {row.original.options.slice(0, 4).map((o) => (
                 <ColorBadge key={o.id} label={o.label} color={o.color || "#6b7280"} />
               ))}

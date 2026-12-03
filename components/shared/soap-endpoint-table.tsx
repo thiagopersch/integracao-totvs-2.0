@@ -194,6 +194,7 @@ export function SoapEndpointTable({ data, meta, filterOptions }: SoapEndpointTab
     {
       id: "expand",
       header: "",
+      meta: { compact: true },
       cell: ({ row }) => (
         <Button
           type="button"

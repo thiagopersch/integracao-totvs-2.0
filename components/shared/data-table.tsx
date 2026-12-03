@@ -1,7 +1,7 @@
 "use client"
 
 import type { ColumnDef } from "@tanstack/react-table"
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { usePathname } from "next/navigation"
 import {
   DataGrid,
@@ -43,7 +43,8 @@ import {
 
 /**
  * Optional per-column layout hints (TanStack `meta`), read by the DataGrid adapter below.
- * Columns default to `flex: 1, minWidth: 140`; the `actions` column to a fixed width.
+ * Cells never wrap: columns default to `minWidth: 140` and are auto-sized to their content (the
+ * table scrolls sideways when needed); columns with `width`, `actions` and `compact` ones keep a fixed width.
  */
 declare module "@tanstack/react-table" {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- must match TanStack's generic signature
@@ -52,6 +53,8 @@ declare module "@tanstack/react-table" {
     minWidth?: number
     flex?: number
     align?: "left" | "right" | "center"
+    /** Column that only holds an icon button (e.g. open/close a row): narrow, no sort, menu or export. */
+    compact?: boolean
     /** Plain value for columns that only render a cell (badges, links): used by CSV/Excel export and client search. */
     exportValue?: (row: TData) => unknown
   }
@@ -66,6 +69,17 @@ const INTERACTIVE_SELECTOR =
   "button, a, input, label, select, textarea, [role=checkbox], [role=menuitem], [role=menu], [data-no-row-click]"
 const DETAIL_SUFFIX = "::detail"
 const ACTIONS_CELL_CLASS = "data-table-actions-cell"
+const COMPACT_CELL_CLASS = "data-table-compact-cell"
+
+/** The expandable row renderer goes through context: it changes every render, and rebuilding the
+ *  grid columns for it would throw away the auto-sized widths. */
+const RenderExpandedContext = createContext<((row: unknown) => React.ReactNode) | undefined>(undefined)
+
+function ExpandedContent({ row }: { row: unknown }) {
+  const renderExpanded = useContext(RenderExpandedContext)
+  // Pinned to the visible width, so a table wider than the screen doesn't push the detail out of view.
+  return <div className="sticky left-2.5 w-[calc(100cqw-1.25rem)] py-2">{renderExpanded?.(row)}</div>
+}
 
 export interface BulkDeleteActionResult {
   success: boolean
@@ -450,33 +464,40 @@ export function DataTable<TData, TValue>({
   }, [selfManaged, expandable, baseRows, clientSort, getters, clientPagination])
 
   // ── Columns ─────────────────────────────────────────────────────────────────
+  // By value: callers pass these as new objects/arrays on every render.
+  const isExpandable = !!expandable
+  const sortableKey = sortableColumns?.join("|") ?? ""
   const gridColumns = useMemo<GridColDef<GridRow<TData>>[]>(() => {
     const visible = cols.filter((c) => columnId(c) !== "select")
     const detailSpan = visible.length
+    const serverSortable = new Set(sortableKey.split("|"))
     return visible.map((col, colIndex) => {
       const id = columnId(col)
       const isActions = id === "actions"
       const getter = getters.get(id)
       const meta = col.meta ?? {}
-      const sortable = isActions
-        ? false
-        : serverSort
-          ? !!sortableColumns?.includes(id)
-          : col.enableSorting !== false
+      const isCompact = !!meta.compact
+      const isButtonColumn = isActions || isCompact
+      const align = meta.align ?? (isActions ? "right" : isCompact ? "center" : "left")
+      const sortable = isButtonColumn ? false : serverSort ? serverSortable.has(id) : col.enableSorting !== false
       const def: GridColDef<GridRow<TData>> = {
         field: id || `col-${colIndex}`,
         headerName: typeof col.header === "string" ? col.header : "",
         sortable,
-        filterable: !isActions && !manual && !selfManaged,
-        hideable: !isActions,
-        disableColumnMenu: isActions,
-        ...(isActions ? { resizable: false } : {}),
-        disableExport: isActions,
-        align: meta.align ?? (isActions ? "right" : "left"),
-        headerAlign: meta.align ?? (isActions ? "right" : "left"),
+        filterable: !isButtonColumn && !manual && !selfManaged,
+        hideable: !isButtonColumn,
+        disableColumnMenu: isButtonColumn,
+        ...(isButtonColumn ? { resizable: false } : {}),
+        disableExport: isButtonColumn,
+        align,
+        headerAlign: align,
         // A normal last column (not pinned), so no other column ever scrolls under it.
         ...(isActions ? { cellClassName: ACTIONS_CELL_CLASS, headerClassName: ACTIONS_CELL_CLASS } : {}),
-        ...(isActions
+        ...(isCompact ? { cellClassName: COMPACT_CELL_CLASS, headerClassName: COMPACT_CELL_CLASS } : {}),
+        // `flex` marks the auto-sized columns (see the autosize effect below).
+        ...(isCompact
+          ? { width: meta.width ?? 56, minWidth: meta.minWidth ?? 56 }
+          : isActions
           ? { width: meta.width ?? 96, minWidth: meta.minWidth ?? 64 }
           : meta.width
             ? { width: meta.width, minWidth: meta.minWidth ?? 60 }
@@ -489,7 +510,7 @@ export function DataTable<TData, TValue>({
         colSpan: (_value, row) => (row.__detail ? (colIndex === 0 ? detailSpan : 1) : 1),
         renderCell: (params: GridRenderCellParams<GridRow<TData>>) => {
           const row = params.row
-          if (row.__detail) return colIndex === 0 && expandable ? <div className="w-full py-2">{expandable.renderExpanded(row.__original)}</div> : null
+          if (row.__detail) return colIndex === 0 && isExpandable ? <ExpandedContent row={row.__original} /> : null
           if (col.cell == null) return params.value == null ? "" : String(params.value)
           if (typeof col.cell !== "function") return col.cell
           // Minimal TanStack CellContext shim: callers read `row.original` / `row.getValue(key)`.
@@ -517,7 +538,7 @@ export function DataTable<TData, TValue>({
       }
       return def
     })
-  }, [cols, getters, serverSort, sortableColumns, manual, selfManaged, expandable])
+  }, [cols, getters, serverSort, sortableKey, manual, selfManaged, isExpandable])
 
   // ── Sorting / pagination models ─────────────────────────────────────────────
   // Memoized by value: a new array each render makes the grid publish `sortModelChange`, which
@@ -565,6 +586,65 @@ export function DataTable<TData, TValue>({
     },
     [serverSort, selfManaged, onSortChange, sort, sortIsColumn]
   )
+
+  // ── Column widths ───────────────────────────────────────────────────────────
+  // Cells don't wrap, so the columns are measured from what is on screen whenever that changes.
+  const autosizeFrame = useRef(0)
+  const measuredWidths = useRef(new Map<string, number>())
+  // A width dragged by the user stays until other rows are shown.
+  const userResized = useRef(false)
+  const busy = loading || refreshing
+
+  const rememberWidths = useCallback(() => {
+    for (const column of apiRef.current?.getAllColumns() ?? []) measuredWidths.current.set(column.field, column.computedWidth)
+  }, [apiRef])
+
+  // Rebuilt columns (e.g. a row was expanded) start over at their default width. Restoring in the
+  // same commit avoids a flash and keeps the horizontal scroll where it was.
+  useEffect(() => {
+    const api = apiRef.current
+    if (!api) return
+    const autoFields = new Set(gridColumns.filter((c) => c.flex != null).map((c) => c.field))
+    const restored = api.getAllColumns().flatMap((column) => {
+      const width = autoFields.has(column.field) ? measuredWidths.current.get(column.field) : undefined
+      return width ? [{ ...column, width, computedWidth: width, flex: 0 }] : []
+    })
+    if (restored.length > 0) api.updateColumns(restored)
+  }, [apiRef, gridColumns])
+
+  const autosize = useCallback(() => {
+    cancelAnimationFrame(autosizeFrame.current)
+    autosizeFrame.current = requestAnimationFrame(() => {
+      if (userResized.current) return
+      const fields = gridColumns.filter((c) => c.flex != null).map((c) => c.field)
+      void apiRef.current?.autosizeColumns({ columns: fields, includeHeaders: true, includeOutliers: true, expand: true }).then(rememberWidths)
+    })
+  }, [apiRef, gridColumns, rememberWidths])
+
+  useEffect(() => {
+    userResized.current = false
+  }, [data, paginationModel])
+
+  useEffect(() => {
+    if (!busy) autosize()
+    return () => cancelAnimationFrame(autosizeFrame.current)
+  }, [autosize, busy, data, paginationModel, clientSort])
+
+  useEffect(() => {
+    const api = apiRef.current
+    if (!api || busy) return
+    const unsubscribe = [
+      api.subscribeEvent("sortModelChange", autosize),
+      api.subscribeEvent("filterModelChange", autosize),
+      api.subscribeEvent("columnVisibilityModelChange", autosize),
+      api.subscribeEvent("debouncedResize", autosize),
+      api.subscribeEvent("columnResizeStop", () => {
+        userResized.current = true
+        rememberWidths()
+      }),
+    ]
+    return () => unsubscribe.forEach((off) => off())
+  }, [apiRef, autosize, busy, rememberWidths])
 
   // ── Search ──────────────────────────────────────────────────────────────────
   const handleSearch = useCallback(
@@ -717,6 +797,18 @@ export function DataTable<TData, TValue>({
           color: "text.secondary",
         },
         "& .MuiDataGrid-cell": { py: 1, display: "flex", alignItems: "center" },
+        // Auto row height makes the grid wrap cell text: keep every value on one line.
+        "& .MuiDataGrid-row--dynamicHeight > .MuiDataGrid-cell": { whiteSpace: "nowrap" },
+        // Gives the detail row the visible width (`cqw`), whatever the columns add up to.
+        "& .MuiDataGrid-virtualScroller": {
+          containerType: "inline-size",
+          scrollbarWidth: "none",
+          "&::-webkit-scrollbar": { display: "none" },
+        },
+        // The detail row does wrap; `clip` (not `hidden`) lets its content stick to the visible area.
+        "& .data-table-detail-row > .MuiDataGrid-cell": { whiteSpace: "normal", overflow: "clip" },
+        // The detail spans every column: it must not count when measuring the first one.
+        "&.MuiDataGrid-autosizing .data-table-detail-row > .MuiDataGrid-cell": { display: "none" },
         "& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within, & .MuiDataGrid-columnHeader:focus, & .MuiDataGrid-columnHeader:focus-within":
           { outline: "none" },
         "& .data-table-clickable-row": { cursor: "pointer" },
@@ -747,67 +839,69 @@ export function DataTable<TData, TValue>({
         }),
         // It's the last column and isn't resizable: its separator would stick out and add a few
         // pixels of horizontal scroll.
-        [`& .MuiDataGrid-columnHeader.${ACTIONS_CELL_CLASS} .MuiDataGrid-columnSeparator`]: { display: "none" },
+        [`& .MuiDataGrid-columnHeader.${ACTIONS_CELL_CLASS} .MuiDataGrid-columnSeparator, & .MuiDataGrid-columnHeader.${COMPACT_CELL_CLASS} .MuiDataGrid-columnSeparator`]:
+          { display: "none" },
         [`& .MuiDataGrid-row:hover .${ACTIONS_CELL_CLASS} button`]: { bgcolor: "action.hover" },
         "& .MuiTablePagination-actions .MuiIconButton-root": { width: 32, height: 32, borderRadius: "50%" },
         "& .MuiDataGrid-scrollbar, & .MuiDataGrid-scrollbarFiller": { display: "none" },
-        "& .MuiDataGrid-virtualScroller": { scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } },
       }}
     />
   )
 
   return (
-    <div className="space-y-4">
-      {selectable && selectedCount > 0 && (
-        <div className="flex flex-col gap-2 rounded-lg bg-destructive/8 px-4 py-2 md:flex-row md:items-center md:justify-between">
-          <span className="text-sm text-muted-foreground">{selectedCount} registro(s) selecionado(s)</span>
-          <div className="grid grid-cols-2 gap-2 max-md:*:w-full max-md:*:min-w-0 max-md:[&>:last-child:nth-child(odd)]:col-span-2 md:flex md:flex-row md:items-center">
-            {bulkActions?.(selectedRows, clearSelection)}
-            {bulkDelete && (
-              <Button type="button" variant="destructive" size="sm" onClick={() => setBulkDeleteOpen(true)}>
-                <Trash2 className="mr-2 h-4 w-4" /> Excluir selecionados
-              </Button>
-            )}
+    <RenderExpandedContext.Provider value={expandable?.renderExpanded as ((row: unknown) => React.ReactNode) | undefined}>
+      <div className="space-y-4">
+        {selectable && selectedCount > 0 && (
+          <div className="flex flex-col gap-2 rounded-lg bg-destructive/8 px-4 py-2 md:flex-row md:items-center md:justify-between">
+            <span className="text-sm text-muted-foreground">{selectedCount} registro(s) selecionado(s)</span>
+            <div className="grid grid-cols-2 gap-2 max-md:*:w-full max-md:*:min-w-0 max-md:[&>:last-child:nth-child(odd)]:col-span-2 md:flex md:flex-row md:items-center">
+              {bulkActions?.(selectedRows, clearSelection)}
+              {bulkDelete && (
+                <Button type="button" variant="destructive" size="sm" onClick={() => setBulkDeleteOpen(true)}>
+                  <Trash2 className="mr-2 h-4 w-4" /> Excluir selecionados
+                </Button>
+              )}
+            </div>
           </div>
+        )}
+        <div aria-busy={refreshing || loading || undefined} className="flex flex-col">
+          {rowContextMenu ? (
+            <ContextMenu
+              onOpenChange={(open, details) => {
+                if (open && !menuRowRef.current) details.cancel()
+                if (!open) {
+                  menuRowRef.current = null
+                  setMenuRow(null)
+                }
+              }}
+            >
+              <ContextMenuTrigger render={<div />}>{grid}</ContextMenuTrigger>
+              {menuRow && rowContextMenu(menuRow)}
+            </ContextMenu>
+          ) : (
+            grid
+          )}
         </div>
-      )}
-      <div aria-busy={refreshing || loading || undefined} className="flex flex-col">
-        {rowContextMenu ? (
-          <ContextMenu
-            onOpenChange={(open, details) => {
-              if (open && !menuRowRef.current) details.cancel()
-              if (!open) {
-                menuRowRef.current = null
-                setMenuRow(null)
-              }
-            }}
+        {footer}
+        {bulkDelete && (
+          <ConfirmDialog
+            open={bulkDeleteOpen}
+            onOpenChange={setBulkDeleteOpen}
+            title={bulkDelete.confirmTitle ?? "Excluir registros selecionados"}
+            description={
+              bulkDelete.confirmDescription?.(selectedCount) ??
+              `Tem certeza que deseja excluir ${selectedCount} registro(s) selecionado(s)? Registros vinculados a outros cadastros não serão excluídos.`
+            }
+            confirmLabel="Excluir"
+            loadingLabel="Excluindo..."
+            variant="destructive"
+            loading={bulkDeleting}
+            onConfirm={handleBulkDelete}
           >
-            <ContextMenuTrigger render={<div />}>{grid}</ContextMenuTrigger>
-            {menuRow && rowContextMenu(menuRow)}
-          </ContextMenu>
-        ) : (
-          grid
+            {bulkDeleteOpen && bulkDelete.confirmContent?.(selectedRows)}
+          </ConfirmDialog>
         )}
       </div>
-      {footer}
-      {bulkDelete && (
-        <ConfirmDialog
-          open={bulkDeleteOpen}
-          onOpenChange={setBulkDeleteOpen}
-          title={bulkDelete.confirmTitle ?? "Excluir registros selecionados"}
-          description={
-            bulkDelete.confirmDescription?.(selectedCount) ??
-            `Tem certeza que deseja excluir ${selectedCount} registro(s) selecionado(s)? Registros vinculados a outros cadastros não serão excluídos.`
-          }
-          confirmLabel="Excluir"
-          loadingLabel="Excluindo..."
-          variant="destructive"
-          loading={bulkDeleting}
-          onConfirm={handleBulkDelete}
-        >
-          {bulkDeleteOpen && bulkDelete.confirmContent?.(selectedRows)}
-        </ConfirmDialog>
-      )}
-    </div>
+    </RenderExpandedContext.Provider>
   )
 }
