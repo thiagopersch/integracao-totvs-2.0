@@ -5,7 +5,6 @@ import { BarChart } from "@mui/x-charts/BarChart";
 import { ChartsTooltipContainer, useAxesTooltip } from "@mui/x-charts/ChartsTooltip";
 import { LineChart } from "@mui/x-charts/LineChart";
 import { PieChart } from "@mui/x-charts/PieChart";
-import { shadeColor } from "@/lib/colors";
 import type { ChartKind, ChartSeries } from "./chart-types";
 import { useMediaQuery } from "@/hooks/use-media-query";
 
@@ -38,8 +37,8 @@ export interface MultiTypeChartProps {
   colorByIndex?: boolean;
   statusColorMap?: Record<string, string>;
   /** Field in `data` holding a per-row hex color (e.g. the client's registered color).
-   * Takes priority over `colorByIndex`/`series.color`; multi-series bars shade progressively
-   * darker per series index so comparisons stay tied to that row's identity color. */
+   * Takes priority over `colorByIndex`/`series.color` on single-series charts only: with several
+   * series each keeps its own color, so the bars match the legend. */
   colorKey?: string;
   /** Which series pie/donut encodes when there's more than one (ignored otherwise). */
   pieSeriesKey?: string;
@@ -54,6 +53,9 @@ export interface MultiTypeChartProps {
   area?: boolean;
   /** The values are fractions of a quantity (%, R$ cents…): keeps fractional ticks instead of whole numbers. */
   decimal?: boolean;
+  /** Single-series bars that can be negative: the axis includes zero, negatives are red and every
+   *  bar shows its value, so a -100% bar never reads as a positive one. */
+  signed?: boolean;
 }
 
 const TooltipDetailsContext = createContext<MultiTypeChartProps["tooltipDetails"]>(undefined);
@@ -131,6 +133,7 @@ export function MultiTypeChart({
   stacked = false,
   area = false,
   decimal = false,
+  signed = false,
 }: MultiTypeChartProps) {
   // Phones (< md, same cutoff as the rest of the app): compact axes, legend under the chart, taller pies.
   const narrow = useMediaQuery("(max-width: 767px)");
@@ -210,7 +213,11 @@ export function MultiTypeChart({
       tickLabelStyle: xTickStyle,
       tickLabelInterval: (_v: unknown, i: number) => i % tickEvery === 0,
     };
-    const valueAxis = decimal ? {} : { tickMinStep: 1 };
+    const values = signed ? data.map((entry) => Number(entry[series[0].key]) || 0) : [];
+    const valueAxis = {
+      ...(decimal ? {} : { tickMinStep: 1 }),
+      ...(signed ? { min: Math.min(0, ...values), max: Math.max(0, ...values) } : {}),
+    };
     return withDetails(
       <BarChart
         slots={tooltipSlots}
@@ -231,12 +238,15 @@ export function MultiTypeChart({
           color: s.color ?? CATEGORY_COLORS[si % CATEGORY_COLORS.length],
           valueFormatter: formatValue,
           ...(stacked ? { stack: "total" } : {}),
-          // Per-bar colors: a row's own color (shaded per series), the category palette, or a status map.
-          ...(series.length === 1 || colorKey
+          ...(signed ? { barLabel: (item: { value: number | null }) => formatValue(item.value) } : {}),
+          // Per-bar colors (a row's own color, the category palette or a status map) only with a single
+          // series: with several, each series keeps the color shown in the legend.
+          ...(series.length === 1
             ? {
                 colorGetter: ({ dataIndex }: { dataIndex: number }) => {
+                  if (signed) return (values[dataIndex] ?? 0) < 0 ? "var(--chart-critical)" : "var(--chart-good)";
                   const entry = data[dataIndex];
-                  const rowColor = colorKey && entry?.[colorKey] ? shadeColor(String(entry[colorKey]), si === 0 ? 0 : -18 * si) : undefined;
+                  const rowColor = colorKey && entry?.[colorKey] ? String(entry[colorKey]) : undefined;
                   return resolveColor(categories[dataIndex] ?? "", dataIndex, s.color, colorByIndex, statusColorMap, rowColor, s.fixedColor ? s.color : undefined);
                 },
               }

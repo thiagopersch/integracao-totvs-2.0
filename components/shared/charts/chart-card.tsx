@@ -38,6 +38,7 @@ export interface ChartCardProps {
   stacked?: boolean
   area?: boolean
   decimal?: boolean
+  signed?: boolean
 }
 
 export function ChartCard({
@@ -61,6 +62,7 @@ export function ChartCard({
   stacked,
   area,
   decimal,
+  signed,
 }: ChartCardProps) {
   return (
     <PendingRegion pending={pending} skeleton={<div className="h-full surface p-4"><ChartSkeleton height={height ?? 260} /></div>}>
@@ -93,6 +95,7 @@ export function ChartCard({
             stacked={stacked}
             area={area}
             decimal={decimal}
+            signed={signed}
           />
         </CardContent>
       </Card>
