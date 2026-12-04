@@ -10,7 +10,7 @@ import { ContractUsageBar } from "@/components/shared/contract-usage-bar"
 import { ProgressCell, StageBadge } from "@/components/projects/project-badges"
 import { formatHours, taskKey } from "@/lib/projects"
 import { PriorityDot } from "@/components/projects/workspace/task-card-bits"
-import { formatDateOnly } from "@/utils/format"
+import { formatDateOnly, formatNumber } from "@/utils/format"
 import { cn } from "@/lib/utils"
 import type { ProjectDashboardData, WorkspaceActions } from "@/components/projects/workspace/types"
 
@@ -180,16 +180,16 @@ export function ProjectDashboard({ data, projectCode, actions }: { data: Project
                     valueFormatter: (v: string, ctx: { location: string }) => (ctx.location === "tick" ? shortDate(v) : formatDateOnly(String(v))),
                   },
                 ]}
-                yAxis={[{ width: 48, valueFormatter: (v: number) => `${v}${data.burn.unit === "hours" ? "h" : ""}` }]}
+                yAxis={[{ width: 48, valueFormatter: (v: number) => `${formatNumber(v)}${data.burn.unit === "hours" ? "h" : ""}` }]}
                 series={
                   burnMode === "down"
                     ? [
-                        { id: "ideal", label: "Ideal", data: data.burn.points.map((p) => p.ideal ?? null), color: "var(--muted-foreground)", curve: "monotoneX", showMark: false, valueFormatter: (v) => (v == null ? "-" : fmtUnit(Number(v))) },
-                        { id: "remaining", label: `Restante (${unit.trim()})`, data: data.burn.points.map((p) => p.remaining ?? null), color: "var(--chart-2)", curve: "monotoneX", showMark: false, connectNulls: false, valueFormatter: (v) => (v == null ? "-" : fmtUnit(Number(v))) },
+                        { id: "ideal", label: "Ideal", data: data.burn.points.map((p) => p.ideal ?? null), color: "var(--muted-foreground)", curve: "linear", showMark: false, valueFormatter: (v) => (v == null ? "-" : fmtUnit(Number(v))) },
+                        { id: "remaining", label: `Restante (${unit.trim()})`, data: data.burn.points.map((p) => p.remaining ?? null), color: "var(--chart-2)", curve: "linear", showMark: false, connectNulls: false, valueFormatter: (v) => (v == null ? "-" : fmtUnit(Number(v))) },
                       ]
                     : [
                         { id: "scope", label: "Escopo total", data: data.burn.points.map((p) => p.scope ?? null), color: "var(--muted-foreground)", curve: "stepAfter", showMark: false, valueFormatter: (v) => (v == null ? "-" : fmtUnit(Number(v))) },
-                        { id: "completed", label: "Concluído", data: data.burn.points.map((p) => p.completed ?? null), color: "var(--chart-6)", curve: "monotoneX", showMark: false, valueFormatter: (v) => (v == null ? "-" : fmtUnit(Number(v))) },
+                        { id: "completed", label: "Concluído", data: data.burn.points.map((p) => p.completed ?? null), color: "var(--chart-6)", curve: "linear", showMark: false, valueFormatter: (v) => (v == null ? "-" : fmtUnit(Number(v))) },
                       ]
                 }
               />

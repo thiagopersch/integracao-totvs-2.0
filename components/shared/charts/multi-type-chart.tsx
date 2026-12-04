@@ -1,12 +1,14 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, useCallback, useContext, useState } from "react";
 import { BarChart } from "@mui/x-charts/BarChart";
 import { ChartsTooltipContainer, useAxesTooltip } from "@mui/x-charts/ChartsTooltip";
 import { LineChart } from "@mui/x-charts/LineChart";
 import { PieChart } from "@mui/x-charts/PieChart";
 import type { ChartKind, ChartSeries } from "./chart-types";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { categoryTicks, nameAxis, valueAxisWidth } from "@/lib/chart-axis";
+import { formatNumber } from "@/utils/format";
 
 /** Fixed categorical order (blue, orange, aqua, yellow, magenta, green, violet, red) — never reassigned by rank. */
 const CATEGORY_COLORS = [
@@ -128,7 +130,7 @@ export function MultiTypeChart({
   pieSeriesKey,
   emptyMessage = "Nenhum dado disponível",
   height = 260,
-  valueFormatter = (v) => String(v),
+  valueFormatter = formatNumber,
   tooltipDetails,
   stacked = false,
   area = false,
@@ -137,6 +139,15 @@ export function MultiTypeChart({
 }: MultiTypeChartProps) {
   // Phones (< md, same cutoff as the rest of the app): compact axes, legend under the chart, taller pies.
   const narrow = useMediaQuery("(max-width: 767px)");
+  // Labels are laid out from the chart's real width, not the screen's: two charts side by side are
+  // narrow on a wide screen too.
+  const [width, setWidth] = useState(0);
+  const measure = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   if (data.length === 0 || series.length === 0) {
     return (
       <div className="flex items-center justify-center text-sm text-muted-foreground" style={{ height }}>
@@ -148,17 +159,34 @@ export function MultiTypeChart({
   const categories = data.map((entry) => String(entry[nameKey]));
   const formatValue = (value: number | null) => (value == null ? "" : valueFormatter(Number(value)));
   const hideLegend = series.length <= 1;
-  // Long category lists on phones: slanted, smaller labels and only every n-th one.
-  const crowded = narrow && categories.length > 4;
-  const tickEvery = narrow ? Math.max(1, Math.ceil(categories.length / 6)) : 1;
-  const xTickStyle = crowded ? { angle: -35, textAnchor: "end" as const, fontSize: 11 } : undefined;
+  const longest = Math.max(0, ...categories.map((c) => c.length));
+  // Value axis: as wide as its largest formatted label, so numbers are never cut ("10,0…").
+  const totals = data.map((entry) => series.reduce((sum, s) => (stacked ? sum + (Number(entry[s.key]) || 0) : Math.max(sum, Math.abs(Number(entry[s.key]) || 0))), 0));
+  const largest = Math.max(0, ...totals);
+  const yWidth = valueAxisWidth([largest, -largest, Math.round(largest)].map((v) => valueFormatter(v)));
+  const labelChars = narrow ? 7 : 10;
+  const ticks = categoryTicks(categories.length, Math.min(longest, labelChars + 1), (width || 360) - yWidth - 24);
+  const categoryAxisProps = {
+    ...(ticks.slanted ? { height: 56, tickLabelStyle: { angle: -35, textAnchor: "end" as const, fontSize: 11 } } : {}),
+    tickLabelInterval: (_v: unknown, i: number) => i % ticks.every === 0,
+  };
+  // Only the axis is truncated: the tooltip always shows the full name.
+  const truncated = (max: number) => (v: string, ctx: { location: string }) => (ctx.location === "tick" ? truncateLabel(String(v), max) : String(v));
+  const valueAxisBase = {
+    ...(decimal ? {} : { tickMinStep: 1 }),
+    valueFormatter: (v: number) => valueFormatter(v),
+  };
   const legendProps = narrow
     ? { direction: "horizontal" as const, position: { vertical: "bottom" as const, horizontal: "center" as const }, sx: { fontSize: 11, color: "var(--muted-foreground)" } }
     : { sx: { fontSize: 12, color: "var(--muted-foreground)" } };
   const margin = { left: 8, right: narrow ? 8 : 16 };
 
   const tooltipSlots = tooltipDetails ? { tooltip: DetailedAxisTooltip } : undefined;
-  const withDetails = (chart: React.ReactElement) => <TooltipDetailsContext.Provider value={tooltipDetails}>{chart}</TooltipDetailsContext.Provider>;
+  const withDetails = (chart: React.ReactElement) => (
+    <div ref={measure} className="min-w-0">
+      <TooltipDetailsContext.Provider value={tooltipDetails}>{chart}</TooltipDetailsContext.Provider>
+    </div>
+  );
 
   if (kind === "line") {
     return withDetails(
@@ -170,17 +198,8 @@ export function MultiTypeChart({
         hideLegend={hideLegend}
         margin={margin}
         slotProps={{ legend: legendProps }}
-        xAxis={[
-          {
-            scaleType: "point",
-            data: categories,
-            valueFormatter: (v: string) => truncateLabel(String(v), narrow ? 7 : 10),
-            ...(crowded ? { height: 56 } : {}),
-            tickLabelStyle: xTickStyle,
-            tickLabelInterval: (_v: unknown, i: number) => i % tickEvery === 0,
-          },
-        ]}
-        yAxis={[decimal ? {} : { tickMinStep: 1 }]}
+        xAxis={[{ scaleType: "point", data: categories, valueFormatter: truncated(labelChars), ...categoryAxisProps }]}
+        yAxis={[{ ...valueAxisBase, width: yWidth }]}
         series={series.map((s, i) => ({
           id: s.key,
           label: s.name,
@@ -199,25 +218,20 @@ export function MultiTypeChart({
 
   if (kind === "bar-v" || kind === "bar-h") {
     const isHorizontal = kind === "bar-h";
+    const names = nameAxis(longest, width);
     const bandAxis = {
       scaleType: "band" as const,
       data: categories,
-      valueFormatter: (v: string, ctx: { location: string }) =>
-        ctx.location === "tick" ? truncateLabel(String(v), isHorizontal ? (narrow ? 10 : 16) : narrow ? 7 : 10) : String(v),
+      valueFormatter: truncated(isHorizontal ? names.maxChars : labelChars),
       categoryGapRatio: 0.35,
-    };
-    // Only the horizontal (x) category axis of vertical bars can get crowded.
-    const bandX = {
-      ...bandAxis,
-      ...(crowded ? { height: 56 } : {}),
-      tickLabelStyle: xTickStyle,
-      tickLabelInterval: (_v: unknown, i: number) => i % tickEvery === 0,
     };
     const values = signed ? data.map((entry) => Number(entry[series[0].key]) || 0) : [];
     const valueAxis = {
-      ...(decimal ? {} : { tickMinStep: 1 }),
+      ...valueAxisBase,
       ...(signed ? { min: Math.min(0, ...values), max: Math.max(0, ...values) } : {}),
     };
+    // Horizontal bars: the values run along the bottom, so give each tick room for its label.
+    const valueX = { ...valueAxis, tickNumber: Math.max(2, Math.min(8, Math.floor((width || 360) / (yWidth + 24)))) };
     return withDetails(
       <BarChart
         slots={tooltipSlots}
@@ -227,8 +241,8 @@ export function MultiTypeChart({
         borderRadius={4}
         sx={axisSx}
         hideLegend={hideLegend}
-        xAxis={isHorizontal ? [valueAxis] : [bandX]}
-        yAxis={isHorizontal ? [{ ...bandAxis, width: narrow ? 72 : 110 }] : [valueAxis]}
+        xAxis={isHorizontal ? [valueX] : [{ ...bandAxis, ...categoryAxisProps }]}
+        yAxis={isHorizontal ? [{ ...bandAxis, width: names.width }] : [{ ...valueAxis, width: yWidth }]}
         margin={margin}
         slotProps={{ legend: legendProps }}
         series={series.map((s, si) => ({
