@@ -1,5 +1,6 @@
 import { codeBlockHtml, type CodeLang } from "../code-highlight"
 import type { CodeStyle, StyleConfig } from "../types"
+import { RB33_COLOR, RB33_MONO, RB33_PX, pt } from "./tokens"
 
 /** The RB-33 look, shared by every documentation. One markup tree, two skins:
  *  - "inline": every style inline — the on-screen preview and the "Copiar para Google Docs"
@@ -12,52 +13,48 @@ export function esc(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 }
 
-const TEAL_DEEP = "#004f4f"
-const TEAL_BORDER = "#005c5c"
-const TEAL_SOFT = "#e2fffe"
-const MUTED = "#505353"
-const BORDER = "#e1e3e2"
-const REQUIRED = "#7e0007"
-const AMBER_BG = "#ffede2"
-const AMBER_BORDER = "#ffba3d"
-const AMBER_TEXT = "#904d00"
-
 export function rb33InlineStyles(style: StyleConfig) {
+  const c = RB33_COLOR
+  const px = RB33_PX
   const font = `font-family:'${style.bodyFont}',sans-serif;`
+  const mono = `font-family:${RB33_MONO};`
+  const text = `${font}color:${c.text};font-size:${pt(px.body)};line-height:1.65;`
+  const tag = `display:inline-block;font-size:${pt(px.tag)};font-weight:500;text-transform:uppercase;letter-spacing:.04em;padding:1px 6px;border-radius:999px;margin-right:6px;`
+  const cell = `border:1px solid ${c.border};padding:6px 8px;vertical-align:top;`
   return {
-    h1: `font-family:'${style.titleFont}',sans-serif;color:${style.titleColor};font-size:24pt;font-weight:700;margin:0 0 4pt;`,
-    subtitle: `font-family:monospace;color:${MUTED};font-size:9.5pt;margin:0 0 18pt;`,
-    h2: `${font}color:${style.stageColor};font-size:15pt;font-weight:600;margin:26pt 0 2pt;`,
-    internalId: `font-family:monospace;color:${MUTED};font-size:9pt;margin:0 0 12pt;`,
-    label: `${font}color:${TEAL_DEEP};font-size:10.5pt;font-weight:700;text-transform:uppercase;letter-spacing:.06em;border-left:3px solid ${TEAL_BORDER};padding-left:8px;margin:16pt 0 6pt;`,
-    body: `${font}color:${style.bodyColor};font-size:11pt;line-height:1.55;margin:0 0 4pt;white-space:pre-line;`,
-    fonte: `font-family:monospace;color:${MUTED};font-size:9pt;margin:0 0 8pt;`,
-    stepName: `${font}color:${style.bodyColor};font-size:11.5pt;font-weight:700;margin:10pt 0 4pt;`,
+    h1: `font-family:'${style.titleFont}',sans-serif;color:${c.text};font-size:${pt(px.h1)};font-weight:700;margin:0 0 4pt;`,
+    subtitle: `${mono}color:${c.muted};font-size:${pt(px.subtitle)};margin:0 0 21pt;`,
+    h2: `${font}color:${c.text};font-size:${pt(px.h2)};font-weight:500;margin:26pt 0 3pt;`,
+    internalId: `${mono}color:${c.muted};font-size:${pt(px.internalId)};border-bottom:1px solid ${c.border};padding-bottom:15pt;margin:0 0 16pt;`,
+    label: `${font}color:${c.tealDeep};font-size:${pt(px.label)};font-weight:500;text-transform:uppercase;letter-spacing:.08em;border-left:3px solid ${c.tealBorder};padding-left:8px;margin:19pt 0 7pt;`,
+    body: `${text}margin:0 0 3pt;white-space:pre-line;`,
+    fonte: `${mono}color:${c.muted};font-size:${pt(px.fonte)};margin:0 0 8pt;`,
+    stepName: `${font}color:${c.text};font-size:${pt(px.stepName)};font-weight:500;margin:18pt 0 6pt;`,
     /** A component/field heading under a passo (Detalhado and portal). */
-    itemTitle: `${font}color:${style.bodyColor};font-size:11pt;font-weight:700;border-top:1px solid ${BORDER};padding-top:8pt;margin:12pt 0 4pt;`,
+    itemTitle: `${font}color:${c.text};font-size:${pt(px.itemTitle)};font-weight:500;border-top:1px solid ${c.border};padding-top:9pt;margin:14pt 0 5pt;`,
     /** A property group of a component/field ("Identificação", "Básico"…). */
-    subLabel: `${font}color:${MUTED};font-size:9pt;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin:8pt 0 2pt;`,
-    ul: `margin:2px 0 8px 0;padding-left:22px;list-style-type:disc;`,
-    li: `${font}color:${style.bodyColor};font-size:11pt;line-height:1.55;margin-bottom:4px;`,
-    tag: `display:inline-block;font-size:8pt;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:${TEAL_DEEP};background:${TEAL_SOFT};padding:1px 6px;border-radius:999px;margin-right:6px;`,
-    required: `color:${REQUIRED};font-weight:700;`,
-    cond: `font-style:italic;color:${MUTED};`,
-    note: `display:block;font-size:9.5pt;color:${MUTED};line-height:1.45;margin:1px 0;`,
-    code: `display:block;font-family:monospace;font-size:9pt;white-space:pre-wrap;background:#eff1f0;padding:6px 8px;margin:2px 0 6px;`,
-    fb: `${font}color:${style.bodyColor};font-size:11pt;line-height:1.55;margin:0 0 6pt;white-space:pre-line;`,
-    fbLabel: `font-weight:700;`,
-    btnTitle: `${font}color:${style.bodyColor};font-size:11pt;font-weight:600;margin:12pt 0 4pt;`,
-    btnCond: `font-style:italic;color:${MUTED};font-size:9.5pt;font-weight:400;`,
-    table: `border-collapse:collapse;width:100%;margin:0 0 8pt;${font}font-size:10pt;`,
-    th: `border:1px solid ${BORDER};background:#eff1f0;color:#2e3131;text-align:left;padding:6px 8px;font-size:9pt;text-transform:uppercase;letter-spacing:.04em;`,
-    td: `border:1px solid ${BORDER};padding:6px 8px;vertical-align:top;color:${style.bodyColor};white-space:pre-line;`,
-    tdMuted: `border:1px solid ${BORDER};padding:6px 8px;vertical-align:top;color:${MUTED};`,
-    queryCode: `font-family:monospace;font-size:9pt;color:${TEAL_DEEP};`,
-    muted: `color:${MUTED};font-style:italic;${font}font-size:11pt;`,
-    hiddenGroup: `background:${AMBER_BG};border-left:4px solid ${AMBER_BORDER};padding:8px 12px;margin:6px 0 10px;`,
-    hiddenTitle: `${font}color:${AMBER_TEXT};font-size:11pt;font-weight:700;margin:0 0 2px;`,
-    hiddenMeta: `${font}color:${AMBER_TEXT};font-size:9.5pt;margin:0 0 4px;`,
-    tagHidden: `display:inline-block;font-size:8pt;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:${AMBER_TEXT};background:#ffdcc2;padding:1px 6px;border-radius:999px;margin-right:6px;`,
+    subLabel: `${font}color:${c.muted};font-size:${pt(px.subLabel)};font-weight:500;text-transform:uppercase;letter-spacing:.05em;margin:8pt 0 3pt;`,
+    ul: `margin:5px 0 8px 0;padding-left:24px;list-style-type:disc;`,
+    li: `${text}margin-bottom:5px;`,
+    tag: `${tag}color:${c.tealDeep};background:${c.tealSoft};`,
+    required: `color:${c.required};font-weight:700;`,
+    cond: `font-style:italic;color:${c.muted};font-size:${pt(px.cond)};`,
+    note: `display:block;font-size:${pt(px.note)};color:${c.muted};line-height:1.5;margin:1px 0;`,
+    code: `display:block;${mono}font-size:${pt(px.code)};color:${c.text};white-space:pre-wrap;background:${c.surfaceAlt};border-radius:4px;padding:8px 10px;margin:4px 0 6px;`,
+    fb: `${text}margin:0 0 7pt;white-space:pre-line;`,
+    fbLabel: `font-weight:500;`,
+    btnTitle: `${font}color:${c.text};font-size:${pt(px.btnTitle)};font-weight:500;margin:11pt 0 5pt;`,
+    btnCond: `font-style:italic;color:${c.muted};font-size:${pt(px.btnCond)};font-weight:400;`,
+    table: `border-collapse:collapse;width:100%;margin:3pt 0 8pt;${font}font-size:${pt(px.table)};`,
+    th: `${cell}background:${c.surfaceAlt};color:${c.textSecondary};text-align:left;font-weight:500;font-size:${pt(px.th)};text-transform:uppercase;letter-spacing:.04em;`,
+    td: `${cell}color:${c.text};white-space:pre-line;`,
+    tdMuted: `${cell}color:${c.muted};`,
+    queryCode: `${mono}font-size:${pt(px.queryCode)};color:${c.tealDeep};`,
+    muted: `color:${c.muted};font-style:italic;${font}font-size:${pt(px.body)};`,
+    hiddenGroup: `background:${c.amberBg};border:1px solid ${c.amberTag};border-left:4px solid ${c.amberBorder};border-radius:8px;padding:10px 14px;margin:8px 0 12px;`,
+    hiddenTitle: `${font}color:${c.amberText};font-size:${pt(px.body)};font-weight:500;margin:0 0 2px;`,
+    hiddenMeta: `${font}color:${c.amberText};font-size:${pt(px.meta)};margin:0 0 6px;`,
+    tagHidden: `${tag}color:${c.amberText};background:${c.amberTag};`,
   }
 }
 

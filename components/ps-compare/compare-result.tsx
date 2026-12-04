@@ -1,5 +1,6 @@
 "use client"
 
+import { loadXlsx, styleSheet } from "@/lib/sheet-style"
 import { WithTooltip } from "@/components/shared/with-tooltip"
 import { DataTable } from "@/components/shared/data-table"
 import { Button } from "@/components/ui/button"
@@ -90,7 +91,7 @@ export function CompareResultView({ result }: { result: CompareResult }) {
 
   async function exportXlsx() {
     try {
-      const XLSX = await import("xlsx")
+      const XLSX = await loadXlsx()
       const resumo: (string | number)[][] = [
         ["", "PS A (referência)", "PS B (a ajustar)"],
         ["Portal", result.a.portal, result.b.portal],
@@ -110,8 +111,8 @@ export function CompareResultView({ result }: { result: CompareResult }) {
       sheet["!cols"] = header.map((h, i) => ({ wch: Math.min(70, Math.max(h.length, ...data.map((r) => String(r[i] ?? "").length)) + 2) }))
       if (sheet["!ref"]) sheet["!autofilter"] = { ref: sheet["!ref"] }
       const workbook = XLSX.utils.book_new()
-      XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(resumo), "Resumo")
-      XLSX.utils.book_append_sheet(workbook, sheet, "Checklist")
+      XLSX.utils.book_append_sheet(workbook, styleSheet(XLSX.utils.aoa_to_sheet(resumo)), "Resumo")
+      XLSX.utils.book_append_sheet(workbook, styleSheet(sheet), "Checklist")
       const out = XLSX.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer
       const name = `comparativo-${slugify(result.a.processo) || result.a.idPs}-x-${slugify(result.b.processo) || result.b.idPs}.xlsx`
       downloadBlob(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), name)

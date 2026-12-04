@@ -1,5 +1,6 @@
 "use client"
 
+import { loadXlsx, styleSheet } from "@/lib/sheet-style"
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
 import { WithTooltip } from "@/components/shared/with-tooltip"
@@ -239,7 +240,7 @@ export function TotvsFieldAuditResults({ audit }: { audit: TotvsFieldAuditState 
 
   async function exportXlsx() {
     try {
-      const XLSX = await import("xlsx")
+      const XLSX = await loadXlsx()
       const sheetRows = auditRowsToSheetRows(filteredRows)
       const sheet = XLSX.utils.json_to_sheet(sheetRows)
       const headers = Object.keys(sheetRows[0] ?? {})
@@ -248,7 +249,7 @@ export function TotvsFieldAuditResults({ audit }: { audit: TotvsFieldAuditState 
       }))
       if (sheet["!ref"]) sheet["!autofilter"] = { ref: sheet["!ref"] }
       const workbook = XLSX.utils.book_new()
-      XLSX.utils.book_append_sheet(workbook, sheet, "Integração TOTVS")
+      XLSX.utils.book_append_sheet(workbook, styleSheet(sheet), "Integração TOTVS")
       const data = XLSX.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer
       downloadBlob(
         new Blob([data], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),

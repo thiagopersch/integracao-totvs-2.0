@@ -1,5 +1,5 @@
 import type { Paragraph, Table } from "docx";
-import { RB33_DOCX, packRb33Docx, rb33DocxKit } from "@/lib/ps-docs/rb33-kit/docx";
+import { RB33_SIZE, RB33_DOCX, packRb33Docx, rb33DocxKit } from "@/lib/ps-docs/rb33-kit/docx";
 import { RB33_SECTION } from "@/lib/ps-docs/rb33-format";
 import type { StyleConfig } from "@/lib/ps-docs/types";
 import { DEFAULT_SQL_DOC_OPTIONS, entryHeading, type SqlDocOptions, type SqlDocument } from "./types";
@@ -15,7 +15,7 @@ export async function buildSqlDocDocx(doc: SqlDocument, style: StyleConfig, opts
   const table = (head: string[], rows: [string, string, string][]) =>
     kit.table(
       head,
-      rows.map(([name, description, role]) => [[run(name, { mono: true, size: 17, color: RB33_DOCX.tealDeep })], [run(description, { size: 19 })], [run(role, { size: 19 })]]),
+      rows.map(([name, description, role]) => [[run(name, { mono: true, size: RB33_SIZE.code, color: RB33_DOCX.tealDeep })], [run(description, { size: RB33_SIZE.table })], [run(role, { size: RB33_SIZE.table })]]),
       widths
     );
 

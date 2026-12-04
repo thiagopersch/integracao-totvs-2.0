@@ -4,7 +4,7 @@ import { detectLang } from "./code-highlight";
 import { acaoNome, encaminhamentoNome, groupByDetail, isItemDetailed } from "./doc-options";
 import { HIDDEN_GROUP_HINT, HIDDEN_GROUP_SUFFIX, hiddenGroupReason } from "./hidden-group";
 import { RB33_SECTION, docSubtitle, etapaIdLine } from "./rb33-format";
-import { packRb33Docx, rb33DocxKit, type Rb33DocxKit } from "./rb33-kit/docx";
+import { RB33_SIZE, RB33_DOCX, packRb33Docx, rb33DocxKit, type Rb33DocxKit } from "./rb33-kit/docx";
 
 /** `.docx` of the "Detalhado" documentation and of the portal overview, in the RB-33 look. */
 
@@ -42,7 +42,7 @@ function detalhado(kit: Rb33DocxKit, opts: DocOptions) {
   /** "Label: **value**" as one bulleted paragraph — the highlighted-value line used everywhere. */
   const kv = (label: string, value: string, indent = 0) => kit.bullet([run(`${label}: `), run(value, { bold: true })], indent + lvl);
 
-  const kvCode = (label: string, value: string, indent = 0) => kit.bullet([run(`${label}: `), run(value, { mono: true, size: 19, color: "004f4f" })], indent + lvl);
+  const kvCode = (label: string, value: string, indent = 0) => kit.bullet([run(`${label}: `), run(value, { mono: true, size: RB33_SIZE.table, color: RB33_DOCX.tealDeep })], indent + lvl);
 
   const titledBullet = (text: string, indent = 0) => body(text, { bullet: true, indent });
 
@@ -637,7 +637,7 @@ export async function buildPortalOverviewDocx(overview: PortalOverviewSpec, styl
     paragraphs.push(
       kit.table(
         ["Nome", "Tipo", "Posição", "Alias", "Valor fixo", "Campo do sistema"],
-        geral.camposDetalhesInscricao.map((f) => [f.nome, f.tipo, String(f.posicao), f.alias ?? "", f.valorFixo ?? "", f.campoSistema ?? ""].map((v) => [kit.run(v, { size: 19 })]))
+        geral.camposDetalhesInscricao.map((f) => [f.nome, f.tipo, String(f.posicao), f.alias ?? "", f.valorFixo ?? "", f.campoSistema ?? ""].map((v) => [kit.run(v, { size: RB33_SIZE.table })]))
       )
     );
   }

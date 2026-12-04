@@ -32,6 +32,7 @@ import {
   type LogExportValue,
 } from "@/lib/rubeus-logs/format"
 import type { LogTypeFilter, RubeusLogCategory, RubeusLogDetail, RubeusLogRow } from "@/lib/rubeus-logs/types"
+import { sheetHtml } from "@/lib/sheet-style"
 import { exportRowsAsCsv, exportRowsAsPdf, exportRowsAsXlsx } from "@/lib/table-export"
 import { toast } from "@/lib/toast"
 import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
@@ -419,7 +420,13 @@ function LogAnalysisPage() {
     const data = buildLogExport(rows, detailsCache.current, keys, portalFallback)
     try {
       if (target === "sheets") {
-        await navigator.clipboard.writeText(toTsv(data.headers, data.rows.map((r) => r.map(exportValueText))))
+        const values = data.rows.map((r) => r.map(exportValueText))
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "text/html": new Blob([sheetHtml(data.headers, values)], { type: "text/html" }),
+            "text/plain": new Blob([toTsv(data.headers, values)], { type: "text/plain" }),
+          }),
+        ])
         toast.success(`${rows.length} log(s) copiados — cole no Google Sheets (Ctrl+V)`)
       } else if (target === "xlsx") {
         await exportRowsAsXlsx(data, `${baseFileName}.xlsx`, { sheetName: "Logs", autoWidth: true, autoFilter: true })

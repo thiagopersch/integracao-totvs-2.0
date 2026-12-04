@@ -1896,6 +1896,7 @@ model ProjectTaskComment {
 model ProjectTaskChecklistItem {
   id        String   @id @default(uuid())
   taskId    String   @map("task_id")
+  parentId  String?  @map("parent_id")
   title     String
   done      Boolean  @default(false)
   position  Float    @default(0)
@@ -1904,7 +1905,11 @@ model ProjectTaskChecklistItem {
 
   task ProjectTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
+  parent   ProjectTaskChecklistItem?  @relation("ChecklistChildren", fields: [parentId], references: [id], onDelete: Cascade)
+  children ProjectTaskChecklistItem[] @relation("ChecklistChildren")
+
   @@index([taskId])
+  @@index([parentId])
   @@map("project_task_checklist_items")
 }
 

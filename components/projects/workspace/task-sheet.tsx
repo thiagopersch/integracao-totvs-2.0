@@ -1,9 +1,6 @@
 "use client"
 
 import { useCallback, useMemo, useState } from "react"
-import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
-import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
-import { CSS } from "@dnd-kit/utilities"
 import Link from "next/link"
 import { toast } from "@/lib/toast"
 import {
@@ -16,7 +13,6 @@ import {
   Diamond,
   Flag,
   GitBranch,
-  GripVertical,
   Info,
   TriangleAlert,
   Hourglass,
@@ -36,7 +32,6 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Switch } from "@/components/ui/switch"
 import { Combobox } from "@/components/ui/combobox"
 import { DatePicker } from "@/components/ui/date-picker"
@@ -52,19 +47,17 @@ import { OptionSelect } from "@/components/projects/option-select"
 import { PhaseBadge, PriorityBadge, ProgressCell, StageBadge } from "@/components/projects/project-badges"
 import { CustomFieldValueView } from "@/components/projects/custom-fields/custom-field-value"
 import { PriorityDot, UserAvatar } from "@/components/projects/workspace/task-card-bits"
+import { TaskChecklist } from "@/components/projects/workspace/task-checklist"
+import { AddRow, Section, autosize } from "@/components/projects/workspace/task-sheet-parts"
 import {
-  addChecklistItem,
   addTaskComment,
   addTaskDependency,
-  deleteChecklistItem,
   deleteProjectTask,
   deleteTaskComment,
   moveProjectTask,
   patchProjectTask,
   quickCreateProjectTask,
   removeTaskDependency,
-  reorderChecklistItems,
-  updateChecklistItem,
 } from "@/actions/project-tasks"
 import { deleteDemand } from "@/actions/demands"
 import { PRIORITIES, PRIORITY_COLORS, PRIORITY_LABELS, formatHours, taskKey, type PhaseRef, type StageRef } from "@/lib/projects"
@@ -121,12 +114,6 @@ function storedWidth() {
   }
 }
 
-/** Notion-style auto-grow: height tracks content instead of scrolling internally. */
-function autosize(el: HTMLTextAreaElement) {
-  el.style.height = "auto"
-  el.style.height = `${el.scrollHeight}px`
-}
-
 const dateValue = (value: Date | string | null) => (value ? new Date(value).toISOString().slice(0, 10) : "")
 
 /** What each property is for — shown by the (i) next to its label. */
@@ -160,52 +147,6 @@ function Property({ icon: Icon, label, children }: { icon: React.ComponentType<{
       </span>
       <div className="min-w-0">{children}</div>
     </div>
-  )
-}
-
-function Section({
-  icon: Icon,
-  title,
-  count,
-  children,
-}: {
-  icon: React.ComponentType<{ className?: string }>
-  title: string
-  count?: string | number
-  children: React.ReactNode
-}) {
-  return (
-    <section className="space-y-2">
-      <h3 className="flex items-center gap-2 border-b pb-1.5 text-sm font-semibold">
-        <Icon className="h-4 w-4 text-muted-foreground" /> {title}
-        {count !== undefined && <span className="font-normal text-muted-foreground">{count}</span>}
-      </h3>
-      {children}
-    </section>
-  )
-}
-
-/** Inline "+ Adicionar…" row: borderless input, Enter submits. */
-function AddRow({ placeholder, disabled, onAdd }: { placeholder: string; disabled: boolean; onAdd: (value: string) => Promise<boolean> }) {
-  const [value, setValue] = useState("")
-  return (
-    <form
-      className="flex items-center gap-2 rounded-md px-2 text-muted-foreground hover:bg-muted/50"
-      onSubmit={async (e) => {
-        e.preventDefault()
-        if (!value.trim()) return
-        if (await onAdd(value)) setValue("")
-      }}
-    >
-      <Plus className="h-4 w-4 shrink-0" />
-      <input
-        value={value}
-        disabled={disabled}
-        onChange={(e) => setValue(e.target.value)}
-        placeholder={placeholder}
-        className="h-8 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
-      />
-    </form>
   )
 }
 
@@ -316,49 +257,6 @@ function DescriptionBlock({
   )
 }
 
-type ChecklistItem = TaskDetail["checklistItems"][number]
-
-/** One checklist row; the grip (shown on hover) drags it to a new position. */
-function SortableChecklistRow({
-  item,
-  canUpdate,
-  onToggle,
-  onDelete,
-}: {
-  item: ChecklistItem
-  canUpdate: boolean
-  onToggle: (done: boolean) => void
-  onDelete: () => void
-}) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id, disabled: !canUpdate })
-  return (
-    <li
-      ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn("group flex items-center gap-2 rounded-md px-2 py-1 hover:bg-muted/50", isDragging && "relative z-10 bg-muted shadow-md")}
-    >
-      {canUpdate && (
-        <button
-          type="button"
-          className="-ml-1 cursor-grab touch-none text-muted-foreground opacity-0 group-hover:opacity-100 active:cursor-grabbing pointer-coarse:opacity-100"
-          aria-label="Arrastar para reordenar"
-          {...attributes}
-          {...listeners}
-        >
-          <GripVertical className="h-4 w-4" />
-        </button>
-      )}
-      <Checkbox checked={item.done} disabled={!canUpdate} onCheckedChange={(checked) => onToggle(!!checked)} />
-      <span className={cn("flex-1 text-sm", item.done && "text-muted-foreground line-through")}>{item.title}</span>
-      {canUpdate && (
-        <Button size="icon" variant="ghost" className="h-7 w-7 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100" aria-label="Remover item" onClick={onDelete}>
-          <Trash2 className="h-3.5 w-3.5" />
-        </Button>
-      )}
-    </li>
-  )
-}
-
 export function TaskSheet({
   open,
   pending,
@@ -384,7 +282,6 @@ export function TaskSheet({
   // refresh run. Tied to the task object it was made on — the refreshed task replaces it.
   const [overlay, setOverlay] = useState<{ base: TaskDetail; data: Partial<TaskDetail> } | null>(null)
   const task: TaskDetail | null = serverTask && overlay?.base === serverTask ? ({ ...serverTask, ...overlay.data } as TaskDetail) : serverTask
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [newComment, setNewComment] = useState("")
   const [newPredecessor, setNewPredecessor] = useState("")
@@ -468,14 +365,6 @@ export function TaskSheet({
     return run(() => patchProjectTask(projectId, task.id, data), undefined, { silent: true })
   }
 
-  function onChecklistDragEnd(event: DragEndEvent) {
-    if (!task || !event.over || event.active.id === event.over.id) return
-    const ids = task.checklistItems.map((i) => i.id)
-    const ordered = arrayMove(ids, ids.indexOf(String(event.active.id)), ids.indexOf(String(event.over.id)))
-    optimistic({ checklistItems: ordered.map((id) => task.checklistItems.find((i) => i.id === id)!) })
-    void run(() => reorderChecklistItems(projectId, task.id, ordered), undefined, { silent: true })
-  }
-
   async function sendComment() {
     if (!task || !newComment.trim()) return
     if (await run(() => addTaskComment(projectId, task.id, { content: newComment }))) setNewComment("")
@@ -483,7 +372,6 @@ export function TaskSheet({
 
   // Denormalized total — `demands` is capped at the latest 200.
   const loggedMinutes = task?.loggedMinutes ?? 0
-  const checklistDone = task?.checklistItems.filter((i) => i.done).length ?? 0
   // With a checklist and/or subtasks the server derives the progress — the field is read-only then.
   const autoProgress =
     !!task &&
@@ -809,28 +697,7 @@ export function TaskSheet({
                   </Section>
 
                   {/* Checklist */}
-                  <Section icon={CheckSquare} title="Checklist" count={task.checklistItems.length ? `${checklistDone}/${task.checklistItems.length}` : undefined}>
-                    {task.checklistItems.length > 0 && <ProgressCell value={(checklistDone / task.checklistItems.length) * 100} />}
-                    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onChecklistDragEnd}>
-                      <SortableContext items={task.checklistItems.map((i) => i.id)} strategy={verticalListSortingStrategy}>
-                        <ul className="space-y-0.5">
-                          {task.checklistItems.map((item) => (
-                            <SortableChecklistRow
-                              key={item.id}
-                              item={item}
-                              canUpdate={can.update}
-                              onToggle={(done) => {
-                                optimistic({ checklistItems: task.checklistItems.map((i) => (i.id === item.id ? { ...i, done } : i)) })
-                                void run(() => updateChecklistItem(projectId, item.id, { done }), undefined, { silent: true })
-                              }}
-                              onDelete={() => run(() => deleteChecklistItem(projectId, item.id))}
-                            />
-                          ))}
-                        </ul>
-                      </SortableContext>
-                    </DndContext>
-                    {can.update && <AddRow placeholder="Adicionar item" disabled={busy} onAdd={(title) => run(() => addChecklistItem(projectId, task.id, { title }))} />}
-                  </Section>
+                  <TaskChecklist key={task.id} projectId={projectId} taskId={task.id} serverItems={task.checklistItems} canUpdate={can.update} refresh={refresh} />
 
                   {/* Dependencies */}
                   <Section icon={Link2} title="Dependências" count={task.predecessors.length + task.successors.length || undefined}>
