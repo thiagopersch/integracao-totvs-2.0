@@ -16,6 +16,7 @@ import { useNotificationStore } from "@/store/notification.store"
 import { toast } from "@/lib/toast"
 import type { Notification } from "@/generated/prisma/client"
 import type { PaginationMeta } from "@/types/common"
+import { WithTooltip } from "@/components/shared/with-tooltip"
 
 interface NotificationTableProps {
   data: Notification[]
@@ -54,62 +55,76 @@ export function NotificationTable({ data, meta, unreadCount }: NotificationTable
     setDetail(notification)
   }
 
-  const columns: ColumnDef<Notification>[] = useMemo(() => [
-    {
-      id: "unread",
-      header: "",
-      cell: ({ row }) => (!row.original.readAt ? <span className="block h-2 w-2 rounded-full bg-primary" /> : null),
-    },
-    {
-      id: "category",
-      header: "Categoria",
-      cell: ({ row }) => {
-        const category = getNotificationCategory(row.original.type)
-        return (
-          <Badge variant="outline" className="gap-1">
-            <category.icon className="h-3 w-3" />
-            {category.label}
-          </Badge>
-        )
+  const columns: ColumnDef<Notification>[] = useMemo(
+    () => [
+      {
+        id: "unread",
+        header: "",
+        cell: ({ row }) => (!row.original.readAt ? <span className="block h-2 w-2 rounded-full bg-primary" /> : null),
       },
-    },
-    { accessorKey: "title", header: "Título" },
-    {
-      accessorKey: "body",
-      header: "Mensagem",
-      cell: ({ row }) => (
-        <div onClick={(e) => e.stopPropagation()}>
-          <Button variant="ghost" size="icon" onClick={() => handleRowClick(row.original)}>
-            <Eye className="h-4 w-4" />
-          </Button>
-        </div>
-      ),
-    },
-    {
-      accessorKey: "createdAt",
-      header: "Data",
-      cell: ({ row }) => formatDate(row.getValue("createdAt") as Date),
-    },
-    {
-      id: "actions",
-      cell: ({ row }) =>
-        !row.original.readAt && (
+      {
+        id: "category",
+        header: "Categoria",
+        cell: ({ row }) => {
+          const category = getNotificationCategory(row.original.type)
+          return (
+            <Badge variant="outline" className="gap-1">
+              <category.icon className="h-3 w-3" />
+              {category.label}
+            </Badge>
+          )
+        },
+      },
+      { accessorKey: "title", header: "Título" },
+      {
+        accessorKey: "body",
+        header: "Mensagem",
+        cell: ({ row }) => (
           <div onClick={(e) => e.stopPropagation()}>
-            <Button variant="ghost" size="sm" onClick={() => handleRead(row.original.id)}>
-              Marcar como lida
-            </Button>
+            <WithTooltip label="Ver notificação">
+              <Button
+                aria-label="Ver notificação"
+                variant="ghost"
+                size="icon"
+                onClick={() => handleRowClick(row.original)}
+              >
+                <Eye className="h-4 w-4" />
+              </Button>
+            </WithTooltip>
           </div>
         ),
-    },
-  ], [handleRowClick, handleRead])
+      },
+      {
+        accessorKey: "createdAt",
+        header: "Data",
+        cell: ({ row }) => formatDate(row.getValue("createdAt") as Date),
+      },
+      {
+        id: "actions",
+        cell: ({ row }) =>
+          !row.original.readAt && (
+            <div onClick={(e) => e.stopPropagation()}>
+              <Button variant="ghost" size="sm" onClick={() => handleRead(row.original.id)}>
+                Marcar como lida
+              </Button>
+            </div>
+          ),
+      },
+    ],
+    [handleRowClick, handleRead]
+  )
 
   return (
     <>
       <PageHeader title="Notificações" description="Suas notificações — clique em uma para ver todos os detalhes">
         {unreadCount > 0 && (
           <div className="flex items-center gap-2">
-            <Badge variant="secondary">{unreadCount} não lida{unreadCount !== 1 ? "s" : ""}</Badge>
-            <Button variant="outline" size="sm" onClick={handleReadAll}>Marcar todas como lidas</Button>
+            <Badge variant="secondary">
+              {unreadCount} não lida{unreadCount !== 1 ? "s" : ""}
+            </Badge>
+            <Button variant="outline" size="sm" onClick={handleReadAll}>
+              Marcar todas como lidas
+            </Button>
           </div>
         )}
       </PageHeader>
@@ -131,7 +146,11 @@ export function NotificationTable({ data, meta, unreadCount }: NotificationTable
         sortableColumns={SORTABLE_COLUMNS}
       />
 
-      <NotificationDetailDialog open={!!detail} onOpenChange={(open) => !open && setDetail(null)} notification={detail} />
+      <NotificationDetailDialog
+        open={!!detail}
+        onOpenChange={(open) => !open && setDetail(null)}
+        notification={detail}
+      />
     </>
   )
 }

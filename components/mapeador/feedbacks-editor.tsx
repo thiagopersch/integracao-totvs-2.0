@@ -66,9 +66,12 @@ export function FeedbacksEditor({ etapaId, etapaNome, projetoId, feedbacks, onCh
   return (
     <div className="space-y-3">
       <div>
-        <p className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Feedbacks da etapa &quot;{etapaNome}&quot;</p>
+        <p className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          Feedbacks da etapa &quot;{etapaNome}&quot;
+        </p>
         <p className="text-xs text-muted-foreground">
-          Cada situação possível desta etapa no portal do candidato (ex.: Aprovado, Reprovado, Aguardando correção). Aparecem na timeline do protótipo, com a lógica no tooltip.
+          Cada situação possível desta etapa no portal do candidato (ex.: Aprovado, Reprovado, Aguardando correção).
+          Aparecem na timeline do protótipo, com a lógica no tooltip.
         </p>
       </div>
 
@@ -91,7 +94,11 @@ export function FeedbacksEditor({ etapaId, etapaNome, projetoId, feedbacks, onCh
                     <Input value={fb.feedback} onChange={(e) => updateAt(index, { feedback: e.target.value })} />
                   </td>
                   <td className="p-2">
-                    <Input value={fb.logic} onChange={(e) => updateAt(index, { logic: e.target.value })} placeholder="Ex: Inscrição finalizada na ficha" />
+                    <Input
+                      value={fb.logic}
+                      onChange={(e) => updateAt(index, { logic: e.target.value })}
+                      placeholder="Ex: Inscrição finalizada na ficha"
+                    />
                   </td>
                   <td className="p-2">
                     <Select
@@ -113,7 +120,10 @@ export function FeedbacksEditor({ etapaId, etapaNome, projetoId, feedbacks, onCh
                   </td>
                   <td className="p-2">
                     <div className="flex items-center gap-2">
-                      <Checkbox checked={!!fb.botaoNoPortal} onCheckedChange={(v) => updateAt(index, { botaoNoPortal: !!v })} />
+                      <Checkbox
+                        checked={!!fb.botaoNoPortal}
+                        onCheckedChange={(v) => updateAt(index, { botaoNoPortal: !!v })}
+                      />
                       <Input
                         value={fb.botaoLabel ?? ""}
                         onChange={(e) => updateAt(index, { botaoLabel: e.target.value })}
@@ -124,9 +134,16 @@ export function FeedbacksEditor({ etapaId, etapaNome, projetoId, feedbacks, onCh
                     </div>
                   </td>
                   <td className="p-2">
-                    <button type="button" onClick={() => removeAt(index)} className="text-muted-foreground hover:text-destructive">
-                      <X className="h-4 w-4" />
-                    </button>
+                    <WithTooltip label="Remover feedback">
+                      <button
+                        aria-label="Remover feedback"
+                        type="button"
+                        onClick={() => removeAt(index)}
+                        className="text-muted-foreground hover:text-destructive"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </WithTooltip>
                   </td>
                 </tr>
               ))}
@@ -144,7 +161,12 @@ export function FeedbacksEditor({ etapaId, etapaNome, projetoId, feedbacks, onCh
           className="border-none shadow-none focus-visible:ring-0"
         />
         <WithTooltip label="Adicionar">
-          <button type="button" onClick={handleAdd} className="shrink-0 text-muted-foreground hover:text-foreground" aria-label="Adicionar">
+          <button
+            type="button"
+            onClick={handleAdd}
+            className="shrink-0 text-muted-foreground hover:text-foreground"
+            aria-label="Adicionar"
+          >
             <Plus className="h-4 w-4" />
           </button>
         </WithTooltip>

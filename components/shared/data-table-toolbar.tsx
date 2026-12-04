@@ -53,13 +53,20 @@ export const DataTableToolbar = memo(function DataTableToolbar({
       {searchable && (
         <Input
           placeholder={searchPlaceholder}
+          aria-label={searchPlaceholder}
           value={searchValue}
           onChange={(e) => setSearchValue(e.target.value)}
           className="h-9 w-full md:w-[180px] lg:w-[280px]"
         />
       )}
       {hasFilterPanel && (
-        <Button type="button" size="sm" className="h-9 max-md:flex-auto" aria-pressed={filtersOpen} onClick={onToggleFilters}>
+        <Button
+          type="button"
+          size="sm"
+          className="h-9 max-md:flex-auto"
+          aria-pressed={filtersOpen}
+          onClick={onToggleFilters}
+        >
           <FilterIcon className="h-4 w-4 mr-2" /> Filtro
         </Button>
       )}

@@ -2,14 +2,7 @@
 
 import { useState } from "react"
 import { toast } from "@/lib/toast"
-import {
-  DndContext,
-  closestCenter,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core"
+import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
 import { SortableContext, verticalListSortingStrategy, useSortable, arrayMove } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { ArrowDown, ArrowUp, ChevronDown, Copy, GripVertical, Plus, Trash2 } from "lucide-react"
@@ -30,6 +23,7 @@ import { useShallow } from "zustand/react/shallow"
 import { useMapeadorStore } from "@/store/mapeador.store"
 import type { MapeadorEtapaDTO } from "@/types/mapeador"
 import { Field, FieldLabel } from "@/components/ui/field"
+import { WithTooltip } from "@/components/shared/with-tooltip"
 
 interface EtapaRowProps {
   etapa: MapeadorEtapaDTO
@@ -49,7 +43,12 @@ function EtapaRow({ etapa, index, total, onMove, onDuplicate, onDelete, onFieldB
     <div ref={setNodeRef} style={style} className={cn("mb-3 last:mb-0", isDragging && "opacity-50")}>
       <AccordionItem value={etapa.id}>
         <div className="flex flex-wrap items-center gap-2 py-2">
-          <button type="button" {...attributes} {...listeners} className="cursor-grab touch-none text-muted-foreground hover:text-foreground active:cursor-grabbing">
+          <button
+            type="button"
+            {...attributes}
+            {...listeners}
+            className="cursor-grab touch-none text-muted-foreground hover:text-foreground active:cursor-grabbing"
+          >
             <GripVertical className="h-4 w-4" />
           </button>
           <span className="w-5 text-center text-sm text-muted-foreground">{index + 1}</span>
@@ -66,19 +65,42 @@ function EtapaRow({ etapa, index, total, onMove, onDuplicate, onDelete, onFieldB
             className="min-w-[240px] flex-[3]"
           />
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon-sm" onClick={() => onMove(-1)} disabled={index === 0}>
-              <ArrowUp className="h-3.5 w-3.5" />
-            </Button>
-            <Button variant="ghost" size="icon-sm" onClick={() => onMove(1)} disabled={index === total - 1}>
-              <ArrowDown className="h-3.5 w-3.5" />
-            </Button>
-            <Button variant="ghost" size="icon-sm" onClick={onDuplicate}>
-              <Copy className="h-3.5 w-3.5" />
-            </Button>
-            <Button variant="ghost" size="icon-sm" onClick={onDelete}>
-              <Trash2 className="h-3.5 w-3.5 text-destructive" />
-            </Button>
-            <AccordionTrigger className="w-8 flex-none cursor-pointer justify-center p-1.5 hover:no-underline [&>svg]:mx-0" title="Regras/Validações">
+            <WithTooltip label="Mover etapa para cima" disabledSafe>
+              <Button
+                aria-label="Mover etapa para cima"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => onMove(-1)}
+                disabled={index === 0}
+              >
+                <ArrowUp className="h-3.5 w-3.5" />
+              </Button>
+            </WithTooltip>
+            <WithTooltip label="Mover etapa para baixo" disabledSafe>
+              <Button
+                aria-label="Mover etapa para baixo"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => onMove(1)}
+                disabled={index === total - 1}
+              >
+                <ArrowDown className="h-3.5 w-3.5" />
+              </Button>
+            </WithTooltip>
+            <WithTooltip label="Duplicar etapa">
+              <Button aria-label="Duplicar etapa" variant="ghost" size="icon-sm" onClick={onDuplicate}>
+                <Copy className="h-3.5 w-3.5" />
+              </Button>
+            </WithTooltip>
+            <WithTooltip label="Excluir etapa">
+              <Button aria-label="Excluir etapa" variant="ghost" size="icon-sm" onClick={onDelete}>
+                <Trash2 className="h-3.5 w-3.5 text-destructive" />
+              </Button>
+            </WithTooltip>
+            <AccordionTrigger
+              className="w-8 flex-none cursor-pointer justify-center p-1.5 hover:no-underline [&>svg]:mx-0"
+              title="Regras/Validações"
+            >
               <ChevronDown className="sr-only" />
             </AccordionTrigger>
           </div>

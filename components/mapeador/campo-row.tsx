@@ -38,7 +38,16 @@ const ALINHAMENTO_OPCOES = [
   { value: "center", label: "Centro", icon: AlignCenter },
   { value: "right", label: "Direita", icon: AlignRight },
 ] as const
-const NAO_REFERENCIAVEIS: MapeadorCampoTipo[] = ["botao", "texto_informativo", "titulo_pagina", "label_destaque", "divisor", "condicional", "popup", "agrupamento"]
+const NAO_REFERENCIAVEIS: MapeadorCampoTipo[] = [
+  "botao",
+  "texto_informativo",
+  "titulo_pagina",
+  "label_destaque",
+  "divisor",
+  "condicional",
+  "popup",
+  "agrupamento",
+]
 const SEM_ALINHAMENTO_TIPOS: MapeadorCampoTipo[] = ["divisor", "condicional", "agrupamento"]
 const LARGURA_OPCOES = Array.from({ length: 12 }, (_, i) => 12 - i)
 const MAX_COLUNAS = 4
@@ -53,7 +62,8 @@ function newCampoFilho(): MapeadorCampo {
 
 function condicaoLabel(refCampo: MapeadorCampo | undefined, valor: string | boolean | undefined): string {
   if (!refCampo) return ""
-  if (typeof valor === "boolean") return `Só aparece se "${refCampo.label}" ${valor ? "estiver marcado" : "não estiver marcado"}`
+  if (typeof valor === "boolean")
+    return `Só aparece se "${refCampo.label}" ${valor ? "estiver marcado" : "não estiver marcado"}`
   return `Só aparece se "${refCampo.label}" = "${valor}"`
 }
 
@@ -89,7 +99,11 @@ export function CampoRow({ campo, etapas, passoCampos, onChange, onRemove, activ
   const popups = etapas.flatMap((e) => e.camposPorEtapa).filter((p) => p.tipo === "popup")
   const candidatos = passoCampos.filter((c) => c.id !== campo.id && !NAO_REFERENCIAVEIS.includes(c.tipo))
   const refCampo = candidatos.find((c) => c.id === campo.condicaoRefCampoId)
-  const refKind: "opcoes" | "check" | "texto" = refCampo?.opcoesLista?.length ? "opcoes" : refCampo?.tipo === "check" ? "check" : "texto"
+  const refKind: "opcoes" | "check" | "texto" = refCampo?.opcoesLista?.length
+    ? "opcoes"
+    : refCampo?.tipo === "check"
+      ? "check"
+      : "texto"
   const tipoOpcoes = Object.entries(MAPEADOR_CAMPO_TIPO_LABELS)
 
   function applyCondicao(refCampoId: string | null, valor: string | boolean | undefined) {
@@ -103,7 +117,11 @@ export function CampoRow({ campo, etapas, passoCampos, onChange, onRemove, activ
 
   function handleRefChange(refCampoId: string) {
     const ref = candidatos.find((c) => c.id === refCampoId)
-    const defaultValor: string | boolean = ref?.opcoesLista?.length ? ref.opcoesLista[0] : ref?.tipo === "check" ? true : ""
+    const defaultValor: string | boolean = ref?.opcoesLista?.length
+      ? ref.opcoesLista[0]
+      : ref?.tipo === "check"
+        ? true
+        : ""
     applyCondicao(refCampoId, defaultValor)
   }
 
@@ -140,7 +158,16 @@ export function CampoRow({ campo, etapas, passoCampos, onChange, onRemove, activ
         >
           <GripVertical className="h-4 w-4 shrink-0" />
         </button>
-        <Select items={tipoOpcoes.map(([value, label]) => ({ value, label }))} value={campo.tipo} onValueChange={(v) => onChange({ tipo: v as MapeadorCampoTipo, colunas: v === "agrupamento" ? (campo.colunas ?? [newColuna()]) : campo.colunas })}>
+        <Select
+          items={tipoOpcoes.map(([value, label]) => ({ value, label }))}
+          value={campo.tipo}
+          onValueChange={(v) =>
+            onChange({
+              tipo: v as MapeadorCampoTipo,
+              colunas: v === "agrupamento" ? (campo.colunas ?? [newColuna()]) : campo.colunas,
+            })
+          }
+        >
           <SelectTrigger className="w-full @xs/campo-row:w-56 @xs/campo-row:shrink-0">
             <SelectValue />
           </SelectTrigger>
@@ -152,7 +179,12 @@ export function CampoRow({ campo, etapas, passoCampos, onChange, onRemove, activ
             ))}
           </SelectContent>
         </Select>
-        <Input value={campo.label} onChange={(e) => onChange({ label: e.target.value })} placeholder={mostraColunas ? "Nome do agrupamento (uso interno)" : "Nome do campo"} className="min-w-[120px] flex-1" />
+        <Input
+          value={campo.label}
+          onChange={(e) => onChange({ label: e.target.value })}
+          placeholder={mostraColunas ? "Nome do agrupamento (uso interno)" : "Nome do campo"}
+          className="min-w-[120px] flex-1"
+        />
         {!mostraColunas && (
           <Label className="flex shrink-0 items-center gap-1 text-xs">
             <Checkbox checked={!!campo.obrigatorio} onCheckedChange={(v) => onChange({ obrigatorio: !!v })} /> obrig.
@@ -161,16 +193,23 @@ export function CampoRow({ campo, etapas, passoCampos, onChange, onRemove, activ
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button variant="ghost" size="icon-sm" onClick={() => setExpanded((v) => !v)} aria-label={expanded ? "Recolher configurações" : "Mais configurações"}>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setExpanded((v) => !v)}
+                aria-label={expanded ? "Recolher configurações" : "Mais configurações"}
+              >
                 <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", !expanded && "-rotate-90")} />
               </Button>
             }
           />
           <TooltipContent>{expanded ? "Recolher configurações" : "Mais configurações"}</TooltipContent>
         </Tooltip>
-        <Button variant="ghost" size="icon-sm" onClick={onRemove}>
-          <Trash2 className="h-3.5 w-3.5 text-destructive" />
-        </Button>
+        <WithTooltip label="Remover campo">
+          <Button aria-label="Remover campo" variant="ghost" size="icon-sm" onClick={onRemove}>
+            <Trash2 className="h-3.5 w-3.5 text-destructive" />
+          </Button>
+        </WithTooltip>
       </div>
 
       {expanded && (
@@ -179,17 +218,27 @@ export function CampoRow({ campo, etapas, passoCampos, onChange, onRemove, activ
             <div className="flex items-center justify-between">
               <Label className="text-xs">Condição de exibição</Label>
               {campo.condicaoRefCampoId && (
-                <button type="button" className="text-xs text-destructive hover:underline" onClick={() => applyCondicao(null, undefined)}>
+                <button
+                  type="button"
+                  className="text-xs text-destructive hover:underline"
+                  onClick={() => applyCondicao(null, undefined)}
+                >
                   Remover
                 </button>
               )}
             </div>
             {candidatos.length === 0 ? (
-              <p className="text-xs text-muted-foreground">Adicione outro campo neste passo para poder condicionar a exibição.</p>
+              <p className="text-xs text-muted-foreground">
+                Adicione outro campo neste passo para poder condicionar a exibição.
+              </p>
             ) : (
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <span>Só aparece se</span>
-                <Select items={candidatos.map((c) => ({ value: c.id, label: c.label }))} value={campo.condicaoRefCampoId ?? null} onValueChange={(v) => handleRefChange(v as string)}>
+                <Select
+                  items={candidatos.map((c) => ({ value: c.id, label: c.label }))}
+                  value={campo.condicaoRefCampoId ?? null}
+                  onValueChange={(v) => handleRefChange(v as string)}
+                >
                   <SelectTrigger className="w-48">
                     <SelectValue placeholder="Selecione o campo" />
                   </SelectTrigger>
@@ -203,7 +252,11 @@ export function CampoRow({ campo, etapas, passoCampos, onChange, onRemove, activ
                 </Select>
                 {refCampo &&
                   (refKind === "opcoes" ? (
-                    <Select items={(refCampo.opcoesLista ?? []).map((o) => ({ value: o, label: o }))} value={(campo.condicaoRefValor as string) ?? null} onValueChange={(v) => applyCondicao(refCampo.id, v as string)}>
+                    <Select
+                      items={(refCampo.opcoesLista ?? []).map((o) => ({ value: o, label: o }))}
+                      value={(campo.condicaoRefValor as string) ?? null}
+                      onValueChange={(v) => applyCondicao(refCampo.id, v as string)}
+                    >
                       <SelectTrigger className="w-40">
                         <SelectValue />
                       </SelectTrigger>
@@ -247,7 +300,10 @@ export function CampoRow({ campo, etapas, passoCampos, onChange, onRemove, activ
             <Field>
               <FieldLabel className="text-xs">Ação: ir para etapa</FieldLabel>
               <Select
-                items={[{ value: "__default__", label: "Padrão (próximo item)" }, ...etapas.map((e) => ({ value: e.id, label: e.nome }))]}
+                items={[
+                  { value: "__default__", label: "Padrão (próximo item)" },
+                  ...etapas.map((e) => ({ value: e.id, label: e.nome })),
+                ]}
                 value={campo.acaoDestinoEtapaId ?? "__default__"}
                 onValueChange={(v) => onChange({ acaoDestinoEtapaId: v === "__default__" ? null : v })}
               >
@@ -271,7 +327,9 @@ export function CampoRow({ campo, etapas, passoCampos, onChange, onRemove, activ
               <Select
                 items={ACAO_BOTAO_OPCOES}
                 value={campo.acaoBotao ?? "__nenhuma__"}
-                onValueChange={(v) => onChange({ acaoBotao: v === "__nenhuma__" ? undefined : (v as MapeadorBotaoAcao) })}
+                onValueChange={(v) =>
+                  onChange({ acaoBotao: v === "__nenhuma__" ? undefined : (v as MapeadorBotaoAcao) })
+                }
               >
                 <SelectTrigger className="w-full">
                   <SelectValue />
@@ -290,7 +348,9 @@ export function CampoRow({ campo, etapas, passoCampos, onChange, onRemove, activ
             <div className="space-y-1 @sm/campo-settings:col-span-2">
               <Label className="text-xs">Qual pop-up</Label>
               {popups.length === 0 ? (
-                <p className="text-xs text-muted-foreground">Nenhum passo do tipo &quot;Pop-up&quot; neste projeto ainda. Crie um na aba Mapeamento.</p>
+                <p className="text-xs text-muted-foreground">
+                  Nenhum passo do tipo &quot;Pop-up&quot; neste projeto ainda. Crie um na aba Mapeamento.
+                </p>
               ) : (
                 <Select
                   items={popups.map((p) => ({ value: p.id, label: p.titulo || "Pop-up" }))}
@@ -334,7 +394,10 @@ export function CampoRow({ campo, etapas, passoCampos, onChange, onRemove, activ
           <Field>
             <FieldLabel className="text-xs">Largura no protótipo</FieldLabel>
             <Select
-              items={LARGURA_OPCOES.map((n) => ({ value: String(n), label: `${n} ${n === 1 ? "coluna" : "colunas"} (${Math.round((n / 12) * 100)}%)` }))}
+              items={LARGURA_OPCOES.map((n) => ({
+                value: String(n),
+                label: `${n} ${n === 1 ? "coluna" : "colunas"} (${Math.round((n / 12) * 100)}%)`,
+              }))}
               value={String(normalizeLargura(campo.largura))}
               onValueChange={(v) => onChange({ largura: Number(v) })}
             >
@@ -379,7 +442,9 @@ export function CampoRow({ campo, etapas, passoCampos, onChange, onRemove, activ
                       aria-label={label}
                       className={cn(
                         "flex flex-1 items-center justify-center py-1.5",
-                        (campo.alinhamento ?? "left") === value ? "bg-primary text-primary-foreground" : "bg-background hover:bg-muted"
+                        (campo.alinhamento ?? "left") === value
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-background hover:bg-muted"
                       )}
                       onClick={() => onChange({ alinhamento: value })}
                     >
@@ -394,9 +459,18 @@ export function CampoRow({ campo, etapas, passoCampos, onChange, onRemove, activ
             <div className="space-y-1">
               <Label className="text-xs">Cor do texto</Label>
               <div className="flex items-center gap-2">
-                <Input type="color" value={campo.cor || "#2b2b3c"} onChange={(e) => onChange({ cor: e.target.value })} className="h-8 w-14 p-1" />
+                <Input
+                  type="color"
+                  value={campo.cor || "#2b2b3c"}
+                  onChange={(e) => onChange({ cor: e.target.value })}
+                  className="h-8 w-14 p-1"
+                />
                 {campo.cor && (
-                  <button type="button" className="text-xs text-muted-foreground hover:underline" onClick={() => onChange({ cor: undefined })}>
+                  <button
+                    type="button"
+                    className="text-xs text-muted-foreground hover:underline"
+                    onClick={() => onChange({ cor: undefined })}
+                  >
                     Redefinir
                   </button>
                 )}
@@ -406,7 +480,9 @@ export function CampoRow({ campo, etapas, passoCampos, onChange, onRemove, activ
           {mostraColunas && (
             <div className="space-y-2 @sm/campo-settings:col-span-2">
               <div className="flex items-center justify-between">
-                <Label className="text-xs">Colunas ({colunas.length}/{MAX_COLUNAS})</Label>
+                <Label className="text-xs">
+                  Colunas ({colunas.length}/{MAX_COLUNAS})
+                </Label>
                 <Button variant="outline" size="sm" onClick={addColuna} disabled={colunas.length >= MAX_COLUNAS}>
                   <Plus className="h-3.5 w-3.5" /> Adicionar coluna
                 </Button>
@@ -416,7 +492,10 @@ export function CampoRow({ campo, etapas, passoCampos, onChange, onRemove, activ
                   <div key={coluna.id} className="min-w-[240px] flex-1 space-y-2 rounded-md border bg-muted/30 p-2">
                     <div className="flex items-center gap-2">
                       <Select
-                        items={LARGURA_OPCOES.map((n) => ({ value: String(n), label: `${n} (${Math.round((n / 12) * 100)}%)` }))}
+                        items={LARGURA_OPCOES.map((n) => ({
+                          value: String(n),
+                          label: `${n} (${Math.round((n / 12) * 100)}%)`,
+                        }))}
                         value={String(normalizeLargura(coluna.largura))}
                         onValueChange={(v) => updateColuna(coluna.id, { largura: Number(v) })}
                       >
@@ -431,9 +510,17 @@ export function CampoRow({ campo, etapas, passoCampos, onChange, onRemove, activ
                           ))}
                         </SelectContent>
                       </Select>
-                      <Button variant="ghost" size="icon-sm" onClick={() => removeColuna(coluna.id)} disabled={colunas.length <= 1}>
-                        <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                      </Button>
+                      <WithTooltip label="Remover coluna" disabledSafe>
+                        <Button
+                          aria-label="Remover coluna"
+                          variant="ghost"
+                          size="icon-sm"
+                          onClick={() => removeColuna(coluna.id)}
+                          disabled={colunas.length <= 1}
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                        </Button>
+                      </WithTooltip>
                     </div>
 
                     {isDragSource ? (
@@ -447,7 +534,12 @@ export function CampoRow({ campo, etapas, passoCampos, onChange, onRemove, activ
                       />
                     )}
 
-                    <Button variant="outline" size="sm" onClick={() => setColunaCampos(coluna.id, [...coluna.campos, newCampoFilho()])} disabled={isDragSource}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setColunaCampos(coluna.id, [...coluna.campos, newCampoFilho()])}
+                      disabled={isDragSource}
+                    >
                       <Plus className="h-3.5 w-3.5" /> Adicionar campo
                     </Button>
                   </div>
@@ -482,7 +574,9 @@ function ColunaCamposArea({ coluna, etapas, onCamposChange, activeId = null }: C
     <SortableContext items={coluna.campos.map((c) => c.id)} strategy={verticalListSortingStrategy}>
       <div ref={setNodeRef} className="min-h-[40px] space-y-2">
         {coluna.campos.length === 0 ? (
-          <div className="rounded-md border border-dashed p-3 text-center text-xs text-muted-foreground">Arraste um campo para cá</div>
+          <div className="rounded-md border border-dashed p-3 text-center text-xs text-muted-foreground">
+            Arraste um campo para cá
+          </div>
         ) : (
           coluna.campos.map((campoFilho) => (
             <CampoRow
@@ -491,7 +585,9 @@ function ColunaCamposArea({ coluna, etapas, onCamposChange, activeId = null }: C
               etapas={etapas}
               passoCampos={coluna.campos}
               activeId={activeId}
-              onChange={(patch) => onCamposChange(coluna.campos.map((c) => (c.id === campoFilho.id ? { ...c, ...patch } : c)))}
+              onChange={(patch) =>
+                onCamposChange(coluna.campos.map((c) => (c.id === campoFilho.id ? { ...c, ...patch } : c)))
+              }
               onRemove={() => onCamposChange(coluna.campos.filter((c) => c.id !== campoFilho.id))}
             />
           ))
@@ -508,7 +604,11 @@ function ColunaCamposArea({ coluna, etapas, onCamposChange, activeId = null }: C
  */
 function StaticColunaCampos({ coluna }: { coluna: MapeadorColuna }) {
   if (coluna.campos.length === 0) {
-    return <div className="rounded-md border border-dashed p-3 text-center text-xs text-muted-foreground">Arraste um campo para cá</div>
+    return (
+      <div className="rounded-md border border-dashed p-3 text-center text-xs text-muted-foreground">
+        Arraste um campo para cá
+      </div>
+    )
   }
   return (
     <div className="space-y-2 opacity-60">

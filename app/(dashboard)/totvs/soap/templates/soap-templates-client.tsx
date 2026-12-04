@@ -14,6 +14,7 @@ import Link from "next/link"
 import { toast } from "@/lib/toast"
 import { formatDate } from "@/utils/format"
 import { deleteSoapTemplate } from "@/actions/soap"
+import { WithTooltip } from "@/components/shared/with-tooltip"
 
 export type TemplateItem = {
   id: string
@@ -26,7 +27,13 @@ export type TemplateItem = {
   clientId: string | null
 }
 
-export function SoapTemplatesClient({ templates, clients }: { templates: TemplateItem[]; clients: { id: string; name: string; color: string }[] }) {
+export function SoapTemplatesClient({
+  templates,
+  clients,
+}: {
+  templates: TemplateItem[]
+  clients: { id: string; name: string; color: string }[]
+}) {
   const { isPending, refresh } = useUrlParams()
   const [removingId, setRemovingId] = useState<string | null>(null)
 
@@ -53,47 +60,58 @@ export function SoapTemplatesClient({ templates, clients }: { templates: Templat
         />
       ) : (
         <PendingRegion pending={isPending}>
-        <SavedCallGroups
-          items={templates}
-          clients={clients}
-          renderCard={(template) => (
-            <Card key={template.id}>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm">{template.name}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {template.description && (
-                  <p className="text-xs text-muted-foreground mb-2">{template.description}</p>
-                )}
-                <div className="flex items-center gap-2 mb-2">
-                  {template.dataserver && <Badge variant="outline" className="text-xs">{template.dataserver}</Badge>}
-                  {template.method && <Badge variant="outline" className="text-xs">{template.method}</Badge>}
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="whitespace-nowrap text-xs text-muted-foreground">{formatDate(template.createdAt)}</span>
-                  <div className="flex items-center gap-1">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      nativeButton={false}
-                      render={<Link href={`/totvs/soap/builder?template=${template.id}`} />}
-                    >
-                      <Play className="h-4 w-4 mr-1" /> Abrir no construtor
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      disabled={removingId === template.id}
-                      onClick={() => handleDelete(template.id)}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+          <SavedCallGroups
+            items={templates}
+            clients={clients}
+            renderCard={(template) => (
+              <Card key={template.id}>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm">{template.name}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {template.description && <p className="text-xs text-muted-foreground mb-2">{template.description}</p>}
+                  <div className="flex items-center gap-2 mb-2">
+                    {template.dataserver && (
+                      <Badge variant="outline" className="text-xs">
+                        {template.dataserver}
+                      </Badge>
+                    )}
+                    {template.method && (
+                      <Badge variant="outline" className="text-xs">
+                        {template.method}
+                      </Badge>
+                    )}
                   </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-        />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="whitespace-nowrap text-xs text-muted-foreground">
+                      {formatDate(template.createdAt)}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        nativeButton={false}
+                        render={<Link href={`/totvs/soap/builder?template=${template.id}`} />}
+                      >
+                        <Play className="h-4 w-4 mr-1" /> Abrir no construtor
+                      </Button>
+                      <WithTooltip label="Excluir template" disabledSafe>
+                        <Button
+                          aria-label="Excluir template"
+                          variant="ghost"
+                          size="icon"
+                          disabled={removingId === template.id}
+                          onClick={() => handleDelete(template.id)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </WithTooltip>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+          />
         </PendingRegion>
       )}
     </div>

@@ -48,6 +48,7 @@ import { useCrudTable } from "@/hooks/use-crud-table"
 import { useHasPermission } from "@/hooks/use-permissions"
 import type { SoapEndpointType, SoapEndpointMethod } from "@/generated/prisma/client"
 import type { PaginationMeta } from "@/types/common"
+import { WithTooltip } from "@/components/shared/with-tooltip"
 
 type SoapEndpointTypeWithMethods = SoapEndpointType & { methods: SoapEndpointMethod[] }
 
@@ -94,7 +95,9 @@ export function SoapEndpointTable({ data, meta, filterOptions }: SoapEndpointTab
 
   const typeForm = useForm<CreateSoapEndpointTypeInput>({
     mode: "onChange",
-    resolver: zodResolver(editDialog.entity ? updateSoapEndpointTypeSchema : createSoapEndpointTypeSchema) as Resolver<CreateSoapEndpointTypeInput>,
+    resolver: zodResolver(
+      editDialog.entity ? updateSoapEndpointTypeSchema : createSoapEndpointTypeSchema
+    ) as Resolver<CreateSoapEndpointTypeInput>,
     values: editDialog.entity
       ? {
           type: editDialog.entity.type,
@@ -107,7 +110,9 @@ export function SoapEndpointTable({ data, meta, filterOptions }: SoapEndpointTab
 
   const methodForm = useForm<CreateSoapEndpointMethodInput>({
     mode: "onChange",
-    resolver: zodResolver(methodDialog.method ? updateSoapEndpointMethodSchema : createSoapEndpointMethodSchema) as Resolver<CreateSoapEndpointMethodInput>,
+    resolver: zodResolver(
+      methodDialog.method ? updateSoapEndpointMethodSchema : createSoapEndpointMethodSchema
+    ) as Resolver<CreateSoapEndpointMethodInput>,
     values: methodDialog.method
       ? {
           endpointTypeId: methodDialog.method.endpointTypeId,
@@ -191,60 +196,79 @@ export function SoapEndpointTable({ data, meta, filterOptions }: SoapEndpointTab
 
   const columns: ColumnDef<SoapEndpointTypeWithMethods>[] = useMemo(() => {
     const columns: ColumnDef<SoapEndpointTypeWithMethods>[] = [
-    {
-      id: "expand",
-      header: "",
-      meta: { compact: true },
-      cell: ({ row }) => (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="h-6 w-6"
-          onClick={(e) => {
-            e.stopPropagation()
-            setExpandedTypeId(expandedTypeId === row.original.id ? null : row.original.id)
-          }}
-        >
-          {expandedTypeId === row.original.id ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-        </Button>
-      ),
-    },
-    {
-      accessorKey: "active",
-      header: "Status",
-      cell: ({ row }) => {
-        const active = row.getValue("active") as boolean
-        return <Badge variant={active ? "success" : "destructive"}>{active ? "Ativo" : "Inativo"}</Badge>
+      {
+        id: "expand",
+        header: "",
+        meta: { compact: true },
+        cell: ({ row }) => (
+          <WithTooltip label="Mostrar ou recolher os métodos">
+            <Button
+              aria-label="Mostrar ou recolher os métodos"
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="h-6 w-6"
+              onClick={(e) => {
+                e.stopPropagation()
+                setExpandedTypeId(expandedTypeId === row.original.id ? null : row.original.id)
+              }}
+            >
+              {expandedTypeId === row.original.id ? (
+                <ChevronDown className="h-4 w-4" />
+              ) : (
+                <ChevronRight className="h-4 w-4" />
+              )}
+            </Button>
+          </WithTooltip>
+        ),
       },
-    },
-    { accessorKey: "type", header: "Tipo" },
-    { accessorKey: "label", header: "Label" },
-    {
-      accessorKey: "suffix",
-      header: "Suffix",
-      cell: ({ row }) => <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{row.getValue("suffix")}</code>,
-    },
-  ]
+      {
+        accessorKey: "active",
+        header: "Status",
+        cell: ({ row }) => {
+          const active = row.getValue("active") as boolean
+          return <Badge variant={active ? "success" : "destructive"}>{active ? "Ativo" : "Inativo"}</Badge>
+        },
+      },
+      { accessorKey: "type", header: "Tipo" },
+      { accessorKey: "label", header: "Label" },
+      {
+        accessorKey: "suffix",
+        header: "Suffix",
+        cell: ({ row }) => <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{row.getValue("suffix")}</code>,
+      },
+    ]
 
-  const actionsColumn: ColumnDef<SoapEndpointTypeWithMethods> = {
-    id: "actions",
-    cell: ({ row }) => (
-      <div onClick={(e) => e.stopPropagation()}>
-        <EntityActionsCell
-          onEdit={canManage ? () => setEditDialog({ open: true, entity: row.original }) : undefined}
-          onDelete={canManage ? () => setDeleteDialog({ open: true, id: row.original.id }) : undefined}
-        />
-      </div>
-    ),
-  }
+    const actionsColumn: ColumnDef<SoapEndpointTypeWithMethods> = {
+      id: "actions",
+      cell: ({ row }) => (
+        <div onClick={(e) => e.stopPropagation()}>
+          <EntityActionsCell
+            onEdit={canManage ? () => setEditDialog({ open: true, entity: row.original }) : undefined}
+            onDelete={canManage ? () => setDeleteDialog({ open: true, id: row.original.id }) : undefined}
+          />
+        </div>
+      ),
+    }
     if (canManage) columns.push(actionsColumn)
     return columns
   }, [expandedTypeId, setExpandedTypeId, canManage, setEditDialog, setDeleteDialog])
 
   const newDialog = (
-    <Dialog open={editDialog.open} onOpenChange={(open) => { setEditDialog({ open, entity: open ? editDialog.entity : undefined }); if (!open) typeForm.reset() }}>
-      <DialogTrigger render={<Button><Plus className="h-4 w-4 mr-2" /> Novo Tipo</Button>} />
+    <Dialog
+      open={editDialog.open}
+      onOpenChange={(open) => {
+        setEditDialog({ open, entity: open ? editDialog.entity : undefined })
+        if (!open) typeForm.reset()
+      }}
+    >
+      <DialogTrigger
+        render={
+          <Button>
+            <Plus className="h-4 w-4 mr-2" /> Novo Tipo
+          </Button>
+        }
+      />
       <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle>{editDialog.entity ? "Editar Tipo de Endpoint" : "Novo Tipo de Endpoint"}</DialogTitle>
@@ -253,17 +277,35 @@ export function SoapEndpointTable({ data, meta, filterOptions }: SoapEndpointTab
           <DialogBody>
             <Field>
               <FieldLabel htmlFor="type">Tipo</FieldLabel>
-              <Input id="type" className="w-full" {...typeForm.register("type")} placeholder="Ex: NOTAFISCAL" aria-invalid={!!typeForm.formState.errors.type} />
+              <Input
+                id="type"
+                className="w-full"
+                {...typeForm.register("type")}
+                placeholder="Ex: NOTAFISCAL"
+                aria-invalid={!!typeForm.formState.errors.type}
+              />
               <FieldError errors={[typeForm.formState.errors.type]} />
             </Field>
             <Field>
               <FieldLabel htmlFor="label">Label</FieldLabel>
-              <Input id="label" className="w-full" {...typeForm.register("label")} placeholder="Ex: Nota Fiscal" aria-invalid={!!typeForm.formState.errors.label} />
+              <Input
+                id="label"
+                className="w-full"
+                {...typeForm.register("label")}
+                placeholder="Ex: Nota Fiscal"
+                aria-invalid={!!typeForm.formState.errors.label}
+              />
               <FieldError errors={[typeForm.formState.errors.label]} />
             </Field>
             <Field>
               <FieldLabel htmlFor="suffix">Suffix</FieldLabel>
-              <Input id="suffix" className="w-full" {...typeForm.register("suffix")} placeholder="Ex: nota_fiscal" aria-invalid={!!typeForm.formState.errors.suffix} />
+              <Input
+                id="suffix"
+                className="w-full"
+                {...typeForm.register("suffix")}
+                placeholder="Ex: nota_fiscal"
+                aria-invalid={!!typeForm.formState.errors.suffix}
+              />
               <FieldError errors={[typeForm.formState.errors.suffix]} />
             </Field>
             <div className="flex items-center gap-2">
@@ -321,7 +363,9 @@ export function SoapEndpointTable({ data, meta, filterOptions }: SoapEndpointTab
           <SelectContent>
             <SelectItem value="all">Todos</SelectItem>
             {filterOptions.types.map((t) => (
-              <SelectItem key={t} value={t}>{t}</SelectItem>
+              <SelectItem key={t} value={t}>
+                {t}
+              </SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -339,7 +383,9 @@ export function SoapEndpointTable({ data, meta, filterOptions }: SoapEndpointTab
           <SelectContent>
             <SelectItem value="all">Todos</SelectItem>
             {filterOptions.suffixes.map((s) => (
-              <SelectItem key={s} value={s}>{s}</SelectItem>
+              <SelectItem key={s} value={s}>
+                {s}
+              </SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -357,7 +403,9 @@ export function SoapEndpointTable({ data, meta, filterOptions }: SoapEndpointTab
           <SelectContent>
             <SelectItem value="all">Todos</SelectItem>
             {filterOptions.methods.map((m) => (
-              <SelectItem key={m} value={m}>{m}</SelectItem>
+              <SelectItem key={m} value={m}>
+                {m}
+              </SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -470,7 +518,11 @@ export function SoapEndpointTable({ data, meta, filterOptions }: SoapEndpointTab
       <Dialog
         open={methodDialog.open}
         onOpenChange={(open) => {
-          setMethodDialog({ open, endpointTypeId: open ? methodDialog.endpointTypeId : undefined, method: open ? methodDialog.method : undefined })
+          setMethodDialog({
+            open,
+            endpointTypeId: open ? methodDialog.endpointTypeId : undefined,
+            method: open ? methodDialog.method : undefined,
+          })
           if (!open) methodForm.reset()
         }}
       >
@@ -478,17 +530,32 @@ export function SoapEndpointTable({ data, meta, filterOptions }: SoapEndpointTab
           <DialogHeader>
             <DialogTitle>{methodDialog.method ? "Editar Método" : "Novo Método"}</DialogTitle>
           </DialogHeader>
-          <form onSubmit={methodForm.handleSubmit(onMethodSubmit)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <form
+            onSubmit={methodForm.handleSubmit(onMethodSubmit)}
+            className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          >
             <DialogBody>
               <input type="hidden" {...methodForm.register("endpointTypeId")} />
               <Field>
                 <FieldLabel htmlFor="method">Método</FieldLabel>
-                <Input id="method" className="w-full" {...methodForm.register("method")} placeholder="Ex: GETSCHEMA" aria-invalid={!!methodForm.formState.errors.method} />
+                <Input
+                  id="method"
+                  className="w-full"
+                  {...methodForm.register("method")}
+                  placeholder="Ex: GETSCHEMA"
+                  aria-invalid={!!methodForm.formState.errors.method}
+                />
                 <FieldError errors={[methodForm.formState.errors.method]} />
               </Field>
               <Field>
                 <FieldLabel htmlFor="methodLabel">Label</FieldLabel>
-                <Input id="methodLabel" className="w-full" {...methodForm.register("label")} placeholder="Ex: Obter Schema" aria-invalid={!!methodForm.formState.errors.label} />
+                <Input
+                  id="methodLabel"
+                  className="w-full"
+                  {...methodForm.register("label")}
+                  placeholder="Ex: Obter Schema"
+                  aria-invalid={!!methodForm.formState.errors.label}
+                />
                 <FieldError errors={[methodForm.formState.errors.label]} />
               </Field>
               <Field>
@@ -515,7 +582,10 @@ export function SoapEndpointTable({ data, meta, filterOptions }: SoapEndpointTab
                 type="button"
                 variant="outline"
                 disabled={loading}
-                onClick={() => { methodForm.reset(); setMethodDialog({ open: false }) }}
+                onClick={() => {
+                  methodForm.reset()
+                  setMethodDialog({ open: false })
+                }}
               >
                 Cancelar
               </Button>

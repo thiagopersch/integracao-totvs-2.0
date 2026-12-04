@@ -35,7 +35,14 @@ import { MarkdownView } from "@/components/shared/markdown-editor"
 import { isEmptyCustomFieldValue, type CustomFieldDef } from "@/lib/custom-fields"
 import { formatDateOnly, toDateInputValue } from "@/utils/format"
 import { cn } from "@/lib/utils"
-import type { ProjectDashboardData, ProjectRisk, ProjectRow, ProjectTaskDTO, TeamMember, WorkspaceActions } from "@/components/projects/workspace/types"
+import type {
+  ProjectDashboardData,
+  ProjectRisk,
+  ProjectRow,
+  ProjectTaskDTO,
+  TeamMember,
+  WorkspaceActions,
+} from "@/components/projects/workspace/types"
 
 type RiskForm = {
   title: string
@@ -48,7 +55,16 @@ type RiskForm = {
   dueDate: string
 }
 
-const EMPTY_RISK: RiskForm = { title: "", description: "", probability: 3, impact: 3, status: "OPEN", ownerId: "", mitigationPlan: "", dueDate: "" }
+const EMPTY_RISK: RiskForm = {
+  title: "",
+  description: "",
+  probability: 3,
+  impact: 3,
+  status: "OPEN",
+  ownerId: "",
+  mitigationPlan: "",
+  dueDate: "",
+}
 const SCALE = [1, 2, 3, 4, 5]
 
 function CharterBlock({ label, value }: { label: string; value: string | null }) {
@@ -82,7 +98,16 @@ function RiskDialog({
         <DialogHeader>
           <DialogTitle>{risk ? "Editar risco" : "Novo risco"}</DialogTitle>
         </DialogHeader>
-        {open && <RiskFormBody key={risk?.id ?? "new"} onOpenChange={onOpenChange} projectId={projectId} risk={risk} team={team} onSaved={onSaved} />}
+        {open && (
+          <RiskFormBody
+            key={risk?.id ?? "new"}
+            onOpenChange={onOpenChange}
+            projectId={projectId}
+            risk={risk}
+            team={team}
+            onSaved={onSaved}
+          />
+        )}
       </DialogContent>
     </Dialog>
   )
@@ -119,7 +144,11 @@ function RiskFormBody({
 
   const set = <K extends keyof RiskForm>(key: K, value: RiskForm[K]) => setForm((f) => ({ ...f, [key]: value }))
   const severity = riskSeverity(form.probability, form.impact)
-  const scaleOptions = SCALE.map((n) => ({ value: String(n), label: `${n} — ${RISK_SCALE_LABELS[n]}`, color: RISK_SCALE_COLORS[n] }))
+  const scaleOptions = SCALE.map((n) => ({
+    value: String(n),
+    label: `${n} — ${RISK_SCALE_LABELS[n]}`,
+    color: RISK_SCALE_COLORS[n],
+  }))
 
   async function save() {
     setSaving(true)
@@ -134,54 +163,88 @@ function RiskFormBody({
 
   return (
     <>
-        <DialogBody>
+      <DialogBody>
+        <Field>
+          <FieldLabel htmlFor="risk-title">Risco</FieldLabel>
+          <Input
+            id="risk-title"
+            value={form.title}
+            onChange={(e) => set("title", e.target.value)}
+            placeholder="Ex.: Atraso na liberação do ambiente do cliente"
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="risk-desc">Causa / impacto esperado</FieldLabel>
+          <Textarea
+            id="risk-desc"
+            rows={2}
+            value={form.description}
+            onChange={(e) => set("description", e.target.value)}
+          />
+        </Field>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field>
-            <FieldLabel htmlFor="risk-title">Risco</FieldLabel>
-            <Input id="risk-title" value={form.title} onChange={(e) => set("title", e.target.value)} placeholder="Ex.: Atraso na liberação do ambiente do cliente" />
+            <FieldLabel>Probabilidade</FieldLabel>
+            <OptionSelect
+              options={scaleOptions}
+              value={String(form.probability)}
+              onChange={(v) => set("probability", Number(v) || 3)}
+            />
           </Field>
           <Field>
-            <FieldLabel htmlFor="risk-desc">Causa / impacto esperado</FieldLabel>
-            <Textarea id="risk-desc" rows={2} value={form.description} onChange={(e) => set("description", e.target.value)} />
+            <FieldLabel>Impacto</FieldLabel>
+            <OptionSelect
+              options={scaleOptions}
+              value={String(form.impact)}
+              onChange={(v) => set("impact", Number(v) || 3)}
+            />
           </Field>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Field>
-              <FieldLabel>Probabilidade</FieldLabel>
-              <OptionSelect options={scaleOptions} value={String(form.probability)} onChange={(v) => set("probability", Number(v) || 3)} />
-            </Field>
-            <Field>
-              <FieldLabel>Impacto</FieldLabel>
-              <OptionSelect options={scaleOptions} value={String(form.impact)} onChange={(v) => set("impact", Number(v) || 3)} />
-            </Field>
-          </div>
-          <p className="text-sm">
-            Severidade: <ColorBadge label={`${severity.label} (${form.probability * form.impact})`} color={severity.color} />
-          </p>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Field>
-              <FieldLabel>Status</FieldLabel>
-              <OptionSelect options={toOptions(RISK_STATUS_LABELS, RISK_STATUS_COLORS)} value={form.status} onChange={(v) => set("status", (v || "OPEN") as RiskStatus)} />
-            </Field>
-            <Field>
-              <FieldLabel>Responsável</FieldLabel>
-              <Combobox items={[{ value: "", label: "Sem responsável" }, ...team.map((m) => ({ value: m.id, label: m.name }))]} value={form.ownerId} onValueChange={(v) => set("ownerId", v)} />
-            </Field>
-          </div>
+        </div>
+        <p className="text-sm">
+          Severidade:{" "}
+          <ColorBadge label={`${severity.label} (${form.probability * form.impact})`} color={severity.color} />
+        </p>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field>
-            <FieldLabel htmlFor="risk-plan">Plano de resposta / mitigação</FieldLabel>
-            <Textarea id="risk-plan" rows={3} value={form.mitigationPlan} onChange={(e) => set("mitigationPlan", e.target.value)} />
+            <FieldLabel>Status</FieldLabel>
+            <OptionSelect
+              options={toOptions(RISK_STATUS_LABELS, RISK_STATUS_COLORS)}
+              value={form.status}
+              onChange={(v) => set("status", (v || "OPEN") as RiskStatus)}
+            />
           </Field>
           <Field>
-            <FieldLabel>Revisar até</FieldLabel>
-            <DatePicker value={form.dueDate} onValueChange={(v) => set("dueDate", v)} />
+            <FieldLabel>Responsável</FieldLabel>
+            <Combobox
+              items={[{ value: "", label: "Sem responsável" }, ...team.map((m) => ({ value: m.id, label: m.name }))]}
+              value={form.ownerId}
+              onValueChange={(v) => set("ownerId", v)}
+            />
           </Field>
-        </DialogBody>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancelar</Button>
-          <Button onClick={save} disabled={saving || !form.title.trim()}>
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Salvar
-          </Button>
-        </DialogFooter>
+        </div>
+        <Field>
+          <FieldLabel htmlFor="risk-plan">Plano de resposta / mitigação</FieldLabel>
+          <Textarea
+            id="risk-plan"
+            rows={3}
+            value={form.mitigationPlan}
+            onChange={(e) => set("mitigationPlan", e.target.value)}
+          />
+        </Field>
+        <Field>
+          <FieldLabel>Revisar até</FieldLabel>
+          <DatePicker value={form.dueDate} onValueChange={(v) => set("dueDate", v)} />
+        </Field>
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
+          Cancelar
+        </Button>
+        <Button onClick={save} disabled={saving || !form.title.trim()}>
+          {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          Salvar
+        </Button>
+      </DialogFooter>
     </>
   )
 }
@@ -191,7 +254,9 @@ function RiskMatrix({ risks }: { risks: ProjectRisk[] }) {
   const open = risks.filter((r) => r.status !== "CLOSED")
   return (
     <div className="flex gap-2">
-      <div className="flex flex-col justify-between py-1 text-[10px] text-muted-foreground [writing-mode:vertical-rl] rotate-180">Probabilidade</div>
+      <div className="flex flex-col justify-between py-1 text-[10px] text-muted-foreground [writing-mode:vertical-rl] rotate-180">
+        Probabilidade
+      </div>
       <div className="flex-1">
         <div className="grid grid-cols-5 gap-1">
           {[...SCALE].reverse().map((p) =>
@@ -199,7 +264,10 @@ function RiskMatrix({ risks }: { risks: ProjectRisk[] }) {
               const cell = open.filter((r) => r.probability === p && r.impact === i)
               const { color } = riskSeverity(p, i)
               return (
-                <WithTooltip key={`${p}-${i}`} label={cell.length ? cell.map((r) => r.title).join(" · ") : `P${p} × I${i}`}>
+                <WithTooltip
+                  key={`${p}-${i}`}
+                  label={cell.length ? cell.map((r) => r.title).join(" · ") : `P${p} × I${i}`}
+                >
                   <div
                     className="flex aspect-square items-center justify-center rounded text-xs font-semibold"
                     style={{ backgroundColor: `${color}${cell.length ? "66" : "1f"}` }}
@@ -229,14 +297,35 @@ interface ProjectOverviewProps {
   actions: WorkspaceActions
 }
 
-export function ProjectOverview({ project, tasks, dashboard, risks, defs, usersById, team, canUpdate, actions }: ProjectOverviewProps) {
+export function ProjectOverview({
+  project,
+  tasks,
+  dashboard,
+  risks,
+  defs,
+  usersById,
+  team,
+  canUpdate,
+  actions,
+}: ProjectOverviewProps) {
   const [riskDialog, setRiskDialog] = useState<{ open: boolean; risk: ProjectRisk | null }>({ open: false, risk: null })
   const [deleteRisk, setDeleteRisk] = useState<ProjectRisk | null>(null)
   const milestones = tasks
     .filter((t) => t.isMilestone)
-    .sort((a, b) => byPriority(a, b) || (a.dueDate ? new Date(a.dueDate).getTime() : Infinity) - (b.dueDate ? new Date(b.dueDate).getTime() : Infinity))
+    .sort(
+      (a, b) =>
+        byPriority(a, b) ||
+        (a.dueDate ? new Date(a.dueDate).getTime() : Infinity) - (b.dueDate ? new Date(b.dueDate).getTime() : Infinity)
+    )
   const filledDefs = defs.filter((d) => !isEmptyCustomFieldValue(project.customFields[d.id]))
-  const hasCharter = [project.objective, project.scope, project.outOfScope, project.assumptions, project.successCriteria, project.description].some(Boolean)
+  const hasCharter = [
+    project.objective,
+    project.scope,
+    project.outOfScope,
+    project.assumptions,
+    project.successCriteria,
+    project.description,
+  ].some(Boolean)
 
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
@@ -259,7 +348,8 @@ export function ProjectOverview({ project, tasks, dashboard, risks, defs, usersB
               </>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Objetivo, escopo, premissas e critérios de sucesso ainda não foram preenchidos — edite o projeto para registrar o termo de abertura.
+                Objetivo, escopo, premissas e critérios de sucesso ainda não foram preenchidos — edite o projeto para
+                registrar o termo de abertura.
               </p>
             )}
           </CardContent>
@@ -280,13 +370,20 @@ export function ProjectOverview({ project, tasks, dashboard, risks, defs, usersB
           </CardHeader>
           <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_200px]">
             <div className="space-y-2">
-              {risks.length === 0 && <p className="text-sm text-muted-foreground">Nenhum risco registrado. Identifique o que pode atrasar ou comprometer o projeto.</p>}
+              {risks.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  Nenhum risco registrado. Identifique o que pode atrasar ou comprometer o projeto.
+                </p>
+              )}
               {risks.map((risk) => {
                 const severity = riskSeverity(risk.probability, risk.impact)
                 return (
                   <div key={risk.id} className={cn("group surface p-3", risk.status === "CLOSED" && "opacity-60")}>
                     <div className="flex flex-wrap items-center gap-2">
-                      <ColorBadge label={`${severity.label} · ${risk.probability * risk.impact}`} color={severity.color} />
+                      <ColorBadge
+                        label={`${severity.label} · ${risk.probability * risk.impact}`}
+                        color={severity.color}
+                      />
                       <span className="flex-1 text-sm font-medium">{risk.title}</span>
                       {risk.source === "AUTO" && (
                         <WithTooltip label="Criado pela automação de riscos (tarefas sem datas, atrasadas, com horas acima da estimativa ou paradas na etapa). Fecha sozinho quando a condição deixa de existir.">
@@ -298,17 +395,39 @@ export function ProjectOverview({ project, tasks, dashboard, risks, defs, usersB
                       <ColorBadge label={RISK_STATUS_LABELS[risk.status]} color={RISK_STATUS_COLORS[risk.status]} />
                       {canUpdate && (
                         <div className="flex opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100">
-                          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setRiskDialog({ open: true, risk })}>
-                            <Pencil className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setDeleteRisk(risk)}>
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
+                          <WithTooltip label="Editar risco">
+                            <Button
+                              aria-label="Editar risco"
+                              size="icon"
+                              variant="ghost"
+                              className="h-7 w-7"
+                              onClick={() => setRiskDialog({ open: true, risk })}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                          </WithTooltip>
+                          <WithTooltip label="Excluir risco">
+                            <Button
+                              aria-label="Excluir risco"
+                              size="icon"
+                              variant="ghost"
+                              className="h-7 w-7"
+                              onClick={() => setDeleteRisk(risk)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </WithTooltip>
                         </div>
                       )}
                     </div>
-                    {risk.source === "AUTO" && risk.description && <p className="mt-1.5 text-xs text-muted-foreground">{risk.description}</p>}
-                    {risk.mitigationPlan && <p className="mt-1.5 whitespace-pre-wrap text-xs text-muted-foreground">Resposta: {risk.mitigationPlan}</p>}
+                    {risk.source === "AUTO" && risk.description && (
+                      <p className="mt-1.5 text-xs text-muted-foreground">{risk.description}</p>
+                    )}
+                    {risk.mitigationPlan && (
+                      <p className="mt-1.5 whitespace-pre-wrap text-xs text-muted-foreground">
+                        Resposta: {risk.mitigationPlan}
+                      </p>
+                    )}
                     <p className="mt-1 text-xs text-muted-foreground">
                       {risk.owner?.name ?? "Sem responsável"}
                       {risk.dueDate ? ` · revisar até ${formatDateOnly(risk.dueDate)}` : ""}
@@ -330,7 +449,13 @@ export function ProjectOverview({ project, tasks, dashboard, risks, defs, usersB
           <CardContent className="space-y-2 text-sm">
             <div className="flex justify-between gap-2">
               <span className="text-muted-foreground">Cliente</span>
-              <span>{project.client ? <ColorBadge label={project.client.name} color={project.client.color} solid /> : "Projeto interno"}</span>
+              <span>
+                {project.client ? (
+                  <ColorBadge label={project.client.name} color={project.client.color} solid />
+                ) : (
+                  "Projeto interno"
+                )}
+              </span>
             </div>
             <div className="flex justify-between gap-2">
               <span className="text-muted-foreground">Patrocinador</span>
@@ -339,13 +464,15 @@ export function ProjectOverview({ project, tasks, dashboard, risks, defs, usersB
             <div className="flex justify-between gap-2">
               <span className="text-muted-foreground">Previsto</span>
               <span>
-                {project.plannedStartDate ? formatDateOnly(project.plannedStartDate) : "?"} → {project.plannedEndDate ? formatDateOnly(project.plannedEndDate) : "?"}
+                {project.plannedStartDate ? formatDateOnly(project.plannedStartDate) : "?"} →{" "}
+                {project.plannedEndDate ? formatDateOnly(project.plannedEndDate) : "?"}
               </span>
             </div>
             <div className="flex justify-between gap-2">
               <span className="text-muted-foreground">Real</span>
               <span>
-                {project.actualStartDate ? formatDateOnly(project.actualStartDate) : "-"} → {project.actualEndDate ? formatDateOnly(project.actualEndDate) : "-"}
+                {project.actualStartDate ? formatDateOnly(project.actualStartDate) : "-"} →{" "}
+                {project.actualEndDate ? formatDateOnly(project.actualEndDate) : "-"}
               </span>
             </div>
             <div className="flex justify-between gap-2">
@@ -369,7 +496,9 @@ export function ProjectOverview({ project, tasks, dashboard, risks, defs, usersB
             <CardTitle className="text-sm">Equipe</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            {team.length === 0 && <p className="text-sm text-muted-foreground">Nenhum membro. Edite o projeto para montar a equipe.</p>}
+            {team.length === 0 && (
+              <p className="text-sm text-muted-foreground">Nenhum membro. Edite o projeto para montar a equipe.</p>
+            )}
             {team.map((m) => (
               <div key={m.id} className="flex items-center gap-2 text-sm">
                 <UserAvatar name={m.name} image={m.image} />
@@ -395,10 +524,14 @@ export function ProjectOverview({ project, tasks, dashboard, risks, defs, usersB
                       <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: phase.color }} />
                       <span className="flex-1 truncate font-medium">{phase.name}</span>
                       <span className="text-xs text-muted-foreground">
-                        {phase.startDate ? formatDateOnly(phase.startDate) : "?"} → {phase.endDate ? formatDateOnly(phase.endDate) : "?"}
+                        {phase.startDate ? formatDateOnly(phase.startDate) : "?"} →{" "}
+                        {phase.endDate ? formatDateOnly(phase.endDate) : "?"}
                       </span>
                     </div>
-                    <ProgressCell value={phaseTasks.length ? (done / phaseTasks.length) * 100 : 0} color={phase.color} />
+                    <ProgressCell
+                      value={phaseTasks.length ? (done / phaseTasks.length) * 100 : 0}
+                      color={phase.color}
+                    />
                   </div>
                 )
               })}
@@ -411,12 +544,22 @@ export function ProjectOverview({ project, tasks, dashboard, risks, defs, usersB
             <CardTitle className="text-sm">Marcos</CardTitle>
           </CardHeader>
           <CardContent className="space-y-1.5">
-            {milestones.length === 0 && <p className="text-sm text-muted-foreground">Marque tarefas-chave como “marco” para acompanhá-las aqui.</p>}
+            {milestones.length === 0 && (
+              <p className="text-sm text-muted-foreground">
+                Marque tarefas-chave como “marco” para acompanhá-las aqui.
+              </p>
+            )}
             {milestones.map((m) => (
-              <button key={m.id} type="button" className="flex w-full items-center gap-2 rounded px-1 py-1 text-left text-sm hover:bg-muted/50" onClick={() => actions.openTask(m.id)}>
+              <button
+                key={m.id}
+                type="button"
+                className="flex w-full items-center gap-2 rounded px-1 py-1 text-left text-sm hover:bg-muted/50"
+                onClick={() => actions.openTask(m.id)}
+              >
                 <Diamond className="h-3.5 w-3.5 shrink-0 fill-amber-500 text-amber-500" />
                 <span className="flex-1 truncate">
-                  <span className="font-mono text-xs text-muted-foreground">{taskKey(project.code, m.number)}</span> {m.title}
+                  <span className="font-mono text-xs text-muted-foreground">{taskKey(project.code, m.number)}</span>{" "}
+                  {m.title}
                 </span>
                 <span className="text-xs text-muted-foreground">{m.dueDate ? formatDateOnly(m.dueDate) : "-"}</span>
                 <StageBadge stage={project.stages.find((st) => st.id === m.stageId)} />

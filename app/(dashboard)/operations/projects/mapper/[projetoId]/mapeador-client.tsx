@@ -9,12 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { ClientSelect } from "@/components/shared/client-select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import {
   Dialog,
   DialogBody,
@@ -35,6 +30,7 @@ import { MapeamentoTab } from "@/components/mapeador/mapeamento-tab"
 import { InformacoesAdicionaisTab } from "@/components/mapeador/informacoes-adicionais-tab"
 import { VisualizadorTab } from "@/components/mapeador/visualizador-tab"
 import { PrototipoTab } from "@/components/mapeador/prototipo-tab"
+import { WithTooltip } from "@/components/shared/with-tooltip"
 
 function downloadBase64(base64: string, fileName: string, mimeType: string) {
   const byteChars = atob(base64)
@@ -124,7 +120,11 @@ export function MapeadorClient({ initialProjeto, clientes }: MapeadorClientProps
     try {
       const result = await exportMapeadorProjetoXlsx(projeto!.id)
       if (!result.success) return toast.error(result.error || "Erro ao exportar Excel")
-      downloadBase64(result.base64, result.fileName, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+      downloadBase64(
+        result.base64,
+        result.fileName,
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      )
     } finally {
       setExporting(null)
     }
@@ -187,12 +187,23 @@ export function MapeadorClient({ initialProjeto, clientes }: MapeadorClientProps
 
   return (
     <div className="flex h-full flex-col">
-      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)} className="flex h-full flex-col">
+      <Tabs
+        value={activeTab}
+        onValueChange={(v) => setActiveTab(v as typeof activeTab)}
+        className="flex h-full flex-col"
+      >
         <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b bg-background p-4">
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
-            <Button variant="ghost" size="icon" onClick={() => router.push("/operations/projects/mapper")}>
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
+            <WithTooltip label="Voltar para os projetos">
+              <Button
+                aria-label="Voltar para os projetos"
+                variant="ghost"
+                size="icon"
+                onClick={() => router.push("/operations/projects/mapper")}
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </Button>
+            </WithTooltip>
             <Input
               value={projeto.nome}
               onChange={(e) => setNome(e.target.value)}
@@ -221,22 +232,26 @@ export function MapeadorClient({ initialProjeto, clientes }: MapeadorClientProps
             <CheckCircle2 className="h-4 w-4" /> Finalizar
           </Button>
           <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button variant="outline" size="icon">
-                  <MoreVertical className="h-4 w-4" />
-                </Button>
-              }
-            />
+            <WithTooltip label="Mais ações" disabledSafe>
+              <DropdownMenuTrigger
+                render={
+                  <Button aria-label="Mais ações" variant="outline" size="icon">
+                    <MoreVertical className="h-4 w-4" />
+                  </Button>
+                }
+              />
+            </WithTooltip>
             <DropdownMenuContent align="end" className="w-auto min-w-44 whitespace-nowrap">
               <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
                 <Upload className="h-4 w-4" /> Importar JSON
               </DropdownMenuItem>
               <DropdownMenuItem onClick={handleExportJson} disabled={exporting !== null}>
-                {exporting === "json" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileJson className="h-4 w-4" />} Exportar JSON
+                {exporting === "json" ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileJson className="h-4 w-4" />}{" "}
+                Exportar JSON
               </DropdownMenuItem>
               <DropdownMenuItem onClick={handleExportXlsx} disabled={exporting !== null}>
-                {exporting === "xlsx" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Exportar Excel
+                {exporting === "xlsx" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}{" "}
+                Exportar Excel
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setSaveModeloOpen(true)}>
                 <BookmarkPlus className="h-4 w-4" /> Salvar como modelo
@@ -252,16 +267,23 @@ export function MapeadorClient({ initialProjeto, clientes }: MapeadorClientProps
             </DialogHeader>
             <DialogBody>
               <p className="mb-2 text-sm text-muted-foreground">
-                Salva a estrutura atual de etapas e campos como um modelo reutilizável, disponível ao criar um novo projeto.
+                Salva a estrutura atual de etapas e campos como um modelo reutilizável, disponível ao criar um novo
+                projeto.
               </p>
-              <Input value={modeloNome} onChange={(e) => setModeloNome(e.target.value)} placeholder="Nome do modelo" autoFocus />
+              <Input
+                value={modeloNome}
+                onChange={(e) => setModeloNome(e.target.value)}
+                placeholder="Nome do modelo"
+                autoFocus
+              />
               <Label className="mt-3 flex items-center gap-2 font-normal">
                 <Checkbox checked={modeloComoPadrao} onCheckedChange={(v) => setModeloComoPadrao(!!v)} />
                 Definir como modelo padrão para &quot;{modeloNome || projeto.nome}&quot;
               </Label>
               {modeloComoPadrao && (
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Passa a ser usado no lugar do template &quot;Padrão Rubeus&quot; de mesmo nome para os próximos projetos criados.
+                  Passa a ser usado no lugar do template &quot;Padrão Rubeus&quot; de mesmo nome para os próximos
+                  projetos criados.
                 </p>
               )}
             </DialogBody>
@@ -299,7 +321,12 @@ export function MapeadorClient({ initialProjeto, clientes }: MapeadorClientProps
                   <DialogTitle>Selecione o cliente</DialogTitle>
                 </DialogHeader>
                 <DialogBody>
-                  <ClientSelect searchable clients={clientes} value={finalizarClienteId ?? ""} onValueChange={setFinalizarClienteId} />
+                  <ClientSelect
+                    searchable
+                    clients={clientes}
+                    value={finalizarClienteId ?? ""}
+                    onValueChange={setFinalizarClienteId}
+                  />
                 </DialogBody>
                 <DialogFooter>
                   <Button variant="outline" onClick={() => setFinalizarStep("pergunta")} disabled={savingFinalizar}>
