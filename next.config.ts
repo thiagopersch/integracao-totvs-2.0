@@ -95,6 +95,8 @@ const nextConfig: NextConfig = {
   // the portal session cookie: nothing sensitive may reach the terminal.
   logging: {
     serverFunctions: false,
+    // The Google OAuth callback carries the authorization code in its query string.
+    incomingRequests: { ignore: [/\/api\/agenda\/oauth\/callback/] },
   },
   // next/image serves AVIF (WebP fallback), resized per `sizes`, lazy-loaded off-screen and cached
   // at the CDN/browser for a year (uploads are content-addressed, so a changed image has a new URL).

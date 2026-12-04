@@ -198,6 +198,9 @@ model Organization {
   integrationSettings IntegrationSettings[]
 
   backgroundJobs BackgroundJob[]
+  googleCalendarSettings    GoogleCalendarSettings?
+  googleCalendarConnections GoogleCalendarConnection[]
+  calendarEventLinks        CalendarEventLink[]
 
   @@map("organizations")
 }
@@ -278,6 +281,8 @@ model User {
   projectTaskComments  ProjectTaskComment[]
   ownedProjectRisks    ProjectRisk[]         @relation("ProjectRiskOwner")
   backgroundJobs       BackgroundJob[]
+  googleCalendarConnection GoogleCalendarConnection?
+  calendarEventLinks       CalendarEventLink[]
 
   @@index([organizationId])
   @@map("users")
@@ -367,6 +372,7 @@ model Client {
   rubeusLogs        RubeusLog[]
   expenses          Expense[]
   shareLinks        ClientShareLink[]
+  calendarEventLinks CalendarEventLink[]
 
   @@unique([organizationId, linkCrm])
   @@map("clients")
@@ -2342,4 +2348,69 @@ model RubeusCredential {
 
   @@index([organizationId, deletedAt])
   @@map("rubeus_credentials")
+}
+
+/// OAuth client (Google Cloud) each organization uses to let its users connect their own Google
+/// Calendar (Integrações > Google Agenda).
+model GoogleCalendarSettings {
+  id             String   @id @default(uuid())
+  organizationId String   @unique @map("organization_id")
+  clientId       String   @map("client_id")
+  /// Encrypted (lib/secret-box.ts).
+  clientSecret   String   @map("client_secret") @db.Text
+  /// E-mail domains allowed to connect.
+  allowedDomains String[] @map("allowed_domains")
+  enabled        Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@map("google_calendar_settings")
+}
+
+enum GoogleConnectionStatus {
+  ACTIVE
+  REAUTH_REQUIRED
+}
+
+/// One user's own Google account. Only the refresh token is kept (encrypted); events are never stored.
+model GoogleCalendarConnection {
+  id             String                 @id @default(uuid())
+  userId         String                 @unique @map("user_id")
+  organizationId String                 @map("organization_id")
+  googleSub      String                 @map("google_sub")
+  googleEmail    String                 @map("google_email")
+  /// Encrypted (lib/secret-box.ts); null once Google revoked it.
+  refreshToken   String?                @map("refresh_token") @db.Text
+  scopes         String[]
+  status         GoogleConnectionStatus @default(ACTIVE)
+  createdAt      DateTime               @default(now()) @map("created_at")
+  updatedAt      DateTime               @updatedAt @map("updated_at")
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, googleSub])
+  @@map("google_calendar_connections")
+}
+
+/// Link between a Google event (a whole series, by iCalUID) and a client. No title, time or guests.
+model CalendarEventLink {
+  id              String   @id @default(uuid())
+  organizationId  String   @map("organization_id")
+  clientId        String   @map("client_id")
+  icalUid         String   @map("ical_uid")
+  calendarId      String   @map("calendar_id")
+  googleEventId   String   @map("google_event_id")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  client       Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  createdBy    User         @relation(fields: [createdByUserId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, icalUid])
+  @@index([clientId, createdAt])
+  @@map("calendar_event_links")
 }

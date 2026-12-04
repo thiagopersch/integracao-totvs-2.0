@@ -6,6 +6,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "port": 3000
+    },
+    {
+      "name": "agenda-test",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["/private/tmp/claude-501/s/721792325936/scratchpad/testdb.sh", "env", "GOOGLE_CALENDAR_FAKE=true", "npm", "run", "dev"],
+      "port": 3000
     }
   ]
 }

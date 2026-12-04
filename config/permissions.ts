@@ -148,6 +148,8 @@ export const PERMISSIONS: PermissionDef[] = [
     description: "Executar bateria de testes automáticos na ficha de um processo seletivo (Token PS + ID PS + link da página)",
     module: "integrations",
   },
+  ...crud("agenda", "Agenda", "agenda"),
+  { resource: "google_agenda_settings", action: "manage", name: "Configurar Google Agenda", description: "Cadastrar o cliente OAuth e os domínios permitidos da integração com o Google Agenda", module: "integrations" },
   { resource: "dashboard", action: "view", name: "Visualizar Dashboard", description: "Visualizar dashboard", module: "dashboard" },
   { resource: "settings", action: "manage", name: "Gerenciar Configurações", description: "Gerenciar configurações do sistema", module: "settings" },
   { resource: "notifications", action: "read", name: "Visualizar Notificações", description: "Visualizar próprias notificações", module: "notifications" },
@@ -189,6 +191,7 @@ Object.assign(resourceLabels, {
   cielo: "Cielo",
   ai_settings: "Assistente IA",
   email_settings: "E-mail (SMTP)",
+  google_agenda_settings: "Google Agenda",
   dashboard: "Dashboard",
   settings: "Configurações",
   notifications: "Notificações",
@@ -214,7 +217,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<"ADMIN" | "MANAGER" | "USER", stri
       ? p.action !== "delete"
       : ["dataservers", "processes"].includes(p.resource)
         ? p.action === "read"
-        : ["soap", "integrations", "tbc_reports", "ps_docs", "ps_ficha_test", "ps_field_search", "ps_log_analysis", "ps_compare", "sql_docs", "soap_favorites", "soap_templates", "tbc_permissions", "tbc_checklist", "ps_logic_docs", "tpi", "cielo", "ai_settings", "email_settings", "dashboard", "notifications", "reports", "deletion_logs", "activity_logs"].includes(p.resource)
+        : ["soap", "integrations", "tbc_reports", "ps_docs", "ps_ficha_test", "ps_field_search", "ps_log_analysis", "ps_compare", "sql_docs", "soap_favorites", "soap_templates", "tbc_permissions", "tbc_checklist", "ps_logic_docs", "tpi", "cielo", "ai_settings", "email_settings", "dashboard", "notifications", "reports", "deletion_logs", "activity_logs", "agenda"].includes(p.resource)
           ? true
           : ["analysts", "contracts", "expenses", "requesters", "departments", "demand_types", "tags", "demands", "mapeador_projetos", "mapeador_temas", "message_templates", "report_schedules", "sheet_syncs", "share_links", "rubeus_credentials", "projects", "project_tasks", "project_custom_fields"].includes(p.resource)
             ? p.action !== "delete"
@@ -227,6 +230,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<"ADMIN" | "MANAGER" | "USER", stri
     (p.resource === "dashboard" && p.action === "view") ||
     (p.resource === "notifications" && p.action === "read") ||
     (p.resource === "demands" && p.action !== "delete") ||
-    (p.resource === "project_tasks" && p.action !== "delete")
+    (p.resource === "project_tasks" && p.action !== "delete") ||
+    // Their own Google calendar: what they may do is decided by Google.
+    p.resource === "agenda"
   ).map(toKey),
 };

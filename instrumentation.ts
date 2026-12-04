@@ -11,7 +11,13 @@ export async function register() {
     const { PrismaInstrumentation } = await import("@prisma/instrumentation");
     instrumentations.push(new PrismaInstrumentation());
   }
-  registerOTel({ serviceName: "integracao-totvs", instrumentations });
+  registerOTel({
+    serviceName: "integracao-totvs",
+    instrumentations,
+    // Google Calendar/People URLs carry e-mail addresses and search terms: never traced
+    // (lib/tracing.ts#withSpan still times each call).
+    instrumentationConfig: { fetch: { ignoreUrls: [/googleapis\.com\/(calendar|oauth2|token|revoke)/, /oauth2\.googleapis\.com/, /people\.googleapis\.com/] } },
+  });
 
   // Periodic tasks: QStash schedules → /api/cron/* in production. Long-lived servers (Docker,
   // `next dev`) opt into polling here instead.

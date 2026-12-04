@@ -4,6 +4,7 @@ import { BaseRepository } from "@/repositories/base.repository";
 import type { CreateUserInput, UpdateUserInput } from "@/schemas/user.schema";
 import type { User, UserRoleLevel } from "@/generated/prisma/client";
 import { SYSTEM_ROLE_NAMES } from "@/config/permissions";
+import { googleCalendarService } from "@/services/google-calendar.service";
 
 class UserRepository extends BaseRepository<User> {
   constructor() {
@@ -17,6 +18,7 @@ class UserRepository extends BaseRepository<User> {
       "UserRole", "UserClient", "Notification", "NotificationSetting", "SoapFavorite", "SoapTemplate",
       "AuditLog", "SoapLog", "EmailLog", "ApiLog", "Filter", "Backup", "BackupRun", "FichaAutomationRun",
       "BackgroundJob", "Attachment", "Comment", "ProjectTaskComment", "ProjectTimeEntry",
+      "GoogleCalendarConnection", "CalendarEventLink",
     ];
   }
 }
@@ -132,8 +134,10 @@ export const userService = {
   },
 
   async update(id: string, input: UpdateUserInput, organizationId: string) {
+    let emailChanged = false;
     if (input.email) {
       const current = await prisma.user.findFirst({ where: { id, organizationId }, select: { email: true } });
+      emailChanged = !!current && current.email !== input.email;
       if (current?.email !== input.email && (await isEmailTaken(input.email, id))) {
         throw new Error("E-mail já cadastrado");
       }
@@ -155,15 +159,22 @@ export const userService = {
         : []),
       ...(validClientIds ? replaceClientAccess(id, validClientIds) : []),
     ]);
+    // A deactivated account, or one whose login address someone else changed, must not keep a
+    // path into the person's Google Calendar.
+    if (input.status === false || emailChanged) await googleCalendarService.disconnect(id);
     return omitPassword(user);
   },
 
   async softDelete(id: string, organizationId: string) {
-    return omitPassword(await userRepository.softDelete(id, organizationId));
+    const user = await userRepository.softDelete(id, organizationId);
+    await googleCalendarService.disconnect(id);
+    return omitPassword(user);
   },
 
   async setStatus(id: string, status: boolean, organizationId: string) {
-    return omitPassword(await userRepository.setStatus(id, status, organizationId));
+    const user = await userRepository.setStatus(id, status, organizationId);
+    if (!status) await googleCalendarService.disconnect(id);
+    return omitPassword(user);
   },
 
   async restore(id: string, organizationId: string) {
@@ -171,7 +182,9 @@ export const userService = {
   },
 
   async bulkSoftDelete(ids: string[], organizationId: string) {
-    return userRepository.bulkSoftDelete(ids, organizationId);
+    const result = await userRepository.bulkSoftDelete(ids, organizationId);
+    await googleCalendarService.disconnectMany(result.deletedIds);
+    return result;
   },
 
   async bulkRestore(ids: string[], organizationId: string) {
@@ -182,8 +195,9 @@ export const userService = {
   async resetPassword(id: string, temporaryPassword: string, organizationId: string) {
     const hashedPassword = await hashPassword(temporaryPassword);
     // passwordChangedAt drops the user's open sessions — they must sign in with the temporary password.
-    return omitPassword(
-      await userRepository.update(id, { password: hashedPassword, changePassword: true, passwordChangedAt: new Date() }, organizationId)
-    );
+    const user = await userRepository.update(id, { password: hashedPassword, changePassword: true, passwordChangedAt: new Date() }, organizationId);
+    // Whoever reset it can now sign in as this user: their Google Calendar must not come with it.
+    await googleCalendarService.disconnect(id);
+    return omitPassword(user);
   },
 };
