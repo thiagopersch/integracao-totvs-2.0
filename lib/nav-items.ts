@@ -140,9 +140,9 @@ export const navGroups: NavGroup[] = [
     icon: "Radio",
     items: [
       { href: "/totvs/soap/builder", label: "Construtor SOAP", icon: "Radio", resource: "soap", action: "execute" },
-      { href: "/totvs/soap/favorites", label: "Favoritos", icon: "Star", resource: "soap", action: "execute" },
-      { href: "/totvs/soap/templates", label: "Templates SOAP", icon: "FileCode", resource: "soap", action: "execute" },
-      { href: "/totvs/soap/endpoints", label: "Endpoints", icon: "Settings", resource: "settings", action: "manage" },
+      { href: "/totvs/soap/favorites", label: "Favoritos", icon: "Star", resource: "soap_favorites", action: "read" },
+      { href: "/totvs/soap/templates", label: "Templates SOAP", icon: "FileCode", resource: "soap_templates", action: "read" },
+      { href: "/totvs/soap/endpoints", label: "Endpoints", icon: "Settings", resource: "soap_endpoints", action: "manage" },
     ],
   },
 
@@ -155,7 +155,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { href: "/rubeus/docs", label: "Gerar documentação", icon: "FileText", resource: "ps_docs", action: "execute" },
       { href: "/rubeus/sql-docs", label: "Documentar consultas", icon: "Database", resource: "sql_docs", action: "execute" },
-      { href: "/rubeus/logic-docs", label: "Trilhas de lógica", icon: "GitBranch", resource: "ps_docs", action: "execute" },
+      { href: "/rubeus/logic-docs", label: "Trilhas de lógica", icon: "GitBranch", resource: "ps_logic_docs", action: "execute" },
       { href: "/rubeus/compare", label: "Comparar processos", icon: "GitCompare", resource: "ps_compare", action: "execute" },
       { href: "/rubeus/field-search", label: "Buscar elementos", icon: "SearchCode", resource: "ps_field_search", action: "execute" },
       { href: "/rubeus/log-analysis", label: "Análise de logs", icon: "ScrollText", resource: "ps_log_analysis", action: "execute" },
@@ -170,9 +170,9 @@ export const navGroups: NavGroup[] = [
     label: "APIs externas",
     icon: "Plug",
     items: [
-      { href: "/integrations/tpi", label: "TPI TOTVS", icon: "Landmark", resource: "integrations", action: "execute" },
-      { href: "/integrations/cielo", label: "Cielo", icon: "CreditCard", resource: "integrations", action: "execute" },
-      { href: "/integrations/ai", label: "Assistente IA", icon: "Sparkles", resource: "integrations", action: "execute" },
+      { href: "/integrations/tpi", label: "TPI TOTVS", icon: "Landmark", resource: "tpi", action: "execute" },
+      { href: "/integrations/cielo", label: "Cielo", icon: "CreditCard", resource: "cielo", action: "execute" },
+      { href: "/integrations/ai", label: "Assistente IA", icon: "Sparkles", resource: "ai_settings", action: "manage" },
     ],
   },
   {
@@ -190,7 +190,7 @@ export const navGroups: NavGroup[] = [
     label: "Comunicação",
     icon: "MessageSquareText",
     items: [
-      { href: "/integrations/email", label: "E-mail (SMTP)", icon: "Mail", resource: "integrations", action: "execute" },
+      { href: "/integrations/email", label: "E-mail (SMTP)", icon: "Mail", resource: "email_settings", action: "manage" },
       { href: "/integrations/message-templates", label: "Templates de mensagem", icon: "MessageSquareText", resource: "message_templates", action: "read" },
     ],
   },

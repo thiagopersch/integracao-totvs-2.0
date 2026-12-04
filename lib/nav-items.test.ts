@@ -64,3 +64,20 @@ describe("share links and saved Rubeus accounts", () => {
     }
   });
 });
+
+describe("one permission per page", () => {
+  it.each([
+    ["/totvs/soap/favorites", "soap_favorites:read"],
+    ["/totvs/soap/templates", "soap_templates:read"],
+    ["/totvs/soap/endpoints", "soap_endpoints:manage"],
+    ["/rubeus/logic-docs", "ps_logic_docs:execute"],
+    ["/integrations/tpi", "tpi:execute"],
+    ["/integrations/cielo", "cielo:execute"],
+    ["/integrations/ai", "ai_settings:manage"],
+    ["/integrations/email", "email_settings:manage"],
+  ])("gates %s by %s", (path, permission) => {
+    expect(canOpen(path, [])).toBe(false);
+    expect(canOpen(path, [permission])).toBe(true);
+    expect(DEFAULT_ROLE_PERMISSIONS.ADMIN).toContain(permission);
+  });
+});

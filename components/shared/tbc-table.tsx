@@ -87,6 +87,8 @@ export function TbcTable({ data, meta, clients, filterClients }: TbcTableProps) 
   const canCreate = useHasPermission("tbcs", "create")
   const canUpdate = useHasPermission("tbcs", "update")
   const canDelete = useHasPermission("tbcs", "delete")
+  const canSeeChecklist = useHasPermission("tbc_checklist", "read")
+  const canValidatePermissions = useHasPermission("tbc_permissions", "read")
   const [loading, setLoading] = useState(false)
   const [clientFilter, setClientFilter] = useState(searchParams.get("clientId") || "")
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "")
@@ -268,14 +270,18 @@ export function TbcTable({ data, meta, clients, filterClients }: TbcTableProps) 
                 )}
                 Validar TBC
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => router.push(`/totvs/tbcs/${row.original.id}/checklist`)}>
-                <ListChecks className="h-4 w-4 mr-2" />
-                Checklist
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => router.push(`/totvs/tbcs/${row.original.id}/permissoes`)}>
-                <KeyRound className="h-4 w-4 mr-2" />
-                Validar permissões
-              </DropdownMenuItem>
+              {canSeeChecklist && (
+                <DropdownMenuItem onClick={() => router.push(`/totvs/tbcs/${row.original.id}/checklist`)}>
+                  <ListChecks className="h-4 w-4 mr-2" />
+                  Checklist
+                </DropdownMenuItem>
+              )}
+              {canValidatePermissions && (
+                <DropdownMenuItem onClick={() => router.push(`/totvs/tbcs/${row.original.id}/permissoes`)}>
+                  <KeyRound className="h-4 w-4 mr-2" />
+                  Validar permissões
+                </DropdownMenuItem>
+              )}
             </>
           }
         />
@@ -283,7 +289,7 @@ export function TbcTable({ data, meta, clients, filterClients }: TbcTableProps) 
     }
     columns.push(actionsColumn)
     return columns
-  }, [canUpdate, canDelete, setEditDialog, setDeleteDialog, handleToggleStatus, validatingRowId, router])
+  }, [canUpdate, canDelete, canSeeChecklist, canValidatePermissions, setEditDialog, setDeleteDialog, handleToggleStatus, validatingRowId, router])
 
   const newDialog = (
     <Dialog

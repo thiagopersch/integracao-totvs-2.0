@@ -5,7 +5,6 @@ import { soapService, type WsName } from "@/services/soap.service";
 import { soapEndpointService } from "@/services/soap-endpoint.service";
 import { tbcService } from "@/services/tbc.service";
 import { prisma } from "@/lib/prisma";
-import { getRequestContext } from "@/lib/tenant";
 import { requirePermission } from "@/lib/rbac";
 import { auditService } from "@/services/audit.service";
 import { z } from "zod";
@@ -13,17 +12,17 @@ import type { SoapBuilderSnapshot, SoapContext, SoapSavedCall } from "@/types/so
 import { SoapMethod as SoapMethodEnum, type SoapMethod, type Prisma } from "@/generated/prisma/client";
 
 export async function listSoapFavorites() {
-  const { organizationId, userId } = await getRequestContext();
+  const { organizationId, userId } = await requirePermission("soap_favorites", "read");
   return soapService.getFavorites(userId, organizationId);
 }
 
 export async function listSoapTemplates() {
-  const { organizationId, userId } = await getRequestContext();
+  const { organizationId, userId } = await requirePermission("soap_templates", "read");
   return soapService.getTemplates(organizationId, userId);
 }
 
 export async function deleteSoapFavorite(id: string) {
-  const { organizationId, userId } = await getRequestContext();
+  const { organizationId, userId } = await requirePermission("soap_favorites", "read");
   try {
     const favorite = await prisma.soapFavorite.findFirst({ where: { id, userId, organizationId } });
     await soapService.deleteFavorite(id, userId, organizationId);
@@ -42,7 +41,7 @@ export async function deleteSoapFavorite(id: string) {
 }
 
 export async function deleteSoapTemplate(id: string) {
-  const { organizationId } = await getRequestContext();
+  const { organizationId } = await requirePermission("soap_templates", "read");
   try {
     const template = await prisma.soapTemplate.findFirst({ where: { id, organizationId } });
     await soapService.deleteTemplate(id, organizationId);

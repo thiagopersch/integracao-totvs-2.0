@@ -82,11 +82,21 @@ export const PERMISSIONS: PermissionDef[] = [
   },
   { resource: "soap", action: "execute", name: "Executar SOAP", description: "Executar chamadas SOAP", module: "soap" },
   { resource: "soap", action: "history", name: "Visualizar Histórico", description: "Visualizar histórico SOAP", module: "soap" },
+  { resource: "soap_favorites", action: "read", name: "Visualizar Favoritos SOAP", description: "Abrir a página de favoritos SOAP e remover os próprios favoritos", module: "soap" },
+  { resource: "soap_templates", action: "read", name: "Visualizar Templates SOAP", description: "Abrir a página de templates SOAP e excluir templates", module: "soap" },
+  { resource: "soap_endpoints", action: "manage", name: "Gerenciar Endpoints SOAP", description: "Cadastrar, editar, ativar e excluir tipos de endpoint e métodos SOAP", module: "soap" },
+  { resource: "tbc_permissions", action: "read", name: "Validar Permissões do TBC", description: "Abrir a validação de permissões de perfis e dataservers de um TBC", module: "totvs" },
+  { resource: "tbc_checklist", action: "read", name: "Visualizar Checklist do TBC", description: "Abrir e executar o checklist de um TBC (editar os modelos exige Editar TBCs)", module: "totvs" },
+  { resource: "ps_logic_docs", action: "execute", name: "Gerar Trilhas de Lógica", description: "Gerar a documentação de lógica de um processo seletivo", module: "integrations" },
+  { resource: "tpi", action: "execute", name: "Usar TPI TOTVS", description: "Testar o login e o PIX da integração TPI", module: "integrations" },
+  { resource: "cielo", action: "execute", name: "Usar Cielo", description: "Testar pagamentos da integração Cielo", module: "integrations" },
+  { resource: "ai_settings", action: "manage", name: "Configurar Assistente IA", description: "Alterar e testar as configurações do assistente de IA", module: "integrations" },
+  { resource: "email_settings", action: "manage", name: "Configurar E-mail (SMTP)", description: "Alterar as configurações de envio de e-mail", module: "integrations" },
   {
     resource: "integrations",
     action: "execute",
     name: "Executar Integrações Externas",
-    description: "Testar conexões de integrações externas (TPI, Cielo, etc.)",
+    description: "Configurar a integração com o Google e ver os indicadores de integrações no dashboard",
     module: "integrations",
   },
   {
@@ -169,6 +179,16 @@ Object.assign(resourceLabels, {
   ps_log_analysis: "Análise de logs",
   ps_compare: "Comparar processos",
   sql_docs: "Documentar consultas",
+  soap_favorites: "Favoritos SOAP",
+  soap_templates: "Templates SOAP",
+  soap_endpoints: "Endpoints SOAP",
+  tbc_permissions: "Permissões do TBC",
+  tbc_checklist: "Checklist do TBC",
+  ps_logic_docs: "Trilhas de lógica",
+  tpi: "TPI TOTVS",
+  cielo: "Cielo",
+  ai_settings: "Assistente IA",
+  email_settings: "E-mail (SMTP)",
   dashboard: "Dashboard",
   settings: "Configurações",
   notifications: "Notificações",
@@ -194,7 +214,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<"ADMIN" | "MANAGER" | "USER", stri
       ? p.action !== "delete"
       : ["dataservers", "processes"].includes(p.resource)
         ? p.action === "read"
-        : ["soap", "integrations", "tbc_reports", "ps_docs", "ps_ficha_test", "ps_field_search", "ps_log_analysis", "ps_compare", "sql_docs", "dashboard", "notifications", "reports", "deletion_logs", "activity_logs"].includes(p.resource)
+        : ["soap", "integrations", "tbc_reports", "ps_docs", "ps_ficha_test", "ps_field_search", "ps_log_analysis", "ps_compare", "sql_docs", "soap_favorites", "soap_templates", "tbc_permissions", "tbc_checklist", "ps_logic_docs", "tpi", "cielo", "ai_settings", "email_settings", "dashboard", "notifications", "reports", "deletion_logs", "activity_logs"].includes(p.resource)
           ? true
           : ["analysts", "contracts", "expenses", "requesters", "departments", "demand_types", "tags", "demands", "mapeador_projetos", "mapeador_temas", "message_templates", "report_schedules", "sheet_syncs", "share_links", "rubeus_credentials", "projects", "project_tasks", "project_custom_fields"].includes(p.resource)
             ? p.action !== "delete"

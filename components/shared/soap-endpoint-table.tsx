@@ -79,7 +79,7 @@ export function SoapEndpointTable({ data, meta, filterOptions }: SoapEndpointTab
     deleteSuccessMessage: "Tipo de endpoint excluído com sucesso",
     defaultSort: { field: "type", direction: "asc" },
   })
-  const canManage = useHasPermission("settings", "manage")
+  const canManage = useHasPermission("soap_endpoints", "manage")
   const [expandedTypeId, setExpandedTypeId] = useState<string | null>(null)
   const [typeFilter, setTypeFilter] = useState(searchParams.get("type") || "")
   const [suffixFilter, setSuffixFilter] = useState(searchParams.get("suffix") || "")

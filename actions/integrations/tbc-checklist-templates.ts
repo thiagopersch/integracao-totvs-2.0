@@ -19,7 +19,7 @@ import {
 import { requirePermission } from "@/lib/rbac"
 
 /** CRUD of the saved checklists of a TBC (which Data Servers/fields to validate + the screen's
- *  Contexto/listing setup). Reading them is `tbcs:read` (page query); changing them `tbcs:update`. */
+ *  Contexto/listing setup). Reading them is `tbc_checklist:read` (page query); changing them `tbcs:update`. */
 
 type ChecklistResult = { success: true; data: TbcChecklistView } | { success: false; error: string }
 
@@ -147,7 +147,7 @@ export async function listTbcChecklistImportSources(
   targetId: string
 ): Promise<{ success: true; data: TbcChecklistImportSource[] } | { success: false; error: string }> {
   try {
-    const { organizationId, allowedClientIds } = await requirePermission("tbcs", "read")
+    const { organizationId, allowedClientIds } = await requirePermission("tbc_checklist", "read")
     return { success: true, data: await tbcChecklistService.listImportSources(targetId, organizationId, allowedClientIds) }
   } catch (error) {
     return { success: false, error: (error as Error).message }

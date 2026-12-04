@@ -26,7 +26,7 @@ const aiSettingsSchema = z.object({
 });
 
 export async function getAiSettings() {
-  const { organizationId } = await requirePermission("integrations", "execute");
+  const { organizationId } = await requirePermission("ai_settings", "manage");
   const settings = await aiSettingsService.get(organizationId);
   if (!settings) return null;
   // The API key is write-only: never sent back to the browser.
@@ -41,7 +41,7 @@ export async function getAiSettings() {
 }
 
 export async function saveAiSettings(input: unknown) {
-  const { organizationId, userId } = await requirePermission("integrations", "execute");
+  const { organizationId, userId } = await requirePermission("ai_settings", "manage");
   const parsed = aiSettingsSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
   try {
@@ -63,7 +63,7 @@ export async function saveAiSettings(input: unknown) {
 
 /** Round-trip with the saved settings to validate key + model. */
 export async function testAiSettings() {
-  const { organizationId } = await requirePermission("integrations", "execute");
+  const { organizationId } = await requirePermission("ai_settings", "manage");
   try {
     const config = await aiSettingsService.getClientConfig(organizationId);
     if (!config) return { success: false, error: "Salve e ative a configuração antes de testar" };

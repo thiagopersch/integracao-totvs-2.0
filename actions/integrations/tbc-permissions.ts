@@ -36,7 +36,7 @@ export async function validateTbcDataserver(input: {
 }): Promise<DataserverCheckResult> {
   const started = Date.now()
   try {
-    const { organizationId, allowedClientIds, userId } = await requirePermission("tbcs", "read")
+    const { organizationId, allowedClientIds, userId } = await requirePermission("tbc_permissions", "read")
     const credentials = await tbcService.getCredentialsForRequest(input.tbcId, organizationId, allowedClientIds)
     const wsName = (await soapEndpointService.getActiveTypeByKey("dataserver")).suffix as WsName
     const context: SoapContext = { ...input.context, user: credentials.user }
@@ -87,7 +87,7 @@ const NOT_FOUND = /encontr|n[ãa]o existe|inexistente/i
  */
 export async function fetchTbcUserProfiles(input: { tbcId: string }) {
   try {
-    const { organizationId, allowedClientIds, userId } = await requirePermission("tbcs", "read")
+    const { organizationId, allowedClientIds, userId } = await requirePermission("tbc_permissions", "read")
     const credentials = await tbcService.getCredentialsForRequest(input.tbcId, organizationId, allowedClientIds)
     const wsName = (await soapEndpointService.getActiveTypeByKey("consulta")).suffix as WsName
     const s = PERMISSION_SENTENCE
@@ -131,7 +131,7 @@ const MAX_REPORT_BYTES = 5 * 1024 * 1024
  */
 export async function readPermissionReports(formData: FormData) {
   try {
-    await requirePermission("tbcs", "read")
+    await requirePermission("tbc_permissions", "read")
     const files = formData.getAll("files").filter((f): f is File => f instanceof File)
     if (!files.length) return { success: false as const, error: "Selecione ao menos um PDF." }
 

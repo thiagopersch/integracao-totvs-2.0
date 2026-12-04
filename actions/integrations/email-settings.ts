@@ -6,7 +6,7 @@ import { auditService } from "@/services/audit.service";
 import { z } from "zod";
 
 export async function getEmailSettings() {
-  const { organizationId } = await requirePermission("integrations", "execute");
+  const { organizationId } = await requirePermission("email_settings", "manage");
   const settings = await emailSettingsService.get(organizationId);
   if (!settings) return null;
   // Password is write-only from the client's perspective — never round-tripped back, same
@@ -23,7 +23,7 @@ export async function getEmailSettings() {
 }
 
 export async function saveEmailSettings(formData: FormData) {
-  const { organizationId, userId } = await requirePermission("integrations", "execute");
+  const { organizationId, userId } = await requirePermission("email_settings", "manage");
 
   const host = (formData.get("host") as string) || "";
   const port = Number(formData.get("port"));
