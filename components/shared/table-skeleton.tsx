@@ -6,9 +6,15 @@ interface TableSkeletonProps {
   className?: string
 }
 
+/** Loading state of every list page: title, toolbar, table and pagination, in the same places the
+ *  page will fill, so nothing jumps when the data arrives. */
 export function TableSkeleton({ rows = 5, className }: TableSkeletonProps) {
   return (
-    <div className={cn("space-y-4", className)}>
+    <div className={cn("space-y-4", className)} role="status" aria-label="Carregando">
+      <div className="mb-6 space-y-2">
+        <Skeleton className="h-8 w-48 max-w-full" />
+        <Skeleton className="h-4 w-72 max-w-full" />
+      </div>
       <div className="flex items-center justify-between gap-2">
         <Skeleton className="h-9 w-64" />
         <Skeleton className="h-9 w-28" />
