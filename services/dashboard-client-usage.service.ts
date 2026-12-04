@@ -1,4 +1,5 @@
-import { Prisma } from "@/generated/prisma/client"
+import type { InstantRange } from "@/lib/app-time"
+import { dashboardIntegrationsService } from "@/services/dashboard-integrations.service"
 import { prisma } from "@/lib/prisma"
 
 const MONTH_LABELS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
@@ -137,34 +138,21 @@ export const dashboardClientUsageService = {
     })
   },
 
-  /** SOAP calls per day and the latest calls of one client — logs are matched by the client's TBC links. */
+  /** SOAP calls per day and the latest calls of one client, by the same rule as the rest of the dashboard. */
   /** `range` filters the chart; the latest calls follow the period only when one is chosen (`filterRecent`), like the org-wide card. */
-  async integrations(organizationId: string, clientId: string, range: { gte: Date; lt?: Date }, filterRecent = true) {
-    const tbcs = await prisma.tbc.findMany({ where: { clientId, organizationId, deletedAt: null }, select: { link: true } })
-    const links = [...new Set(tbcs.map((t) => t.link).filter(Boolean))]
-    if (links.length === 0) return { chartData: [], recentLogs: [] }
+  async integrations(organizationId: string, clientId: string, range: InstantRange, filterRecent = true) {
+    const scope = await dashboardIntegrationsService.soapScopeWhere(organizationId, [clientId])
     const [daily, recentLogs] = await Promise.all([
-      prisma.$queryRaw<{ day: Date; calls: bigint }[]>(Prisma.sql`
-        SELECT date_trunc('day', "created_at") AS day, COUNT(*) AS calls
-        FROM "soap_logs"
-        WHERE "organization_id" = ${organizationId}
-          AND "dataserver" IN (${Prisma.join(links)})
-          AND "created_at" >= ${range.gte}
-          ${range.lt ? Prisma.sql`AND "created_at" < ${range.lt}` : Prisma.empty}
-        GROUP BY day
-        ORDER BY day ASC`),
+      dashboardIntegrationsService.getSoapDaily(organizationId, [clientId], range),
       prisma.soapLog.findMany({
-        where: { organizationId, dataserver: { in: links }, ...(filterRecent ? { createdAt: range } : {}) },
+        where: { ...scope, ...(filterRecent ? { createdAt: range } : {}) },
         orderBy: { createdAt: "desc" },
         take: 10,
         select: { id: true, dataserver: true, process: true, method: true, status: true, duration: true, error: true, createdAt: true, user: { select: { name: true } } },
       }),
     ])
     return {
-      chartData: daily.map((row) => ({
-        date: new Date(row.day.toISOString().split("T")[0]).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }),
-        calls: Number(row.calls),
-      })),
+      chartData: daily.map((row) => ({ date: row.day, calls: row.ok + row.fail })),
       recentLogs,
     }
   },

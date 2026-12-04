@@ -17,7 +17,7 @@ const MultiTypeChart = dynamic<MultiTypeChartProps>(
 
 export interface ChartCardProps {
   title: string
-  data: Record<string, string | number>[]
+  data: Record<string, string | number | null>[]
   nameKey: string
   series: ChartSeries[]
   kind: ChartKind

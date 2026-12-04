@@ -3,8 +3,11 @@ import { prisma } from "@/lib/prisma";
 import { ERROR_KIND_LABELS, type ErrorKind } from "@/lib/error-kind";
 import { WS_NAME_LABELS } from "@/lib/ws-names";
 import { APP_TIME_ZONE } from "@/utils/format";
+import { fillDays, type InstantRange } from "@/lib/app-time";
+import { classifyErrorMessage } from "@/lib/error-kind";
+import { successRate } from "@/lib/rate";
 
-type Range = { gte: Date; lt: Date };
+type Range = InstantRange;
 type Num = number | bigint | string | null;
 
 const n = (value: Num | undefined) => (value == null ? 0 : Number(value));
@@ -38,12 +41,15 @@ const API_INTEGRATION_LABELS: Record<string, string> = {
 };
 
 export type DayOkFail = { day: string; ok: number; fail: number };
-export type DayLatency = { day: string; avg: number; p95: number };
+/** `null` on a day without measurements, so the line breaks there instead of inventing a value. */
+export type DayLatency = { day: string; avg: number | null; p95: number | null };
 export type Named = { name: string; value: number };
 export type NamedColored = Named & { color: string };
 
 export type TotvsInsights = {
-  kpis: { calls: number; failures: number; successRate: number; avgMs: number; p95Ms: number; maxMs: number };
+  kpis: SoapSummary;
+  /** The slowest calls of the range, so an outlier can be opened instead of only moving the average. */
+  slowest: { id: string; createdAt: string; client: string; color: string; service: string; method: string; durationMs: number; error: string | null }[];
   daily: DayOkFail[];
   latency: DayLatency[];
   byClient: (NamedColored & { fail: number })[];
@@ -73,7 +79,7 @@ export type BackgroundInsights = {
 export type RubeusInsights = {
   kpis: { calls: number; failures: number; successRate: number; avgMs: number; generations: number; logsSynced: number };
   daily: DayOkFail[];
-  latency: { day: string; avg: number }[];
+  latency: { day: string; avg: number | null }[];
   byIntegration: { name: string; ok: number; fail: number }[];
   generationsByTool: Named[];
   generationsByClient: NamedColored[];
@@ -87,6 +93,22 @@ export type OtherIntegrationsInsights = {
   byIntegration: { name: string; ok: number; fail: number; avgMs: number }[];
 };
 
+export type SoapSummary = {
+  calls: number;
+  failures: number;
+  successRate: number;
+  avgMs: number;
+  medianMs: number;
+  p95Ms: number;
+  maxMs: number;
+  /** Calls of the organization in the range that no client or TBC link explains (left out of the numbers above). */
+  unidentified: number;
+};
+
+/**
+ * The one rule for "SOAP calls" on the dashboard (Visão Geral, Integrações and the per-client chart):
+ * only calls of the clients the user has access to. `s` is every candidate row, `scoped` the counted ones.
+ */
 function soapBase(organizationId: string, allowedClientIds: string[], range: Range) {
   // The client of an old log (written before SoapLog had clientId) comes from the TBC sharing its link.
   return Prisma.sql`
@@ -97,44 +119,108 @@ function soapBase(organizationId: string, allowedClientIds: string[], range: Ran
       LEFT JOIN tbcs t ON t.link = sl.dataserver AND t.organization_id = sl.organization_id
       WHERE sl.organization_id = ${organizationId}
         AND sl.created_at >= ${range.gte} AND sl.created_at < ${range.lt}
-        -- Lets the (organization, client, date) index narrow rows; NULL = logs written before client_id existed.
+        /* Lets the (organization, client, date) index narrow rows; NULL = logs written before client_id existed. */
         AND (sl.client_id = ANY(${allowedClientIds}::text[]) OR sl.client_id IS NULL)
     )
     , scoped AS (SELECT * FROM s WHERE cid = ANY(${allowedClientIds}::text[]))`;
 }
 
 export const dashboardIntegrationsService = {
+  async getSoapSummary(organizationId: string, allowedClientIds: string[], range: Range): Promise<SoapSummary> {
+    const base = soapBase(organizationId, allowedClientIds, range);
+    const [[kpi], [unknown]] = await Promise.all([
+      prisma.$queryRaw<{ calls: Num; failures: Num; avg: Num; median: Num; p95: Num; max: Num }[]>(Prisma.sql`${base}
+          SELECT COUNT(*) AS calls, COUNT(*) FILTER (WHERE error IS NOT NULL) AS failures, AVG(duration) AS avg,
+                 percentile_cont(0.5) WITHIN GROUP (ORDER BY duration) AS median,
+                 percentile_cont(0.95) WITHIN GROUP (ORDER BY duration) AS p95, MAX(duration) AS max
+          FROM scoped`),
+      prisma.$queryRaw<{ total: Num }[]>(Prisma.sql`${base}
+          SELECT COUNT(*) AS total FROM s WHERE cid IS NULL`),
+    ]);
+    const calls = n(kpi?.calls);
+    const failures = n(kpi?.failures);
+    return {
+      calls,
+      failures,
+      successRate: successRate(calls, failures),
+      avgMs: Math.round(n(kpi?.avg)),
+      medianMs: Math.round(n(kpi?.median)),
+      p95Ms: Math.round(n(kpi?.p95)),
+      maxMs: n(kpi?.max),
+      unidentified: n(unknown?.total),
+    };
+  },
+
+  /** Success and failure per day (app time zone), with the days without calls in the range. */
+  async getSoapDaily(organizationId: string, allowedClientIds: string[], range: Range): Promise<DayOkFail[]> {
+    const day = local("created_at");
+    const rows = await prisma.$queryRaw<{ key: string; ok: Num; fail: Num }[]>(Prisma.sql`${soapBase(organizationId, allowedClientIds, range)}
+        SELECT to_char(${day}, 'YYYY-MM-DD') AS key, COUNT(*) FILTER (WHERE error IS NULL) AS ok, COUNT(*) FILTER (WHERE error IS NOT NULL) AS fail
+        FROM scoped GROUP BY 1 ORDER BY 1`);
+    return fillDays(
+      rows.map((r) => ({ key: r.key, ok: n(r.ok), fail: n(r.fail) })),
+      range,
+      { ok: 0, fail: 0 }
+    );
+  },
+
+  /** The same rule as `soapBase`, as a Prisma filter (latest executions list). */
+  async soapScopeWhere(organizationId: string, allowedClientIds: string[]): Promise<Prisma.SoapLogWhereInput> {
+    const tbcs = await prisma.tbc.findMany({ where: { organizationId, clientId: { in: allowedClientIds } }, select: { link: true } });
+    return {
+      organizationId,
+      OR: [{ clientId: { in: allowedClientIds } }, { clientId: null, dataserver: { in: [...new Set(tbcs.map((t) => t.link))] } }],
+    };
+  },
+
+  /** Failures by kind. Logs written without a kind are classified from their error text, without changing them. */
+  async getSoapErrorKinds(organizationId: string, allowedClientIds: string[], range: Range): Promise<Named[]> {
+    const rows = await prisma.$queryRaw<{ kind: string | null; message: string | null; is_fault: boolean | null; total: Num }[]>(
+      Prisma.sql`${soapBase(organizationId, allowedClientIds, range)}
+        SELECT s.error_kind AS kind,
+               CASE WHEN s.error_kind IS NULL OR s.error_kind = 'unknown' THEN left(s.error, 400) END AS message,
+               (l.xml_response LIKE '%Fault>%') AS is_fault, COUNT(*) AS total
+        FROM scoped s JOIN soap_logs l ON l.id = s.id
+        WHERE s.error IS NOT NULL GROUP BY 1, 2, 3`
+    );
+    const totals = new Map<ErrorKind, number>();
+    for (const row of rows) {
+      let kind = (row.kind && row.kind in ERROR_KIND_LABELS ? row.kind : "unknown") as ErrorKind;
+      if (kind === "unknown") kind = classifyErrorMessage(row.message);
+      if (kind === "unknown" && row.is_fault) kind = "fault";
+      totals.set(kind, (totals.get(kind) ?? 0) + n(row.total));
+    }
+    return [...totals].map(([kind, value]) => ({ name: ERROR_KIND_LABELS[kind], value })).sort((a, b) => b.value - a.value);
+  },
+
   async getTotvs(organizationId: string, allowedClientIds: string[], range: Range): Promise<TotvsInsights> {
     const base = soapBase(organizationId, allowedClientIds, range);
     const day = local("created_at");
 
-    const [kpi, daily, latency, byClient, byTbc] = await Promise.all([
-      prisma.$queryRaw<{ calls: Num; failures: Num; avg: Num; p95: Num; max: Num }[]>(Prisma.sql`${base}
-          SELECT COUNT(*) AS calls, COUNT(*) FILTER (WHERE error IS NOT NULL) AS failures, AVG(duration) AS avg,
-                 percentile_cont(0.95) WITHIN GROUP (ORDER BY duration) AS p95, MAX(duration) AS max
-          FROM scoped`),
-      prisma.$queryRaw<{ day: string; ok: Num; fail: Num }[]>(Prisma.sql`${base}
-          SELECT to_char(${day}, 'DD/MM') AS day, COUNT(*) FILTER (WHERE error IS NULL) AS ok, COUNT(*) FILTER (WHERE error IS NOT NULL) AS fail
-          FROM scoped GROUP BY date_trunc('day', ${day}), 1 ORDER BY date_trunc('day', ${day})`),
-      prisma.$queryRaw<{ day: string; avg: Num; p95: Num }[]>(Prisma.sql`${base}
-          SELECT to_char(${day}, 'DD/MM') AS day, AVG(duration) AS avg, percentile_cont(0.95) WITHIN GROUP (ORDER BY duration) AS p95
-          FROM scoped WHERE duration IS NOT NULL GROUP BY date_trunc('day', ${day}), 1 ORDER BY date_trunc('day', ${day})`),
+    const [kpis, daily, latency, byClient, byTbc] = await Promise.all([
+      this.getSoapSummary(organizationId, allowedClientIds, range),
+      this.getSoapDaily(organizationId, allowedClientIds, range),
+      prisma.$queryRaw<{ key: string; avg: Num; p95: Num }[]>(Prisma.sql`${base}
+          SELECT to_char(${day}, 'YYYY-MM-DD') AS key, AVG(duration) AS avg, percentile_cont(0.95) WITHIN GROUP (ORDER BY duration) AS p95
+          FROM scoped WHERE duration IS NOT NULL GROUP BY 1 ORDER BY 1`),
       prisma.$queryRaw<{ cid: string; total: Num; fail: Num }[]>(Prisma.sql`${base}
           SELECT cid, COUNT(*) AS total, COUNT(*) FILTER (WHERE error IS NOT NULL) AS fail FROM scoped GROUP BY cid ORDER BY total DESC LIMIT 12`),
       prisma.$queryRaw<{ name: string | null; total: Num }[]>(Prisma.sql`${base}
           SELECT t.name AS name, COUNT(*) AS total FROM scoped s JOIN tbcs t ON t.id = s.tid GROUP BY t.name ORDER BY total DESC LIMIT 10`),
     ]);
-    const [byService, byMethod, byKind, byUser, heat] = await Promise.all([
+    const [byService, byMethod, byErrorKind, byUser, heat, slowest] = await Promise.all([
       prisma.$queryRaw<{ name: string | null; total: Num }[]>(Prisma.sql`${base}
           SELECT process AS name, COUNT(*) AS total FROM scoped GROUP BY process ORDER BY total DESC LIMIT 10`),
       prisma.$queryRaw<{ name: string | null; total: Num }[]>(Prisma.sql`${base}
           SELECT method::text AS name, COUNT(*) AS total FROM scoped GROUP BY method ORDER BY total DESC LIMIT 10`),
-      prisma.$queryRaw<{ name: string | null; total: Num }[]>(Prisma.sql`${base}
-          SELECT COALESCE(error_kind, 'unknown') AS name, COUNT(*) AS total FROM scoped WHERE error IS NOT NULL GROUP BY 1 ORDER BY total DESC`),
+      this.getSoapErrorKinds(organizationId, allowedClientIds, range),
       prisma.$queryRaw<{ name: string | null; total: Num }[]>(Prisma.sql`${base}
           SELECT COALESCE(u.name, 'Sistema') AS name, COUNT(*) AS total FROM scoped s LEFT JOIN users u ON u.id = s.user_id GROUP BY 1 ORDER BY total DESC LIMIT 10`),
       prisma.$queryRaw<{ dow: Num; hour: Num; total: Num }[]>(Prisma.sql`${base}
           SELECT EXTRACT(DOW FROM ${day}) AS dow, EXTRACT(HOUR FROM ${day}) AS hour, COUNT(*) AS total FROM scoped GROUP BY 1, 2`),
+      prisma.$queryRaw<{ id: string; created_at: Date; cid: string; process: string; method: string; duration: Num; error: string | null }[]>(Prisma.sql`${base}
+          SELECT id, created_at, cid, process, method::text AS method, duration, left(error, 300) AS error
+          FROM scoped WHERE duration IS NOT NULL ORDER BY duration DESC LIMIT 10`),
     ]);
 
     const clients = await prisma.client.findMany({
@@ -143,22 +229,27 @@ export const dashboardIntegrationsService = {
     });
     const clientById = new Map(clients.map((c) => [c.id, c]));
 
-    const calls = n(kpi[0]?.calls);
-    const failures = n(kpi[0]?.failures);
     const heatmap = Array.from({ length: 7 }, () => Array<number>(24).fill(0));
     for (const h of heat) heatmap[n(h.dow)][n(h.hour)] = n(h.total);
 
     return {
-      kpis: {
-        calls,
-        failures,
-        successRate: calls > 0 ? Math.round(((calls - failures) / calls) * 1000) / 10 : 100,
-        avgMs: Math.round(n(kpi[0]?.avg)),
-        p95Ms: Math.round(n(kpi[0]?.p95)),
-        maxMs: n(kpi[0]?.max),
-      },
-      daily: daily.map((d) => ({ day: d.day, ok: n(d.ok), fail: n(d.fail) })),
-      latency: latency.map((d) => ({ day: d.day, avg: Math.round(n(d.avg)), p95: Math.round(n(d.p95)) })),
+      kpis,
+      slowest: slowest.map((r) => ({
+        id: r.id,
+        createdAt: r.created_at.toISOString(),
+        client: clientById.get(r.cid)?.name ?? "—",
+        color: clientById.get(r.cid)?.color ?? "#6b7280",
+        service: WS_NAME_LABELS[r.process as keyof typeof WS_NAME_LABELS] ?? r.process,
+        method: r.method,
+        durationMs: n(r.duration),
+        error: r.error,
+      })),
+      daily,
+      latency: fillDays(
+        latency.map((d) => ({ key: d.key, avg: Math.round(n(d.avg)) as number | null, p95: Math.round(n(d.p95)) as number | null })),
+        range,
+        { avg: null, p95: null }
+      ),
       byClient: byClient.map((r) => ({
         name: clientById.get(r.cid)?.name ?? "—",
         color: clientById.get(r.cid)?.color ?? "#6b7280",
@@ -168,7 +259,7 @@ export const dashboardIntegrationsService = {
       byTbc: byTbc.map((r) => ({ name: r.name ?? "—", value: n(r.total) })),
       byService: byService.map((r) => ({ name: WS_NAME_LABELS[r.name as keyof typeof WS_NAME_LABELS] ?? r.name ?? "—", value: n(r.total) })),
       byMethod: byMethod.map((r) => ({ name: r.name ?? "—", value: n(r.total) })),
-      byErrorKind: byKind.map((r) => ({ name: ERROR_KIND_LABELS[r.name as ErrorKind] ?? "Erro desconhecido", value: n(r.total) })),
+      byErrorKind,
       byUser: byUser.map((r) => ({ name: r.name ?? "Sistema", value: n(r.total) })),
       heatmap,
     };
@@ -185,11 +276,11 @@ export const dashboardIntegrationsService = {
     const day = local("br.started_at");
     const scope = Prisma.sql`br.organization_id = ${organizationId} AND f.client_id = ANY(${allowedClientIds}::text[]) AND br.started_at >= ${range.gte} AND br.started_at < ${range.lt}`;
     const [daily, kpi, errors, triggers, overdue] = await Promise.all([
-      prisma.$queryRaw<{ day: string; done: Num; error: Num; running: Num }[]>(Prisma.sql`
-        SELECT to_char(${day}, 'DD/MM') AS day, COUNT(*) FILTER (WHERE br.status = 'DONE') AS done,
+      prisma.$queryRaw<{ key: string; done: Num; error: Num; running: Num }[]>(Prisma.sql`
+        SELECT to_char(${day}, 'YYYY-MM-DD') AS key, COUNT(*) FILTER (WHERE br.status = 'DONE') AS done,
                COUNT(*) FILTER (WHERE br.status = 'ERROR') AS error, COUNT(*) FILTER (WHERE br.status = 'RUNNING') AS running
         FROM backup_runs br JOIN filters f ON f.id = br.filter_id WHERE ${scope}
-        GROUP BY date_trunc('day', ${day}), 1 ORDER BY date_trunc('day', ${day})`),
+        GROUP BY 1 ORDER BY 1`),
       prisma.$queryRaw<{ runs: Num; errors: Num; avg: Num }[]>(Prisma.sql`
         SELECT COUNT(*) AS runs, COUNT(*) FILTER (WHERE br.status = 'ERROR') AS errors,
                AVG(EXTRACT(EPOCH FROM (br.finished_at - br.started_at)) / 60) FILTER (WHERE br.finished_at IS NOT NULL) AS avg
@@ -228,7 +319,11 @@ export const dashboardIntegrationsService = {
     });
     return {
       kpis: { runs: n(kpi[0]?.runs), errors: n(kpi[0]?.errors), avgMinutes: Math.round(n(kpi[0]?.avg) * 10) / 10, overdueFilters: overdueCount },
-      daily: daily.map((d) => ({ day: d.day, done: n(d.done), error: n(d.error), running: n(d.running) })),
+      daily: fillDays(
+        daily.map((d) => ({ key: d.key, done: n(d.done), error: n(d.error), running: n(d.running) })),
+        range,
+        { done: 0, error: 0, running: 0 }
+      ),
       errorsByClient: errors.map((r) => ({ name: clientById.get(r.cid)?.name ?? "—", color: clientById.get(r.cid)?.color ?? "#6b7280", value: n(r.total) })),
       byTrigger: [
         { name: "Manual", value: n(triggers[0]?.manual) },
@@ -269,12 +364,18 @@ export const dashboardIntegrationsService = {
 
   async getEmails(organizationId: string, range: Range): Promise<BackgroundInsights["emails"]> {
     const day = local("created_at");
-    const rows = await prisma.$queryRaw<{ day: string; sent: Num; failed: Num; skipped: Num }[]>(Prisma.sql`
-      SELECT to_char(${day}, 'DD/MM') AS day, COUNT(*) FILTER (WHERE status = 'SENT') AS sent,
+    const rows = await prisma.$queryRaw<{ key: string; sent: Num; failed: Num; skipped: Num }[]>(Prisma.sql`
+      SELECT to_char(${day}, 'YYYY-MM-DD') AS key, COUNT(*) FILTER (WHERE status = 'SENT') AS sent,
              COUNT(*) FILTER (WHERE status = 'FAILED') AS failed, COUNT(*) FILTER (WHERE status = 'SKIPPED') AS skipped
       FROM email_logs WHERE organization_id = ${organizationId} AND created_at >= ${range.gte} AND created_at < ${range.lt}
-      GROUP BY date_trunc('day', ${day}), 1 ORDER BY date_trunc('day', ${day})`);
-    return { daily: rows.map((r) => ({ day: r.day, sent: n(r.sent), failed: n(r.failed), skipped: n(r.skipped) })) };
+      GROUP BY 1 ORDER BY 1`);
+    return {
+      daily: fillDays(
+        rows.map((r) => ({ key: r.key, sent: n(r.sent), failed: n(r.failed), skipped: n(r.skipped) })),
+        range,
+        { sent: 0, failed: 0, skipped: 0 }
+      ),
+    };
   },
 
   async getFicha(organizationId: string, range: Range): Promise<Named[]> {
@@ -291,12 +392,12 @@ export const dashboardIntegrationsService = {
     const [kpi, daily, latency, byIntegration, genByTool, genByClient] = await Promise.all([
       prisma.$queryRaw<{ calls: Num; failures: Num; avg: Num }[]>(Prisma.sql`
           SELECT COUNT(*) AS calls, COUNT(*) FILTER (WHERE ${failed}) AS failures, AVG(duration) AS avg FROM api_logs WHERE ${apiScope}`),
-      prisma.$queryRaw<{ day: string; ok: Num; fail: Num }[]>(Prisma.sql`
-          SELECT to_char(${day}, 'DD/MM') AS day, COUNT(*) FILTER (WHERE NOT ${failed}) AS ok, COUNT(*) FILTER (WHERE ${failed}) AS fail
-          FROM api_logs WHERE ${apiScope} GROUP BY date_trunc('day', ${day}), 1 ORDER BY date_trunc('day', ${day})`),
-      prisma.$queryRaw<{ day: string; avg: Num }[]>(Prisma.sql`
-          SELECT to_char(${day}, 'DD/MM') AS day, AVG(duration) AS avg FROM api_logs WHERE ${apiScope} AND duration IS NOT NULL
-          GROUP BY date_trunc('day', ${day}), 1 ORDER BY date_trunc('day', ${day})`),
+      prisma.$queryRaw<{ key: string; ok: Num; fail: Num }[]>(Prisma.sql`
+          SELECT to_char(${day}, 'YYYY-MM-DD') AS key, COUNT(*) FILTER (WHERE NOT ${failed}) AS ok, COUNT(*) FILTER (WHERE ${failed}) AS fail
+          FROM api_logs WHERE ${apiScope} GROUP BY 1 ORDER BY 1`),
+      prisma.$queryRaw<{ key: string; avg: Num }[]>(Prisma.sql`
+          SELECT to_char(${day}, 'YYYY-MM-DD') AS key, AVG(duration) AS avg FROM api_logs WHERE ${apiScope} AND duration IS NOT NULL
+          GROUP BY 1 ORDER BY 1`),
       prisma.$queryRaw<{ name: string; ok: Num; fail: Num }[]>(Prisma.sql`
           SELECT integration AS name, COUNT(*) FILTER (WHERE NOT ${failed}) AS ok, COUNT(*) FILTER (WHERE ${failed}) AS fail
           FROM api_logs WHERE ${apiScope} GROUP BY integration`),
@@ -304,10 +405,10 @@ export const dashboardIntegrationsService = {
       prisma.rubeusGeneration.groupBy({ by: ["clientId"], where: { organizationId, clientId: { in: allowedClientIds }, createdAt: range }, _count: true, orderBy: { _count: { clientId: "desc" } }, take: 10 }),
     ]);
     const [genDaily, logCats, logClients, logPortals, logCount] = await Promise.all([
-      prisma.$queryRaw<{ day: string; total: Num }[]>(Prisma.sql`
-          SELECT to_char(${logDay}, 'DD/MM') AS day, COUNT(*) AS total FROM rubeus_generations
+      prisma.$queryRaw<{ key: string; total: Num }[]>(Prisma.sql`
+          SELECT to_char(${logDay}, 'YYYY-MM-DD') AS key, COUNT(*) AS total FROM rubeus_generations
           WHERE organization_id = ${organizationId} AND client_id = ANY(${allowedClientIds}::text[]) AND created_at >= ${range.gte} AND created_at < ${range.lt}
-          GROUP BY date_trunc('day', ${logDay}), 1 ORDER BY date_trunc('day', ${logDay})`),
+          GROUP BY 1 ORDER BY 1`),
       prisma.$queryRaw<{ name: string | null; total: Num; avg: Num }[]>(Prisma.sql`
           SELECT categories_title AS name, COUNT(*) AS total, AVG(duration) AS avg FROM rubeus_logs
           WHERE organization_id = ${organizationId} AND client_id = ANY(${allowedClientIds}::text[]) AND created_at_rubeus >= ${range.gte} AND created_at_rubeus < ${range.lt}
@@ -331,17 +432,29 @@ export const dashboardIntegrationsService = {
       kpis: {
         calls,
         failures,
-        successRate: calls > 0 ? Math.round(((calls - failures) / calls) * 1000) / 10 : 100,
+        successRate: successRate(calls, failures),
         avgMs: Math.round(n(kpi[0]?.avg)),
         generations: genByTool.reduce((sum, g) => sum + g._count, 0),
         logsSynced: logCount,
       },
-      daily: daily.map((d) => ({ day: d.day, ok: n(d.ok), fail: n(d.fail) })),
-      latency: latency.map((d) => ({ day: d.day, avg: Math.round(n(d.avg)) })),
+      daily: fillDays(
+        daily.map((d) => ({ key: d.key, ok: n(d.ok), fail: n(d.fail) })),
+        range,
+        { ok: 0, fail: 0 }
+      ),
+      latency: fillDays(
+        latency.map((d) => ({ key: d.key, avg: Math.round(n(d.avg)) as number | null })),
+        range,
+        { avg: null }
+      ),
       byIntegration: byIntegration.map((r) => ({ name: API_INTEGRATION_LABELS[r.name] ?? r.name, ok: n(r.ok), fail: n(r.fail) })),
       generationsByTool: genByTool.map((g) => ({ name: RUBEUS_TOOL_LABELS[g.tool] ?? g.tool, value: g._count })),
       generationsByClient: genByClient.map((g) => colored(g.clientId, g._count)),
-      generationsDaily: genDaily.map((d) => ({ day: d.day, total: n(d.total) })),
+      generationsDaily: fillDays(
+        genDaily.map((d) => ({ key: d.key, total: n(d.total) })),
+        range,
+        { total: 0 }
+      ),
       logsByCategory: logCats.map((c) => ({ name: c.name ?? "Sem categoria", value: n(c.total), avgMs: Math.round(n(c.avg)) })),
       logsByClient: logClients.map((c) => colored(c.clientId, c._count)),
       logsByPortal: logPortals.map((p) => ({ name: p.portalTitle ?? "Sem portal", value: p._count })),

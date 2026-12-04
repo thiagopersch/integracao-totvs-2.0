@@ -27,7 +27,8 @@ const axisSx = {
   "& .MuiChartsGrid-line": { stroke: "var(--border)", strokeDasharray: "3 3" },
 } as const;
 
-type DatumRecord = Record<string, string | number>;
+/** A `null` value is a day without measurements: lines break there, bars are left out. */
+type DatumRecord = Record<string, string | number | null>;
 
 export interface MultiTypeChartProps {
   data: DatumRecord[];
@@ -180,9 +181,12 @@ export function MultiTypeChart({
         series={series.map((s, i) => ({
           id: s.key,
           label: s.name,
-          data: data.map((entry) => Number(entry[s.key]) || 0),
+          data: data.map((entry) => (entry[s.key] === null ? null : Number(entry[s.key]) || 0)),
           color: s.color ?? CATEGORY_COLORS[i % CATEGORY_COLORS.length],
-          curve: "monotoneX",
+          // Straight segments: a smoothed curve draws values that never existed between two days.
+          curve: "linear",
+          // Marks keep a day between two gaps visible (it has no segment to show it).
+          showMark: data.some((entry) => entry[s.key] === null),
           ...(area ? { area: true, ...(stacked ? { stack: "total" } : {}) } : {}),
           valueFormatter: formatValue,
         }))}
@@ -223,7 +227,7 @@ export function MultiTypeChart({
         series={series.map((s, si) => ({
           id: s.key,
           label: s.name,
-          data: data.map((entry) => Number(entry[s.key]) || 0),
+          data: data.map((entry) => (entry[s.key] === null ? null : Number(entry[s.key]) || 0)),
           color: s.color ?? CATEGORY_COLORS[si % CATEGORY_COLORS.length],
           valueFormatter: formatValue,
           ...(stacked ? { stack: "total" } : {}),

@@ -1,8 +1,9 @@
-import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { contractUsageService } from "@/services/contract-usage.service";
 import { formatMonthLabel } from "@/lib/contract-usage";
 import { periodToDateRange } from "@/lib/period";
+import { lastAppDays, toInstantRange } from "@/lib/app-time";
+import { dashboardIntegrationsService } from "@/services/dashboard-integrations.service";
 
 const DEMAND_STATUS_LABELS: Record<string, string> = {
   PENDING: "Pendente",
@@ -61,16 +62,11 @@ export const dashboardService = {
     attentionMonth: { year: number; month: number },
     analystId: string | null = null
   ) {
-    const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const last7Days = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-    // SOAP metrics stay org-wide (no client FK on SoapLog, see below), but do respect the chosen
-    // period; without one they default to "today"/"last 7 days" exactly as before.
-    const soapRangeLower = period?.gte ?? todayStart;
-    const soapRangeUpper = period?.lt;
-    const soapCreatedAt = soapRangeUpper ? { gte: soapRangeLower, lt: soapRangeUpper } : { gte: soapRangeLower };
-    const dailyStatsLower = period?.gte ?? last7Days;
-    const dailyStatsCreatedAt = period?.lt ? { gte: dailyStatsLower, lt: period.lt } : { gte: dailyStatsLower };
+    // SOAP logs are instants, so their ranges follow the app's time zone (`period` is the calendar
+    // range used by date-only columns). Without a period: today for the cards, last 7 days for the chart.
+    const soapRange = period ? toInstantRange(period) : lastAppDays(1);
+    const dailyRange = period ? soapRange : lastAppDays(7);
+    const soapScope = await dashboardIntegrationsService.soapScopeWhere(organizationId, allowedClientIds);
     const demandDateFilter = period ? { date: period } : {};
     const clientScope = { id: { in: allowedClientIds } };
     const clientIdScope = { clientId: { in: allowedClientIds } };
@@ -80,9 +76,7 @@ export const dashboardService = {
       totalClients,
       totalTbcs,
       totalUsers,
-      todaySoapCalls,
-      failedToday,
-      avgDurationResult,
+      soap,
       recentLogs,
       clientCount,
       dailyStats,
@@ -103,16 +97,13 @@ export const dashboardService = {
       prisma.client.count({ where: { deletedAt: null, status: true, organizationId, ...clientScope } }),
       prisma.tbc.count({ where: { deletedAt: null, status: true, organizationId, ...clientIdScope } }),
       prisma.user.count({ where: { deletedAt: null, status: true, organizationId } }),
-      // SoapLog only stores the TBC's link string, not a client FK, so call-volume/health metrics
-      // stay organization-wide rather than per-client scoped.
-      prisma.soapLog.count({ where: { createdAt: soapCreatedAt, organizationId } }),
-      prisma.soapLog.count({ where: { createdAt: soapCreatedAt, error: { not: null }, organizationId } }),
-      prisma.soapLog.aggregate({ _avg: { duration: true }, where: { createdAt: soapCreatedAt, organizationId } }),
+      // Same rule as the Integrações tab: only calls of the clients the user has access to.
+      dashboardIntegrationsService.getSoapSummary(organizationId, allowedClientIds, soapRange),
       // Only the columns the "últimas execuções" card shows — the full request/response XML of
       // each log was being cached and serialized to the browser.
       prisma.soapLog.findMany({
         take: 10,
-        where: { organizationId, ...(period ? { createdAt: soapCreatedAt } : {}) },
+        where: { ...soapScope, ...(period ? { createdAt: soapRange } : {}) },
         orderBy: { createdAt: "desc" },
         select: {
           id: true,
@@ -127,15 +118,7 @@ export const dashboardService = {
         },
       }),
       prisma.client.count({ where: { deletedAt: null, organizationId, ...clientScope } }),
-      // Bucketed by day in the database — grouping by the raw timestamp returned one row per log.
-      prisma.$queryRaw<{ day: Date; calls: bigint }[]>(Prisma.sql`
-        SELECT date_trunc('day', "created_at") AS day, COUNT(*) AS calls
-        FROM "soap_logs"
-        WHERE "organization_id" = ${organizationId}
-          AND "created_at" >= ${dailyStatsCreatedAt.gte}
-          ${"lt" in dailyStatsCreatedAt && dailyStatsCreatedAt.lt ? Prisma.sql`AND "created_at" < ${dailyStatsCreatedAt.lt}` : Prisma.empty}
-        GROUP BY day
-        ORDER BY day ASC`),
+      dashboardIntegrationsService.getSoapDaily(organizationId, allowedClientIds, dailyRange),
       prisma.tbc.count({ where: { deletedAt: null, status: false, organizationId, ...clientIdScope } }),
       prisma.filter.count({ where: { deletedAt: null, status: true, organizationId, ...clientIdScope } }),
       prisma.filter.count({ where: { deletedAt: null, status: false, organizationId, ...clientIdScope } }),
@@ -213,10 +196,7 @@ export const dashboardService = {
         level,
       }));
 
-    const chartData = dailyStats.map((row) => ({
-      date: new Date(row.day.toISOString().split("T")[0]).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }),
-      calls: Number(row.calls),
-    }));
+    const chartData = dailyStats.map((row) => ({ date: row.day, calls: row.ok + row.fail }));
 
     const clientStatusData = [
       { name: "Ativos", value: totalClients },
@@ -336,9 +316,12 @@ export const dashboardService = {
         totalClients,
         totalTbcs,
         totalUsers,
-        todaySoapCalls,
-        failedToday,
-        avgDuration: avgDurationResult._avg.duration || 0,
+        todaySoapCalls: soap.calls,
+        failedToday: soap.failures,
+        successRate: soap.successRate,
+        avgDuration: soap.avgMs,
+        medianDuration: soap.medianMs,
+        unidentifiedSoapCalls: soap.unidentified,
         clientCount,
       },
       recentLogs,

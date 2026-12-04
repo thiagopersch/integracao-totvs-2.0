@@ -5,7 +5,7 @@ import type { Period } from "@/lib/period"
 import type { ChartSeries } from "@/components/shared/charts/chart-types"
 import { HeatmapCard } from "@/components/shared/charts/heatmap-card"
 import { ColorBadge } from "@/components/shared/color-badge"
-import { formatDate, formatNumber } from "@/utils/format"
+import { formatDate, formatNumber, formatPercent } from "@/utils/format"
 import { InsightChart, ChartGrid, KpiCard, KpiGrid, LazySection, SectionTitle, InsightsError } from "./insight-parts"
 import { InsightTable } from "./insight-table"
 import { useInsights } from "./use-insights"
@@ -67,10 +67,10 @@ function TotvsSection({ period }: { period: Period | null }) {
     <div className="space-y-4">
       <SectionTitle hint={`${windowNote}. Chamadas SOAP aos TBCs dos clientes que você acessa.`}>TOTVS RM — chamadas SOAP</SectionTitle>
       <KpiGrid>
-        <KpiCard pending={loading} title="Chamadas" value={totvs ? formatNumber(totvs.kpis.calls) : "—"} hint="No período" />
-        <KpiCard pending={loading} title="Taxa de sucesso" value={totvs ? `${totvs.kpis.successRate}%` : "—"} tone={totvs && totvs.kpis.successRate < 95 ? "bad" : "good"} hint={totvs ? `${formatNumber(totvs.kpis.failures)} falhas` : undefined} />
-        <KpiCard pending={loading} title="Latência média" value={totvs ? ms(totvs.kpis.avgMs) : "—"} hint={totvs ? `P95 ${ms(totvs.kpis.p95Ms)}` : undefined} />
-        <KpiCard pending={loading} title="Maior latência" value={totvs ? ms(totvs.kpis.maxMs) : "—"} hint="Chamada mais lenta" />
+        <KpiCard pending={loading} title="Chamadas" value={totvs ? formatNumber(totvs.kpis.calls) : "—"} hint={totvs && totvs.kpis.unidentified > 0 ? `${formatNumber(totvs.kpis.unidentified)} sem cliente identificado (fora da conta)` : "No período"} />
+        <KpiCard pending={loading} title="Taxa de sucesso" value={totvs && totvs.kpis.calls > 0 ? formatPercent(totvs.kpis.successRate) : "—"} tone={totvs && totvs.kpis.successRate < 95 ? "bad" : "good"} hint={totvs ? `${formatNumber(totvs.kpis.failures)} falhas` : undefined} />
+        <KpiCard pending={loading} title="Latência média" value={totvs ? ms(totvs.kpis.avgMs) : "—"} hint={totvs ? `Mediana ${ms(totvs.kpis.medianMs)} · P95 ${ms(totvs.kpis.p95Ms)}` : undefined} />
+        <KpiCard pending={loading} title="Maior latência" value={totvs ? ms(totvs.kpis.maxMs) : "—"} hint="Detalhes em Chamadas mais lentas" />
       </KpiGrid>
       <ChartGrid>
         <InsightChart pending={loading} title="Sucesso x falha por dia" data={totvs?.daily ?? []} nameKey="day" series={OK_FAIL} defaultKind="bar-v" allowedKinds={["bar-v", "line"]} stacked area emptyMessage="Nenhuma chamada no período" height={300} valueFormatter={formatNumber} />
@@ -97,6 +97,19 @@ function TotvsSection({ period }: { period: Period | null }) {
         <InsightChart pending={loading} title="Chamadas por método SOAP" data={totvs?.byMethod ?? []} nameKey="name" series={VALUE} defaultKind="bar-h" emptyMessage="Nenhuma chamada no período" height={320} valueFormatter={formatNumber} />
         <InsightChart pending={loading} title="Principais tipos de erro" data={totvs?.byErrorKind ?? []} nameKey="name" series={[{ key: "value", name: "Falhas", color: FAIL_COLOR }]} defaultKind="donut" colorByIndex emptyMessage="Nenhuma falha no período" height={320} valueFormatter={formatNumber} />
         <InsightChart pending={loading} title="Chamadas por usuário" data={totvs?.byUser ?? []} nameKey="name" series={VALUE} defaultKind="bar-h" emptyMessage="Nenhuma chamada no período" height={320} valueFormatter={formatNumber} />
+        <InsightTable
+          pending={loading}
+          title="Chamadas mais lentas"
+          rows={totvs?.slowest ?? []}
+          emptyMessage="Sem medições de tempo"
+          columns={[
+            { key: "durationMs", label: "Duração", render: (r) => <span className="whitespace-nowrap font-medium">{ms(r.durationMs)}</span>, sortValue: (r) => r.durationMs },
+            { key: "createdAt", label: "Quando", render: (r) => <span className="whitespace-nowrap">{formatDate(r.createdAt)}</span>, sortValue: (r) => r.createdAt },
+            { key: "client", label: "Cliente", render: (r) => <ColorBadge label={r.client} color={r.color} solid /> },
+            { key: "method", label: "Método", render: (r) => <span title={r.service}>{r.method}</span> },
+            { key: "error", label: "Resultado", render: (r) => <span className="inline-block max-w-[16rem] truncate align-bottom" title={r.error ?? undefined}>{r.error ?? "Sucesso"}</span>, sortValue: (r) => r.error ?? "" },
+          ]}
+        />
         <HeatmapCard pending={loading} title="Horário de pico (dia da semana × hora)" values={totvs?.heatmap ?? []} rowLabels={WEEKDAYS} colLabels={HOURS} unit="chamadas" />
       </ChartGrid>
 
@@ -113,7 +126,7 @@ function BackupsSection({ period }: { period: Period | null }) {
       <KpiGrid>
         <KpiCard pending={loading} title="Execuções" value={backups ? formatNumber(backups.kpis.runs) : "—"} />
         <KpiCard pending={loading} title="Com erro" value={backups ? formatNumber(backups.kpis.errors) : "—"} tone={backups && backups.kpis.errors > 0 ? "bad" : "good"} />
-        <KpiCard pending={loading} title="Duração média" value={backups ? `${backups.kpis.avgMinutes} min` : "—"} />
+        <KpiCard pending={loading} title="Duração média" value={backups ? `${formatNumber(backups.kpis.avgMinutes)} min` : "—"} />
         <KpiCard pending={loading} title="Filtros atrasados" value={backups ? formatNumber(backups.kpis.overdueFilters) : "—"} tone={backups && backups.kpis.overdueFilters > 0 ? "warn" : "good"} hint="Agendados e sem rodar no horário" />
       </KpiGrid>
       <ChartGrid>
@@ -198,7 +211,7 @@ function BackgroundSection({ period }: { period: Period | null }) {
           valueFormatter={formatNumber}
         />
         <InsightChart pending={loading} title="Automação de fichas por resultado" data={bg?.fichaRuns ?? []} nameKey="name" series={VALUE} defaultKind="donut" colorByIndex emptyMessage="Nenhuma execução no período" height={300} valueFormatter={formatNumber} />
-        <KpiCard pending={loading} title="Tarefas: espera média na fila" value={bg ? `${bg.jobs.avgWaitSeconds}s` : "—"} hint={bg ? `${formatNumber(bg.jobs.retried)} com nova tentativa` : undefined} />
+        <KpiCard pending={loading} title="Tarefas: espera média na fila" value={bg ? `${formatNumber(bg.jobs.avgWaitSeconds)}s` : "—"} hint={bg ? `${formatNumber(bg.jobs.retried)} com nova tentativa` : undefined} />
       </ChartGrid>
 
     </div>
@@ -213,7 +226,7 @@ function RubeusSection({ period }: { period: Period | null }) {
       <SectionTitle hint="Chamadas de API (login/acesso, PS e demais) e gerações das ferramentas Rubeus">Rubeus</SectionTitle>
       <KpiGrid>
         <KpiCard pending={loading} title="Chamadas à API" value={rubeus ? formatNumber(rubeus.kpis.calls) : "—"} hint="Org inteira (API sem cliente)" />
-        <KpiCard pending={loading} title="Taxa de sucesso" value={rubeus ? `${rubeus.kpis.successRate}%` : "—"} tone={rubeus && rubeus.kpis.successRate < 95 ? "bad" : "good"} hint={rubeus ? `${formatNumber(rubeus.kpis.failures)} falhas` : undefined} />
+        <KpiCard pending={loading} title="Taxa de sucesso" value={rubeus && rubeus.kpis.calls > 0 ? formatPercent(rubeus.kpis.successRate) : "—"} tone={rubeus && rubeus.kpis.successRate < 95 ? "bad" : "good"} hint={rubeus ? `${formatNumber(rubeus.kpis.failures)} falhas` : undefined} />
         <KpiCard pending={loading} title="Latência média" value={rubeus ? ms(rubeus.kpis.avgMs) : "—"} />
         <KpiCard pending={loading} title="Gerações salvas" value={rubeus ? formatNumber(rubeus.kpis.generations) : "—"} hint={rubeus ? `${formatNumber(rubeus.kpis.logsSynced)} logs sincronizados` : undefined} />
       </KpiGrid>

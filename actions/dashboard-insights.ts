@@ -4,6 +4,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { requirePermission } from "@/lib/rbac";
 import { hasPermission } from "@/lib/permissions";
 import { periodToDateRange, type Period } from "@/lib/period";
+import { lastAppDays, toInstantRange } from "@/lib/app-time";
 import { currentMonth } from "@/lib/contract-usage";
 import { monthsOfPeriod, type Month } from "@/lib/finance";
 import { dashboardIntegrationsService } from "@/services/dashboard-integrations.service";
@@ -19,19 +20,14 @@ function sanitizePeriod(period: Period | null | undefined): Period | null {
   return { year: period.year, month };
 }
 
-/** The range the integration charts cover, as ISO strings so it is part of the cache key. */
+/**
+ * The range the integration charts cover (app time zone), as ISO strings so it is part of the cache
+ * key. Without a period, the last days up to today: stable for the whole day.
+ */
 function integrationRange(period: Period | null) {
   const range = periodToDateRange(period);
-  if (range) return { gte: range.gte.toISOString(), lt: range.lt.toISOString() };
-  const lt = new Date();
-  return { gte: new Date(lt.getTime() - DEFAULT_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString(), lt: lt.toISOString() };
-}
-
-/** A key that stays the same within the hour, so "last 30 days" can be cached without being stale for long. */
-function roundedRange(range: { gte: string; lt: string }, hasPeriod: boolean) {
-  if (hasPeriod) return range;
-  const hour = (iso: string) => `${iso.slice(0, 13)}:00:00.000Z`;
-  return { gte: hour(range.gte), lt: hour(range.lt) };
+  const { gte, lt } = range ? toInstantRange(range) : lastAppDays(DEFAULT_WINDOW_DAYS);
+  return { gte: gte.toISOString(), lt: lt.toISOString() };
 }
 
 // ── Integrações (one action per section, so each loads on its own as it scrolls into view) ─────────
@@ -48,7 +44,7 @@ async function sectionContext(...grants: [resource: string, action: string][]) {
 
 async function rangeFor(periodInput: Period | null) {
   const period = sanitizePeriod(periodInput);
-  const range = roundedRange(integrationRange(period), !!period);
+  const range = integrationRange(period);
   return { period, range, windowLabel: period ? null : `Últimos ${DEFAULT_WINDOW_DAYS} dias` };
 }
 
