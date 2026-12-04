@@ -91,6 +91,12 @@ export const checklistItemSchema = z.object({
   title: z.string().trim().min(1, "Informe o item").max(300),
 });
 
+/** New item: the id comes from the client, so the row is editable before the save returns. */
+export const newChecklistItemSchema = checklistItemSchema.extend({ id: z.uuid() });
+
+/** Whole tree in pre-order (see `lib/checklist-tree`). */
+export const checklistLayoutSchema = z.array(z.object({ id: z.string().min(1), parentId: z.string().min(1).nullable() })).max(1000);
+
 export const taskCommentSchema = z.object({
   content: z.string().trim().min(1, "Escreva um comentário").max(5000, "Máximo de 5.000 caracteres"),
 });

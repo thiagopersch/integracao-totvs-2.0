@@ -7,6 +7,8 @@ import { projectTaskService } from "@/services/project-task.service";
 import { auditService } from "@/services/audit.service";
 import {
   checklistItemSchema,
+  checklistLayoutSchema,
+  newChecklistItemSchema,
   dependencySchema,
   moveTaskSchema,
   projectTaskPatchSchema,
@@ -230,12 +232,14 @@ export async function removeTaskDependency(projectId: string, dependencyId: stri
 
 // ── Checklist ────────────────────────────────────────────────────────────────
 
-export async function addChecklistItem(projectId: string, taskId: string, input: unknown) {
+export async function addChecklistItem(projectId: string, taskId: string, input: unknown, layout: unknown) {
   const { organizationId, userId, allowedClientIds } = await requirePermission("project_tasks", "update");
-  const parsed = checklistItemSchema.safeParse(input);
+  const parsed = newChecklistItemSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Item inválido" };
+  const parsedLayout = checklistLayoutSchema.safeParse(layout);
+  if (!parsedLayout.success) return { success: false, error: "Ordem inválida" };
   try {
-    await projectTaskService.addChecklistItem(taskId, projectId, parsed.data.title, { organizationId, userId, allowedClientIds });
+    await projectTaskService.addChecklistItem(taskId, projectId, parsed.data, parsedLayout.data, { organizationId, userId, allowedClientIds });
     invalidate(projectId, taskId);
     return { success: true };
   } catch (error) {
@@ -243,11 +247,13 @@ export async function addChecklistItem(projectId: string, taskId: string, input:
   }
 }
 
-export async function reorderChecklistItems(projectId: string, taskId: string, orderedIds: string[]) {
+/** Saves order and hierarchy (drag and drop, Tab / Shift+Tab). */
+export async function reorderChecklistItems(projectId: string, taskId: string, layout: unknown) {
   const { organizationId, userId, allowedClientIds } = await requirePermission("project_tasks", "update");
-  if (!Array.isArray(orderedIds) || orderedIds.some((id) => typeof id !== "string")) return { success: false, error: "Ordem inválida" };
+  const parsed = checklistLayoutSchema.safeParse(layout);
+  if (!parsed.success) return { success: false, error: "Ordem inválida" };
   try {
-    await projectTaskService.reorderChecklistItems(taskId, projectId, orderedIds, { organizationId, userId, allowedClientIds });
+    await projectTaskService.reorderChecklistItems(taskId, projectId, parsed.data, { organizationId, userId, allowedClientIds });
     updateTag(`project-task-${taskId}`);
     return { success: true };
   } catch (error) {
@@ -273,10 +279,11 @@ export async function updateChecklistItem(projectId: string, itemId: string, dat
   }
 }
 
-export async function deleteChecklistItem(projectId: string, itemId: string) {
+/** `keepChildren` moves the sub-items one level up instead of deleting them with the item. */
+export async function deleteChecklistItem(projectId: string, itemId: string, keepChildren = false) {
   const { organizationId, userId, allowedClientIds } = await requirePermission("project_tasks", "update");
   try {
-    const item = await projectTaskService.deleteChecklistItem(itemId, projectId, { organizationId, userId, allowedClientIds });
+    const item = await projectTaskService.deleteChecklistItem(itemId, projectId, keepChildren === true, { organizationId, userId, allowedClientIds });
     invalidate(projectId, item.taskId);
     return { success: true };
   } catch (error) {

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
+import { layoutError, type ChecklistLayout } from "@/lib/checklist-tree";
 import { findBlockingReferences, formatBlockingReferences } from "@/lib/entity-relations";
 import { getTodayDateOnly } from "@/lib/export-period";
 import { buildCustomFieldWhere, parseCustomFieldValues, type CustomFieldDef } from "@/lib/custom-fields";
@@ -310,7 +311,7 @@ export const projectTaskService = {
         successors: {
           select: { id: true, successorId: true, lagDays: true, successor: { select: { id: true, number: true, title: true, status: true, stage: { select: { name: true, color: true } }, startDate: true } } },
         },
-        checklistItems: { select: { id: true, title: true, done: true, position: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] },
+        checklistItems: { select: { id: true, parentId: true, title: true, done: true, position: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] },
         comments: {
           where: { deletedAt: null },
           select: { id: true, content: true, createdAt: true, updatedAt: true, user: { select: { id: true, name: true, image: true } } },
@@ -777,13 +778,12 @@ export const projectTaskService = {
 
   // ── Checklist ──────────────────────────────────────────────────────────────
 
-  async addChecklistItem(taskId: string, projectId: string, title: string, ctx: ProjectCtx) {
+  async addChecklistItem(taskId: string, projectId: string, input: { id: string; title: string }, layout: ChecklistLayout, ctx: ProjectCtx) {
     await this.loadTask(taskId, projectId, ctx);
-    const last = await prisma.projectTaskChecklistItem.aggregate({ where: { taskId }, _max: { position: true } });
-    return prisma.$transaction(async (tx) => {
-      const item = await tx.projectTaskChecklistItem.create({ data: { taskId, title, position: (last._max.position ?? 0) + POSITION_STEP } });
+    await prisma.$transaction(async (tx) => {
+      await tx.projectTaskChecklistItem.create({ data: { id: input.id, taskId, title: input.title } });
+      await this.saveChecklistLayout(tx, taskId, layout);
       await this.syncChecklistProgress(tx, taskId, projectId);
-      return item;
     });
   },
 
@@ -798,20 +798,32 @@ export const projectTaskService = {
     });
   },
 
-  /** Saves the checklist order chosen by drag and drop (`orderedIds` = every item of the task). */
-  async reorderChecklistItems(taskId: string, projectId: string, orderedIds: string[], ctx: ProjectCtx) {
+  /** Saves order and hierarchy (`layout` = every item of the task, in pre-order). */
+  async reorderChecklistItems(taskId: string, projectId: string, layout: ChecklistLayout, ctx: ProjectCtx) {
     await this.loadTask(taskId, projectId, ctx);
-    const items = await prisma.projectTaskChecklistItem.findMany({ where: { taskId }, select: { id: true } });
-    const known = new Set(items.map((i) => i.id));
-    if (orderedIds.length !== known.size || orderedIds.some((id) => !known.has(id))) throw new Error("A lista do checklist mudou — recarregue a tarefa");
-    await prisma.$transaction(orderedIds.map((id, index) => prisma.projectTaskChecklistItem.update({ where: { id }, data: { position: (index + 1) * POSITION_STEP } })));
+    await prisma.$transaction((tx) => this.saveChecklistLayout(tx, taskId, layout));
   },
 
-  async deleteChecklistItem(itemId: string, projectId: string, ctx: ProjectCtx) {
+  async saveChecklistLayout(tx: Tx, taskId: string, layout: ChecklistLayout) {
+    const items = await tx.projectTaskChecklistItem.findMany({ where: { taskId }, select: { id: true, parentId: true, position: true } });
+    const error = layoutError(layout, items.map((i) => i.id));
+    if (error) throw new Error(error);
+    const current = new Map(items.map((i) => [i.id, i]));
+    for (const [index, { id, parentId }] of layout.entries()) {
+      const position = (index + 1) * POSITION_STEP;
+      const item = current.get(id)!;
+      if (item.parentId === parentId && item.position === position) continue;
+      await tx.projectTaskChecklistItem.update({ where: { id }, data: { parentId, position } });
+    }
+  },
+
+  async deleteChecklistItem(itemId: string, projectId: string, keepChildren: boolean, ctx: ProjectCtx) {
     const item = await prisma.projectTaskChecklistItem.findFirst({ where: { id: itemId, task: { projectId, deletedAt: null } } });
     if (!item) throw new Error("Item não encontrado");
     await this.loadTask(item.taskId, projectId, ctx);
     await prisma.$transaction(async (tx) => {
+      if (keepChildren) await tx.projectTaskChecklistItem.updateMany({ where: { parentId: itemId }, data: { parentId: item.parentId } });
+      // Remaining sub-items go with it (cascade).
       await tx.projectTaskChecklistItem.delete({ where: { id: itemId } });
       await this.syncChecklistProgress(tx, item.taskId, projectId);
     });
