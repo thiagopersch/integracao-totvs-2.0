@@ -12,8 +12,8 @@ export interface StoredLogFilter {
   text?: string
   minDurationMs?: number
   maxDurationMs?: number
-  portalId?: number
-  selectiveProcessId?: number
+  portalIds?: number[]
+  selectiveProcessIds?: number[]
   /** yyyy-MM-dd, inclusive. */
   from?: string
   to?: string

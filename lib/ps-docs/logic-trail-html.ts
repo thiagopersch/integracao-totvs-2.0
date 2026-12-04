@@ -1,61 +1,66 @@
 import { buildTrilhaRow } from "./logic-trail-format";
-import { logicColor } from "./logic-color";
-import { DEFAULT_STYLE, type LogicTrailDoc, type StyleConfig } from "./types";
+import { RB33_SECTION } from "./rb33-format";
+import { esc, rb33Ctx, rb33Fragment, rb33Heading, rb33Label, rb33Notes, rb33Section, rb33Title, type Rb33Ctx } from "./rb33-kit/html";
+import { rb33Page } from "./rb33-kit/page";
+import { DEFAULT_STYLE, type LogicTrailDoc, type StyleConfig, type TrilhaEntry } from "./types";
 
-function esc(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** HTML of the "Trilhas de lógica" documentation, in the RB-33 look (`rb33-kit`): "inline" for
+ *  the preview and "Copiar para Google Docs", "class" for the standalone `.html`. Each trail is its
+ *  own section: Início (breadcrumb) → Meio (regras+condição, ou a fonte de dados) → Fim (elemento). */
+
+const title = (doc: LogicTrailDoc) => `Trilhas de lógica — ${doc.tituloPortal}`;
+const subtitle = (doc: LogicTrailDoc) => (doc.idPs ? `selective_process_id ${doc.idPs}` : undefined);
+const anchor = (doc: LogicTrailDoc, index: number) => `ps${doc.idPs}-trilha-${index + 1}`;
+
+function trailHtml(entry: TrilhaEntry, id: string, c: Rb33Ctx): string {
+  const row = buildTrilhaRow(entry);
+  const liAttr = c.skin === "inline" ? c.a("li") : "";
+  const list = (items: string[]) => `<ul${c.skin === "inline" ? c.a("ul") : ""}>${items.map((i) => `<li${liAttr}>${i}</li>`).join("")}</ul>`;
+  const kv = (label: string, value: string) => `${esc(label)}: <strong>${esc(value)}</strong>`;
+
+  const meio: string[] = [];
+  if (row.acao !== undefined) {
+    meio.push(kv("Ação", row.acao), kv("Condição", row.condicao ?? "não identificada"));
+    const regras = (row.regras ?? []).map((r) => `${esc(r.campo)} → <strong>${esc(r.regra)}</strong>${r.valor !== undefined ? ` → <strong>${esc(r.valor)}</strong>` : ""}`);
+    if (regras.length > 0) meio.push(`Regras:${list(regras)}`);
+  } else {
+    for (const l of row.meioLines) meio.push(kv(l.label, l.value));
+    if (row.parametros && row.parametros.length > 0) meio.push(`Parâmetros:${list(row.parametros.map((p) => (p.detalhe ? kv(p.nome, p.detalhe) : esc(p.nome))))}`);
+  }
+
+  const content = [
+    rb33Label(c, "Início", "h4"),
+    `<p${c.a("body")}>${esc(row.breadcrumb)}</p>`,
+    rb33Label(c, "Meio", "h4"),
+    list(meio),
+    rb33Label(c, "Fim", "h4"),
+    `<p${c.a("body")}><strong>${esc(row.elemento)}</strong></p>`,
+  ].join("");
+
+  return rb33Section(c, id, [rb33Heading(c, row.tipoLabel), c.skin === "class" ? `<div class="section-body">${content}</div>` : content, rb33Notes(c, RB33_SECTION.notas)].join(""));
 }
 
-function logicStyleAttr(value: string, style: StyleConfig): string {
-  const color = logicColor(value, style);
-  return color ? ` style="color:${color}"` : "";
+function docHtml(doc: LogicTrailDoc, c: Rb33Ctx): string {
+  const body = doc.trilhas.length
+    ? doc.trilhas.map((entry, i) => trailHtml(entry, anchor(doc, i), c)).join("")
+    : `<p${c.a("muted")}>Nenhuma lógica de exibição/ação ou origem de dados identificada.</p>`;
+  return `${rb33Title(c, title(doc), subtitle(doc))}${body}`;
 }
 
-/** Renders the "Trilhas de lógica" documentation as styled HTML — same role as `renderDocumentHtml`
- *  for the full documentation: single source of truth for the on-screen preview and the
- *  `text/html` clipboard payload used by "Copiar para Google Docs". Each trail is its own card:
- *  Início (breadcrumb) → Meio (regras+condição, ou a fonte de dados) → Fim (elemento). */
+/** Preview + "Copiar para Google Docs" payload. */
 export function renderLogicTrailHtml(doc: LogicTrailDoc, style: StyleConfig = DEFAULT_STYLE): string {
-  const titleStyle = `font-family:'${style.titleFont}',sans-serif;color:${style.titleColor};font-size:26pt;font-weight:900;`;
-  const cardTitleStyle = `font-family:'${style.bodyFont}',sans-serif;color:${style.subheadingColor};font-size:13pt;font-weight:700;margin-top:18pt;`;
-  const bodyStyle = `font-family:'${style.bodyFont}',sans-serif;color:${style.bodyColor};font-size:11pt;line-height:1.5;`;
-  const breadcrumbStyle = `font-family:'${style.bodyFont}',sans-serif;color:${style.stageColor};font-size:10pt;font-weight:600;`;
-  const ulStyle = `margin:2px 0 8px 0;padding-left:22px;list-style-type:disc;`;
-  const cardStyle = `border:1px solid rgba(127,127,127,0.25);border-radius:8px;padding:12px 16px;margin:10px 0;`;
+  return rb33Fragment(style, docHtml(doc, rb33Ctx("inline", style)));
+}
 
-  const kv = (label: string, value: string) => `<li style="${bodyStyle}">${esc(label)}: <strong${logicStyleAttr(value, style)}>${esc(value)}</strong></li>`;
-
-  const parts: string[] = [`<h1 style="${titleStyle}">Trilhas de lógica — ${esc(doc.tituloPortal)}</h1>`];
-
-  if (doc.trilhas.length === 0) {
-    parts.push(`<p style="${bodyStyle}">Nenhuma lógica de exibição/ação ou origem de dados identificada.</p>`);
-    return parts.join("");
-  }
-
-  for (const entry of doc.trilhas) {
-    const row = buildTrilhaRow(entry);
-    const items: string[] = [];
-    items.push(`<li style="${breadcrumbStyle}">${esc("Início")}: ${esc(row.breadcrumb)}</li>`);
-    if (row.acao !== undefined) {
-      items.push(kv("Ação", row.acao));
-      items.push(kv("Condição", row.condicao ?? "não identificada"));
-      const regrasHtml = (row.regras ?? [])
-        .map((r) => `<li style="${bodyStyle}">${esc(r.campo)} → <strong>${esc(r.regra)}</strong>${r.valor !== undefined ? ` → <strong>${esc(r.valor)}</strong>` : ""}</li>`)
-        .join("");
-      if (regrasHtml) items.push(`<li style="${bodyStyle}">${esc("Regras")}:<ul style="${ulStyle}">${regrasHtml}</ul></li>`);
-    } else {
-      for (const l of row.meioLines) items.push(kv(l.label, l.value));
-      if (row.parametros && row.parametros.length > 0) {
-        const paramsHtml = row.parametros.map((p) => (p.detalhe ? kv(p.nome, p.detalhe) : `<li style="${bodyStyle}">${esc(p.nome)}</li>`)).join("");
-        items.push(`<li style="${bodyStyle}">${esc("Parâmetros")}:<ul style="${ulStyle}">${paramsHtml}</ul></li>`);
-      }
-    }
-    items.push(kv("Fim", row.elemento));
-
-    parts.push(
-      `<div style="${cardStyle}"><h3 style="${cardTitleStyle}">${esc(row.tipoLabel)}</h3><ul style="${ulStyle}">${items.join("")}</ul></div>`
-    );
-  }
-
-  return parts.join("");
+/** Full, self-contained `.html` page. */
+export function renderLogicTrailStandaloneHtml(doc: LogicTrailDoc, style: StyleConfig = DEFAULT_STYLE): string {
+  return rb33Page({
+    title: title(doc),
+    heading: doc.tituloPortal,
+    subheading: "Trilhas de lógica",
+    docKey: `trilhas-ps${doc.idPs}`,
+    toc: [{ links: doc.trilhas.map((entry, i) => ({ id: anchor(doc, i), label: `${buildTrilhaRow(entry).tipoLabel}: ${buildTrilhaRow(entry).elemento}` })) }],
+    blocks: [docHtml(doc, rb33Ctx("class", style))],
+    style,
+  });
 }

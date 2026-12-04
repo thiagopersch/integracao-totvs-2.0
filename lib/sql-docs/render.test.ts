@@ -32,7 +32,7 @@ describe("sql doc renderers", () => {
   });
 
   it("adds tables, fields and SQL only when asked", () => {
-    const html = renderSqlDocFragment(doc, DEFAULT_STYLE, { includeTables: true, includeSql: true, includeSummary: true });
+    const html = renderSqlDocFragment(doc, DEFAULT_STYLE, { includeTables: true, includeSql: true, includeSummary: true, estiloCodigo: "claro" });
     expect(html).toContain("Tabelas utilizadas");
     expect(html).toContain("SCURSO.MODALIDADE");
     expect(html).toContain("Sentença SQL");

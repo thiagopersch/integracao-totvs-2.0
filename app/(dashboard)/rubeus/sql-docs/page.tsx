@@ -237,6 +237,15 @@ function SqlDocsPage() {
                 {label}
               </label>
             ))}
+            <label className="flex items-center gap-1 cursor-pointer">
+              <Switch
+                size="sm"
+                checked={options.estiloCodigo === "escuro"}
+                onCheckedChange={(v) => setOptions((o) => ({ ...o, estiloCodigo: v ? "escuro" : "claro" }))}
+                disabled={!options.includeSql}
+              />
+              SQL em fundo escuro com cores de sintaxe
+            </label>
           </div>
         </CardContent>
       </Card>

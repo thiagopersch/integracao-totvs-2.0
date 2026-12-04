@@ -416,12 +416,11 @@ export function buildRb33Etapa(etapa: EtapaSpec, index: number, opts: Pick<DocOp
   const seenPopups = new Set<number>();
   for (const passo of etapa.passos) collectBotoes(passo.itens, `Passo: ${passo.nome}`, botoes, seenPopups);
 
-  const idParts = [etapa.id ? `ID interno: ${etapa.id}` : undefined, etapa.idOrigem ? `origem: ${etapa.idOrigem}` : undefined].filter(Boolean);
 
   return {
     anchor: `etapa-${etapa.id ?? index + 1}`,
     nome: etapa.nome,
-    idLinha: idParts.length ? idParts.join(" · ") : undefined,
+    idLinha: etapaIdLine(etapa),
     stageId: etapa.id,
     logica:
       logica.length > 0
@@ -435,11 +434,22 @@ export function buildRb33Etapa(etapa: EtapaSpec, index: number, opts: Pick<DocOp
   };
 }
 
+/** The mono line under an etapa's title. */
+export function etapaIdLine(etapa: Pick<EtapaSpec, "id" | "idOrigem">): string | undefined {
+  const parts = [etapa.id ? `ID interno: ${etapa.id}` : undefined, etapa.idOrigem ? `origem: ${etapa.idOrigem}` : undefined].filter(Boolean);
+  return parts.length ? parts.join(" · ") : undefined;
+}
+
+/** The mono line under a process document's title. */
+export function docSubtitle(doc: Pick<DocumentacaoPS, "identifier" | "idPortal" | "idPs">): string | undefined {
+  const parts = [doc.identifier ? `identifier ${doc.identifier}` : undefined, doc.idPortal ? `portal ${doc.idPortal}` : undefined, doc.idPs ? `selective_process_id ${doc.idPs}` : undefined].filter(Boolean);
+  return parts.length ? parts.join(" · ") : undefined;
+}
+
 export function buildRb33Doc(doc: DocumentacaoPS, opts: Pick<DocOptions, "incluirCodigoScript">): Rb33Doc {
-  const sub = [doc.identifier ? `identifier ${doc.identifier}` : undefined, doc.idPortal ? `portal ${doc.idPortal}` : undefined, doc.idPs ? `selective_process_id ${doc.idPs}` : undefined].filter(Boolean);
   return {
     titulo: doc.tituloPortal,
-    subtitulo: sub.length ? sub.join(" · ") : undefined,
+    subtitulo: docSubtitle(doc),
     etapas: doc.etapas.map((e, i) => buildRb33Etapa(e, i, opts)),
   };
 }

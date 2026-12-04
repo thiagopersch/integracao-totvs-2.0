@@ -1,8 +1,13 @@
 import { z } from "zod"
 import { psCredentialsSchema } from "@/schemas/ps-docs.schema"
-import { PORTAL_REQUIRED_MESSAGE, PROCESS_REQUIRED_MESSAGE } from "@/lib/ps-docs/portal-process"
+import { PORTAL_REQUIRED_MESSAGE } from "@/lib/ps-docs/portal-process"
+import { PROCESS_KEY_PATTERN } from "@/lib/ps-docs/process-selection"
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida (use AAAA-MM-DD)")
+
+const portalIds = z
+  .array(z.coerce.number().int().positive(PORTAL_REQUIRED_MESSAGE), { error: PORTAL_REQUIRED_MESSAGE })
+  .min(1, PORTAL_REQUIRED_MESSAGE)
 
 export const logFilterSchema = z
   .object({
@@ -11,8 +16,9 @@ export const logFilterSchema = z
     /** Optional period — without it Rubeus returns the most recent logs. */
     from: isoDate.optional(),
     to: isoDate.optional(),
-    portalId: z.coerce.number({ error: PORTAL_REQUIRED_MESSAGE }).int().positive(PORTAL_REQUIRED_MESSAGE),
-    selectiveProcessId: z.coerce.number({ error: PROCESS_REQUIRED_MESSAGE }).int().positive(PROCESS_REQUIRED_MESSAGE),
+    portalIds,
+    /** `idPortal:idPs` per picked process; empty = every process of the picked portals. */
+    processos: z.array(z.string().regex(PROCESS_KEY_PATTERN, "Processo seletivo inválido")).default([]),
     /** Rubeus' `duration` filter: only logs that took at least this long (ms). */
     minDurationMs: z.coerce.number().int().min(0).max(30_000).optional(),
   })
@@ -21,7 +27,7 @@ export const logFilterSchema = z
 
 export const logProcessesSchema = z.object({
   credentials: psCredentialsSchema,
-  portalId: z.coerce.number().int().positive("Selecione o portal"),
+  portalIds,
 })
 
 export const logShowSchema = z.object({

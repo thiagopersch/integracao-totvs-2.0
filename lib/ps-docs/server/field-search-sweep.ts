@@ -2,6 +2,7 @@ import { sessionErrorMessage } from "@/lib/ps-docs/api-helpers";
 import { EMPTY_CATALOGS, type ActionCatalogs } from "@/lib/ps-docs/parse-structure";
 import { collectContainerReferences, type ProcessSearchSource } from "@/lib/ps-docs/field-search";
 import type { StandaloneContainer, SweepEvent } from "@/lib/ps-docs/field-search-stream";
+import { parseProcessKeys } from "@/lib/ps-docs/process-selection";
 import type { DocumentacaoPS, EncaminhamentoSpec } from "@/lib/ps-docs/types";
 import { belongsToPortal, PROCESS_MISMATCH_MESSAGE } from "../portal-process";
 import { loadProcessStages, loadStage, toActionCatalogs, type ActionCatalogEntries } from "./process-structure";
@@ -15,9 +16,10 @@ import type { RubeusClient } from "./rubeus-client";
  *  downloaded once and the number of requests in flight stays bounded. The search itself still
  *  runs on the client (`lib/ps-docs/field-search.ts`), so a new term reuses what was read. */
 
+/** `processos` = picked `idPortal:idPs` keys; empty = every active process of `idPortals`. */
 export type SweepInput =
-  | { docMode: "processo"; idPortal: string; idPs: string; crmDomain?: string }
-  | { docMode: "portal"; idPortal: string; localId?: string; crmDomain?: string }
+  | { docMode: "processo"; idPortals: string[]; processos: string[]; crmDomain?: string }
+  | { docMode: "portal"; idPortals: string[]; localId?: string; crmDomain?: string }
   | { docMode: "ambiente" };
 
 export interface SweepStats {
@@ -87,6 +89,58 @@ export async function runFieldSearchSweep(client: RubeusClient, input: SweepInpu
     if (warnings.length > 0) emit({ type: "warning", messages: warnings.map((w) => `${warnPrefix}${w}`) });
   };
 
+  /** Every listed process, in parallel; one that fails becomes a warning. */
+  const loadListed = async (processes: { id: string; identifier?: string; name: string }[], portal: string, prefix: string): Promise<void> => {
+    stats.processos += processes.length;
+    progress();
+    await Promise.all(
+      processes.map((ref) =>
+        loadProcess(ref.id, portal, () => `${ref.identifier} | ${ref.name}`, `${prefix}${ref.name}: `).catch((error) => {
+          if (isAbort(error)) throw error;
+          emit({ type: "warning", messages: [`${prefix}Processo ${ref.identifier} | ${ref.name}: ${errorText(error)}`] });
+        })
+      )
+    );
+  };
+
+  /** "Processo seletivo específico": the picked processes, or every active one of the portals when
+   *  none was picked. With a single target its failure is the search's failure. */
+  const loadSelection = async (idPortals: string[], processos: string[]): Promise<void> => {
+    const several = idPortals.length > 1;
+    // Portal names only matter (and are only read) when the results must tell portals apart.
+    const names = new Map(several ? (await listActivePortals(client)).portals : []);
+    const labelOf = (idPortal: string) => (!several ? "—" : names.get(Number(idPortal)) ? `${idPortal} | ${names.get(Number(idPortal))}` : `Portal ${idPortal}`);
+    stats.portais = idPortals.length;
+
+    const picked = parseProcessKeys(processos).filter((p) => idPortals.includes(p.idPortal));
+    if (picked.length > 0) {
+      stats.processos = picked.length;
+      progress();
+      await Promise.all(
+        picked.map(({ idPortal, idPs }) =>
+          loadProcess(idPs, labelOf(idPortal), (doc) => `${doc.idPs} | ${doc.tituloPortal}`, picked.length > 1 ? `Processo ${idPs}: ` : "", idPortal).catch((error) => {
+            if (isAbort(error) || picked.length === 1) throw error;
+            emit({ type: "warning", messages: [`Processo ${idPs}: ${errorText(error)}`] });
+          })
+        )
+      );
+      return;
+    }
+
+    await Promise.all(
+      idPortals.map(async (idPortal) => {
+        const prefix = several ? `${labelOf(idPortal)}: ` : "";
+        try {
+          const { processes } = await listPortalProcesses(client, idPortal);
+          await loadListed(processes, labelOf(idPortal), prefix);
+        } catch (error) {
+          if (isAbort(error) || !several) throw error;
+          emit({ type: "warning", messages: [`${prefix}${errorText(error)}`] });
+        }
+      })
+    );
+  };
+
   /** One portal: its overview and every active process; returns the portal's label. Throws when
    *  its process list fails. */
   const loadPortal = async (idPortal: string, localId: number, knownName?: string): Promise<string> => {
@@ -102,7 +156,7 @@ export async function runFieldSearchSweep(client: RubeusClient, input: SweepInpu
     ]);
     const nome = overviewRes.spec?.geral.nome || knownName;
     const portal = nome ? `${idPortal} | ${nome}` : `Portal ${idPortal}`;
-    const prefix = input.docMode === "ambiente" ? `${portal}: ` : "";
+    const prefix = input.docMode === "ambiente" || input.idPortals.length > 1 ? `${portal}: ` : "";
     if (overviewRes.spec) {
       emit({ type: "overview", portal, spec: overviewRes.spec });
       if (overviewRes.spec.warnings.length > 0) emit({ type: "warning", messages: overviewRes.spec.warnings.map((w) => `${prefix}${w}`) });
@@ -110,27 +164,28 @@ export async function runFieldSearchSweep(client: RubeusClient, input: SweepInpu
       emit({ type: "warning", messages: [`${prefix}Dados gerais do portal: ${overviewRes.error}`] });
     }
 
-    stats.processos += listed.processes.length;
-    progress();
-    await Promise.all(
-      listed.processes.map((ref) =>
-        loadProcess(ref.id, portal, () => `${ref.identifier} | ${ref.name}`, `${prefix}${ref.name}: `).catch((error) => {
-          if (isAbort(error)) throw error;
-          emit({ type: "warning", messages: [`${prefix}Processo ${ref.identifier} | ${ref.name}: ${errorText(error)}`] });
-        })
-      )
-    );
+    await loadListed(listed.processes, portal, prefix);
     return portal;
   };
 
   let portalLabel = "—";
   if (input.docMode === "processo") {
-    stats.processos = 1;
-    progress();
-    await loadProcess(input.idPs.trim(), "—", (doc) => `${doc.idPs} | ${doc.tituloPortal}`, "", input.idPortal);
+    await loadSelection(input.idPortals, input.processos);
   } else if (input.docMode === "portal") {
-    stats.portais = 1;
-    portalLabel = await loadPortal(input.idPortal.trim(), Number(input.localId?.trim() || "2") || 2);
+    const localId = Number(input.localId?.trim() || "2") || 2;
+    stats.portais = input.idPortals.length;
+    if (input.idPortals.length === 1) {
+      portalLabel = await loadPortal(input.idPortals[0], localId);
+    } else {
+      await Promise.all(
+        input.idPortals.map((idPortal) =>
+          loadPortal(idPortal, localId).catch((error) => {
+            if (isAbort(error)) throw error;
+            emit({ type: "warning", messages: [`Portal ${idPortal}: ${errorText(error)}`] });
+          })
+        )
+      );
+    }
   } else {
     emit({ type: "progress", label: "lendo a lista de portais", done: 0, total: 0 });
     const { portals, warning } = await listActivePortals(client);

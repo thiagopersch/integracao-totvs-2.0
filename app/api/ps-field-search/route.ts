@@ -27,9 +27,9 @@ export async function POST(request: Request) {
 
   const input: SweepInput =
     data.docMode === "processo"
-      ? { docMode: "processo", idPortal: data.idPortal, idPs: data.idPs, crmDomain: data.crmDomain }
+      ? { docMode: "processo", idPortals: data.idPortals, processos: data.processos, crmDomain: data.crmDomain }
       : data.docMode === "portal"
-        ? { docMode: "portal", idPortal: data.idPortal, localId: data.localId, crmDomain: data.crmDomain }
+        ? { docMode: "portal", idPortals: data.idPortals, localId: data.localId, crmDomain: data.crmDomain }
         : { docMode: "ambiente" };
   const client = createRubeusClient(parseCookieString(data.cookie), {
     signal: request.signal,
@@ -59,13 +59,13 @@ export async function POST(request: Request) {
           url,
           httpMethod: "POST",
           httpStatus: 200,
-          requestSummary: { docMode: data.docMode, idPs: data.idPs || undefined, idPortal: data.idPortal || undefined },
+          requestSummary: { docMode: data.docMode, idPortals: data.idPortals.join(",") || undefined, processos: data.processos.join(",") || undefined },
           responseSummary: { ...stats, requisicoes: client.requestCount, duracaoMs: Date.now() - startedAt },
         });
       } catch (error) {
         if (!request.signal.aborted) {
           emit({ type: "error", error: sessionErrorMessage(error) ?? (error as Error).message });
-          await logAndNotifyFailure({ organizationId: ctx.organizationId, userId: ctx.userId, url, method: "POST", idPs: data.idPs || data.idPortal || "-", error });
+          await logAndNotifyFailure({ organizationId: ctx.organizationId, userId: ctx.userId, url, method: "POST", idPs: data.processos.join(",") || data.idPortals.join(",") || "-", error });
         }
       } finally {
         closed = true;

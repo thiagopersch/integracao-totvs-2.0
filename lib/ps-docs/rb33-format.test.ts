@@ -142,15 +142,18 @@ describe("RB-33 renderers", () => {
     expect(renderRb33Fragment(doc, DEFAULT_STYLE, { ...opts, incluirCodigoScript: true })).toContain("window.x")
   })
 
-  it("the detailed standalone page gets the same read-only editor bar", () => {
+  it("the detailed standalone page is the same RB-33 page: index, cards, notes and editor bar", () => {
     const html = docStandaloneHtml([sampleDoc], DEFAULT_STYLE, { ...opts, modelo: "detalhado" })
     expect(html).not.toMatch(/<[^>]*contenteditable=/)
-    expect(html).toContain("<main data-editable-root")
+    expect(html).toContain("data-editable-root")
     for (const id of ["btn-edit", "btn-print", "btn-save"]) expect(html).toContain(`id="${id}"`)
-    expect(html).toContain(renderDocumentHtml(sampleDoc, DEFAULT_STYLE, { ...opts, modelo: "detalhado" }))
+    expect(html).toContain('<aside class="sidebar">')
+    expect(html).toContain('<section class="etapa"')
+    expect(html).toContain('class="notes-section"')
+    expect(html).toContain('class="section-label">Lógica de exibição')
   })
 
-  it("the dispatcher keeps the detailed model unchanged", () => {
+  it("the dispatcher picks the detailed model", () => {
     const detalhado = { ...opts, modelo: "detalhado" as const }
     expect(docPreviewHtml(sampleDoc, DEFAULT_STYLE, detalhado)).toBe(renderDocumentHtml(sampleDoc, DEFAULT_STYLE, detalhado))
   })

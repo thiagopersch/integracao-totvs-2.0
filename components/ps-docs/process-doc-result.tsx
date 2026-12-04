@@ -32,7 +32,7 @@ export function ProcessDocResult({ model, warnings, style, options = DEFAULT_DOC
   }
 
   function handleDownloadMarkdown() {
-    const markdown = docMarkdown(model, style, options)
+    const markdown = docMarkdown(model, options)
     downloadBlob(new Blob([markdown], { type: "text/markdown" }), `${fileBase}.md`)
   }
 
@@ -43,7 +43,7 @@ export function ProcessDocResult({ model, warnings, style, options = DEFAULT_DOC
 
   async function handleCopyForGoogleDocs() {
     const html = docPreviewHtml(model, style, options)
-    const markdown = docMarkdown(model, style, options)
+    const markdown = docMarkdown(model, options)
     try {
       await navigator.clipboard.write([
         new ClipboardItem({

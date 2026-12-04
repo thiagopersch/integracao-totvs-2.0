@@ -12,7 +12,7 @@ interface StylePanelProps {
   onChange: (style: StyleConfig) => void
 }
 
-type ColorKey = "titleColor" | "stageColor" | "subheadingColor" | "bodyColor" | "positiveColor" | "negativeColor"
+type ColorKey = "titleColor" | "stageColor" | "bodyColor"
 type FontKey = "titleFont" | "bodyFont"
 
 const COLORS: { title: string; items: { key: ColorKey; label: string }[] }[] = [
@@ -21,15 +21,7 @@ const COLORS: { title: string; items: { key: ColorKey; label: string }[] }[] = [
     items: [
       { key: "titleColor", label: "Título" },
       { key: "stageColor", label: 'Etapa' },
-      { key: "subheadingColor", label: "Subtítulos" },
       { key: "bodyColor", label: "Corpo de texto" },
-    ],
-  },
-  {
-    title: "Cores de valores lógicos",
-    items: [
-      { key: "positiveColor", label: "Positivo (Sim / Ativado)" },
-      { key: "negativeColor", label: "Negativo (Não / Desativado)" },
     ],
   },
 ]
@@ -60,10 +52,10 @@ export function StylePanel({ style, onChange }: StylePanelProps) {
         <p className="text-xs text-muted-foreground">Vale para toda a documentação (portal e processos seletivos).</p>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {COLORS.map((group) => (
             <Section key={group.title} title={group.title}>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 {group.items.map(({ key, label }) => (
                   <Field key={key}>
                     <FieldLabel htmlFor={key}>{label}</FieldLabel>
@@ -108,7 +100,7 @@ export function StylePanel({ style, onChange }: StylePanelProps) {
         </Section>
 
         <p className="text-xs text-muted-foreground">
-          Aplicada na prévia, no .docx, na cópia para o Google Docs e no Markdown (neste, só a cor dos valores lógicos, via HTML inline).
+          Aplicada na prévia, no .docx e na cópia para o Google Docs. O .html segue o padrão RB-33 (só as fontes mudam) e o Markdown não tem cores.
         </p>
       </CardContent>
     </Card>

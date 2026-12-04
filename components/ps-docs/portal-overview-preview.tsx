@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { ChevronDown, ChevronUp, ClipboardCopy, Download } from "lucide-react"
 import { toast } from "@/lib/toast"
-import { renderPortalOverviewHtml } from "@/lib/ps-docs/render-html"
+import { renderPortalOverviewHtml, renderPortalOverviewStandaloneHtml } from "@/lib/ps-docs/render-html"
 import { portalOverviewToMarkdown } from "@/lib/ps-docs/export-markdown"
 import { downloadBlob, slugify } from "@/lib/ps-docs/download-utils"
 import { DEFAULT_DOC_OPTIONS, type DocOptions, type PortalOverviewSpec, type StyleConfig } from "@/lib/ps-docs/types"
@@ -17,7 +17,7 @@ interface PortalOverviewPreviewProps {
   options?: DocOptions
 }
 
-/** Preview + export (docx/md/Google Docs) of the portal-level "Geral/Consultas/Scripts/
+/** Preview + export (docx/html/md/Google Docs) of the portal-level "Geral/Consultas/Scripts/
  *  Integrações/Segurança/Domínio/TOTVS" section — a separate document from any single processo
  *  seletivo's own documentation (rendered per-tab by `ProcessDocResult`). */
 export function PortalOverviewPreview({ overview, style, options = DEFAULT_DOC_OPTIONS }: PortalOverviewPreviewProps) {
@@ -33,12 +33,16 @@ export function PortalOverviewPreview({ overview, style, options = DEFAULT_DOC_O
   }
 
   function handleDownloadMarkdown() {
-    const markdown = portalOverviewToMarkdown(overview, style, options)
+    const markdown = portalOverviewToMarkdown(overview, options)
     downloadBlob(new Blob([markdown], { type: "text/markdown" }), `portal-${slugify(overview.geral.nome)}.md`)
   }
 
+  function handleDownloadHtml() {
+    downloadBlob(new Blob([renderPortalOverviewStandaloneHtml(overview, style, options)], { type: "text/html" }), `portal-${slugify(overview.geral.nome)}.html`)
+  }
+
   async function handleCopyForGoogleDocs() {
-    const markdown = portalOverviewToMarkdown(overview, style, options)
+    const markdown = portalOverviewToMarkdown(overview, options)
     try {
       await navigator.clipboard.write([
         new ClipboardItem({
@@ -63,6 +67,9 @@ export function PortalOverviewPreview({ overview, style, options = DEFAULT_DOC_O
         </Button>
         <Button type="button" variant="outline" size="sm" onClick={handleDownloadDocx}>
           <Download className="h-4 w-4 mr-2" /> Baixar .docx
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={handleDownloadHtml}>
+          <Download className="h-4 w-4 mr-2" /> Baixar .html
         </Button>
         <Button type="button" variant="outline" size="sm" onClick={handleDownloadMarkdown}>
           <Download className="h-4 w-4 mr-2" /> Baixar .md

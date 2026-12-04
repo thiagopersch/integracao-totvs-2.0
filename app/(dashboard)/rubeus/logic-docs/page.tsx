@@ -1,12 +1,15 @@
 "use client"
 
 import { fetchStageDocumentation, listSelectiveProcessStages } from "@/actions/integrations/ps-docs"
-import { fetchPortalOverview, listPortalSelectiveProcesses } from "@/actions/integrations/ps-portal-docs"
+import { fetchPortalOverview, listPortalsSelectiveProcesses } from "@/actions/integrations/ps-portal-docs"
 import { LogicTrailResult } from "@/components/ps-docs/logic-trail-result"
 import { PortalProcessesCard, portalRunSettled, settledProcessDocs } from "@/components/ps-docs/portal-processes-card"
-import { PortalSelect, useFormPortals } from "@/components/ps-docs/portal-select"
+import { useFormPortals } from "@/components/ps-docs/portal-select"
+import { PortalMultiField, PortalProcessMultiFields, portalTitleOf, useMultiProcesses } from "@/components/ps-docs/portal-process-multi-fields"
 import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
-import { MissingFieldsHint, PortalProcessFields } from "@/components/ps-docs/portal-process-fields"
+import { MissingFieldsHint } from "@/components/ps-docs/portal-process-fields"
+import { parseProcessKeys, pickedProcessRefs, processRefKey, selectionFromParams } from "@/lib/ps-docs/process-selection"
+import { overviewsOf, runTitle } from "@/lib/rubeus-history/ps-docs-run"
 import { missingFieldsMessage } from "@/lib/ps-docs/portal-process"
 import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
 import { useFormCookie } from "@/components/rubeus-session/use-form-cookie"
@@ -61,17 +64,17 @@ function PsLogicDocsPage() {
     defaultValues: {
       docMode: "processo",
       cookie: "",
-      idPs: "",
+      processos: [],
       crmDomain: "",
-      idPortal: "",
+      idPortals: [],
       localId: "2",
     },
   })
   const docMode = useWatch({ control, name: "docMode" }) as DocMode
-  const idPsValue = useWatch({ control, name: "idPs" })
-  const idPortalValue = useWatch({ control, name: "idPortal" })
+  const processosValue = useWatch({ control, name: "processos" })
+  const idPortalsValue = useWatch({ control, name: "idPortals" })
   const crmDomainValue = useWatch({ control, name: "crmDomain" })
-  const selectProcess = (id: string) => setValue("idPs", id, { shouldValidate: true, shouldDirty: true })
+  const selectProcesses = (keys: string[]) => setValue("processos", keys, { shouldValidate: true, shouldDirty: true })
   const [style, setStyle] = useState<StyleConfig>(DEFAULT_STYLE)
   const [escopoPortal, setEscopoPortal] = useState<EscopoPortal>("tudo")
   const [formOpen, setFormOpen] = useState(true)
@@ -88,14 +91,18 @@ function PsLogicDocsPage() {
   // Modo "portal inteiro".
   const [portalSubmitting, setPortalSubmitting] = useState(false)
   const [portalOverviewLoading, setPortalOverviewLoading] = useState(false)
-  const [portalOverview, setPortalOverview] = useState<PortalOverviewSpec | null>(null)
+  const [portalOverviews, setPortalOverviews] = useState<PortalOverviewSpec[]>([])
+  // Which mode the list of processes below belongs to: a run with several (or no) processes picked
+  // lists them too, not only "Portal inteiro".
+  const [listMode, setListMode] = useState<DocMode>("portal")
   const [processDocs, setProcessDocs] = useState<PortalProcessDocState[]>([])
 
   // Cliente (obrigatório) + histórico — ver "Gerar documentação".
   const history = useRubeusHistory<PsDocsHistoryParams, PsDocsHistoryResult>("LOGIC_DOCS", ({ params, result }) => {
     setValue("docMode", params.docMode)
-    setValue("idPs", params.idPs ?? "")
-    setValue("idPortal", params.idPortal ?? "")
+    const selection = selectionFromParams(params)
+    setValue("processos", selection.processos)
+    setValue("idPortals", selection.idPortals)
     setValue("localId", params.localId || "2")
     setValue("crmDomain", params.crmDomain ?? "")
     setStyle(result.style)
@@ -103,19 +110,20 @@ function PsLogicDocsPage() {
       setModel(result.model)
       setWarnings(result.warnings)
     } else {
-      setPortalOverview(result.overview)
+      setPortalOverviews(overviewsOf(result))
       setProcessDocs(result.processDocs)
+      setListMode(params.docMode)
     }
     setFormOpen(false)
   })
-  const pendingPortalSave = useRef<{ params: PsDocsHistoryParams; overview: PortalOverviewSpec | null } | null>(null)
+  const pendingPortalSave = useRef<{ title: string; params: PsDocsHistoryParams; overviews: PortalOverviewSpec[] } | null>(null)
   useEffect(() => {
     const pending = pendingPortalSave.current
     if (!pending || !portalRunSettled(processDocs)) return
     pendingPortalSave.current = null
-    void history.save(`Portal ${pending.params.idPortal}${pending.overview?.geral.nome ? ` — ${pending.overview.geral.nome}` : ""}`, pending.params, {
+    void history.save(pending.title, pending.params, {
       mode: "portal",
-      overview: pending.overview,
+      overviews: pending.overviews,
       processDocs: settledProcessDocs(processDocs),
       style,
       options: DEFAULT_DOC_OPTIONS,
@@ -123,30 +131,32 @@ function PsLogicDocsPage() {
   }, [processDocs, history, style])
   const historyParams = (d: PsDocsFormInput): PsDocsHistoryParams => ({
     docMode: d.docMode as PsDocsHistoryParams["docMode"],
-    idPs: d.idPs,
-    idPortal: d.idPortal,
+    processos: d.processos,
+    idPortals: d.idPortals,
     localId: d.localId,
     crmDomain: d.crmDomain,
   })
-  const portalLogicDoc = useMemo(
+  const portalLogicDocs = useMemo(
     () =>
-      portalOverview
-        ? { tituloPortal: portalOverview.geral.nome, idPs: portalOverview.idPortal, trilhas: extractPortalLogicTrails(portalOverview) }
-        : null,
-    [portalOverview]
+      portalOverviews.map((overview) => ({
+        model: { tituloPortal: overview.geral.nome, idPs: overview.idPortal, trilhas: extractPortalLogicTrails(overview) },
+        warnings: overview.warnings ?? [],
+      })),
+    [portalOverviews]
   )
 
   function updateProcessDoc(
-    id: string,
+    key: string,
     patch: Partial<PortalProcessDocState> | ((prev: PortalProcessDocState) => Partial<PortalProcessDocState>)
   ) {
     setProcessDocs((prev) =>
-      prev.map((p) => (p.ref.id === id ? { ...p, ...(typeof patch === "function" ? patch(p) : patch) } : p))
+      prev.map((p) => (processRefKey(p.ref) === key ? { ...p, ...(typeof patch === "function" ? patch(p) : patch) } : p))
     )
   }
 
   const [cookie, setCookie] = useFormCookie(setValue)
   const portalPicker = useFormPortals(cookie, getValues, setValue)
+  const processList = useMultiProcesses({ credentials: portalPicker.credentials, cookieReady: portalPicker.cookieReady, idPortals: idPortalsValue })
   const leaveSignal = useLeaveSignal()
   // An interrupted portal run is not saved as if it had finished.
   useDestroyOnLeave(() => {
@@ -157,9 +167,13 @@ function PsLogicDocsPage() {
 
   const toCredentials = (d: PsDocsFormInput): PsCredentials => parseCookieString(d.cookie)
 
-  async function handleSubmitProcesso(data: PsDocsFormInput) {
+  function reloadPortals() {
+    processList.reload()
+    void portalPicker.load()
+  }
+
+  async function handleSubmitProcesso(data: PsDocsFormInput, idPortal: string, idPs: string) {
     const credentials = toCredentials(data)
-    const idPs = data.idPs
     const crmDomain = data.crmDomain
     const signal = leaveSignal()
 
@@ -168,9 +182,14 @@ function PsLogicDocsPage() {
     setWarnings([])
     setModel(null)
     setProgress(null)
+    // A list left by a previous multi run in this mode would sit under the new single result.
+    if (listMode === "processo") {
+      setPortalOverviews([])
+      setProcessDocs([])
+    }
 
     try {
-      const listRes = await listSelectiveProcessStages({ credentials, idPortal: data.idPortal, idPs, crmDomain: crmDomain.trim() || undefined })
+      const listRes = await listSelectiveProcessStages({ credentials, idPortal, idPs, crmDomain: crmDomain.trim() || undefined })
       if (!listRes.success || !listRes.stages || !listRes.fieldCatalogEntries) {
         setError(listRes.error || "Erro ao consultar o processo seletivo")
         toast.error(listRes.error || "Erro ao consultar o processo seletivo")
@@ -193,7 +212,7 @@ function PsLogicDocsPage() {
         }
         const stageRes = await fetchStageDocumentation({
           credentials,
-          idPortal: data.idPortal,
+          idPortal,
           idPs,
           stage: stage.ref,
           fieldCatalogEntries: listRes.fieldCatalogEntries,
@@ -226,12 +245,14 @@ function PsLogicDocsPage() {
     }
   }
 
-  /** Gera as trilhas de UM processo seletivo do portal — chamada em paralelo para todos os
-   *  processos ativos, cada uma atualizando só a própria entrada de `processDocs` conforme
+  /** Gera as trilhas de UM processo seletivo — chamada em paralelo para todos os processos da
+   *  execução, cada uma atualizando só a própria entrada de `processDocs` conforme
    *  progride, para que o usuário não precise esperar todas terminarem para ver as primeiras. */
-  async function generateOneProcessDoc(ref: PortalProcessRef, credentials: PsCredentials, idPortal: string, crmDomain: string, signal: AbortSignal) {
-    if (signal.aborted) return void updateProcessDoc(ref.id, { status: "error", error: LEFT_PAGE_MESSAGE })
-    updateProcessDoc(ref.id, { status: "loading" })
+  async function generateOneProcessDoc(ref: PortalProcessRef, credentials: PsCredentials, crmDomain: string, signal: AbortSignal) {
+    const key = processRefKey(ref)
+    const idPortal = ref.portal!.id
+    if (signal.aborted) return void updateProcessDoc(key, { status: "error", error: LEFT_PAGE_MESSAGE })
+    updateProcessDoc(key, { status: "loading" })
     try {
       const listRes = await listSelectiveProcessStages({
         credentials,
@@ -240,7 +261,7 @@ function PsLogicDocsPage() {
         crmDomain: crmDomain.trim() || undefined,
       })
       if (!listRes.success || !listRes.stages || !listRes.fieldCatalogEntries) {
-        updateProcessDoc(ref.id, { status: "error", error: listRes.error || "Erro ao consultar o processo seletivo" })
+        updateProcessDoc(key, { status: "error", error: listRes.error || "Erro ao consultar o processo seletivo" })
         return
       }
 
@@ -249,11 +270,11 @@ function PsLogicDocsPage() {
         idPs: listRes.idPs ?? ref.id,
         etapas: [],
       }
-      updateProcessDoc(ref.id, { doc, progress: { done: 0, total: listRes.stages.length } })
+      updateProcessDoc(key, { doc, progress: { done: 0, total: listRes.stages.length } })
 
       const allWarnings: string[] = [...(listRes.catalogWarnings ?? [])]
       for (const stage of listRes.stages) {
-        if (signal.aborted) return void updateProcessDoc(ref.id, { status: "error", error: LEFT_PAGE_MESSAGE })
+        if (signal.aborted) return void updateProcessDoc(key, { status: "error", error: LEFT_PAGE_MESSAGE })
         const stageRes = await fetchStageDocumentation({
           credentials,
           idPortal,
@@ -268,93 +289,126 @@ function PsLogicDocsPage() {
         } else {
           allWarnings.push(`Etapa "${stage.label}": ${stageRes.error ?? "falha ao consultar"}`)
         }
-        updateProcessDoc(ref.id, (prev) => ({
+        updateProcessDoc(key, (prev) => ({
           doc,
           progress: prev.progress ? { done: prev.progress.done + 1, total: prev.progress.total } : undefined,
         }))
       }
 
-      updateProcessDoc(ref.id, { status: "done", doc, warnings: allWarnings })
+      updateProcessDoc(key, { status: "done", doc, warnings: allWarnings })
     } catch (e) {
-      updateProcessDoc(ref.id, { status: "error", error: (e as Error).message })
+      updateProcessDoc(key, { status: "error", error: (e as Error).message })
     }
   }
 
-  async function handleSubmitPortal(data: PsDocsFormInput) {
+  /** Lists the processes and starts one generation for each, without waiting here. */
+  function runProcessList(data: PsDocsFormInput, refs: PortalProcessRef[], overviews: PortalOverviewSpec[], signal: AbortSignal) {
     const credentials = toCredentials(data)
-    const { idPortal, localId, crmDomain } = data
+    pendingPortalSave.current = signal.aborted ? null : { title: runTitle(data.idPortals, overviews, refs.length), params: historyParams(data), overviews }
+    setProcessDocs(refs.map((ref) => ({ ref, status: "pending", warnings: [] })))
+    setProcessesOpen(true)
+    setFormOpen(false)
+    toast.success(`Gerando as trilhas de lógica de ${refs.length} processo(s) seletivo(s)...`)
+    for (const ref of refs) void generateOneProcessDoc(ref, credentials, data.crmDomain, signal)
+  }
+
+  /** Several processes picked: only they are documented, without the portal configuration. */
+  function handleSubmitSelected(data: PsDocsFormInput) {
+    setModel(null)
+    setError(null)
+    setPortalOverviews([])
+    setListMode("processo")
+    const refs = pickedProcessRefs(data.processos, processList.byPortal, (id) => portalTitleOf(portalPicker.portals, id))
+    runProcessList(data, refs, [], leaveSignal())
+  }
+
+  /** Portal configuration of every picked portal and, unless `scope` is "portal", all their active
+   *  processes. Also the path of "Processo seletivo" with no process picked. */
+  async function handleSubmitPortal(data: PsDocsFormInput, scope: typeof escopoPortal) {
+    const credentials = toCredentials(data)
+    const { idPortals, localId } = data
     const signal = leaveSignal()
 
     setPortalSubmitting(true)
     setPortalOverviewLoading(true)
-    setPortalOverview(null)
+    setPortalOverviews([])
     setProcessDocs([])
+    setListMode(data.docMode as DocMode)
+    if (data.docMode === "processo") {
+      setModel(null)
+      setError(null)
+    }
 
     try {
-      if (escopoPortal === "portal") {
-        const overviewRes = await fetchPortalOverview({ credentials, idPortal, localId })
-        setPortalOverviewLoading(false)
-        if (overviewRes.success && overviewRes.overview) {
-          setPortalOverview(overviewRes.overview)
-          setFormOpen(false)
-          toast.success("Trilhas de lógica do portal geradas com sucesso")
-          void history.save(`Portal ${idPortal} — ${overviewRes.overview.geral.nome || "configuração"}`, historyParams(data), {
-            mode: "portal",
-            overview: overviewRes.overview,
-            processDocs: [],
-            style,
-            options: DEFAULT_DOC_OPTIONS,
-          })
-        } else toast.error(overviewRes.error || "Erro ao consultar os dados gerais do portal")
+      const loadOverviews = Promise.all(
+        idPortals.map(async (idPortal) => {
+          const res = await fetchPortalOverview({ credentials, idPortal, localId })
+          if (res.success && res.overview) return res.overview
+          toast.error(`Portal ${idPortal}: ${res.error || "erro ao consultar os dados gerais do portal"}`)
+          return null
+        })
+      ).then((list) => list.filter((o) => o !== null))
+
+      if (scope === "portal") {
+        const overviews = await loadOverviews
+        if (overviews.length === 0) return
+        setPortalOverviews(overviews)
+        setFormOpen(false)
+        toast.success("Trilhas de lógica do portal geradas com sucesso")
+        void history.save(runTitle(idPortals, overviews), historyParams(data), {
+          mode: "portal",
+          overviews,
+          processDocs: [],
+          style,
+          options: DEFAULT_DOC_OPTIONS,
+        })
         return
       }
 
-      const [overviewRes, listRes] = await Promise.all([
-        fetchPortalOverview({ credentials, idPortal, localId }),
-        listPortalSelectiveProcesses({ credentials, idPortal }),
-      ])
-
-      if (overviewRes.success && overviewRes.overview) setPortalOverview(overviewRes.overview)
-      else toast.error(overviewRes.error || "Erro ao consultar os dados gerais do portal")
+      const [overviews, listRes] = await Promise.all([loadOverviews, listPortalsSelectiveProcesses({ credentials, idPortals })])
+      setPortalOverviews(overviews)
       setPortalOverviewLoading(false)
 
-      if (!listRes.success || !listRes.processes) {
+      if (!listRes.success) {
         toast.error(listRes.error || "Erro ao listar os processos seletivos do portal")
         return
       }
-      if (listRes.processes.length === 0) {
-        toast.warning("Nenhum processo seletivo ativo encontrado no portal")
+      const refs = listRes.results.flatMap((result) => {
+        if (result.error) toast.error(`Portal ${result.idPortal}: ${result.error}`)
+        const title = overviews.find((o) => String(o.idPortal) === result.idPortal)?.geral.nome || portalTitleOf(portalPicker.portals, result.idPortal)
+        return result.processes.map((p) => ({ id: p.id, identifier: p.identifier ?? p.id, name: p.name, portal: { id: result.idPortal, title } }))
+      })
+      if (refs.length === 0) {
+        toast.warning("Nenhum processo seletivo ativo encontrado")
         return
       }
-
-      const initial: PortalProcessDocState[] = listRes.processes.map((ref) => ({
-        ref,
-        status: "pending",
-        warnings: [],
-      }))
-      pendingPortalSave.current = signal.aborted ? null : { params: historyParams(data), overview: overviewRes.success ? (overviewRes.overview ?? null) : null }
-      setProcessDocs(initial)
-      setProcessesOpen(true)
-      setFormOpen(false)
-      toast.success(`Gerando as trilhas de lógica de ${initial.length} processo(s) seletivo(s)...`)
-
-      for (const ref of listRes.processes) void generateOneProcessDoc(ref, credentials, idPortal, crmDomain, signal)
+      runProcessList(data, refs, overviews, signal)
     } finally {
       setPortalSubmitting(false)
+      setPortalOverviewLoading(false)
     }
+  }
+
+  function submit(data: PsDocsFormInput) {
+    if (data.docMode === "portal") return handleSubmitPortal(data, escopoPortal)
+    const picked = parseProcessKeys(data.processos)
+    if (picked.length === 0) return handleSubmitPortal(data, "tudo")
+    if (picked.length === 1) return handleSubmitProcesso(data, picked[0].idPortal, picked[0].idPs)
+    return handleSubmitSelected(data)
   }
 
   const missing = missingFieldsMessage([
     ["sessão Rubeus", !!cookie.trim()],
-    ["Portal", !!idPortalValue],
-    ...(docMode === "processo" ? ([["Processo seletivo", !!idPsValue]] as [string, boolean][]) : []),
+    ["Portal", idPortalsValue.length > 0],
     ["Link do CRM", !!crmDomainValue?.trim()],
   ])
 
-  const showStylePanel =
-    docMode === "processo"
-      ? loading || !!model || !!error
-      : portalSubmitting || portalOverviewLoading || !!portalOverview || processDocs.length > 0
+  const showList = listMode === docMode
+  const listActive = showList && (portalSubmitting || portalOverviewLoading || portalOverviews.length > 0 || processDocs.length > 0)
+  /** One run at a time: a new one would replace the list still being filled. */
+  const busy = loading || portalSubmitting || generating
+
+  const showStylePanel = listActive || (docMode === "processo" && (loading || !!model || !!error))
 
   return (
     <div className="p-4 md:p-6 space-y-4">
@@ -363,7 +417,7 @@ function PsLogicDocsPage() {
           <GitBranch className="h-5 w-5" /> Trilhas de lógica
         </h1>
         <p className="text-sm text-muted-foreground">
-          Lê a mesma estrutura de um processo seletivo ou de um portal inteiro usada em &quot;Gerar documentação&quot;, mas
+          Lê a mesma estrutura de processos seletivos ou de portais inteiros usada em &quot;Gerar documentação&quot;, mas
           mostra apenas as trilhas de lógica: onde cada regra de exibição/ocultação/execução está configurada, suas
           condições, e de onde vem o valor de cada campo (consulta SQL TOTVS ou fonte externa) — início, meio e fim de
           cada caminho.
@@ -379,7 +433,8 @@ function PsLogicDocsPage() {
           expandLabel="Expandir parâmetros"
           collapseLabel="Recolher parâmetros"
           summary={[
-            docMode === "portal" ? `Portal inteiro · ${idPortalValue || "—"}` : `Processo seletivo · ${idPsValue || "—"}`,
+            `${docMode === "portal" ? "Portal inteiro" : "Processos seletivos"} · ${idPortalsValue.join(", ") || "—"}`,
+            docMode === "processo" ? (processosValue.length ? `${processosValue.length} processo(s)` : "todos os processos") : "",
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -391,7 +446,7 @@ function PsLogicDocsPage() {
                 e.preventDefault()
                 return
               }
-              void handleSubmit((d) => (d.docMode === "processo" ? handleSubmitProcesso(d) : handleSubmitPortal(d)))(e)
+              void handleSubmit(submit)(e)
             }}
             className="space-y-4"
             noValidate
@@ -400,16 +455,13 @@ function PsLogicDocsPage() {
               history={history}
               cookie={cookie}
               onCookieChange={setCookie}
-              onClientSwitch={() => {
-                portalPicker.forgetClient()
-                selectProcess("")
-              }}
+              onClientSwitch={portalPicker.forgetClient}
               onLinkCrm={(link) => setValue("crmDomain", link, { shouldValidate: true })}
               disabled={loading || portalSubmitting || generating}
             />
             <Field>
               <FieldLabel>
-                Deseja as trilhas de lógica de um processo seletivo específico ou do portal inteiro?
+                Deseja as trilhas de lógica de processos seletivos ou do portal inteiro?
               </FieldLabel>
               <ToggleButtonGroup
                 exclusive
@@ -420,7 +472,7 @@ function PsLogicDocsPage() {
                 sx={{ flexWrap: "wrap", "& .MuiToggleButton-root": { gap: 1, px: 2, textTransform: "none" } }}
               >
                 <ToggleButton value="processo">
-                  <Workflow className="h-4 w-4" /> Processo seletivo específico
+                  <Workflow className="h-4 w-4" /> Processos seletivos
                 </ToggleButton>
                 <ToggleButton value="portal">
                   <Globe className="h-4 w-4" /> Portal inteiro
@@ -448,16 +500,19 @@ function PsLogicDocsPage() {
             <div className="space-y-4">
               {docMode === "processo" ? (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                  <PortalProcessFields
-                    picker={portalPicker}
-                    idPortal={idPortalValue}
-                    idPs={idPsValue}
-                    onPortalChange={portalPicker.select}
-                    onProcessChange={selectProcess}
-                    portalError={errors.idPortal?.message}
-                    processError={errors.idPs?.message}
-                    disabled={loading}
-                  />
+                  <PortalProcessMultiFields
+                    portals={portalPicker.portals}
+                    loadingPortals={portalPicker.loading}
+                    processes={processList}
+                    idPortals={idPortalsValue}
+                    processos={processosValue}
+                    onPortalsChange={portalPicker.select}
+                    onProcessosChange={selectProcesses}
+                    portalError={errors.idPortals?.message}
+                    disabled={busy}
+                  >
+                    <LoadPortalsButton onClick={reloadPortals} loading={portalPicker.loading} disabled={!portalPicker.cookieReady || busy} count={portalPicker.portals?.length} />
+                  </PortalProcessMultiFields>
                   <Field>
                     <FieldLabel htmlFor="crmDomain">Link do CRM *</FieldLabel>
                     <Input
@@ -471,19 +526,16 @@ function PsLogicDocsPage() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                  <Field>
-                    <FieldLabel htmlFor="idPortal">Portal *</FieldLabel>
-                    <PortalSelect
-                      id="idPortal"
-                      portals={portalPicker.portals}
-                      loading={portalPicker.loading}
-                      value={idPortalValue}
-                      onChange={portalPicker.select}
-                      invalid={!!errors.idPortal}
-                    />
-                    <LoadPortalsButton onClick={() => void portalPicker.load()} loading={portalPicker.loading} disabled={!portalPicker.cookieReady} count={portalPicker.portals?.length} />
-                    <FieldError errors={[errors.idPortal]} />
-                  </Field>
+                  <PortalMultiField
+                    portals={portalPicker.portals}
+                    loading={portalPicker.loading}
+                    value={idPortalsValue}
+                    onChange={portalPicker.select}
+                    error={errors.idPortals?.message}
+                    disabled={busy}
+                  >
+                    <LoadPortalsButton onClick={reloadPortals} loading={portalPicker.loading} disabled={!portalPicker.cookieReady || busy} count={portalPicker.portals?.length} />
+                  </PortalMultiField>
                   <Field>
                     <FieldLabel htmlFor="crmDomainPortal">Link do CRM *</FieldLabel>
                     <Input
@@ -525,10 +577,10 @@ function PsLogicDocsPage() {
               <Button
                 type="submit"
                 size="lg"
-                disabled={!isValid || (docMode === "processo" ? loading : portalSubmitting)}
+                disabled={!isValid || busy}
                 sx={{ px: 4, borderRadius: 6 }}
               >
-                {(docMode === "processo" ? loading : portalSubmitting) ? (
+                {loading || portalSubmitting ? (
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
                 ) : (
                   <Sparkles className="h-4 w-4 mr-2" />
@@ -564,7 +616,7 @@ function PsLogicDocsPage() {
         </Card>
       )}
 
-      {docMode === "portal" && portalOverviewLoading && (
+      {showList && portalOverviewLoading && (
         <Card>
           <CardHeader>
             <CardTitle className="text-sm">Consultando dados gerais do portal...</CardTitle>
@@ -578,11 +630,13 @@ function PsLogicDocsPage() {
         </Card>
       )}
 
-      {docMode === "portal" && !portalOverviewLoading && portalLogicDoc && (
-        <LogicTrailResult model={portalLogicDoc} warnings={portalOverview?.warnings ?? []} style={style} />
-      )}
+      {showList &&
+        !portalOverviewLoading &&
+        portalLogicDocs.map(({ model: overviewTrails, warnings: overviewWarnings }) => (
+          <LogicTrailResult key={overviewTrails.idPs} model={overviewTrails} warnings={overviewWarnings} style={style} />
+        ))}
 
-      {docMode === "portal" && (
+      {showList && (
         <PortalProcessesCard
           processDocs={processDocs}
           open={processesOpen}

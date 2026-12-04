@@ -90,16 +90,17 @@ export function usePortals({ cookie, loader = listComparePortals, autoLoad = tru
 }
 
 /**
- * `usePortals` bound to the `idPortal` field of the PS docs forms: the form keeps the numeric id as
- * a string, the select only changes how it is picked. A client switch clears the picked portal too
- * (it belongs to the previous client); a single active portal is picked automatically.
+ * `usePortals` bound to the `idPortals` field of the PS docs forms: the form keeps the numeric ids as
+ * strings, the select only changes how they are picked. A client switch clears the picked portals and
+ * processes (they belong to the previous client); a single active portal is picked automatically.
  */
 export function useFormPortals(cookie: string, getValues: UseFormGetValues<PsDocsFormInput>, setValue: UseFormSetValue<PsDocsFormInput>) {
-  const select = (id: string) => setValue("idPortal", id, { shouldValidate: true, shouldDirty: true })
+  const options = { shouldValidate: true, shouldDirty: true }
+  const select = (ids: string[]) => setValue("idPortals", ids, options)
   const state = usePortals({
     cookie,
     onLoaded: (list) => {
-      if (list.length === 1 && !getValues("idPortal")) select(String(list[0].id))
+      if (list.length === 1 && getValues("idPortals").length === 0) select([String(list[0].id)])
     },
   })
   const { forget } = state
@@ -109,7 +110,8 @@ export function useFormPortals(cookie: string, getValues: UseFormGetValues<PsDoc
     /** `RubeusConnection.onClientSwitch`. */
     forgetClient: () => {
       forget()
-      select("")
+      select([])
+      setValue("processos", [], options)
     },
   }
 }
