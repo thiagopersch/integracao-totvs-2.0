@@ -3,6 +3,7 @@ import { EMPTY_CATALOGS, type ActionCatalogs } from "@/lib/ps-docs/parse-structu
 import { collectContainerReferences, type ProcessSearchSource } from "@/lib/ps-docs/field-search";
 import type { StandaloneContainer, SweepEvent } from "@/lib/ps-docs/field-search-stream";
 import type { DocumentacaoPS, EncaminhamentoSpec } from "@/lib/ps-docs/types";
+import { belongsToPortal, PROCESS_MISMATCH_MESSAGE } from "../portal-process";
 import { loadProcessStages, loadStage, toActionCatalogs, type ActionCatalogEntries } from "./process-structure";
 import { listActivePortals, listPortalProcesses, loadPortalOverview } from "./portal-structure";
 import { listContainerCatalog, loadPage, loadPopup } from "./containers";
@@ -15,7 +16,7 @@ import type { RubeusClient } from "./rubeus-client";
  *  runs on the client (`lib/ps-docs/field-search.ts`), so a new term reuses what was read. */
 
 export type SweepInput =
-  | { docMode: "processo"; idPs: string; crmDomain?: string }
+  | { docMode: "processo"; idPortal: string; idPs: string; crmDomain?: string }
   | { docMode: "portal"; idPortal: string; localId?: string; crmDomain?: string }
   | { docMode: "ambiente" };
 
@@ -46,8 +47,9 @@ export async function runFieldSearchSweep(client: RubeusClient, input: SweepInpu
 
   /** One process: its etapas in parallel, then the pages its buttons open attached in place (so
    *  their hits keep the etapa/passo context). Emits the source once complete. */
-  const loadProcess = async (idPs: string, portal: string, processo: (doc: DocumentacaoPS) => string, warnPrefix: string): Promise<void> => {
+  const loadProcess = async (idPs: string, portal: string, processo: (doc: DocumentacaoPS) => string, warnPrefix: string, expectedPortal?: string): Promise<void> => {
     const listed = await loadProcessStages(client, idPs, crmDomain);
+    if (expectedPortal && !belongsToPortal(listed.idPortal, expectedPortal)) throw new Error(PROCESS_MISMATCH_MESSAGE);
     for (const [id, label] of listed.fieldCatalog) if (!fieldCatalog.has(id)) fieldCatalog.set(id, label);
     actionCatalogEntries ??= listed.actionCatalogEntries;
     const catalogs = toActionCatalogs(listed.actionCatalogEntries);
@@ -125,7 +127,7 @@ export async function runFieldSearchSweep(client: RubeusClient, input: SweepInpu
   if (input.docMode === "processo") {
     stats.processos = 1;
     progress();
-    await loadProcess(input.idPs.trim(), "—", (doc) => `${doc.idPs} | ${doc.tituloPortal}`, "");
+    await loadProcess(input.idPs.trim(), "—", (doc) => `${doc.idPs} | ${doc.tituloPortal}`, "", input.idPortal);
   } else if (input.docMode === "portal") {
     stats.portais = 1;
     portalLabel = await loadPortal(input.idPortal.trim(), Number(input.localId?.trim() || "2") || 2);

@@ -1,6 +1,17 @@
 "use client"
 
-import { createTbc, deleteTbc, restoreTbc, updateTbc, bulkDeleteTbcs, setTbcStatus, testTbcConnection, testTbcConnectionById } from "@/actions/admin/tbcs"
+import { tbcLinkWarning } from "@/lib/url-safety"
+import { WarningBadge } from "@/components/shared/warning-badge"
+import {
+  createTbc,
+  deleteTbc,
+  restoreTbc,
+  updateTbc,
+  bulkDeleteTbcs,
+  setTbcStatus,
+  testTbcConnection,
+  testTbcConnectionById,
+} from "@/actions/admin/tbcs"
 import { ClientSelect } from "@/components/shared/client-select"
 import { ColorBadge } from "@/components/shared/color-badge"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
@@ -51,14 +62,28 @@ interface TbcTableProps {
 const SORTABLE_COLUMNS = ["name", "link", "notRequiredLicense", "status"]
 
 export function TbcTable({ data, meta, clients, filterClients }: TbcTableProps) {
-  const { router, searchParams, deleteDialog, setDeleteDialog, editDialog, setEditDialog, pushParams, handleDelete, handleToggleStatus, optimisticRows, sort, onSortChange, refresh, isPending } =
-    useCrudTable<TbcRow>({
-      deleteAction: deleteTbc,
-      restoreAction: restoreTbc,
-      setStatusAction: setTbcStatus,
-      deleteSuccessMessage: "TBC excluído com sucesso",
-      restoreSuccessMessage: "TBC restaurado com sucesso",
-    })
+  const {
+    router,
+    searchParams,
+    deleteDialog,
+    setDeleteDialog,
+    editDialog,
+    setEditDialog,
+    pushParams,
+    handleDelete,
+    handleToggleStatus,
+    optimisticRows,
+    sort,
+    onSortChange,
+    refresh,
+    isPending,
+  } = useCrudTable<TbcRow>({
+    deleteAction: deleteTbc,
+    restoreAction: restoreTbc,
+    setStatusAction: setTbcStatus,
+    deleteSuccessMessage: "TBC excluído com sucesso",
+    restoreSuccessMessage: "TBC restaurado com sucesso",
+  })
   const canCreate = useHasPermission("tbcs", "create")
   const canUpdate = useHasPermission("tbcs", "update")
   const canDelete = useHasPermission("tbcs", "delete")
@@ -153,6 +178,8 @@ export function TbcTable({ data, meta, clients, filterClients }: TbcTableProps) 
   }
 
   const watchedFields = form.watch(["clientId", "name", "link", "user", "password"])
+
+  const linkWarning = tbcLinkWarning(watchedFields[2] ?? "")
   const [watchedClientId, watchedName, watchedLink, watchedUser, watchedPassword] = watchedFields
   const coreFieldsFilled = !!watchedClientId && !!watchedName && !!watchedLink && !!watchedUser
   const isEditingWithoutPasswordChange = !!editDialog.entity && !changePassword
@@ -161,57 +188,74 @@ export function TbcTable({ data, meta, clients, filterClients }: TbcTableProps) 
 
   const columns: ColumnDef<TbcRow>[] = useMemo(() => {
     const columns: ColumnDef<TbcRow>[] = [
-    createSelectColumn<TbcRow>(),
-    {
-      accessorKey: "status",
-      header: "Status",
-      cell: ({ row }) => {
-        const status = row.getValue("status") as boolean
-        return <Badge variant={status ? "success" : "destructive"}>{status ? "Ativo" : "Inativo"}</Badge>
+      createSelectColumn<TbcRow>(),
+      {
+        accessorKey: "status",
+        header: "Status",
+        cell: ({ row }) => {
+          const status = row.getValue("status") as boolean
+          return <Badge variant={status ? "success" : "destructive"}>{status ? "Ativo" : "Inativo"}</Badge>
+        },
       },
-    },
-    {
-      id: "clientName",
-      header: "Cliente",
-      cell: ({ row }) =>
-        row.original.client ? (
-          <ColorBadge label={row.original.client.name} color={row.original.client.color} solid />
-        ) : (
-          "-"
-        ),
-    },
-    {
-      accessorKey: "name",
-      header: "Nome",
-      cell: ({ row }) => <TruncatedText text={row.original.name} />,
-    },
-    {
-      accessorKey: "link",
-      header: "Link",
-    },
-    {
-      accessorKey: "notRequiredLicense",
-      header: "Não consumir licença",
-      cell: ({ row }) => {
-        const value = row.getValue("notRequiredLicense") as boolean
-        return (
-          <Badge className={value ? "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-100" : "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-100"}>
-            {value ? "Sim" : "Não"}
-          </Badge>
-        )
+      {
+        id: "clientName",
+        header: "Cliente",
+        cell: ({ row }) =>
+          row.original.client ? (
+            <ColorBadge label={row.original.client.name} color={row.original.client.color} solid />
+          ) : (
+            "-"
+          ),
       },
-    },
-  ]
+      {
+        accessorKey: "name",
+        header: "Nome",
+        cell: ({ row }) => <TruncatedText text={row.original.name} />,
+      },
+      {
+        accessorKey: "link",
+        header: "Link",
+        cell: ({ row }) => {
+          const warning = tbcLinkWarning(row.original.link)
+          return (
+            <div className="flex min-w-0 items-center gap-2 max-md:flex-wrap">
+              <div className="min-w-0">
+                <TruncatedText text={row.original.link} />
+              </div>
+              {warning && <WarningBadge label={warning.label} hint={warning.message} />}
+            </div>
+          )
+        },
+      },
+      {
+        accessorKey: "notRequiredLicense",
+        header: "Não consumir licença",
+        cell: ({ row }) => {
+          const value = row.getValue("notRequiredLicense") as boolean
+          return (
+            <Badge
+              className={
+                value
+                  ? "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-100"
+                  : "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-100"
+              }
+            >
+              {value ? "Sim" : "Não"}
+            </Badge>
+          )
+        },
+      },
+    ]
 
-  const actionsColumn: ColumnDef<TbcRow> = {
-    id: "actions",
-    cell: ({ row }) => (
-      <EntityActionsCell
-        onEdit={canUpdate ? () => setEditDialog({ open: true, entity: row.original }) : undefined}
-        onDelete={canDelete ? () => setDeleteDialog({ open: true, id: row.original.id }) : undefined}
-        onToggleStatus={canUpdate ? () => handleToggleStatus(row.original.id, row.original.status) : undefined}
-        isActive={row.original.status}
-        extraItems={
+    const actionsColumn: ColumnDef<TbcRow> = {
+      id: "actions",
+      cell: ({ row }) => (
+        <EntityActionsCell
+          onEdit={canUpdate ? () => setEditDialog({ open: true, entity: row.original }) : undefined}
+          onDelete={canDelete ? () => setDeleteDialog({ open: true, id: row.original.id }) : undefined}
+          onToggleStatus={canUpdate ? () => handleToggleStatus(row.original.id, row.original.status) : undefined}
+          isActive={row.original.status}
+          extraItems={
             <>
               <DropdownMenuItem
                 onClick={() => handleValidateRow(row.original)}
@@ -233,10 +277,10 @@ export function TbcTable({ data, meta, clients, filterClients }: TbcTableProps) 
                 Validar permissões
               </DropdownMenuItem>
             </>
-        }
-      />
-    ),
-  }
+          }
+        />
+      ),
+    }
     columns.push(actionsColumn)
     return columns
   }, [canUpdate, canDelete, setEditDialog, setDeleteDialog, handleToggleStatus, validatingRowId, router])
@@ -333,6 +377,9 @@ export function TbcTable({ data, meta, clients, filterClients }: TbcTableProps) 
                   aria-invalid={!!form.formState.errors.link}
                 />
                 <FieldError errors={[form.formState.errors.link]} />
+                {linkWarning && !form.formState.errors.link && (
+                  <p className="text-xs text-amber-700 dark:text-amber-300">{linkWarning.message}</p>
+                )}
               </Field>
             </div>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -482,12 +529,16 @@ export function TbcTable({ data, meta, clients, filterClients }: TbcTableProps) 
         sort={sort}
         onSortChange={onSortChange}
         sortableColumns={SORTABLE_COLUMNS}
-        bulkDelete={!canDelete ? undefined : {
-          getId: (row) => row.id,
-          getRowLabel: (row) => row.name,
-          action: bulkDeleteTbcs,
-          onSuccess: () => refresh(),
-        }}
+        bulkDelete={
+          !canDelete
+            ? undefined
+            : {
+                getId: (row) => row.id,
+                getRowLabel: (row) => row.name,
+                action: bulkDeleteTbcs,
+                onSuccess: () => refresh(),
+              }
+        }
       />
 
       <ConfirmDialog

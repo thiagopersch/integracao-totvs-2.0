@@ -4,6 +4,8 @@ import { listPortalSelectiveProcesses } from "@/actions/integrations/ps-portal-d
 import { CompareResultView } from "@/components/ps-compare/compare-result"
 import { ProcessPicker } from "@/components/ps-compare/process-picker"
 import { usePortals } from "@/components/ps-docs/portal-select"
+import { MissingFieldsHint } from "@/components/ps-docs/portal-process-fields"
+import { missingFieldsMessage } from "@/lib/ps-docs/portal-process"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -118,10 +120,10 @@ function ComparePsPage() {
         patchSide(key, { progress: { done: 0, total: 0 } })
         const res = await loadProcessDoc({
           credentials,
+          idPortal: side.portalId,
           idPs: side.psId,
           crmDomain: crmDomain.trim() || undefined,
           fallbackTitle: ref?.name,
-          fallbackIdPortal: side.portalId,
           signal,
           onStart: (_doc, total) => patchSide(key, { progress: { done: 0, total } }),
           onStage: (_doc, done, total) => patchSide(key, { progress: { done, total } }),
@@ -231,6 +233,15 @@ function ComparePsPage() {
         <Button onClick={compare} disabled={comparing || crmInvalid || !cookieReady || !sides.a.psId || !sides.b.psId}>
           {comparing ? <Loader2 className="size-4 animate-spin" /> : <GitCompare className="size-4" />} Comparar
         </Button>
+        <MissingFieldsHint
+          message={missingFieldsMessage([
+            ["sessão Rubeus", cookieReady],
+            ["Portal (PS A)", !!sides.a.portalId],
+            ["Processo seletivo (PS A)", !!sides.a.psId],
+            ["Portal (PS B)", !!sides.b.portalId],
+            ["Processo seletivo (PS B)", !!sides.b.psId],
+          ])}
+        />
         {sameProcess && <span className="text-sm text-muted-foreground">O mesmo processo foi escolhido dos dois lados.</span>}
       </div>
 

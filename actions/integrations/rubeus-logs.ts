@@ -6,7 +6,7 @@ import { hasRequiredCredentials, type PsCredentials } from "@/lib/ps-docs/creden
 import { logApiCall, logAndNotifyFailure, sessionErrorMessage } from "@/lib/ps-docs/api-helpers"
 import { createRubeusClient } from "@/lib/ps-docs/server/rubeus-client"
 import { listActivePortals, listPortalProcesses } from "@/lib/ps-docs/server/portal-structure"
-import { LOGS_API_ROOT, filterLogs, filterLogsByPortals, listLogCategories, showLog, timeoutMessage } from "@/lib/rubeus-logs/server/logs-api"
+import { LOGS_API_ROOT, filterLogs, listLogCategories, showLog, timeoutMessage } from "@/lib/rubeus-logs/server/logs-api"
 import { LOG_TYPE_IDS, type RubeusLogCategory, type RubeusLogDetail, type RubeusLogRow } from "@/lib/rubeus-logs/types"
 import { logFilterSchema, logProcessesSchema, logShowSchema, type LogFilterInput, type LogProcessesInput, type LogShowInput } from "@/schemas/rubeus-logs.schema"
 
@@ -78,10 +78,7 @@ export type SearchRubeusLogsResult =
   | { success: true; logs: RubeusLogRow[]; categories: RubeusLogCategory[]; warning?: string }
   | { success: false; error: string }
 
-/**
- * Without `portalId` the search covers every active portal: one `log-filter` per portal, all inside
- * this single action (Server Actions are serialized — no fan-out from the client).
- */
+/** One portal and one of its selective processes — both required by `logFilterSchema`. */
 export async function searchRubeusLogs(input: LogFilterInput): Promise<SearchRubeusLogsResult> {
   const { organizationId, userId } = await requirePermission(RESOURCE, "execute")
   const parsed = logFilterSchema.safeParse(input)
@@ -96,24 +93,7 @@ export async function searchRubeusLogs(input: LogFilterInput): Promise<SearchRub
     // Categories only feed the table's filter — a failure there must not hide the logs.
     const categoriesPromise = listLogCategories(client).catch(() => [] as RubeusLogCategory[])
 
-    let logs: RubeusLogRow[]
-    let warning: string | undefined
-    let portalsSearched: number | undefined
-    if (portalId) {
-      logs = await filterLogs(client, { ...base, portalId })
-    } else {
-      const { portals } = await listActivePortals(client)
-      portalsSearched = portals.length
-      const result = await filterLogsByPortals(client, portals.map(([id]) => id), base)
-      // Every portal failed: that's an error, not an empty result.
-      if (portals.length > 0 && result.failed.length === portals.length) throw result.failed[0].error
-      logs = result.logs
-      if (result.failed.length > 0) {
-        const titles = new Map(portals)
-        const names = result.failed.map((f) => titles.get(f.portalId) || `Portal ${f.portalId}`)
-        warning = `${result.failed.length} portal(is) não responderam e ficaram fora do resultado: ${names.join(", ")}. Tente de novo ou filtre por portal.`
-      }
-    }
+    const logs = await filterLogs(client, { ...base, portalId })
     const categories = await categoriesPromise
     await logApiCall({
       organizationId,
@@ -122,12 +102,12 @@ export async function searchRubeusLogs(input: LogFilterInput): Promise<SearchRub
       url,
       httpMethod: "POST",
       httpStatus: 200,
-      requestSummary: { portalId: portalId ?? null, portaisConsultados: portalsSearched, selectiveProcessId, type, from, to, minDurationMs },
+      requestSummary: { portalId, selectiveProcessId, type, from, to, minDurationMs },
       responseSummary: { logs: logs.length },
     })
-    return { success: true, logs, categories, warning }
+    return { success: true, logs, categories }
   } catch (error) {
-    await logAndNotifyFailure({ organizationId, userId, url, method: "POST", idPs: portalId ? String(portalId) : "todos", error })
+    await logAndNotifyFailure({ organizationId, userId, url, method: "POST", idPs: String(portalId), error })
     return { success: false, error: failure(error) }
   }
 }

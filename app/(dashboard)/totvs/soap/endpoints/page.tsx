@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 import { listSoapEndpointTypes, listSoapEndpointFilterOptions } from "@/queries/admin/soap-endpoints"
 import { SoapEndpointTable } from "@/components/shared/soap-endpoint-table"
+import { getRequestContext } from "@/lib/tenant"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
 
 export default function SoapEndpointsPage({
@@ -23,6 +24,8 @@ async function SoapEndpointsContent({
   searchParams: Promise<Record<string, string>>
 }) {
   const params = await searchParams
+  // Resolves the session before reading, like the other list pages (the catalog itself is global).
+  await getRequestContext()
   const [{ data, meta }, filterOptions] = await Promise.all([
     listSoapEndpointTypes({
       page: Number(params.page) || 1,

@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { CalendarClock, Loader2, Pencil, Plus, Send, Trash2 } from "lucide-react"
+import { CalendarClock, History, Loader2, Pencil, Plus, Send, Trash2 } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { PageHeader } from "@/components/shared/page-header"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
@@ -30,6 +30,7 @@ import {
   setReportScheduleActive,
   updateReportSchedule,
 } from "@/actions/demand-report-schedules"
+import { ReportHistoryDialog } from "./history-dialog"
 import { REPORT_PERIOD_KINDS, REPORT_PERIOD_LABELS, isReportPeriodKind } from "@/lib/report-period"
 import { DEFAULT_REPORT_TIME, REPORT_SCHEDULE_LABELS, REPORT_SCHEDULES } from "@/lib/report-schedule"
 import { APP_TIME_ZONE } from "@/utils/format"
@@ -174,6 +175,7 @@ export function ReportSchedulesClient({ schedules, templates, clients, permissio
     to: string[]
     cc: string[]
   } | null>(null)
+  const [historyTarget, setHistoryTarget] = useState<{ id: string; name: string } | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [running, setRunning] = useState(false)
 
@@ -365,13 +367,25 @@ export function ReportSchedulesClient({ schedules, templates, clients, permissio
                         Período: {isReportPeriodKind(row.period) ? REPORT_PERIOD_LABELS[row.period] : row.period}
                       </div>
                     </TableCell>
-                    <TableCell>{row.isActive ? formatDateTime(row.nextRunAt) : "—"}</TableCell>
-                    <TableCell className="text-xs">
+                    <TableCell>
+                      {!row.isActive ? (
+                        <span className="text-xs text-muted-foreground">Regra desativada</span>
+                      ) : row.schedule === "NONE" ? (
+                        <span className="text-xs text-muted-foreground">Só envio manual</span>
+                      ) : (
+                        formatDateTime(row.nextRunAt)
+                      )}
+                    </TableCell>
+                    <TableCell className="max-w-64 text-xs">
                       {formatDateTime(row.lastRunAt)}
                       {status && (
-                        <div title={row.lastRunMessage ?? ""}>
+                        <div>
                           <Badge variant={status.variant}>{status.label}</Badge>
                         </div>
+                      )}
+                      {/* Visible (not a tooltip), so it can be read on touch screens too. */}
+                      {(row.lastRunStatus === "FAILED" || row.lastRunStatus === "PARTIAL") && row.lastRunMessage && (
+                        <p className="mt-1 line-clamp-3 whitespace-normal break-words text-destructive">{row.lastRunMessage}</p>
                       )}
                     </TableCell>
                     <TableCell>
@@ -396,6 +410,16 @@ export function ReportSchedulesClient({ schedules, templates, clients, permissio
                             </Button>
                           </WithTooltip>
                         )}
+                        <WithTooltip label="Histórico de envios">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Histórico de envios de ${row.name}`}
+                            onClick={() => setHistoryTarget({ id: row.id, name: row.name })}
+                          >
+                            <History className="h-4 w-4" />
+                          </Button>
+                        </WithTooltip>
                         {permissions.update && (
                           <WithTooltip label="Editar">
                             <Button variant="ghost" size="icon-sm" aria-label="Editar" onClick={() => openEdit(row)}>
@@ -419,6 +443,13 @@ export function ReportSchedulesClient({ schedules, templates, clients, permissio
           </Table>
         </CardContent>
       </Card>
+
+      <ReportHistoryDialog
+        target={historyTarget}
+        onClose={() => setHistoryTarget(null)}
+        statusBadge={STATUS_BADGE}
+        formatDateTime={formatDateTime}
+      />
 
       <Dialog open={editing.open} onOpenChange={(open) => setEditing((e) => ({ ...e, open }))}>
         <DialogContent>

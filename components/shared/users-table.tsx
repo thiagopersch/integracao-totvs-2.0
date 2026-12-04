@@ -11,13 +11,7 @@ import { createSelectColumn } from "@/components/shared/select-column"
 import { TruncatedText } from "@/components/shared/truncated-text"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   Dialog,
   DialogBody,
@@ -30,7 +24,14 @@ import {
 import { Plus, Building2, Loader2, KeyRound, Copy, Check } from "lucide-react"
 import { ClientAccessPicker } from "./client-access-picker"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
-import { deleteUser, restoreUser, bulkDeleteUsers, setUserStatus, setUserClients, resetUserPassword } from "@/actions/admin/users"
+import {
+  deleteUser,
+  restoreUser,
+  bulkDeleteUsers,
+  setUserStatus,
+  setUserClients,
+  resetUserPassword,
+} from "@/actions/admin/users"
 import { UserForm } from "./user-form"
 import { useCrudTable } from "@/hooks/use-crud-table"
 import { useHasPermission } from "@/hooks/use-permissions"
@@ -38,6 +39,7 @@ import { toast } from "@/lib/toast"
 import type { User, Client } from "@/generated/prisma/client"
 import type { PaginationMeta } from "@/types/common"
 import { Field, FieldLabel } from "@/components/ui/field"
+import { WithTooltip } from "@/components/shared/with-tooltip"
 
 interface UserRow extends Omit<User, "password"> {
   allowedClients: { id: string; name: string }[]
@@ -79,7 +81,12 @@ export function UsersTable({ data, meta, clients }: UsersTableProps) {
   const canDelete = useHasPermission("users", "delete")
   const [roleFilter, setRoleFilter] = useState(searchParams.get("role") || "")
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "")
-  const [clientsDialog, setClientsDialog] = useState<{ open: boolean; userId?: string; userName?: string; selected: string[] }>({
+  const [clientsDialog, setClientsDialog] = useState<{
+    open: boolean
+    userId?: string
+    userName?: string
+    selected: string[]
+  }>({
     open: false,
     selected: [],
   })
@@ -110,7 +117,12 @@ export function UsersTable({ data, meta, clients }: UsersTableProps) {
   }
 
   function openClientsDialog(user: UserRow) {
-    setClientsDialog({ open: true, userId: user.id, userName: user.name, selected: user.allowedClients.map((c) => c.id) })
+    setClientsDialog({
+      open: true,
+      userId: user.id,
+      userName: user.name,
+      selected: user.allowedClients.map((c) => c.id),
+    })
   }
 
   async function handleSaveClients() {
@@ -129,87 +141,100 @@ export function UsersTable({ data, meta, clients }: UsersTableProps) {
 
   const columns: ColumnDef<UserRow>[] = useMemo(() => {
     const columns: ColumnDef<UserRow>[] = [
-    createSelectColumn<UserRow>(),
-    {
-      accessorKey: "status",
-      header: "Status",
-      cell: ({ row }) => {
-        const status = row.getValue("status") as boolean
-        return <Badge variant={status ? "success" : "destructive"}>{status ? "Ativo" : "Inativo"}</Badge>
+      createSelectColumn<UserRow>(),
+      {
+        accessorKey: "status",
+        header: "Status",
+        cell: ({ row }) => {
+          const status = row.getValue("status") as boolean
+          return <Badge variant={status ? "success" : "destructive"}>{status ? "Ativo" : "Inativo"}</Badge>
+        },
       },
-    },
-    {
-      accessorKey: "name",
-      header: "Nome",
-      cell: ({ row }) => <TruncatedText text={row.original.name} />,
-    },
-    {
-      accessorKey: "email",
-      header: "E-mail",
-    },
-    {
-      accessorKey: "role",
-      header: "Perfil",
-      cell: ({ row }) => {
-        const role = row.getValue("role") as string
-        const variants: Record<string, string> = {
-          ADMIN: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-100",
-          MANAGER: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-100",
-          USER: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-100",
-        }
-        return <Badge className={variants[role] || ""}>{role}</Badge>
+      {
+        accessorKey: "name",
+        header: "Nome",
+        cell: ({ row }) => <TruncatedText text={row.original.name} />,
       },
-    },
-    {
-      id: "allowedClients",
-      header: "Clientes",
-      cell: ({ row }) => {
-        const allowed = row.original.allowedClients
-        if (allowed.length === 0) return <span className="text-muted-foreground text-sm">Nenhum</span>
-        const shown = allowed.slice(0, 2)
-        const rest = allowed.length - shown.length
-        return (
-          <div className="flex flex-wrap items-center gap-1">
-            {shown.map((c) => (
-              <Badge key={c.id} variant="outline">{c.name}</Badge>
-            ))}
-            {rest > 0 && <Badge variant="outline">+{rest}</Badge>}
-          </div>
-        )
+      {
+        accessorKey: "email",
+        header: "E-mail",
       },
-    },
-  ]
-
-  const actionsColumn: ColumnDef<UserRow> = {
-    id: "actions",
-    cell: ({ row }) => (
-      <EntityActionsCell
-        onEdit={canUpdate ? () => setEditDialog({ open: true, entity: row.original }) : undefined}
-        onDelete={canDelete ? () => setDeleteDialog({ open: true, id: row.original.id }) : undefined}
-        onToggleStatus={canUpdate ? () => handleToggleStatus(row.original.id, row.original.status) : undefined}
-        isActive={row.original.status}
-        extraItems={
-          canUpdate && (
-            <>
-              <DropdownMenuItem onClick={() => openClientsDialog(row.original)}>
-                <Building2 className="h-4 w-4 mr-2" /> Clientes
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setResetConfirm({ open: true, id: row.original.id, name: row.original.name })}>
-                <KeyRound className="h-4 w-4 mr-2" /> Redefinir senha
-              </DropdownMenuItem>
-            </>
+      {
+        accessorKey: "role",
+        header: "Perfil",
+        cell: ({ row }) => {
+          const role = row.getValue("role") as string
+          const variants: Record<string, string> = {
+            ADMIN: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-100",
+            MANAGER: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-100",
+            USER: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-100",
+          }
+          return <Badge className={variants[role] || ""}>{role}</Badge>
+        },
+      },
+      {
+        id: "allowedClients",
+        header: "Clientes",
+        cell: ({ row }) => {
+          const allowed = row.original.allowedClients
+          if (allowed.length === 0) return <span className="text-muted-foreground text-sm">Nenhum</span>
+          const shown = allowed.slice(0, 2)
+          const rest = allowed.length - shown.length
+          return (
+            <div className="flex flex-wrap items-center gap-1">
+              {shown.map((c) => (
+                <Badge key={c.id} variant="outline">
+                  {c.name}
+                </Badge>
+              ))}
+              {rest > 0 && <Badge variant="outline">+{rest}</Badge>}
+            </div>
           )
-        }
-      />
-    ),
-  }
+        },
+      },
+    ]
+
+    const actionsColumn: ColumnDef<UserRow> = {
+      id: "actions",
+      cell: ({ row }) => (
+        <EntityActionsCell
+          onEdit={canUpdate ? () => setEditDialog({ open: true, entity: row.original }) : undefined}
+          onDelete={canDelete ? () => setDeleteDialog({ open: true, id: row.original.id }) : undefined}
+          onToggleStatus={canUpdate ? () => handleToggleStatus(row.original.id, row.original.status) : undefined}
+          isActive={row.original.status}
+          extraItems={
+            canUpdate && (
+              <>
+                <DropdownMenuItem onClick={() => openClientsDialog(row.original)}>
+                  <Building2 className="h-4 w-4 mr-2" /> Clientes
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => setResetConfirm({ open: true, id: row.original.id, name: row.original.name })}
+                >
+                  <KeyRound className="h-4 w-4 mr-2" /> Redefinir senha
+                </DropdownMenuItem>
+              </>
+            )
+          }
+        />
+      ),
+    }
     if (canUpdate || canDelete) columns.push(actionsColumn)
     return columns
   }, [canUpdate, canDelete, setEditDialog, setDeleteDialog, handleToggleStatus, openClientsDialog, setResetConfirm])
 
   const newDialog = (
-    <Dialog open={editDialog.open} onOpenChange={(open) => setEditDialog({ open, entity: open ? editDialog.entity : undefined })}>
-      <DialogTrigger render={<Button><Plus className="h-4 w-4 mr-2" /> Novo Usuário</Button>} />
+    <Dialog
+      open={editDialog.open}
+      onOpenChange={(open) => setEditDialog({ open, entity: open ? editDialog.entity : undefined })}
+    >
+      <DialogTrigger
+        render={
+          <Button>
+            <Plus className="h-4 w-4 mr-2" /> Novo Usuário
+          </Button>
+        }
+      />
       <DialogContent size={canUpdate ? "md" : "sm"}>
         <DialogHeader>
           <DialogTitle>{editDialog.entity ? "Editar Usuário" : "Novo Usuário"}</DialogTitle>
@@ -218,7 +243,10 @@ export function UsersTable({ data, meta, clients }: UsersTableProps) {
           key={editDialog.entity?.id ?? "new"}
           user={editDialog.entity}
           clients={canUpdate ? clients : undefined}
-          onSuccess={() => { setEditDialog({ open: false }); refresh() }}
+          onSuccess={() => {
+            setEditDialog({ open: false })
+            refresh()
+          }}
           onCancel={() => setEditDialog({ open: false })}
         />
       </DialogContent>
@@ -302,12 +330,16 @@ export function UsersTable({ data, meta, clients }: UsersTableProps) {
         sort={sort}
         onSortChange={onSortChange}
         sortableColumns={SORTABLE_COLUMNS}
-        bulkDelete={!canDelete ? undefined : {
-          getId: (row) => row.id,
-          getRowLabel: (row) => row.name,
-          action: bulkDeleteUsers,
-          onSuccess: () => refresh(),
-        }}
+        bulkDelete={
+          !canDelete
+            ? undefined
+            : {
+                getId: (row) => row.id,
+                getRowLabel: (row) => row.name,
+                action: bulkDeleteUsers,
+                onSuccess: () => refresh(),
+              }
+        }
       />
 
       <ConfirmDialog
@@ -331,7 +363,10 @@ export function UsersTable({ data, meta, clients }: UsersTableProps) {
         onConfirm={handleConfirmReset}
       />
 
-      <Dialog open={resetResult.open} onOpenChange={(open) => setResetResult({ open, tempPassword: open ? resetResult.tempPassword : undefined })}>
+      <Dialog
+        open={resetResult.open}
+        onOpenChange={(open) => setResetResult({ open, tempPassword: open ? resetResult.tempPassword : undefined })}
+      >
         <DialogContent size="sm">
           <DialogHeader>
             <DialogTitle>Senha temporária gerada</DialogTitle>
@@ -341,29 +376,39 @@ export function UsersTable({ data, meta, clients }: UsersTableProps) {
               Repasse esta senha ao usuário. Ela só é exibida uma vez e precisará ser trocada no próximo login.
             </p>
             <div className="flex items-center gap-2">
-              <code className="flex-1 rounded-md border bg-muted px-3 py-2 font-jetbrains text-sm">{resetResult.tempPassword}</code>
-              <Button type="button" variant="outline" size="icon" onClick={handleCopyTempPassword}>
-                {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-              </Button>
+              <code className="flex-1 rounded-md border bg-muted px-3 py-2 font-jetbrains text-sm">
+                {resetResult.tempPassword}
+              </code>
+              <WithTooltip label="Copiar senha temporária">
+                <Button
+                  aria-label="Copiar senha temporária"
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={handleCopyTempPassword}
+                >
+                  {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                </Button>
+              </WithTooltip>
             </div>
           </DialogBody>
           <DialogFooter>
-            <Button type="button" onClick={() => setResetResult({ open: false })}>Fechar</Button>
+            <Button type="button" onClick={() => setResetResult({ open: false })}>
+              Fechar
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={clientsDialog.open}
-        onOpenChange={(open) => setClientsDialog({ ...clientsDialog, open })}
-      >
+      <Dialog open={clientsDialog.open} onOpenChange={(open) => setClientsDialog({ ...clientsDialog, open })}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Clientes de {clientsDialog.userName}</DialogTitle>
           </DialogHeader>
           <DialogBody>
             <p className="text-sm text-muted-foreground">
-              Selecione os clientes que este usuário pode acessar. Sem clientes selecionados, o usuário não visualiza filtros para backup, contratos, TBCs ou backups de nenhum cliente.
+              Selecione os clientes que este usuário pode acessar. Sem clientes selecionados, o usuário não visualiza
+              filtros para backup, contratos, TBCs ou backups de nenhum cliente.
             </p>
             <ClientAccessPicker
               clients={clients}
@@ -372,7 +417,12 @@ export function UsersTable({ data, meta, clients }: UsersTableProps) {
             />
           </DialogBody>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setClientsDialog({ open: false, selected: [] })} disabled={savingClients}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setClientsDialog({ open: false, selected: [] })}
+              disabled={savingClients}
+            >
               Cancelar
             </Button>
             <Button type="button" onClick={handleSaveClients} disabled={savingClients}>

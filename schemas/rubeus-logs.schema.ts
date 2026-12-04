@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { psCredentialsSchema } from "@/schemas/ps-docs.schema"
+import { PORTAL_REQUIRED_MESSAGE, PROCESS_REQUIRED_MESSAGE } from "@/lib/ps-docs/portal-process"
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida (use AAAA-MM-DD)")
 
@@ -10,9 +11,8 @@ export const logFilterSchema = z
     /** Optional period — without it Rubeus returns the most recent logs. */
     from: isoDate.optional(),
     to: isoDate.optional(),
-    /** Optional — without it the search covers every active portal. */
-    portalId: z.coerce.number().int().positive("Portal inválido").optional(),
-    selectiveProcessId: z.coerce.number().int().positive().optional(),
+    portalId: z.coerce.number({ error: PORTAL_REQUIRED_MESSAGE }).int().positive(PORTAL_REQUIRED_MESSAGE),
+    selectiveProcessId: z.coerce.number({ error: PROCESS_REQUIRED_MESSAGE }).int().positive(PROCESS_REQUIRED_MESSAGE),
     /** Rubeus' `duration` filter: only logs that took at least this long (ms). */
     minDurationMs: z.coerce.number().int().min(0).max(30_000).optional(),
   })

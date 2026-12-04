@@ -3,15 +3,25 @@ export function formatBytes(bytes: number): string {
   const k = 1024;
   const sizes = ["B", "KB", "MB", "GB"];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
+  return `${formatNumber(bytes / Math.pow(k, i))} ${sizes[i]}`;
 }
 
 export function formatDuration(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)}ms`;
-  if (ms < 60000) return `${(ms / 1000).toFixed(2)}s`;
-  const minutes = Math.floor(ms / 60000);
-  const seconds = ((ms % 60000) / 1000).toFixed(0);
-  return `${minutes}m ${seconds}s`;
+  if (ms < 60000) return `${(ms / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}s`;
+  // Rounded as a whole first, so it never reads "1m 60s".
+  const total = Math.round(ms / 1000);
+  return `${Math.floor(total / 60)}m ${total % 60}s`;
+}
+
+/** `link/wsName` as shown on screen — TBC links are often saved with a trailing slash. */
+export function soapPath(link: string | null | undefined, service: string | null | undefined): string {
+  // No separator when one side is missing: "Dataserver", not "Dataserver/".
+  return [(link ?? "").replace(/\/+$/, ""), service ?? ""].filter(Boolean).join("/");
+}
+
+export function formatPercent(value: number): string {
+  return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 }
 
 // Pinned explicitly: without a fixed timeZone, Intl/toLocale* resolve to the host machine's

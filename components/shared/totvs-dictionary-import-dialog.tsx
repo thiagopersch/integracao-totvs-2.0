@@ -157,7 +157,7 @@ export function TotvsDictionaryImportDialog({ open, onOpenChange, canReplace, on
               <Button type="button" variant="outline" size="sm" disabled={running} onClick={() => fileRef.current?.click()}>
                 <FileUp className="h-4 w-4 mr-2" /> {file ? "Trocar arquivo" : "Selecionar arquivo"}
               </Button>
-              <span className="text-muted-foreground">{file ? `${file.name} (${(file.size / 1024 / 1024).toFixed(1)} MB)` : "Nenhum arquivo selecionado"}</span>
+              <span className="text-muted-foreground">{file ? `${file.name} (${(file.size / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB)` : "Nenhum arquivo selecionado"}</span>
             </div>
 
             <ToggleButtonGroup

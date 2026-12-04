@@ -14,17 +14,21 @@ export const analystRepository = new AnalystRepository();
 async function withContractsCount<T extends { id: string }>(analysts: T[]) {
   if (analysts.length === 0) return analysts.map((a) => ({ ...a, contractsCount: 0 }));
 
-  const links = await prisma.demandAnalyst.findMany({
-    where: { analystId: { in: analysts.map((a) => a.id) }, demand: { deletedAt: null } },
-    select: { analystId: true, demand: { select: { clientId: true } } },
-  });
+  const analystIds = analysts.map((a) => a.id);
+  // Both reads at once: the contracts are found through the same demands, not from the first result.
+  const [links, contractCountsByClient] = await Promise.all([
+    prisma.demandAnalyst.findMany({
+      where: { analystId: { in: analystIds }, demand: { deletedAt: null } },
+      select: { analystId: true, demand: { select: { clientId: true } } },
+    }),
+    prisma.clientContract.groupBy({
+      by: ["clientId"],
+      where: { client: { demands: { some: { deletedAt: null, demandAnalysts: { some: { analystId: { in: analystIds } } } } } } },
+      _count: { id: true },
+    }),
+  ]);
   const clientIds = links.map((l) => ({ analystId: l.analystId, clientId: l.demand.clientId }));
 
-  const contractCountsByClient = await prisma.clientContract.groupBy({
-    by: ["clientId"],
-    where: { clientId: { in: [...new Set(clientIds.map((c) => c.clientId))] } },
-    _count: { id: true },
-  });
   const countByClient = new Map(contractCountsByClient.map((c) => [c.clientId, c._count.id]));
 
   const clientsByAnalyst = new Map<string, Set<string>>();

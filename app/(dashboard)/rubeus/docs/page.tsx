@@ -7,6 +7,8 @@ import { ProcessDocResult } from "@/components/ps-docs/process-doc-result"
 import { PortalProcessesCard, PortalProcessesExport, portalRunSettled, settledProcessDocs } from "@/components/ps-docs/portal-processes-card"
 import { PortalSelect, useFormPortals } from "@/components/ps-docs/portal-select"
 import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
+import { MissingFieldsHint, PortalProcessFields } from "@/components/ps-docs/portal-process-fields"
+import { missingFieldsMessage } from "@/lib/ps-docs/portal-process"
 import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
 import { useFormCookie } from "@/components/rubeus-session/use-form-cookie"
 import { useRubeusHistory } from "@/components/rubeus-history/use-rubeus-history"
@@ -68,6 +70,8 @@ function PsDocsPage() {
   const docMode = useWatch({ control, name: "docMode" }) as DocMode
   const idPsValue = useWatch({ control, name: "idPs" })
   const idPortalValue = useWatch({ control, name: "idPortal" })
+  const crmDomainValue = useWatch({ control, name: "crmDomain" })
+  const selectProcess = (id: string) => setValue("idPs", id, { shouldValidate: true, shouldDirty: true })
   const [cookie, setCookie] = useFormCookie(setValue)
   const portalPicker = useFormPortals(cookie, getValues, setValue)
   const leaveSignal = useLeaveSignal()
@@ -168,9 +172,9 @@ function PsDocsPage() {
     try {
       const res = await loadProcessDoc({
         credentials,
+        idPortal: data.idPortal,
         idPs,
         crmDomain,
-        fallbackIdPortal: data.idPortal.trim() || undefined,
         signal,
         // Etapas aparecem uma a uma conforme chegam, em vez de esperar o processo inteiro.
         onStart: (doc, total) => {
@@ -209,11 +213,12 @@ function PsDocsPage() {
   /** Gera a documentação de UM processo seletivo do portal — chamada em paralelo para todos os
    *  processos ativos, cada uma atualizando só a própria entrada de `processDocs` conforme
    *  progride, para que o usuário não precise esperar todas terminarem para ver as primeiras. */
-  async function generateOneProcessDoc(ref: PortalProcessRef, credentials: PsCredentials, crmDomain: string, signal: AbortSignal) {
+  async function generateOneProcessDoc(ref: PortalProcessRef, credentials: PsCredentials, idPortal: string, crmDomain: string, signal: AbortSignal) {
     updateProcessDoc(ref.id, { status: "loading" })
     try {
       const res = await loadProcessDoc({
         credentials,
+        idPortal,
         idPs: ref.id,
         crmDomain,
         fallbackTitle: ref.name,
@@ -294,11 +299,18 @@ function PsDocsPage() {
 
       // Dispara a geração de cada processo em paralelo, sem aguardar aqui — cada uma atualiza sua
       // própria aba conforme progride.
-      for (const ref of listRes.processes) void generateOneProcessDoc(ref, credentials, crmDomain, signal)
+      for (const ref of listRes.processes) void generateOneProcessDoc(ref, credentials, idPortal, crmDomain, signal)
     } finally {
       setPortalSubmitting(false)
     }
   }
+
+  const missing = missingFieldsMessage([
+    ["sessão Rubeus", !!cookie.trim()],
+    ["Portal", !!idPortalValue],
+    ...(docMode === "processo" ? ([["Processo seletivo", !!idPsValue]] as [string, boolean][]) : []),
+    ["Link do CRM", !!crmDomainValue?.trim()],
+  ])
 
   // A Estilização só aparece depois que o usuário pede para gerar a documentação.
   const showStylePanel =
@@ -350,7 +362,10 @@ function PsDocsPage() {
               history={history}
               cookie={cookie}
               onCookieChange={setCookie}
-              onClientSwitch={portalPicker.forgetClient}
+              onClientSwitch={() => {
+                portalPicker.forgetClient()
+                selectProcess("")
+              }}
               onLinkCrm={(link) => setValue("crmDomain", link, { shouldValidate: true })}
               disabled={loading || portalSubmitting || generating}
             />
@@ -379,20 +394,19 @@ function PsDocsPage() {
 
             <div className="space-y-4">
               {docMode === "processo" ? (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                  <PortalProcessFields
+                    picker={portalPicker}
+                    idPortal={idPortalValue}
+                    idPs={idPsValue}
+                    onPortalChange={portalPicker.select}
+                    onProcessChange={selectProcess}
+                    portalError={errors.idPortal?.message}
+                    processError={errors.idPs?.message}
+                    disabled={loading}
+                  />
                   <Field>
-                    <FieldLabel htmlFor="idPs">ID do Processo Seletivo no I&M</FieldLabel>
-                    <Input
-                      id="idPs"
-                      inputMode="numeric"
-                      {...register("idPs")}
-                      placeholder="Ex: 5537"
-                      aria-invalid={!!errors.idPs}
-                    />
-                    <FieldError errors={[errors.idPs]} />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor="crmDomain">Link do CRM</FieldLabel>
+                    <FieldLabel htmlFor="crmDomain">Link do CRM *</FieldLabel>
                     <Input
                       id="crmDomain"
                       {...register("crmDomain")}
@@ -405,7 +419,7 @@ function PsDocsPage() {
               ) : (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                   <Field>
-                    <FieldLabel htmlFor="idPortal">Portal no I&M</FieldLabel>
+                    <FieldLabel htmlFor="idPortal">Portal *</FieldLabel>
                     <PortalSelect
                       id="idPortal"
                       portals={portalPicker.portals}
@@ -418,7 +432,7 @@ function PsDocsPage() {
                     <FieldError errors={[errors.idPortal]} />
                   </Field>
                   <Field>
-                    <FieldLabel htmlFor="crmDomainPortal">Link do CRM</FieldLabel>
+                    <FieldLabel htmlFor="crmDomainPortal">Link do CRM *</FieldLabel>
                     <Input
                       id="crmDomainPortal"
                       {...register("crmDomain")}
@@ -468,6 +482,7 @@ function PsDocsPage() {
                 )}
                 Gerar documentação
               </Button>
+              <MissingFieldsHint message={missing} />
               {docMode === "processo" && loading && progress && (
                 <div className="w-full max-w-xs space-y-1">
                   <Progress value={(progress.done / Math.max(progress.total, 1)) * 100} />

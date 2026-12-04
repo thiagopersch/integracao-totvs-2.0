@@ -1,6 +1,7 @@
 "use client"
 
 import { useMemo } from "react"
+import Link from "next/link"
 import { getFinanceInsights } from "@/actions/dashboard-insights"
 import type { Period } from "@/lib/period"
 import type { ChartSeries } from "@/components/shared/charts/chart-types"
@@ -54,19 +55,50 @@ export function FinanceTab({ period, periodLabel }: { period: Period | null; per
   if (failed) return <InsightsError />
   const kpis = data?.kpis
   const money = (v: number) => brlCompact(v)
+  const noRevenue = !!kpis && !kpis.hasRevenue
+  const missingHint =
+    kpis && kpis.hasRevenue && kpis.clientsWithoutRevenue > 0
+      ? `Inclui o custo de ${kpis.clientsWithoutRevenue} cliente(s) sem receita cadastrada`
+      : null
+  const contractLink = (clientId: string) => (
+    <Link href={`/operations/contracts?client=${clientId}`} className="underline underline-offset-2">
+      Sem receita cadastrada
+    </Link>
+  )
 
   return (
     <div className="space-y-4">
       <p className="text-xs text-muted-foreground">
-        {periodLabel}. Valor/hora do analista é o que ele recebe (bruto); o imposto usa a alíquota de desconto cadastrada no analista. Receita vem do valor mensal dos contratos.
+        {periodLabel}. Valor/hora do analista é o que ele recebe (bruto); o imposto usa a alíquota de desconto cadastrada no analista. Receita vem do campo
+        “Valor mensal” de cada contrato (a coluna “Custo (analistas)” dos contratos não é receita).
       </p>
+      {noRevenue && (
+        <p className="text-sm">
+          Nenhum contrato do período tem valor mensal, então margem e ROI não são calculados.{" "}
+          <Link href="/operations/contracts" className="underline underline-offset-2">
+            Abrir contratos
+          </Link>
+        </p>
+      )}
 
       <KpiGrid>
         <KpiCard pending={loading} title="Receita" value={kpis ? brl(kpis.revenue) : "—"} hint="Valor mensal dos contratos" />
         <KpiCard pending={loading} title="Custo de analistas" value={kpis ? brl(kpis.cost) : "—"} hint="Horas × valor/hora (bruto)" />
         <KpiCard pending={loading} title="Despesas" value={kpis ? brl(kpis.expenses) : "—"} hint="Cadastro de despesas" tone="warn" />
-        <KpiCard pending={loading} title="Margem" value={kpis ? brl(kpis.margin) : "—"} hint="Receita − custo − despesas" tone={kpis ? (kpis.margin >= 0 ? "good" : "bad") : "neutral"} />
-        <KpiCard pending={loading} title="ROI" value={kpis ? percent(kpis.roi) : "—"} hint={kpis && !kpis.hasRevenue ? "Informe o valor mensal nos contratos" : "Margem ÷ (custo + despesas)"} tone={kpis?.roi == null ? "neutral" : kpis.roi >= 0 ? "good" : "bad"} />
+        <KpiCard
+          pending={loading}
+          title="Margem"
+          value={!kpis ? "—" : noRevenue ? "Sem receita cadastrada" : brl(kpis.margin)}
+          hint={noRevenue ? "Informe o valor mensal nos contratos" : (missingHint ?? "Receita − custo − despesas")}
+          tone={!kpis || noRevenue ? "neutral" : kpis.margin >= 0 ? "good" : "bad"}
+        />
+        <KpiCard
+          pending={loading}
+          title="ROI"
+          value={!kpis ? "—" : noRevenue ? "Sem receita cadastrada" : percent(kpis.roi)}
+          hint={noRevenue ? "Informe o valor mensal nos contratos" : "Margem ÷ (custo + despesas)"}
+          tone={kpis?.roi == null ? "neutral" : kpis.roi >= 0 ? "good" : "bad"}
+        />
         <KpiCard pending={loading} title="Líquido aos analistas" value={kpis ? brl(kpis.netToAnalysts) : "—"} hint="Depois do imposto" tone="good" />
         <KpiCard pending={loading} title="Imposto retido" value={kpis ? brl(kpis.taxTotal) : "—"} hint="Alíquota de cada analista" />
         <KpiCard pending={loading} title="Analistas pagos" value={data ? data.analysts.length : "—"} hint="Com horas no período" />
@@ -90,12 +122,12 @@ export function FinanceTab({ period, periodLabel }: { period: Period | null; per
         <InsightChart
           pending={loading}
           title="Margem por mês"
-          data={data?.monthly ?? []}
+          data={noRevenue ? [] : (data?.monthly ?? [])}
           nameKey="label"
           series={[{ key: "margin", name: "Margem", color: "var(--chart-2)" }]}
           defaultKind="line"
           allowedKinds={["line", "bar-v"]}
-          emptyMessage="Nenhum dado financeiro no período"
+          emptyMessage={noRevenue ? "Sem receita cadastrada: não há margem a calcular" : "Nenhum dado financeiro no período"}
           height={300}
           decimal
           area
@@ -131,17 +163,16 @@ export function FinanceTab({ period, periodLabel }: { period: Period | null; per
         />
       </ChartGrid>
 
-      <SectionTitle hint="Cada barra usa a cor do cliente">Clientes</SectionTitle>
+      <SectionTitle hint="Clientes com contrato, horas ou despesas no período">Clientes</SectionTitle>
       <ChartGrid>
         <InsightChart
           pending={loading}
           title="Receita x custo x despesas por cliente"
           data={clientsChart}
           nameKey="name"
-          series={MONEY_SERIES.map((s) => ({ ...s, fixedColor: false }))}
+          series={MONEY_SERIES}
           defaultKind="bar-h"
           allowedKinds={["bar-h", "bar-v"]}
-          colorKey="color"
           emptyMessage="Nenhum cliente com contrato ou horas no período"
           height={320}
           decimal
@@ -150,13 +181,13 @@ export function FinanceTab({ period, periodLabel }: { period: Period | null; per
         <InsightChart
           pending={loading}
           title="ROI por cliente (%)"
-          data={(data?.clients ?? []).filter((c) => c.roi != null).map((c) => ({ ...c, roi: c.roi ?? 0 }))}
+          data={(data?.clients ?? []).filter((c) => c.roi != null).map((c) => ({ name: c.name, roi: c.roi ?? 0 }))}
           nameKey="name"
           series={ROI_SERIES}
           defaultKind="bar-h"
           allowedKinds={["bar-h", "bar-v"]}
-          colorKey="color"
-          emptyMessage="Sem gastos para calcular o ROI"
+          signed
+          emptyMessage="Nenhum cliente com receita cadastrada e gastos no período"
           height={320}
           decimal
           valueFormatter={(v) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`}
@@ -227,10 +258,10 @@ export function FinanceTab({ period, periodLabel }: { period: Period | null; per
         initialSort={{ key: "margin", direction: "desc" }}
         columns={[
           { key: "name", label: "Cliente", render: (r) => <ColorBadge label={r.name} color={r.color} solid /> },
-          { key: "revenue", label: "Receita", numeric: true, render: (r) => brl(r.revenue) },
+          { key: "revenue", label: "Receita", numeric: true, render: (r) => (r.revenue > 0 ? brl(r.revenue) : contractLink(r.clientId)) },
           { key: "cost", label: "Custo", numeric: true, render: (r) => brl(r.cost) },
           { key: "expenses", label: "Despesas", numeric: true, render: (r) => brl(r.expenses) },
-          { key: "margin", label: "Margem", numeric: true, render: (r) => brl(r.margin) },
+          { key: "margin", label: "Margem", numeric: true, render: (r) => (r.revenue > 0 ? brl(r.margin) : "—"), sortValue: (r) => (r.revenue > 0 ? r.margin : -Infinity) },
           { key: "roi", label: "ROI", numeric: true, render: (r) => percent(r.roi), sortValue: (r) => r.roi ?? -Infinity },
         ]}
       />

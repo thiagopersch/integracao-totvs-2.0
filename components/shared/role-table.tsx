@@ -22,8 +22,7 @@ type RoleRow = {
   name: string
   description: string | null
   isSystem: boolean
-  rolePermissions: { permissionId: string }[]
-  userRoles: { userId: string }[]
+  _count: { rolePermissions: number; userRoles: number }
 }
 
 interface RoleTableProps {
@@ -78,12 +77,12 @@ export function RoleTable({ data }: RoleTableProps) {
     },
     {
       id: "permissionsCount",
-      accessorFn: (row) => row.rolePermissions.length,
+      accessorFn: (row) => row._count.rolePermissions,
       header: "Permissões",
     },
     {
       id: "usersCount",
-      accessorFn: (row) => row.userRoles.length,
+      accessorFn: (row) => row._count.userRoles,
       header: "Usuários",
     },
   ]

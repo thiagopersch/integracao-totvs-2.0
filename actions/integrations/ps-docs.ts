@@ -4,6 +4,7 @@ import { getIntegrationConfig } from "@/lib/integration-config";
 import { requireAnyPermission } from "@/lib/rbac";
 import { hasRequiredCredentials, type PsCredentials } from "@/lib/ps-docs/credential";
 import { PS_STRUCTURE_GRANTS, sessionErrorMessage, logApiCall, logAndNotifyFailure } from "@/lib/ps-docs/api-helpers";
+import { belongsToPortal, portalProcessError, PROCESS_MISMATCH_MESSAGE } from "@/lib/ps-docs/portal-process";
 import { EMPTY_CATALOGS, type StageRef } from "@/lib/ps-docs/parse-structure";
 import { createRubeusClient } from "@/lib/ps-docs/server/rubeus-client";
 import { loadProcessStages, loadStage, toActionCatalogs, type ActionCatalogEntries, type StageListItem } from "@/lib/ps-docs/server/process-structure";
@@ -64,12 +65,14 @@ export interface ListStagesResult {
 /** Step 1: resolves the process title, the list of ACTIVE stages, the global field catalog
  *  (needed to resolve `field_compare_id`/`field_id_to_save_*` references later), and the small
  *  id->name catalogs needed to describe button actions/encaminhamentos — see `loadProcessStages`. */
-export async function listSelectiveProcessStages(input: { credentials: PsCredentials; idPs: string; crmDomain?: string }): Promise<ListStagesResult> {
+export async function listSelectiveProcessStages(input: { credentials: PsCredentials; idPortal: string; idPs: string; crmDomain?: string }): Promise<ListStagesResult> {
   const { organizationId, userId } = await requireAnyPermission(PS_STRUCTURE_GRANTS);
 
   const idPs = input.idPs.trim();
   const credentials = input.credentials;
-  if (!idPs || !hasRequiredCredentials(credentials)) return { success: false, error: "Informe os cookies da sessão e o ID PS" };
+  if (!hasRequiredCredentials(credentials)) return { success: false, error: "Informe os cookies da sessão" };
+  const pairError = portalProcessError(input.idPortal, idPs);
+  if (pairError) return { success: false, error: pairError };
 
   const stageListUrl = `${BASE_URL}/opening-page-stages/${idPs}`;
   // Prefer the user-supplied CRM link (most reliable) over the one guessed from the token's own
@@ -79,6 +82,7 @@ export async function listSelectiveProcessStages(input: { credentials: PsCredent
 
   try {
     const res = await loadProcessStages(createRubeusClient(credentials, { timeoutMs: (await getIntegrationConfig(organizationId, "RUBEUS")).timeoutMs }), idPs, crmDomain);
+    if (!belongsToPortal(res.idPortal, input.idPortal)) return { success: false, error: PROCESS_MISMATCH_MESSAGE };
 
     await logApiCall({
       organizationId,
@@ -120,6 +124,7 @@ export interface FetchStageResult {
  *  as it's ready. See `loadStage`. */
 export async function fetchStageDocumentation(input: {
   credentials: PsCredentials;
+  idPortal: string;
   idPs: string;
   stage: StageRef;
   fieldCatalogEntries: [number, string][];
@@ -129,6 +134,8 @@ export async function fetchStageDocumentation(input: {
 
   const idPs = input.idPs.trim();
   const url = `${BASE_URL}/selected-stage/${idPs}`;
+  const pairError = portalProcessError(input.idPortal, idPs);
+  if (pairError) return { success: false, error: pairError };
 
   try {
     // `fieldCatalog` comes only from `standard-fields` + the harvests in step 1 — an earlier

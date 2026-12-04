@@ -15,6 +15,7 @@ export const PS_STRUCTURE_GRANTS: [string, string][] = [
   ["ps_docs", "execute"],
   ["ps_field_search", "execute"],
   ["ps_compare", "execute"],
+  ["ps_ficha_test", "execute"],
 ];
 
 export function authHeaders(credentials: PsCredentials): Record<string, string> {

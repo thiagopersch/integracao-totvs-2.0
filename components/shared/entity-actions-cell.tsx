@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 import { MoreHorizontal, Pencil, Trash2, Power, PowerOff } from "lucide-react"
+import { WithTooltip } from "@/components/shared/with-tooltip"
 
 interface EntityActionsCellProps {
   /** Omit when the current user lacks permission to edit — hides the item entirely. */
@@ -42,18 +43,21 @@ export function EntityActionsCell({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex items-center justify-center h-8 w-8 p-0 rounded-md hover:bg-accent cursor-pointer">
-        <MoreHorizontal className="h-4 w-4" />
-      </DropdownMenuTrigger>
+      <WithTooltip label="Ações" disabledSafe>
+        <DropdownMenuTrigger
+          aria-label="Ações"
+          className="flex items-center justify-center h-8 w-8 p-0 rounded-md hover:bg-accent cursor-pointer"
+        >
+          <MoreHorizontal className="h-4 w-4" />
+        </DropdownMenuTrigger>
+      </WithTooltip>
       <DropdownMenuContent align="end" className="w-auto min-w-40 whitespace-nowrap">
         {onToggleStatus && (
           <DropdownMenuItem
             onClick={onToggleStatus}
             className={cn(
               "mx-1.5 mt-0.5 mb-1 justify-center rounded-md py-1.5 font-medium text-white focus:text-white [&_svg]:text-white",
-              isActive
-                ? "bg-destructive focus:bg-destructive/90"
-                : "bg-emerald-600 focus:bg-emerald-600/90"
+              isActive ? "bg-destructive focus:bg-destructive/90" : "bg-emerald-600 focus:bg-emerald-600/90"
             )}
           >
             {isActive ? (

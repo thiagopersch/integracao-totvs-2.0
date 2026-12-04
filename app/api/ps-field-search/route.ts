@@ -27,7 +27,7 @@ export async function POST(request: Request) {
 
   const input: SweepInput =
     data.docMode === "processo"
-      ? { docMode: "processo", idPs: data.idPs, crmDomain: data.crmDomain }
+      ? { docMode: "processo", idPortal: data.idPortal, idPs: data.idPs, crmDomain: data.crmDomain }
       : data.docMode === "portal"
         ? { docMode: "portal", idPortal: data.idPortal, localId: data.localId, crmDomain: data.crmDomain }
         : { docMode: "ambiente" };

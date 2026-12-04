@@ -38,6 +38,9 @@ import { exportRowsAsCsv, exportRowsAsPdf, exportRowsAsXlsx } from "@/lib/table-
 import { toast } from "@/lib/toast"
 import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
 import { PortalSelect, usePortals, type Portal } from "@/components/ps-docs/portal-select"
+import { MissingFieldsHint } from "@/components/ps-docs/portal-process-fields"
+import { processLabel } from "@/components/ps-docs/process-select"
+import { missingFieldsMessage } from "@/lib/ps-docs/portal-process"
 import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
 import { useDestroyOnLeave } from "@/hooks/use-destroy-on-leave"
 import { NO_PORTAL_SESSION_MESSAGE } from "@/lib/rubeus-account/messages"
@@ -260,9 +263,15 @@ function LogAnalysisPage() {
     }
   }
 
+  const missing = missingFieldsMessage([
+    ["Portal", !!portalId],
+    ["Processo seletivo", !!processId],
+  ])
+
   async function search() {
     const portal = portals?.find((p) => String(p.id) === portalId) ?? null
     if (!cookieReady) return void toast.error(NO_PORTAL_SESSION_MESSAGE)
+    if (missing) return void toast.error(missing)
     if (!history.requireClient()) return
     const process = processes?.find((p) => String(p.id) === processId) ?? null
     const from = range?.from ? format(range.from, "yyyy-MM-dd") : undefined
@@ -276,8 +285,8 @@ function LogAnalysisPage() {
         type,
         from,
         to,
-        portalId: portal?.id,
-        selectiveProcessId: process?.id,
+        portalId: Number(portalId),
+        selectiveProcessId: Number(processId),
         minDurationMs: minDuration > 0 ? minDuration * 1000 : undefined,
       })
       if (!res.success) {
@@ -528,25 +537,25 @@ function LogAnalysisPage() {
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,0.7fr)_minmax(15rem,1.2fr)]">
             <Field>
-              <FieldLabel>Portal</FieldLabel>
+              <FieldLabel>Portal *</FieldLabel>
               <PortalSelect
                 portals={portals}
                 loading={loadingPortals}
                 value={portalId}
                 onChange={(v) => void selectPortal(v)}
-                placeholder="Todos os portais"
+                placeholder="Selecione o portal"
               />
             </Field>
             <Field>
-              <FieldLabel>Processo seletivo</FieldLabel>
+              <FieldLabel>Processo seletivo *</FieldLabel>
               {loadingProcesses ? (
                 <Skeleton className="h-10 w-full" />
               ) : (
                 <Combobox
-                  items={(processes ?? []).map((p) => ({ value: String(p.id), label: `${p.name} (${p.id})` }))}
+                  items={(processes ?? []).map((p) => ({ value: String(p.id), label: processLabel(p) }))}
                   value={processId}
                   onValueChange={(v) => setProcessId(v ?? "")}
-                  placeholder={!portalId ? "Escolha um portal para filtrar" : "Todos"}
+                  placeholder={!portalId ? "Selecione o portal primeiro" : processes?.length === 0 ? "Nenhum processo ativo" : "Selecione o processo seletivo"}
                   disabled={!portalId || !processes}
                 />
               )}
@@ -572,6 +581,14 @@ function LogAnalysisPage() {
             </Field>
           </div>
 
+          <MissingFieldsHint
+            message={missingFieldsMessage([
+              ["sessão Rubeus (ou use Buscar do banco)", cookieReady],
+              ["Portal", !!portalId],
+              ["Processo seletivo", !!processId],
+            ])}
+          />
+
           <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
             <div className="w-full max-w-sm">
               <div className="flex items-center justify-between text-sm">
@@ -589,7 +606,7 @@ function LogAnalysisPage() {
               />
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button onClick={search} disabled={searching || loadingDb || !cookieReady}>
+              <Button onClick={search} disabled={searching || loadingDb || !cookieReady || !!missing}>
                 {searching ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} Buscar logs
               </Button>
               <Button variant="outline" onClick={() => void searchStored()} disabled={searching || loadingDb} title="Busca os logs já salvos no cliente (sem consultar o Rubeus)">

@@ -3,6 +3,7 @@
 import type { ColumnDef } from "@tanstack/react-table"
 import { WithTooltip } from "@/components/shared/with-tooltip"
 import { Badge } from "@/components/ui/badge"
+import { TruncatedText } from "@/components/shared/truncated-text"
 import { dash, durationSeconds, formatDurationSeconds, formatLogDate, isErrorLog, logTypeLabel } from "@/lib/rubeus-logs/format"
 import type { RubeusLogRow } from "@/lib/rubeus-logs/types"
 
@@ -36,7 +37,7 @@ export function buildLogColumns(portalFallback: string, extra: ColumnDef<RubeusL
       accessorKey: "description",
       header: "Descrição",
       meta: { minWidth: 200, exportValue: (r: RubeusLogRow) => dash(r.description) },
-      cell: ({ row }) => dash(row.original.description),
+      cell: ({ row }) => <TruncatedText text={dash(row.original.description)} className="max-w-[480px]" />,
     },
     {
       id: "portal",

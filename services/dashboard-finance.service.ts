@@ -14,8 +14,10 @@ export type FinanceKpis = {
   netToAnalysts: number;
   /** Tax withheld from analysts. */
   taxTotal: number;
-  /** False while no contract has a monthly value: revenue and ROI are then not meaningful. */
+  /** False while no contract has a monthly value: revenue, margin and ROI are then not meaningful. */
   hasRevenue: boolean;
+  /** Clients with cost or expenses but no registered revenue (they pull the margin down). */
+  clientsWithoutRevenue: number;
 };
 
 export type FinanceMonthRow = { key: string; label: string; revenue: number; cost: number; expenses: number; margin: number; tax: number; net: number };
@@ -49,6 +51,7 @@ export type FinanceClientRow = {
   cost: number;
   expenses: number;
   margin: number;
+  /** `null` also when the client has no registered revenue: -100% would say nothing. */
   roi: number | null;
 };
 
@@ -262,10 +265,11 @@ export const dashboardFinanceService = {
         cost,
         expenses: expensesTotal,
         margin: marginOf(revenue, cost, expensesTotal),
-        roi: roiPercent(revenue, cost, expensesTotal),
+        roi: revenue > 0 ? roiPercent(revenue, cost, expensesTotal) : null,
         netToAnalysts: sum((m) => m.net),
         taxTotal: sum((m) => m.tax),
         hasRevenue: revenue > 0,
+        clientsWithoutRevenue: [...clientRows.values()].filter((c) => c.revenue <= 0 && c.cost + c.expenses > 0).length,
       },
       monthly: monthlyRows,
       analysts: [...analysts.values()]
@@ -281,7 +285,7 @@ export const dashboardFinanceService = {
           cost: round2(c.cost),
           expenses: round2(c.expenses),
           margin: marginOf(c.revenue, c.cost, c.expenses),
-          roi: roiPercent(c.revenue, c.cost, c.expenses),
+          roi: c.revenue > 0 ? roiPercent(c.revenue, c.cost, c.expenses) : null,
         }))
         .sort((a, b) => b.margin - a.margin),
       expensesByCategory: [...byCategory.entries()].map(([name, value]) => ({ name, value: round2(value) })).sort((a, b) => b.value - a.value),

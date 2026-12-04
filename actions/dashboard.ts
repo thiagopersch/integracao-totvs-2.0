@@ -5,6 +5,7 @@ import { dashboardService } from "@/services/dashboard.service";
 import { analystDashboardService } from "@/services/analyst-dashboard.service";
 import { getRequestContext } from "@/lib/tenant";
 import { periodToDateRange, type Period } from "@/lib/period";
+import { lastAppDays, toInstantRange } from "@/lib/app-time";
 import { monthForPeriod } from "@/lib/contract-usage";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
@@ -87,6 +88,5 @@ export async function getClientIntegrations(input: { clientId: string; period?: 
   const { organizationId, allowedClientIds } = await getRequestContext();
   if (!allowedClientIds.includes(input.clientId)) throw new Error("Cliente não permitido");
   const range = periodToDateRange(input.period ?? null);
-  const gte = range?.gte ?? new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-  return dashboardClientUsageService.integrations(organizationId, input.clientId, { gte, lt: range?.lt }, !!range);
+  return dashboardClientUsageService.integrations(organizationId, input.clientId, range ? toInstantRange(range) : lastAppDays(7), !!range);
 }

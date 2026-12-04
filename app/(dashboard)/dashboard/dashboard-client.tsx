@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Tabs, TabsContent, ScrollableTabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Building2, Server, Users, Radio, AlertTriangle, Clock, Activity, BarChart3, FileClock } from "lucide-react"
-import { formatDate, formatDuration, formatNumber } from "@/utils/format"
+import { formatDate, formatDuration, formatNumber, formatPercent, soapPath } from "@/utils/format"
 import { ChartCard } from "@/components/shared/charts/chart-card"
 import type { ChartKind, ChartSeries } from "@/components/shared/charts/chart-types"
 import { PeriodSelect } from "@/components/shared/period-select"
@@ -53,7 +53,10 @@ interface DashboardClientProps {
     totalUsers: number
     todaySoapCalls: number
     failedToday: number
+    successRate: number
     avgDuration: number
+    medianDuration: number
+    unidentifiedSoapCalls: number
     clientCount: number
   }
   recentLogs: Array<{
@@ -192,10 +195,8 @@ export function DashboardClient({
   const [rankingKind, setRankingKind] = useState<ChartKind>("bar-h")
   const [rankingMeasure, setRankingMeasure] = useState<string>("gastas")
 
-  const successRate =
-    stats.todaySoapCalls > 0
-      ? Math.round(((stats.todaySoapCalls - stats.failedToday) / stats.todaySoapCalls) * 100)
-      : 100
+  // The chart has one entry per calendar day of the window, days without calls included.
+  const dailyAverage = chartData.length > 0 ? chartData.reduce((a, b) => a + b.calls, 0) / chartData.length : 0
 
   const analystSeries: ChartSeries[] = [{ key: "value", name: "Quantidade", color: "var(--chart-1)" }]
   const clientSeries: ChartSeries[] = [{ key: "value", name: "Quantidade", color: "var(--chart-2)" }]
@@ -260,7 +261,7 @@ export function DashboardClient({
                   <Radio className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent>
-                  <div className="text-xl md:text-2xl font-bold">{stats.todaySoapCalls}</div>
+                  <div className="text-xl md:text-2xl font-bold">{formatNumber(stats.todaySoapCalls)}</div>
                   <p className="text-xs text-muted-foreground">Chamadas SOAP</p>
                 </CardContent>
               </Card>
@@ -273,9 +274,9 @@ export function DashboardClient({
                 </CardHeader>
                 <CardContent>
                   <div className="text-xl md:text-2xl font-bold" style={{ color: "var(--chart-good)" }}>
-                    {successRate}%
+                    {stats.todaySoapCalls > 0 ? formatPercent(stats.successRate) : "—"}
                   </div>
-                  <p className="text-xs text-muted-foreground">{period ? "No período" : "Últimas 24h"}</p>
+                  <p className="text-xs text-muted-foreground">{period ? "No período" : "Hoje"}</p>
                 </CardContent>
               </Card>
             </PendingRegion>
@@ -303,28 +304,35 @@ export function DashboardClient({
                 </CardHeader>
                 <CardContent>
                   <div className="text-xl md:text-2xl font-bold">{formatDuration(stats.avgDuration)}</div>
-                  <p className="text-xs text-muted-foreground">Resposta SOAP</p>
+                  <p className="text-xs text-muted-foreground">Mediana {formatDuration(stats.medianDuration)} · resposta SOAP</p>
                 </CardContent>
               </Card>
             </PendingRegion>
             <PendingRegion pending={isPending}>
               <Card className="h-full">
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
-                  <CardTitle className="text-sm font-medium">Performance</CardTitle>
+                  <CardTitle className="text-sm font-medium">Média diária</CardTitle>
                   <BarChart3 className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent>
                   <div className="text-xl md:text-2xl font-bold">
-                    {formatNumber(
-                      chartData.length > 0 ? chartData.reduce((a, b) => a + b.calls, 0) / chartData.length : 0
-                    )}
-                    /dia
+                    {formatNumber(dailyAverage)}/dia
                   </div>
-                  <p className="text-xs text-muted-foreground">Média {period ? "no período" : "últimos 7 dias"}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {chartData.length > 0
+                      ? `Chamadas ÷ ${chartData.length} dias ${period ? "do período" : "(últimos 7)"}, com os dias sem chamada`
+                      : "Sem chamadas no período"}
+                  </p>
                 </CardContent>
               </Card>
             </PendingRegion>
           </div>
+
+          <p className="mt-2 text-xs text-muted-foreground">
+            Números SOAP dos clientes que você acessa.
+            {stats.unidentifiedSoapCalls > 0 &&
+              ` ${formatNumber(stats.unidentifiedSoapCalls)} chamadas sem cliente identificado ficam de fora.`}
+          </p>
 
           {projectPortfolio && (
             <div className="mt-4">
@@ -422,8 +430,8 @@ export function DashboardClient({
                         {shownRecentLogs.map((log) => (
                           <div key={log.id} className="flex items-center justify-between border-b pb-2 last:border-0">
                             <div className="flex-1 min-w-0">
-                              <p className="text-sm truncate" title={`${log.dataserver}/${log.process}`}>
-                                {log.dataserver}/{log.process}
+                              <p className="text-sm truncate" title={soapPath(log.dataserver, log.process)}>
+                                {soapPath(log.dataserver, log.process)}
                               </p>
                               <p className="text-xs text-muted-foreground">
                                 {log.method} • {log.user?.name || "Sistema"} • {formatDate(log.createdAt)}

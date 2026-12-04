@@ -38,6 +38,7 @@ import type { SoapEndpointTypeWithMethods } from "@/services/soap-endpoint.servi
 import { WS_NAME_LABELS, type WsName } from "@/lib/ws-names"
 import { WithTooltip } from "@/components/shared/with-tooltip"
 import { Field, FieldLabel } from "@/components/ui/field"
+import { TruncatedText } from "@/components/shared/truncated-text"
 
 interface TipoOption {
   value: string
@@ -401,7 +402,7 @@ export function ActivityLogTable({
       accessorKey: "summary",
       header: "Resumo",
       meta: { flex: 3, minWidth: 260 },
-      cell: ({ row }) => <span className="line-clamp-2 break-all">{row.original.summary}</span>,
+      cell: ({ row }) => <TruncatedText text={row.original.summary} className="max-w-[480px]" />,
     },
     { accessorKey: "actorName", header: "Usuário", meta: { flex: 1, minWidth: 180 }, cell: ({ row }) => row.original.actorName || "Sistema" },
     {

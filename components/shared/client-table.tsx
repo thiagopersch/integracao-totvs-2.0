@@ -1,6 +1,15 @@
 "use client"
 
-import { createClient, deleteClient, restoreClient, updateClient, bulkDeleteClients, setClientStatus } from "@/actions/admin/clients"
+import { missingContact } from "@/lib/missing-contact"
+import { WarningBadge } from "@/components/shared/warning-badge"
+import {
+  createClient,
+  deleteClient,
+  restoreClient,
+  updateClient,
+  bulkDeleteClients,
+  setClientStatus,
+} from "@/actions/admin/clients"
 import Image from "next/image"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { DataTable } from "@/components/shared/data-table"
@@ -12,7 +21,15 @@ import { TruncatedText } from "@/components/shared/truncated-text"
 import { ColorBadge } from "@/components/shared/color-badge"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -161,110 +178,123 @@ export function ClientTable({ data, meta }: ClientTableProps) {
 
   const columns: ColumnDef<Client>[] = useMemo(() => {
     const columns: ColumnDef<Client>[] = [
-    createSelectColumn<Client>(),
-    {
-      accessorKey: "status",
-      header: "Status",
-      // Short columns get a fixed width, so the text ones share the rest of the table.
-      meta: { width: 100 },
-      cell: ({ row }) => {
-        const status = row.getValue("status") as boolean
-        return <Badge variant={status ? "success" : "destructive"}>{status ? "Ativo" : "Inativo"}</Badge>
+      createSelectColumn<Client>(),
+      {
+        accessorKey: "status",
+        header: "Status",
+        // Short columns get a fixed width, so the text ones share the rest of the table.
+        meta: { width: 100 },
+        cell: ({ row }) => {
+          const status = row.getValue("status") as boolean
+          return <Badge variant={status ? "success" : "destructive"}>{status ? "Ativo" : "Inativo"}</Badge>
+        },
       },
-    },
-    {
-      id: "image",
-      header: "Logo",
-      meta: { width: 80 },
-      cell: ({ row }) => {
-        const image = row.original.image
-        if (!image) {
+      {
+        id: "image",
+        header: "Logo",
+        meta: { width: 80 },
+        cell: ({ row }) => {
+          const image = row.original.image
+          if (!image) {
+            return (
+              <div className="flex h-10 w-10 items-center justify-center rounded-md border border-dashed border-input text-[10px] text-muted-foreground">
+                —
+              </div>
+            )
+          }
           return (
-            <div className="flex h-10 w-10 items-center justify-center rounded-md border border-dashed border-input text-[10px] text-muted-foreground">
-              —
-            </div>
-          )
-        }
-        return (
-          <Tooltip>
-            <TooltipTrigger
-              render={
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Image
+                    src={image}
+                    alt={row.original.name}
+                    width={40}
+                    height={40}
+                    sizes="40px"
+                    className="h-10 w-10 rounded-md border border-input bg-muted/30 object-contain p-1"
+                  />
+                }
+              />
+              <TooltipContent variant="surface" side="right" className="max-w-none p-2">
                 <Image
                   src={image}
                   alt={row.original.name}
-                  width={40}
-                  height={40}
-                  sizes="40px"
-                  className="h-10 w-10 rounded-md border border-input bg-muted/30 object-contain p-1"
+                  width={192}
+                  height={192}
+                  sizes="192px"
+                  className="h-48 w-48 rounded-md object-contain"
                 />
-              }
-            />
-            <TooltipContent variant="surface" side="right" className="max-w-none p-2">
-              <Image src={image} alt={row.original.name} width={192} height={192} sizes="192px" className="h-48 w-48 rounded-md object-contain" />
-            </TooltipContent>
-          </Tooltip>
-        )
+              </TooltipContent>
+            </Tooltip>
+          )
+        },
       },
-    },
-    {
-      accessorKey: "name",
-      header: "Nome",
-      meta: { flex: 3, minWidth: 200 },
-      cell: ({ row }) => (
-        <div className="flex items-center gap-2">
-          {row.original.favorite && <Star className="h-3.5 w-3.5 shrink-0 fill-yellow-400 text-yellow-400" />}
-          <TruncatedText text={row.original.name} />
-        </div>
-      ),
-    },
-    {
-      accessorKey: "color",
-      header: "Cor",
-      meta: { width: 120 },
-      cell: ({ row }) => <ColorBadge label={row.original.color} color={row.original.color} solid />,
-    },
-    {
-      accessorKey: "linkCrm",
-      header: "Link CRM",
-      meta: { flex: 3, minWidth: 220 },
-      cell: ({ row }) => <TruncatedText text={row.original.linkCrm || "-"} />,
-    },
-    {
-      accessorKey: "email",
-      header: "E-mail",
-      meta: { flex: 2, minWidth: 210 },
-      cell: ({ row }) => <TruncatedText text={row.original.email || "-"} />,
-    },
-  ]
+      {
+        accessorKey: "name",
+        header: "Nome",
+        meta: { flex: 3, minWidth: 200 },
+        cell: ({ row }) => {
+          const missing = missingContact(row.original)
+          return (
+            <div className="flex min-w-0 items-center gap-2 max-md:flex-wrap">
+              {row.original.favorite && <Star className="h-3.5 w-3.5 shrink-0 fill-yellow-400 text-yellow-400" />}
+              <div className="min-w-0">
+                <TruncatedText text={row.original.name} />
+              </div>
+              {missing && <WarningBadge label={missing} hint="Cadastro incompleto: edite para informar o contato." />}
+            </div>
+          )
+        },
+      },
+      {
+        accessorKey: "color",
+        header: "Cor",
+        meta: { width: 120 },
+        cell: ({ row }) => <ColorBadge label={row.original.color} color={row.original.color} solid />,
+      },
+      {
+        accessorKey: "linkCrm",
+        header: "Link CRM",
+        meta: { flex: 3, minWidth: 220 },
+        cell: ({ row }) => <TruncatedText text={row.original.linkCrm || "-"} />,
+      },
+      {
+        accessorKey: "email",
+        header: "E-mail",
+        meta: { flex: 2, minWidth: 210 },
+        cell: ({ row }) => <TruncatedText text={row.original.email || "-"} />,
+      },
+    ]
 
-  const actionsColumn: ColumnDef<Client> = {
-    id: "actions",
-    cell: ({ row }) => (
-      <EntityActionsCell
-        onEdit={canUpdate ? () => setEditDialog({ open: true, entity: row.original }) : undefined}
-        onDelete={canDelete ? () => setDeleteDialog({ open: true, id: row.original.id }) : undefined}
-        onToggleStatus={canUpdate ? () => handleToggleStatus(row.original.id, row.original.status) : undefined}
-        isActive={row.original.status}
-        extraItems={
-          <>
-            <DropdownMenuItem onClick={() => router.push(`/registry/clients/${row.original.id}/history`)}>
-              <History className="mr-2 h-4 w-4" /> Histórico de gerações
-            </DropdownMenuItem>
-            {canViewContracts && (
-              <DropdownMenuItem onClick={() => router.push(`/operations/contracts?client=${row.original.id}`)}>
-                <FileSignature className="mr-2 h-4 w-4" /> Contratos
+    const actionsColumn: ColumnDef<Client> = {
+      id: "actions",
+      cell: ({ row }) => (
+        <EntityActionsCell
+          onEdit={canUpdate ? () => setEditDialog({ open: true, entity: row.original }) : undefined}
+          onDelete={canDelete ? () => setDeleteDialog({ open: true, id: row.original.id }) : undefined}
+          onToggleStatus={canUpdate ? () => handleToggleStatus(row.original.id, row.original.status) : undefined}
+          isActive={row.original.status}
+          extraItems={
+            <>
+              <DropdownMenuItem onClick={() => router.push(`/registry/clients/${row.original.id}/history`)}>
+                <History className="mr-2 h-4 w-4" /> Histórico de gerações
               </DropdownMenuItem>
-            )}
-            {canViewLogs && (
-              <DropdownMenuItem onClick={() => router.push(`/registry/clients/${row.original.id}/logs`)}>
-                <ScrollText className="mr-2 h-4 w-4" /> Logs Inscrições e matrículas
-              </DropdownMenuItem>
-            )}
-          </>
-        }
-      />
-    ),
-  }
+              {canViewContracts && (
+                <DropdownMenuItem onClick={() => router.push(`/operations/contracts?client=${row.original.id}`)}>
+                  <FileSignature className="mr-2 h-4 w-4" /> Contratos
+                </DropdownMenuItem>
+              )}
+              {canViewLogs && (
+                <DropdownMenuItem onClick={() => router.push(`/registry/clients/${row.original.id}/logs`)}>
+                  <ScrollText className="mr-2 h-4 w-4" /> Logs Inscrições e matrículas
+                </DropdownMenuItem>
+              )}
+            </>
+          }
+        />
+      ),
+    }
     // Always present: the per-client pages (history, logs, contracts) are available to readers too.
     columns.push(actionsColumn)
     return columns
@@ -293,252 +323,257 @@ export function ClientTable({ data, meta }: ClientTableProps) {
           <DialogTitle>{editDialog.entity ? "Editar Cliente" : "Novo Cliente"}</DialogTitle>
         </DialogHeader>
         <form onSubmit={form.handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <DialogBody>
-          <Tabs defaultValue="identificacao">
-            <TabsList className="w-full">
-              <TabsTrigger value="identificacao" className="flex-1">
-                Identificação
-              </TabsTrigger>
-              <TabsTrigger value="totvs" className="flex-1">
-                Links
-              </TabsTrigger>
-              <TabsTrigger value="visual" className="flex-1">
-                Identidade visual
-              </TabsTrigger>
-              <TabsTrigger value="complementares" className="flex-1">
-                Info. Complementares
-              </TabsTrigger>
-            </TabsList>
+          <DialogBody>
+            <Tabs defaultValue="identificacao">
+              <TabsList className="w-full">
+                <TabsTrigger value="identificacao" className="flex-1">
+                  Identificação
+                </TabsTrigger>
+                <TabsTrigger value="totvs" className="flex-1">
+                  Links
+                </TabsTrigger>
+                <TabsTrigger value="visual" className="flex-1">
+                  Identidade visual
+                </TabsTrigger>
+                <TabsTrigger value="complementares" className="flex-1">
+                  Info. Complementares
+                </TabsTrigger>
+              </TabsList>
 
-            <TabsContent value="identificacao" className="mt-4 space-y-4">
-              <div className="flex items-center gap-6">
-                <div className="flex items-center gap-2">
-                  <Controller
-                    control={form.control}
-                    name="favorite"
-                    render={({ field }) => (
-                      <button
-                        type="button"
-                        onClick={() => field.onChange(!field.value)}
-                        aria-pressed={!!field.value}
-                        className="flex cursor-pointer items-center gap-2 text-sm leading-none font-medium select-none"
-                      >
-                        <Star
-                          className={
-                            field.value ? "h-5 w-5 fill-yellow-400 text-yellow-400" : "h-5 w-5 text-muted-foreground"
-                          }
-                        />
-                        Favorito
-                      </button>
-                    )}
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <Controller
-                    control={form.control}
-                    name="status"
-                    render={({ field }) => (
-                      <Checkbox
-                        id="status"
-                        checked={field.value ?? true}
-                        onCheckedChange={(v) => field.onChange(!!v)}
-                      />
-                    )}
-                  />
-                  <Label htmlFor="status">Cliente ativo</Label>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <Field>
-                  <FieldLabel htmlFor="name">Nome</FieldLabel>
-                  <Input
-                    id="name"
-                    {...form.register("name")}
-                    placeholder="Nome do cliente"
-                    aria-invalid={!!form.formState.errors.name}
-                  />
-                  <FieldError errors={[form.formState.errors.name]} />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="legalName">Razão Social</FieldLabel>
-                  <Input id="legalName" {...form.register("legalName")} placeholder="Razão social (opcional)" />
-                </Field>
-              </div>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <Field>
-                  <FieldLabel htmlFor="document">CPF/CNPJ</FieldLabel>
-                  <Controller
-                    control={form.control}
-                    name="document"
-                    render={({ field }) => (
-                      <Input
-                        id="document"
-                        value={field.value ?? ""}
-                        onChange={(e) => field.onChange(formatDocument(e.target.value))}
-                        placeholder="Documento (opcional)"
-                        aria-invalid={!!form.formState.errors.document}
-                      />
-                    )}
-                  />
-                  <FieldError errors={[form.formState.errors.document]} />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="responsible">Responsável</FieldLabel>
-                  <Input id="responsible" {...form.register("responsible")} placeholder="Responsável (opcional)" />
-                </Field>
-              </div>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <Field>
-                  <FieldLabel htmlFor="email">E-mail</FieldLabel>
-                  <Input
-                    id="email"
-                    type="email"
-                    {...form.register("email")}
-                    placeholder="email@exemplo.com"
-                    aria-invalid={!!form.formState.errors.email}
-                  />
-                  <FieldError errors={[form.formState.errors.email]} />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="phone">Telefone</FieldLabel>
-                  <Controller
-                    control={form.control}
-                    name="phone"
-                    render={({ field }) => (
-                      <Input
-                        id="phone"
-                        value={field.value ?? ""}
-                        onChange={(e) => field.onChange(formatPhone(e.target.value))}
-                        placeholder="(00) 00000-0000"
-                        aria-invalid={!!form.formState.errors.phone}
-                      />
-                    )}
-                  />
-                  <FieldError errors={[form.formState.errors.phone]} />
-                </Field>
-              </div>
-            </TabsContent>
-
-            <TabsContent value="totvs" className="mt-4 space-y-4">
-              <Field className="w-full">
-                <FieldLabel htmlFor="linkCrm">Link CRM</FieldLabel>
-                <Input
-                  id="linkCrm"
-                  className="w-full"
-                  {...form.register("linkCrm")}
-                  placeholder="https://crm.exemplo.com"
-                  aria-invalid={!!form.formState.errors.linkCrm}
-                />
-                <FieldError errors={[form.formState.errors.linkCrm]} />
-              </Field>
-              <hr className="border-input" />
-              <Field className="w-full">
-                <FieldLabel htmlFor="site">Site</FieldLabel>
-                <Input
-                  id="site"
-                  className="w-full"
-                  {...form.register("site")}
-                  placeholder="https://site.com.br"
-                  aria-invalid={!!form.formState.errors.site}
-                />
-                <FieldError errors={[form.formState.errors.site]} />
-              </Field>
-            </TabsContent>
-
-            <TabsContent value="visual" className="mt-4 space-y-6">
-              <ImageUploadPreview
-                label="Logo"
-                preview={logoField.preview}
-                previewClassName="h-[45px] w-[165px]"
-                accept="image/webp,image/svg+xml,image/jpeg,image/png"
-                dimensionHint="A dimensão recomendada é de 165 x 45 pixels"
-                formatHint="Formato WEBP, SVG, JPEG e PNG de no máximo 2MB"
-                onSelect={logoField.select}
-                onRemove={logoField.remove}
-                changeLabel="Trocar logo"
-              />
-              <ImageUploadPreview
-                label="Favicon"
-                preview={faviconField.preview}
-                previewClassName="h-16 w-16"
-                accept="image/jpeg,image/png,image/x-icon,image/vnd.microsoft.icon"
-                dimensionHint="A dimensão recomendada é de 32 x 32 pixels"
-                formatHint="Formato JPEG, PNG e ICO de no máximo 2MB"
-                onSelect={faviconField.select}
-                onRemove={faviconField.remove}
-                changeLabel="Trocar favicon"
-              />
-              <div className="space-y-2">
-                <p className="text-sm font-medium">Cor</p>
-                <div className="flex flex-col gap-4 md:flex-row md:items-start">
-                  <Controller
-                    control={form.control}
-                    name="color"
-                    render={({ field }) => (
-                      <div className="flex shrink-0 items-center gap-2">
+              <TabsContent value="identificacao" className="mt-4 space-y-4">
+                <div className="flex items-center gap-6">
+                  <div className="flex items-center gap-2">
+                    <Controller
+                      control={form.control}
+                      name="favorite"
+                      render={({ field }) => (
                         <button
                           type="button"
-                          onClick={() => colorInputRef.current?.click()}
-                          aria-label="Selecionar cor"
-                          className="h-10 w-10 rounded-full border border-input cursor-pointer"
-                          style={{ backgroundColor: field.value ?? "#22c55e" }}
+                          onClick={() => field.onChange(!field.value)}
+                          aria-pressed={!!field.value}
+                          className="flex cursor-pointer items-center gap-2 text-sm leading-none font-medium select-none"
+                        >
+                          <Star
+                            className={
+                              field.value ? "h-5 w-5 fill-yellow-400 text-yellow-400" : "h-5 w-5 text-muted-foreground"
+                            }
+                          />
+                          Favorito
+                        </button>
+                      )}
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Controller
+                      control={form.control}
+                      name="status"
+                      render={({ field }) => (
+                        <Checkbox
+                          id="status"
+                          checked={field.value ?? true}
+                          onCheckedChange={(v) => field.onChange(!!v)}
                         />
-                        <input
-                          ref={colorInputRef}
-                          type="color"
-                          className="sr-only"
-                          value={field.value ?? "#22c55e"}
-                          onChange={(e) => field.onChange(e.target.value)}
-                        />
-                        <Button type="button" variant="ghost" size="sm" onClick={() => colorInputRef.current?.click()}>
-                          <Pencil className="h-3.5 w-3.5 mr-1" /> Editar
-                        </Button>
-                      </div>
-                    )}
-                  />
-                  <p className="flex-1 text-xs text-muted-foreground">
-                    A definição da cor norteará a identidade visual do sistema entre títulos, botões e demais ícones
-                    de todas as páginas.
-                  </p>
+                      )}
+                    />
+                    <Label htmlFor="status">Cliente ativo</Label>
+                  </div>
                 </div>
-              </div>
-              <ImageUploadPreview
-                label="Background"
-                preview={backgroundField.preview}
-                previewClassName="h-24 w-40"
-                accept="image/webp,image/jpeg,image/png,image/svg+xml"
-                dimensionHint="A dimensão recomendada é de 1920 x 1080 pixels"
-                formatHint="Formato WEBP, JPEG ou PNG de no máximo 5MB"
-                onSelect={backgroundField.select}
-                onRemove={backgroundField.remove}
-                changeLabel="Trocar imagem"
-              />
-            </TabsContent>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor="name">Nome</FieldLabel>
+                    <Input
+                      id="name"
+                      {...form.register("name")}
+                      placeholder="Nome do cliente"
+                      aria-invalid={!!form.formState.errors.name}
+                    />
+                    <FieldError errors={[form.formState.errors.name]} />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="legalName">Razão Social</FieldLabel>
+                    <Input id="legalName" {...form.register("legalName")} placeholder="Razão social (opcional)" />
+                  </Field>
+                </div>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor="document">CPF/CNPJ</FieldLabel>
+                    <Controller
+                      control={form.control}
+                      name="document"
+                      render={({ field }) => (
+                        <Input
+                          id="document"
+                          value={field.value ?? ""}
+                          onChange={(e) => field.onChange(formatDocument(e.target.value))}
+                          placeholder="Documento (opcional)"
+                          aria-invalid={!!form.formState.errors.document}
+                        />
+                      )}
+                    />
+                    <FieldError errors={[form.formState.errors.document]} />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="responsible">Responsável</FieldLabel>
+                    <Input id="responsible" {...form.register("responsible")} placeholder="Responsável (opcional)" />
+                  </Field>
+                </div>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor="email">E-mail</FieldLabel>
+                    <Input
+                      id="email"
+                      type="email"
+                      {...form.register("email")}
+                      placeholder="email@exemplo.com"
+                      aria-invalid={!!form.formState.errors.email}
+                    />
+                    <FieldError errors={[form.formState.errors.email]} />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="phone">Telefone</FieldLabel>
+                    <Controller
+                      control={form.control}
+                      name="phone"
+                      render={({ field }) => (
+                        <Input
+                          id="phone"
+                          value={field.value ?? ""}
+                          onChange={(e) => field.onChange(formatPhone(e.target.value))}
+                          placeholder="(00) 00000-0000"
+                          aria-invalid={!!form.formState.errors.phone}
+                        />
+                      )}
+                    />
+                    <FieldError errors={[form.formState.errors.phone]} />
+                  </Field>
+                </div>
+              </TabsContent>
 
-            <TabsContent value="complementares" className="mt-4 space-y-4">
-              <Field>
-                <FieldLabel htmlFor="notes">Observações</FieldLabel>
-                <Textarea id="notes" {...form.register("notes")} placeholder="Observações (opcional)" />
-                <FieldError errors={[form.formState.errors.notes]} />
-              </Field>
-            </TabsContent>
-          </Tabs>
-        </DialogBody>
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleCancel}
-            disabled={loading}
-            className="w-full md:w-auto"
-          >
-            Cancelar
-          </Button>
-          <Button type="submit" disabled={loading} className="w-full md:w-auto">
-            {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-            Salvar
-          </Button>
-        </DialogFooter>
+              <TabsContent value="totvs" className="mt-4 space-y-4">
+                <Field className="w-full">
+                  <FieldLabel htmlFor="linkCrm">Link CRM</FieldLabel>
+                  <Input
+                    id="linkCrm"
+                    className="w-full"
+                    {...form.register("linkCrm")}
+                    placeholder="https://crm.exemplo.com"
+                    aria-invalid={!!form.formState.errors.linkCrm}
+                  />
+                  <FieldError errors={[form.formState.errors.linkCrm]} />
+                </Field>
+                <hr className="border-input" />
+                <Field className="w-full">
+                  <FieldLabel htmlFor="site">Site</FieldLabel>
+                  <Input
+                    id="site"
+                    className="w-full"
+                    {...form.register("site")}
+                    placeholder="https://site.com.br"
+                    aria-invalid={!!form.formState.errors.site}
+                  />
+                  <FieldError errors={[form.formState.errors.site]} />
+                </Field>
+              </TabsContent>
+
+              <TabsContent value="visual" className="mt-4 space-y-6">
+                <ImageUploadPreview
+                  label="Logo"
+                  preview={logoField.preview}
+                  previewClassName="h-[45px] w-[165px]"
+                  accept="image/webp,image/svg+xml,image/jpeg,image/png"
+                  dimensionHint="A dimensão recomendada é de 165 x 45 pixels"
+                  formatHint="Formato WEBP, SVG, JPEG e PNG de no máximo 2MB"
+                  onSelect={logoField.select}
+                  onRemove={logoField.remove}
+                  changeLabel="Trocar logo"
+                />
+                <ImageUploadPreview
+                  label="Favicon"
+                  preview={faviconField.preview}
+                  previewClassName="h-16 w-16"
+                  accept="image/jpeg,image/png,image/x-icon,image/vnd.microsoft.icon"
+                  dimensionHint="A dimensão recomendada é de 32 x 32 pixels"
+                  formatHint="Formato JPEG, PNG e ICO de no máximo 2MB"
+                  onSelect={faviconField.select}
+                  onRemove={faviconField.remove}
+                  changeLabel="Trocar favicon"
+                />
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Cor</p>
+                  <div className="flex flex-col gap-4 md:flex-row md:items-start">
+                    <Controller
+                      control={form.control}
+                      name="color"
+                      render={({ field }) => (
+                        <div className="flex shrink-0 items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => colorInputRef.current?.click()}
+                            aria-label="Selecionar cor"
+                            className="h-10 w-10 rounded-full border border-input cursor-pointer"
+                            style={{ backgroundColor: field.value ?? "#22c55e" }}
+                          />
+                          <input
+                            ref={colorInputRef}
+                            type="color"
+                            className="sr-only"
+                            value={field.value ?? "#22c55e"}
+                            onChange={(e) => field.onChange(e.target.value)}
+                          />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => colorInputRef.current?.click()}
+                          >
+                            <Pencil className="h-3.5 w-3.5 mr-1" /> Editar
+                          </Button>
+                        </div>
+                      )}
+                    />
+                    <p className="flex-1 text-xs text-muted-foreground">
+                      A definição da cor norteará a identidade visual do sistema entre títulos, botões e demais ícones
+                      de todas as páginas.
+                    </p>
+                  </div>
+                </div>
+                <ImageUploadPreview
+                  label="Background"
+                  preview={backgroundField.preview}
+                  previewClassName="h-24 w-40"
+                  accept="image/webp,image/jpeg,image/png,image/svg+xml"
+                  dimensionHint="A dimensão recomendada é de 1920 x 1080 pixels"
+                  formatHint="Formato WEBP, JPEG ou PNG de no máximo 5MB"
+                  onSelect={backgroundField.select}
+                  onRemove={backgroundField.remove}
+                  changeLabel="Trocar imagem"
+                />
+              </TabsContent>
+
+              <TabsContent value="complementares" className="mt-4 space-y-4">
+                <Field>
+                  <FieldLabel htmlFor="notes">Observações</FieldLabel>
+                  <Textarea id="notes" {...form.register("notes")} placeholder="Observações (opcional)" />
+                  <FieldError errors={[form.formState.errors.notes]} />
+                </Field>
+              </TabsContent>
+            </Tabs>
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleCancel}
+              disabled={loading}
+              className="w-full md:w-auto"
+            >
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={loading} className="w-full md:w-auto">
+              {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              Salvar
+            </Button>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

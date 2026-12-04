@@ -8,7 +8,8 @@ export const roleService = {
   async list(organizationId: string) {
     return prisma.role.findMany({
       where: { organizationId },
-      include: { rolePermissions: true, userRoles: true },
+      // Only the totals are listed: counting in the database avoids loading every grant row.
+      include: { _count: { select: { rolePermissions: true, userRoles: true } } },
       orderBy: { name: "asc" },
     });
   },

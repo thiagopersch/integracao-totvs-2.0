@@ -224,6 +224,17 @@ async function assertTemplate(input: DemandReportScheduleInput, organizationId: 
   }
 }
 
+/** Takes the due date of an active rule; `false` when it isn't due or another run already took it. */
+async function claimDueRun(schedule: ScheduleRecord, now: Date): Promise<boolean> {
+  const dueAt = schedule.nextRunAt;
+  if (!schedule.isActive || schedule.schedule === "NONE" || !dueAt || dueAt > now) return false;
+  const claimed = await prisma.demandReportSchedule.updateMany({
+    where: { id: schedule.id, nextRunAt: dueAt },
+    data: { nextRunAt: computeNextReportRunAt(schedule.schedule, now, schedule.scheduleTime, schedule.dayOfMonth) },
+  });
+  return claimed.count === 1;
+}
+
 export const demandReportService = {
   async list(organizationId: string) {
     return prisma.demandReportSchedule.findMany({
@@ -304,14 +315,21 @@ export const demandReportService = {
 
   /**
    * Sends the report: one email per client with demands in the period, to `toEmails` (+ the client's
-   * own e-mail when enabled) with `ccEmails` in copy. Records the outcome on the schedule; scheduled
-   * runs (not manual ones) also re-anchor `nextRunAt` — even on failure, so a broken schedule never
-   * fires in a tight loop.
+   * own e-mail when enabled) with `ccEmails` in copy. Records the outcome on the schedule.
+   *
+   * Scheduled runs (not manual ones) first claim the due date by moving `nextRunAt` forward in a
+   * conditional update: two jobs for the same date (scheduler ticks or queue redeliveries) can't
+   * both send, and a failure never fires again in a tight loop.
    */
   async run(id: string, organizationId: string, options: { manual: boolean; userId?: string; now?: Date }): Promise<ScheduleRunResult> {
     const schedule = await this.getById(id, organizationId);
     if (!schedule) throw new Error("Regra de envio não encontrada");
     const now = options.now ?? new Date();
+
+    if (!options.manual && !(await claimDueRun(schedule, now))) {
+      // Not recorded on the rule: it would overwrite the outcome of the run that did send.
+      return { status: "EMPTY", message: "Envio desta data já processado por outra execução", sent: 0, failed: 0, skipped: 0 };
+    }
 
     let result: ScheduleRunResult;
     try {
@@ -326,14 +344,6 @@ export const demandReportService = {
         lastRunAt: now,
         lastRunStatus: result.status,
         lastRunMessage: result.message,
-        ...(!options.manual
-          ? {
-              nextRunAt:
-                schedule.isActive && schedule.schedule !== "NONE"
-                  ? computeNextReportRunAt(schedule.schedule, now, schedule.scheduleTime, schedule.dayOfMonth)
-                  : null,
-            }
-          : {}),
       },
     });
     await auditService.log({
@@ -374,10 +384,12 @@ export const demandReportService = {
       const demands = await getClientDemands(schedule.organizationId, client.id, period);
       const recipients = [...new Set(to)];
       const { rendered, attachments } = await renderClientReport(schedule.organizationId, template, client, period, demands, recipients);
+      let sendError = "";
       const status = await sendEmail(schedule.organizationId, recipients, rendered.subject, rendered.text, userId, {
         html: rendered.html,
         cc: schedule.ccEmails,
         attachments,
+        onError: (message) => (sendError = message),
       });
       if (status === "SENT") sent++;
       else if (status === "SKIPPED") {
@@ -385,7 +397,7 @@ export const demandReportService = {
         throw new Error("Envio de e-mail desativado — configure o SMTP em Integrações > E-mail (SMTP)");
       } else {
         failed++;
-        problems.push(`${client.name}: falha no envio (veja Rastreamento de Atividades)`);
+        problems.push(`${client.name}: falha no envio${sendError ? ` (${sendError})` : ""}`);
       }
     }
 

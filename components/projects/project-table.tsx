@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { OptionSelect, toOptions } from "@/components/projects/option-select"
 import type { ProjectPickerOptions } from "@/components/projects/project-settings-form"
-import { PriorityBadge, ProgressCell, ProjectHealthBadge, ProjectStatusBadge } from "@/components/projects/project-badges"
+import { PriorityBadge, ProgressCell, ProjectHealthBadge, ProjectNotices, ProjectStatusBadge } from "@/components/projects/project-badges"
 import { CustomFieldValueView } from "@/components/projects/custom-fields/custom-field-value"
 import { bulkDeleteProjects, deleteProject, setProjectLifecycleStatus } from "@/actions/projects"
 import { useCrudTable } from "@/hooks/use-crud-table"
@@ -123,16 +123,16 @@ export function ProjectTable({ data, meta, options, defs }: ProjectTableProps) {
       {
         accessorKey: "name",
         header: "Projeto",
-        // The name wraps instead of being cut; narrower screens get a wider column so it stays readable.
+        // Narrower screens get a wider minimum so the name stays readable.
         meta: { flex: 2, minWidth: isMobile ? 320 : isNarrow ? 280 : 240 },
         cell: ({ row }) => (
           <Link
             href={`/operations/projects/${row.original.id}`}
-            className="flex items-start gap-2 py-1 font-medium leading-snug break-words whitespace-normal hover:underline"
+            className="flex items-center gap-2 py-1 font-medium hover:underline"
             onClick={(e) => e.stopPropagation()}
           >
-            <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: row.original.color }} />
-            <span className="min-w-0">{row.original.name}</span>
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: row.original.color }} />
+            <span>{row.original.name}</span>
           </Link>
         ),
       },
@@ -171,10 +171,21 @@ export function ProjectTable({ data, meta, options, defs }: ProjectTableProps) {
       {
         accessorKey: "plannedEndDate",
         header: "Término previsto",
+        meta: { minWidth: 200 },
         cell: ({ row }) => {
           const date = row.original.plannedEndDate
-          if (!date) return <span className="text-muted-foreground">-</span>
-          return <DateCell date={date} timeZone="UTC">{formatDateOnly(date)}</DateCell>
+          return (
+            <div>
+              {date ? (
+                <span className={row.original.isOverdue ? "font-medium text-destructive" : undefined}>
+                  <DateCell date={date} timeZone="UTC">{formatDateOnly(date)}</DateCell>
+                </span>
+              ) : (
+                <span className="text-muted-foreground">-</span>
+              )}
+              <ProjectNotices project={row.original} />
+            </div>
+          )
         },
       },
       {

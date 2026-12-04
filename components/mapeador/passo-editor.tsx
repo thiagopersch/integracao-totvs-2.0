@@ -24,8 +24,22 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { CampoRow } from "@/components/mapeador/campo-row"
 import { cn } from "@/lib/utils"
-import { allContainerIds, findContainerOf, getContainer, isContainerWithin, ROOT_CONTAINER, setContainer } from "@/lib/mapeador/campo-containers"
-import { MAPEADOR_CAMPO_TIPO_LABELS, type MapeadorCampo, type MapeadorEtapaDTO, type MapeadorPasso, type MapeadorPassoTipo } from "@/types/mapeador"
+import {
+  allContainerIds,
+  findContainerOf,
+  getContainer,
+  isContainerWithin,
+  ROOT_CONTAINER,
+  setContainer,
+} from "@/lib/mapeador/campo-containers"
+import {
+  MAPEADOR_CAMPO_TIPO_LABELS,
+  type MapeadorCampo,
+  type MapeadorEtapaDTO,
+  type MapeadorPasso,
+  type MapeadorPassoTipo,
+} from "@/types/mapeador"
+import { WithTooltip } from "@/components/shared/with-tooltip"
 
 const PASSO_TIPO_LABELS: Record<MapeadorPassoTipo, string> = {
   passo: "Passo",
@@ -86,7 +100,9 @@ export function PassoEditor({ passo, etapas, onChange, onRemove, onMove, canMove
     const activeId = String(active.id)
     const overId = String(over.id)
     const activeContainer = findContainerOf(passo.campos, activeId)
-    const overContainer = allContainerIds(passo.campos).includes(overId) ? overId : findContainerOf(passo.campos, overId)
+    const overContainer = allContainerIds(passo.campos).includes(overId)
+      ? overId
+      : findContainerOf(passo.campos, overId)
     if (!activeContainer || !overContainer || activeContainer === overContainer) return
 
     const activeItem = getContainer(passo.campos, activeContainer).find((c) => c.id === activeId)
@@ -121,14 +137,16 @@ export function PassoEditor({ passo, etapas, onChange, onRemove, onMove, canMove
     if (!container) return
     const items = getContainer(passo.campos, container)
     const oldIndex = items.findIndex((c) => c.id === activeId)
-    const newIndex = allContainerIds(passo.campos).includes(overId) ? items.length - 1 : items.findIndex((c) => c.id === overId)
+    const newIndex = allContainerIds(passo.campos).includes(overId)
+      ? items.length - 1
+      : items.findIndex((c) => c.id === overId)
     if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return
     onChange({ campos: setContainer(passo.campos, container, arrayMove(items, oldIndex, newIndex)) })
   }
 
   return (
     <div className="surface p-3">
-      <div className={cn("flex items-center gap-2", !collapsed && "mb-2")}>
+      <div className={cn("flex flex-wrap items-center gap-2", !collapsed && "mb-2")}>
         <Button
           variant="ghost"
           size="icon-sm"
@@ -137,7 +155,11 @@ export function PassoEditor({ passo, etapas, onChange, onRemove, onMove, canMove
         >
           <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", collapsed && "-rotate-90")} />
         </Button>
-        <Select items={Object.entries(PASSO_TIPO_LABELS).map(([value, label]) => ({ value, label }))} value={passo.tipo} onValueChange={(v) => onChange({ tipo: v as MapeadorPassoTipo })}>
+        <Select
+          items={Object.entries(PASSO_TIPO_LABELS).map(([value, label]) => ({ value, label }))}
+          value={passo.tipo}
+          onValueChange={(v) => onChange({ tipo: v as MapeadorPassoTipo })}
+        >
           <SelectTrigger className="w-32 shrink-0">
             <SelectValue />
           </SelectTrigger>
@@ -149,30 +171,64 @@ export function PassoEditor({ passo, etapas, onChange, onRemove, onMove, canMove
             ))}
           </SelectContent>
         </Select>
-        <Input value={passo.titulo} onChange={(e) => onChange({ titulo: e.target.value })} placeholder="Título do passo" className="flex-1" />
+        <Input
+          value={passo.titulo}
+          onChange={(e) => onChange({ titulo: e.target.value })}
+          placeholder="Título do passo"
+          className="min-w-[180px] flex-1"
+        />
         {collapsed && (
           <span className="shrink-0 text-xs text-muted-foreground">
             {passo.campos.length} {passo.campos.length === 1 ? "campo" : "campos"}
           </span>
         )}
-        <Button variant="ghost" size="icon-sm" onClick={() => onMove(-1)} disabled={!canMoveUp}>
-          <ArrowUp className="h-3.5 w-3.5" />
-        </Button>
-        <Button variant="ghost" size="icon-sm" onClick={() => onMove(1)} disabled={!canMoveDown}>
-          <ArrowDown className="h-3.5 w-3.5" />
-        </Button>
-        <Button variant="ghost" size="icon-sm" onClick={onRemove}>
-          <Trash2 className="h-3.5 w-3.5 text-destructive" />
-        </Button>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <WithTooltip label="Mover passo para cima" disabledSafe>
+            <Button
+              aria-label="Mover passo para cima"
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => onMove(-1)}
+              disabled={!canMoveUp}
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+            </Button>
+          </WithTooltip>
+          <WithTooltip label="Mover passo para baixo" disabledSafe>
+            <Button
+              aria-label="Mover passo para baixo"
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => onMove(1)}
+              disabled={!canMoveDown}
+            >
+              <ArrowDown className="h-3.5 w-3.5" />
+            </Button>
+          </WithTooltip>
+          <WithTooltip label="Remover passo">
+            <Button aria-label="Remover passo" variant="ghost" size="icon-sm" onClick={onRemove}>
+              <Trash2 className="h-3.5 w-3.5 text-destructive" />
+            </Button>
+          </WithTooltip>
+        </div>
       </div>
 
       {!collapsed && (
         <>
           <Label className="mb-2 flex items-center gap-2 text-xs font-normal text-muted-foreground">
-            <Checkbox checked={!!passo.ocultarBotaoAvancar} onCheckedChange={(v) => onChange({ ocultarBotaoAvancar: !!v })} />
+            <Checkbox
+              checked={!!passo.ocultarBotaoAvancar}
+              onCheckedChange={(v) => onChange({ ocultarBotaoAvancar: !!v })}
+            />
             Ocultar botão Avançar automático (só tem efeito se o passo não tiver nenhum campo do tipo Botão)
           </Label>
-          <DndContext sensors={sensors} collisionDetection={collisionDetection} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd}>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={collisionDetection}
+            onDragStart={handleDragStart}
+            onDragOver={handleDragOver}
+            onDragEnd={handleDragEnd}
+          >
             <SortableContext items={passo.campos.map((c) => c.id)} strategy={verticalListSortingStrategy}>
               <div ref={setRootRef} className="space-y-3">
                 {passo.campos.map((campo) => (
@@ -192,7 +248,9 @@ export function PassoEditor({ passo, etapas, onChange, onRemove, onMove, canMove
               {activeCampo && (
                 <div className="rounded-md border bg-background px-3 py-2 text-sm shadow-lg">
                   <span className="font-medium">{activeCampo.label || "Campo"}</span>
-                  <span className="ml-2 text-xs text-muted-foreground">{MAPEADOR_CAMPO_TIPO_LABELS[activeCampo.tipo]}</span>
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    {MAPEADOR_CAMPO_TIPO_LABELS[activeCampo.tipo]}
+                  </span>
                 </div>
               )}
             </DragOverlay>

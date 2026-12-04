@@ -13,12 +13,7 @@ import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { DateRangePicker } from "@/components/ui/date-range-picker"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { ViewBackupSentenceDialog } from "@/components/shared/view-backup-sentence-dialog"
 import { BackupCodeHistoryDialog } from "@/components/shared/backup-code-history-dialog"
 import { getLatestBackupForCode } from "@/actions/admin/backups"
@@ -26,6 +21,7 @@ import { toast } from "@/lib/toast"
 import type { BackupListRow as Backup } from "@/types/backup"
 import type { PaginationMeta } from "@/types/common"
 import { Field, FieldLabel } from "@/components/ui/field"
+import { WithTooltip } from "@/components/shared/with-tooltip"
 
 const SORTABLE_COLUMNS = ["codeSentence", "codColigada", "codSystem", "nameSentence", "createdAt", "restoreStatus"]
 
@@ -79,48 +75,71 @@ export function BackupsSentencesTable({ filterId, data, meta, onRestoreSingle }:
     }
   }
 
-  const columns: ColumnDef<Backup>[] = useMemo(() => [
-    { accessorKey: "codeSentence", header: "Código da consulta", cell: ({ row }) => row.getValue("codeSentence") || "-" },
-    { accessorKey: "codColigada", header: "Coligada", cell: ({ row }) => row.getValue("codColigada") || "-" },
-    { accessorKey: "codSystem", header: "Sistema TOTVS", cell: ({ row }) => row.getValue("codSystem") || "-" },
-    { accessorKey: "nameSentence", header: "Nome da consulta", cell: ({ row }) => row.getValue("nameSentence") || "-" },
-    {
-      accessorKey: "createdAt",
-      header: "Data da versão mais recente",
-      cell: ({ row }) => {
-        const createdAt = row.getValue("createdAt") as string
-        return <DateCell date={createdAt}>{new Date(createdAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</DateCell>
+  const columns: ColumnDef<Backup>[] = useMemo(
+    () => [
+      {
+        accessorKey: "codeSentence",
+        header: "Código da consulta",
+        cell: ({ row }) => row.getValue("codeSentence") || "-",
       },
-    },
-    {
-      accessorKey: "restoreStatus",
-      header: "Status da restauração do backup",
-      cell: ({ row }) => {
-        const status = RESTORE_STATUS_LABELS[row.getValue("restoreStatus") as string]
-        return <Badge variant={status?.variant ?? "outline"}>{status?.label ?? "-"}</Badge>
+      { accessorKey: "codColigada", header: "Coligada", cell: ({ row }) => row.getValue("codColigada") || "-" },
+      { accessorKey: "codSystem", header: "Sistema TOTVS", cell: ({ row }) => row.getValue("codSystem") || "-" },
+      {
+        accessorKey: "nameSentence",
+        header: "Nome da consulta",
+        cell: ({ row }) => row.getValue("nameSentence") || "-",
       },
-    },
-    {
-      id: "actions",
-      cell: ({ row }) => (
-        <DropdownMenu>
-          <DropdownMenuTrigger className="flex items-center justify-center h-8 w-8 p-0 rounded-md hover:bg-accent cursor-pointer">
-            <MoreHorizontal className="h-4 w-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-auto whitespace-nowrap">
-            <DropdownMenuItem disabled={viewingCode === row.original.codeSentence} onClick={() => handleView(row.original)}>
-              <Eye className="h-4 w-4 mr-2" /> Visualizar
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => setHistoryDialog({ open: true, codeSentence: row.original.codeSentence })}
-            >
-              <History className="h-4 w-4 mr-2" /> Histórico de alterações
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ),
-    },
-  ], [viewingCode, handleView])
+      {
+        accessorKey: "createdAt",
+        header: "Data da versão mais recente",
+        cell: ({ row }) => {
+          const createdAt = row.getValue("createdAt") as string
+          return (
+            <DateCell date={createdAt}>
+              {new Date(createdAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}
+            </DateCell>
+          )
+        },
+      },
+      {
+        accessorKey: "restoreStatus",
+        header: "Status da restauração do backup",
+        cell: ({ row }) => {
+          const status = RESTORE_STATUS_LABELS[row.getValue("restoreStatus") as string]
+          return <Badge variant={status?.variant ?? "outline"}>{status?.label ?? "-"}</Badge>
+        },
+      },
+      {
+        id: "actions",
+        cell: ({ row }) => (
+          <DropdownMenu>
+            <WithTooltip label="Ações da sentença" disabledSafe>
+              <DropdownMenuTrigger
+                aria-label="Ações da sentença"
+                className="flex items-center justify-center h-8 w-8 p-0 rounded-md hover:bg-accent cursor-pointer"
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </DropdownMenuTrigger>
+            </WithTooltip>
+            <DropdownMenuContent align="end" className="w-auto whitespace-nowrap">
+              <DropdownMenuItem
+                disabled={viewingCode === row.original.codeSentence}
+                onClick={() => handleView(row.original)}
+              >
+                <Eye className="h-4 w-4 mr-2" /> Visualizar
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => setHistoryDialog({ open: true, codeSentence: row.original.codeSentence })}
+              >
+                <History className="h-4 w-4 mr-2" /> Histórico de alterações
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ),
+      },
+    ],
+    [viewingCode, handleView]
+  )
 
   const filterPanel = (
     <DataTableFilterPanel
@@ -137,7 +156,13 @@ export function BackupsSentencesTable({ filterId, data, meta, onRestoreSingle }:
         setColigadaFilter("")
         setSistemaFilter("")
         setDateRange(undefined)
-        pushSentenceParams({ codColigada: undefined, codSystem: undefined, dateFrom: undefined, dateTo: undefined, page: 1 })
+        pushSentenceParams({
+          codColigada: undefined,
+          codSystem: undefined,
+          dateFrom: undefined,
+          dateTo: undefined,
+          page: 1,
+        })
       }}
     >
       <Field>

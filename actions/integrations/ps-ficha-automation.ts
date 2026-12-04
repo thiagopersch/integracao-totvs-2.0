@@ -2,6 +2,8 @@
 
 import { hasRequiredCredentials, type PsCredentials } from "@/lib/ps-docs/credential";
 import { requirePermission } from "@/lib/rbac";
+import { portalProcessError } from "@/lib/ps-docs/portal-process";
+import { automationUnavailableReason } from "@/lib/ps-ficha-automation/availability";
 import { prisma } from "@/lib/prisma";
 import { listSelectiveProcessStages, fetchStageDocumentation } from "@/actions/integrations/ps-docs";
 import type { EtapaSpec, ItemSpec } from "@/lib/ps-docs/types";
@@ -40,15 +42,27 @@ export interface StartAutomationResult {
   testPlan?: PlannedCheck[];
 }
 
-export async function startFichaAutomationRun(input: { credentials: PsCredentials; idPs: string; pageUrl: string; crmDomain?: string }): Promise<StartAutomationResult> {
+/** `null` = the automation can run here; otherwise why it can't. */
+export async function getFichaAutomationAvailability(): Promise<string | null> {
+  await requirePermission("ps_ficha_test", "execute");
+  return automationUnavailableReason();
+}
+
+export async function startFichaAutomationRun(input: { credentials: PsCredentials; idPortal: string; idPs: string; pageUrl: string; crmDomain?: string }): Promise<StartAutomationResult> {
   const { organizationId, userId } = await requirePermission("ps_ficha_test", "execute");
+
+  const unavailable = automationUnavailableReason();
+  if (unavailable) return { success: false, error: unavailable };
 
   const credentials = input.credentials;
   const idPs = input.idPs.trim();
   const pageUrl = input.pageUrl.trim();
-  if (!hasRequiredCredentials(credentials) || !idPs || !pageUrl) return { success: false, error: "Informe os cookies da sessão, o ID do Processo Seletivo e o link da página" };
+  if (!hasRequiredCredentials(credentials) || !pageUrl) return { success: false, error: "Informe os cookies da sessão e o link da página" };
+  const idPortal = input.idPortal?.trim() ?? "";
+  const pairError = portalProcessError(idPortal, idPs);
+  if (pairError) return { success: false, error: pairError };
 
-  const listRes = await listSelectiveProcessStages({ credentials, idPs, crmDomain: input.crmDomain?.trim() || undefined });
+  const listRes = await listSelectiveProcessStages({ credentials, idPortal, idPs, crmDomain: input.crmDomain?.trim() || undefined });
   if (!listRes.success || !listRes.stages || !listRes.fieldCatalogEntries) {
     return { success: false, error: listRes.error || "Erro ao consultar o processo seletivo" };
   }
@@ -57,6 +71,7 @@ export async function startFichaAutomationRun(input: { credentials: PsCredential
   for (const stage of listRes.stages) {
     const stageRes = await fetchStageDocumentation({
       credentials,
+      idPortal,
       idPs,
       stage: stage.ref,
       fieldCatalogEntries: listRes.fieldCatalogEntries,

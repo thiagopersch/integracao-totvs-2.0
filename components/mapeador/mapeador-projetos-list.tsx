@@ -35,6 +35,7 @@ import { useHasPermission } from "@/hooks/use-permissions"
 import { cn } from "@/lib/utils"
 import type { MapeadorProjetoSummary, MapeadorTemplateSummary } from "@/types/mapeador"
 import { Field, FieldLabel } from "@/components/ui/field"
+import { WithTooltip } from "@/components/shared/with-tooltip"
 
 interface ClienteOption {
   id: string
@@ -181,7 +182,9 @@ export function MapeadorProjetosList({ initialProjetos, templates, clientes }: M
     <div className="space-y-6">
       <div>
         <h1 className="text-xl md:text-2xl font-bold">Mapeador de Experiências</h1>
-        <p className="text-sm text-muted-foreground">Mapeie as etapas, campos e o fluxo de fichas de inscrição e matrícula.</p>
+        <p className="text-sm text-muted-foreground">
+          Mapeie as etapas, campos e o fluxo de fichas de inscrição e matrícula.
+        </p>
       </div>
 
       <DataTableToolbar
@@ -227,12 +230,20 @@ export function MapeadorProjetosList({ initialProjetos, templates, clientes }: M
         >
           <Field>
             <FieldLabel>Cliente</FieldLabel>
-            <ClientSelect clients={clientes} value={clienteFilter} onValueChange={setClienteFilter} emptyLabel="Todos" />
+            <ClientSelect
+              clients={clientes}
+              value={clienteFilter}
+              onValueChange={setClienteFilter}
+              emptyLabel="Todos"
+            />
           </Field>
           <Field>
             <FieldLabel>Forma de ingresso</FieldLabel>
             <Select
-              items={[{ value: "all", label: "Todas" }, ...formasIngresso.map((nome) => ({ value: nome, label: nome }))]}
+              items={[
+                { value: "all", label: "Todas" },
+                ...formasIngresso.map((nome) => ({ value: nome, label: nome })),
+              ]}
               value={formaIngressoFilter || "all"}
               onValueChange={(v) => setFormaIngressoFilter(v === "all" ? "" : (v as string))}
             >
@@ -279,8 +290,8 @@ export function MapeadorProjetosList({ initialProjetos, templates, clientes }: M
                   <Badge>Recomendado</Badge>
                 </div>
                 <CardDescription>
-                  Começa com as formas de ingresso já mapeadas conforme o modelo padrão: etapas, passos, campos, botões e
-                  feedbacks. Depois você ajusta o que muda para este cliente.
+                  Começa com as formas de ingresso já mapeadas conforme o modelo padrão: etapas, passos, campos, botões
+                  e feedbacks. Depois você ajusta o que muda para este cliente.
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex-1" />
@@ -307,8 +318,8 @@ export function MapeadorProjetosList({ initialProjetos, templates, clientes }: M
                   <FilePlus2 className="h-4 w-4" /> Criar do zero
                 </CardTitle>
                 <CardDescription>
-                  Começa com um processo em branco, para mapear uma ficha que não segue o padrão. Você monta as etapas, os
-                  passos e os campos manualmente.
+                  Começa com um processo em branco, para mapear uma ficha que não segue o padrão. Você monta as etapas,
+                  os passos e os campos manualmente.
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex-1" />
@@ -327,14 +338,20 @@ export function MapeadorProjetosList({ initialProjetos, templates, clientes }: M
           <DialogHeader>
             <DialogTitle>Padrão Rubeus</DialogTitle>
             <DialogDescription>
-              Selecione as formas de ingresso que este cliente vai usar. Cada uma vira um processo já mapeado, pronto para
-              ajustar na reunião.
+              Selecione as formas de ingresso que este cliente vai usar. Cada uma vira um processo já mapeado, pronto
+              para ajustar na reunião.
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
             <Field>
               <FieldLabel>Cliente (opcional)</FieldLabel>
-              <ClientSelect searchable clients={clientes} value={dialogClienteId ?? ""} onValueChange={(v) => setDialogClienteId(v || null)} emptyLabel="Nenhum cliente" />
+              <ClientSelect
+                searchable
+                clients={clientes}
+                value={dialogClienteId ?? ""}
+                onValueChange={(v) => setDialogClienteId(v || null)}
+                emptyLabel="Nenhum cliente"
+              />
             </Field>
             <div className="space-y-2">
               {rubeusTemplates.map((template) => (
@@ -380,17 +397,20 @@ export function MapeadorProjetosList({ initialProjetos, templates, clientes }: M
                         {template.etapasCount} etapas · {template.itensCount} itens
                       </p>
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={(e) => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                        handleDeleteModelo(template.id)
-                      }}
-                    >
-                      <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                    </Button>
+                    <WithTooltip label="Excluir modelo">
+                      <Button
+                        aria-label="Excluir modelo"
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={(e) => {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          handleDeleteModelo(template.id)
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                      </Button>
+                    </WithTooltip>
                   </Label>
                 ))}
               </div>
@@ -426,7 +446,13 @@ export function MapeadorProjetosList({ initialProjetos, templates, clientes }: M
             </Field>
             <Field>
               <FieldLabel>Cliente (opcional)</FieldLabel>
-              <ClientSelect searchable clients={clientes} value={dialogClienteId ?? ""} onValueChange={(v) => setDialogClienteId(v || null)} emptyLabel="Nenhum cliente" />
+              <ClientSelect
+                searchable
+                clients={clientes}
+                value={dialogClienteId ?? ""}
+                onValueChange={(v) => setDialogClienteId(v || null)}
+                emptyLabel="Nenhum cliente"
+              />
             </Field>
           </DialogBody>
           <DialogFooter>
@@ -455,7 +481,11 @@ export function MapeadorProjetosList({ initialProjetos, templates, clientes }: M
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filteredProjetos.map((projeto) => (
-            <Card key={projeto.id} className="group relative cursor-pointer transition-shadow hover:shadow-md" onClick={() => router.push(`/operations/projects/mapper/${projeto.id}`)}>
+            <Card
+              key={projeto.id}
+              className="group relative cursor-pointer transition-shadow hover:shadow-md"
+              onClick={() => router.push(`/operations/projects/mapper/${projeto.id}`)}
+            >
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <FolderKanban className="h-4 w-4 text-primary" /> {projeto.nome}
@@ -468,17 +498,20 @@ export function MapeadorProjetosList({ initialProjetos, templates, clientes }: M
               <CardContent className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>Atualizado em {new Date(projeto.updatedAt).toLocaleDateString("pt-BR")}</span>
                 {canDelete && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="opacity-0 group-hover:opacity-100"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      handleDelete(projeto.id)
-                    }}
-                  >
-                    <Trash2 className="h-4 w-4 text-destructive" />
-                  </Button>
+                  <WithTooltip label="Excluir projeto">
+                    <Button
+                      aria-label="Excluir projeto"
+                      variant="ghost"
+                      size="icon"
+                      className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:opacity-100"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        handleDelete(projeto.id)
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  </WithTooltip>
                 )}
               </CardContent>
             </Card>

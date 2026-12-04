@@ -121,7 +121,7 @@ const STATUS_COLORS: Record<string, string> = {
   CANCELLED: "#ef4444",
 }
 
-const SORTABLE_COLUMNS = ["contractedHours", "usagePercent", "startDate", "endDate", "status"]
+const SORTABLE_COLUMNS = ["contractedHours", "monthlyValue", "usagePercent", "startDate", "endDate", "status"]
 
 type ContractTab = "identificacao" | "vigencia" | "notificacoes" | "complementares"
 
@@ -297,7 +297,8 @@ export function ContractTable({
     },
     {
       id: "analystsValue",
-      header: "Valor",
+      header: "Custo (analistas)",
+      meta: { minWidth: 170 },
       cell: ({ row }) => {
         const contractAnalysts = row.original.contractAnalysts
         if (!contractAnalysts.length) return <span className="text-muted-foreground">-</span>
@@ -305,9 +306,18 @@ export function ContractTable({
           <div className="flex flex-col gap-1">
             {contractAnalysts.map(({ analyst, value }) => (
               <div key={analyst.id} className="text-xs">
-                <span className="font-medium tabular-nums">{formatCurrency(value.total)}</span>
-                {value.excess > 0 && (
-                  <div className="text-muted-foreground">+ {formatCurrency(value.excess)} exced.</div>
+                {value.excess > 0 ? (
+                  // The total already includes the excess, so the three are labelled instead of "x + y".
+                  <dl className="grid grid-cols-[auto_auto] justify-start gap-x-2 tabular-nums">
+                    <dt className="text-muted-foreground">Base</dt>
+                    <dd>{formatCurrency(value.normal)}</dd>
+                    <dt className="text-muted-foreground">Excedente</dt>
+                    <dd>{formatCurrency(value.excess)}</dd>
+                    <dt className="font-medium">Total</dt>
+                    <dd className="font-medium">{formatCurrency(value.total)}</dd>
+                  </dl>
+                ) : (
+                  <span className="font-medium tabular-nums">{formatCurrency(value.total)}</span>
                 )}
               </div>
             ))}
@@ -324,22 +334,28 @@ export function ContractTable({
         const extra = row.original.monthExtraHours
         if (!extra) return <span className="tabular-nums">{base}</span>
         const hours = (value: number) => `${value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}h`
-        // A tooltip (underlined by the table) marks a month with extra hours and shows how many.
+        // Written out, not in a tooltip: touch screens have no hover.
         return (
-          <WithTooltip
-            label={
-              <div className="space-y-0.5 tabular-nums">
-                <p>
-                  Horas excedentes de {usageMonthLabel}: + {hours(extra)}
-                </p>
-                <p>Total no mês: {hours((row.getValue("contractedHours") as number) + extra)}</p>
-              </div>
-            }
-          >
-            <span className="cursor-default tabular-nums">{base}</span>
-          </WithTooltip>
+          <div className="tabular-nums">
+            <p>{base}</p>
+            <p className="whitespace-nowrap text-xs text-muted-foreground">
+              + {hours(extra)} extras em {usageMonthLabel}
+            </p>
+            <p className="whitespace-nowrap text-xs font-medium">Total: {hours((row.getValue("contractedHours") as number) + extra)}</p>
+          </div>
         )
       },
+    },
+    {
+      accessorKey: "monthlyValue",
+      header: "Valor mensal",
+      meta: { minWidth: 130 },
+      cell: ({ row }) =>
+        row.original.monthlyValue == null ? (
+          <span className="text-muted-foreground">Não cadastrado</span>
+        ) : (
+          <span className="tabular-nums">{formatCurrency(row.original.monthlyValue)}</span>
+        ),
     },
     {
       id: "usagePercent",

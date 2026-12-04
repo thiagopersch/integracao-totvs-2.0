@@ -65,7 +65,7 @@ export async function sendEmail(
   subject: string,
   text: string,
   userId?: string,
-  options?: { cc?: string[]; html?: string; attachments?: EmailAttachment[] }
+  options?: { cc?: string[]; html?: string; attachments?: EmailAttachment[]; onError?: (message: string) => void }
 ): Promise<EmailSendStatus> {
   const toList = (Array.isArray(to) ? to : [to]).filter(Boolean);
   const cc = options?.cc?.filter(Boolean) ?? [];
@@ -99,6 +99,7 @@ export async function sendEmail(
     const errorMessage = (error as Error).message;
     logger.error("Falha ao enviar email de notificação", { to: logTo, subject: logSubject, error: errorMessage });
     await prisma.emailLog.create({ data: { organizationId, userId, to: logTo, subject: logSubject, status: "FAILED", error: errorMessage } });
+    options?.onError?.(errorMessage);
     return "FAILED";
   }
 }

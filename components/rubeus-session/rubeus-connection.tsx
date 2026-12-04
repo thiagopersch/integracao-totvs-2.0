@@ -5,6 +5,7 @@ import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from 
 import { listUsableRubeusCredentials } from "@/actions/admin/rubeus-credentials"
 import { CredentialsFields } from "@/components/ps-docs/credentials-fields"
 import { RubeusClientField } from "@/components/rubeus-history/rubeus-client-field"
+import { LoadError } from "@/components/shared/load-error"
 import type { RubeusHistoryField } from "@/components/rubeus-history/use-rubeus-history"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -53,6 +54,8 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
   const canUseSaved = useHasPermission("rubeus_credentials", "use")
   const [savedAccounts, setSavedAccounts] = useState<{ id: string; name: string; email: string }[]>([])
   const [savedId, setSavedId] = useState("")
+  const [savedFailed, setSavedFailed] = useState(false)
+  const [savedAttempt, setSavedAttempt] = useState(0)
   // Bumped on leave/sign-out, so a request still in flight can't bring the data back.
   const generation = useRef(0)
 
@@ -76,15 +79,18 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
   useEffect(() => {
     if (!canUseSaved) return
     let cancelled = false
-    void listUsableRubeusCredentials().then((accounts) => {
-      if (cancelled) return
-      setSavedAccounts(accounts)
-      setSavedId((current) => current || accounts[0]?.id || "")
-    })
+    listUsableRubeusCredentials()
+      .then((accounts) => {
+        if (cancelled) return
+        setSavedFailed(false)
+        setSavedAccounts(accounts)
+        setSavedId((current) => current || accounts[0]?.id || "")
+      })
+      .catch(() => !cancelled && setSavedFailed(true))
     return () => {
       cancelled = true
     }
-  }, [canUseSaved])
+  }, [canUseSaved, savedAttempt])
 
   // A cookie belongs to one client: it never follows the user to another one.
   const previousClient = useRef(clientId)
@@ -270,6 +276,21 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
           </p>
         )}
       </div>
+
+      {(savedFailed || history.clientsFailed) && (
+        <LoadError
+          message={
+            history.clientsFailed
+              ? "A lista de clientes não respondeu."
+              : "As contas Rubeus salvas não responderam."
+          }
+          onRetry={() => {
+            if (history.clientsFailed) history.reloadClients()
+            setSavedFailed(false)
+            setSavedAttempt((n) => n + 1)
+          }}
+        />
+      )}
 
       <div className="space-y-2">
         <RubeusClientField

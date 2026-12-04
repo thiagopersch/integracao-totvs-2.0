@@ -125,3 +125,29 @@ export async function runReportScheduleNow(id: string) {
     return { success: false, status: "FAILED" as const, message: (e as Error).message, sent: 0, failed: 0, skipped: 0 };
   }
 }
+
+/** Past sends of a rule, from the audit trail (one `SEND_REPORT` entry per run). */
+export async function getReportScheduleHistory(id: string) {
+  const ctx = await requirePermission("report_schedules", "read");
+  const schedule = await demandReportService.getById(id, ctx.organizationId);
+  if (!schedule) return { success: false as const, error: "Regra de envio não encontrada" };
+  const entries = await prisma.auditLog.findMany({
+    where: { organizationId: ctx.organizationId, entity: "DemandReportSchedule", entityId: id, action: "SEND_REPORT" },
+    orderBy: { createdAt: "desc" },
+    take: 30,
+    select: { id: true, createdAt: true, newData: true, user: { select: { name: true } } },
+  });
+  return {
+    success: true as const,
+    runs: entries.map((e) => {
+      const data = (e.newData ?? {}) as { status?: string; message?: string; manual?: boolean };
+      return {
+        id: e.id,
+        at: e.createdAt,
+        status: data.status ?? "",
+        message: data.message ?? "",
+        by: data.manual ? (e.user?.name ?? "Envio manual") : "Agendamento",
+      };
+    }),
+  };
+}

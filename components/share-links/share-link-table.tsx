@@ -136,7 +136,7 @@ export function ShareLinkTable({ data, meta, clients, tbcs }: Props) {
         header: "Módulos",
         meta: { minWidth: 220, exportValue: (row) => row.features.map((f) => SHARE_FEATURE_LABELS[f as ShareFeature] ?? f).join(", ") },
         cell: ({ row }) => (
-          <div className="flex flex-wrap gap-1 py-1">
+          <div className="flex gap-1 py-1">
             {row.original.features.map((feature) => (
               <Badge key={feature} variant="secondary">
                 {SHARE_FEATURE_LABELS[feature as ShareFeature] ?? feature}

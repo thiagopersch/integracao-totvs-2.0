@@ -8,8 +8,16 @@ import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { WithTooltip } from "@/components/shared/with-tooltip"
 
-type PermissionRow = { id: string; resource: string; resourceLabel: string; action: string; name: string; module: string }
+type PermissionRow = {
+  id: string
+  resource: string
+  resourceLabel: string
+  action: string
+  name: string
+  module: string
+}
 
 interface ResourceGroup {
   resource: string
@@ -46,7 +54,8 @@ function buildTree(permissions: PermissionRow[]): ModuleGroup[] {
   for (const p of permissions) {
     if (!moduleMap.has(p.module)) moduleMap.set(p.module, new Map())
     const resourceMap = moduleMap.get(p.module)!
-    if (!resourceMap.has(p.resource)) resourceMap.set(p.resource, { resource: p.resource, label: p.resourceLabel, items: [] })
+    if (!resourceMap.has(p.resource))
+      resourceMap.set(p.resource, { resource: p.resource, label: p.resourceLabel, items: [] })
     resourceMap.get(p.resource)!.items.push(p)
   }
 
@@ -92,7 +101,9 @@ export function PermissionTree({
             return items.length > 0 ? { ...resourceGroup, items } : null
           })
           .filter((r): r is ResourceGroup => r !== null)
-        return resources.length > 0 ? { ...moduleGroup, resources, ids: resources.flatMap((r) => r.items.map((i) => i.id)) } : null
+        return resources.length > 0
+          ? { ...moduleGroup, resources, ids: resources.flatMap((r) => r.items.map((i) => i.id)) }
+          : null
       })
       .filter((m): m is ModuleGroup => m !== null)
   }, [tree, deferredSearch])
@@ -165,9 +176,20 @@ export function PermissionTree({
               onOpenChange={(value) => setExpandedModules((prev) => ({ ...prev, [moduleGroup.module]: value }))}
             >
               <div className="flex items-center gap-1.5 py-1">
-                <Collapsible.Trigger render={<Button type="button" variant="ghost" size="icon-xs" />}>
-                  <ChevronRight className={cn("transition-transform", open && "rotate-90")} />
-                </Collapsible.Trigger>
+                <WithTooltip label="Mostrar ou recolher as permissões do módulo" disabledSafe>
+                  <Collapsible.Trigger
+                    render={
+                      <Button
+                        aria-label="Mostrar ou recolher as permissões do módulo"
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                      />
+                    }
+                  >
+                    <ChevronRight className={cn("transition-transform", open && "rotate-90")} />
+                  </Collapsible.Trigger>
+                </WithTooltip>
                 <Checkbox
                   id={`module-${moduleGroup.module}`}
                   checked={allChecked}
@@ -175,7 +197,10 @@ export function PermissionTree({
                   onCheckedChange={(v) => onToggleIds(moduleGroup.ids, !!v)}
                   disabled={disabled}
                 />
-                <Label htmlFor={`module-${moduleGroup.module}`} className="cursor-pointer text-xs font-semibold uppercase text-muted-foreground">
+                <Label
+                  htmlFor={`module-${moduleGroup.module}`}
+                  className="cursor-pointer text-xs font-semibold uppercase text-muted-foreground"
+                >
                   {moduleGroup.module}
                 </Label>
                 <span className="text-xs text-muted-foreground">
@@ -197,9 +222,20 @@ export function PermissionTree({
                       onOpenChange={(value) => setExpandedResources((prev) => ({ ...prev, [resourceKey]: value }))}
                     >
                       <div className="flex items-center gap-1.5 py-1">
-                        <Collapsible.Trigger render={<Button type="button" variant="ghost" size="icon-xs" />}>
-                          <ChevronRight className={cn("transition-transform", resourceOpen && "rotate-90")} />
-                        </Collapsible.Trigger>
+                        <WithTooltip label="Mostrar ou recolher as permissões do recurso" disabledSafe>
+                          <Collapsible.Trigger
+                            render={
+                              <Button
+                                aria-label="Mostrar ou recolher as permissões do recurso"
+                                type="button"
+                                variant="ghost"
+                                size="icon-xs"
+                              />
+                            }
+                          >
+                            <ChevronRight className={cn("transition-transform", resourceOpen && "rotate-90")} />
+                          </Collapsible.Trigger>
+                        </WithTooltip>
                         <Checkbox
                           id={`resource-${resourceKey}`}
                           checked={resourceAllChecked}
