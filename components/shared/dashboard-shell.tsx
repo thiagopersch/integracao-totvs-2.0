@@ -118,7 +118,7 @@ export function DashboardShell({
             </Tooltip>
             <NotificationBell />
             <DropdownMenu>
-              <DropdownMenuTrigger aria-label="Conta" className="ml-1 flex cursor-pointer items-center justify-center rounded-full p-1 hover:bg-foreground/5">
+              <DropdownMenuTrigger aria-label="Conta" className="ml-1 flex cursor-pointer items-center justify-center rounded-full p-1 hover:bg-foreground/5 max-md:min-h-11 max-md:min-w-11">
                 <Avatar className="size-8">
                   <AvatarImage src={user.image} />
                   <AvatarFallback>{(user.name || "??").slice(0, 2).toUpperCase()}</AvatarFallback>
@@ -141,7 +141,8 @@ export function DashboardShell({
             </DropdownMenu>
           </Toolbar>
         </AppBar>
-        <Box component="main" className="tech-backdrop" sx={{ flex: 1, overflow: "auto" }}>
+        {/* Phones: room below the content, so the floating assistant button never covers the last control. */}
+        <Box component="main" className="tech-backdrop" sx={{ flex: 1, overflow: "auto", pb: { xs: aiEnabled ? "80px" : 0, md: 0 } }}>
           {children}
         </Box>
       </Box>

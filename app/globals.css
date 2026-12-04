@@ -347,3 +347,40 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Phones: 44px touch targets and 16px fields (iOS zooms the page on focus below 16px).
+   Unlayered on purpose, so it wins over the MUI and utility layers. */
+@media (max-width: 767px) {
+  .MuiButton-root,
+  .MuiIconButton-root:not(.MuiSwitch-switchBase),
+  .MuiToggleButton-root,
+  .MuiTab-root,
+  .MuiMenuItem-root {
+    min-height: 44px;
+  }
+  .MuiIconButton-root:not(.MuiSwitch-switchBase),
+  .MuiToggleButton-root,
+  [data-slot="button"] {
+    min-width: 44px;
+  }
+  .MuiInputBase-root:not(.MuiTablePagination-select) {
+    min-height: 44px;
+  }
+  /* Hand-styled triggers (row actions, popovers) and the rows-per-page picker. */
+  [data-slot="dropdown-menu-trigger"],
+  [data-slot="popover-trigger"] {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .MuiTablePagination-input {
+    min-height: 44px;
+    align-items: center;
+  }
+  .MuiInputBase-root,
+  .MuiInputBase-input,
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
+  select,
+  textarea:not(.monaco-editor textarea) {
+    font-size: 16px;
+  }
+}

@@ -204,8 +204,11 @@ export function ProjectWorkspace({
           <div className="min-w-0 space-y-1.5">
             <div className="flex items-center gap-2">
               <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: project.color }} />
-              <span className="font-mono text-sm text-muted-foreground">{project.code}</span>
-              <h1 className="truncate text-xl md:text-2xl font-bold tracking-tight">{project.name}</h1>
+              <span className="shrink-0 whitespace-nowrap font-mono text-sm text-muted-foreground">{project.code}</span>
+              {/* Phones wrap the whole name; wider screens keep one line, with it in the tooltip. */}
+              <h1 className="min-w-0 break-words text-xl font-bold tracking-tight md:truncate md:text-2xl" title={project.name}>
+                {project.name}
+              </h1>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {can.updateProject ? (
