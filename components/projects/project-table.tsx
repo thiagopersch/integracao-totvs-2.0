@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { OptionSelect, toOptions } from "@/components/projects/option-select"
 import type { ProjectPickerOptions } from "@/components/projects/project-settings-form"
-import { PriorityBadge, ProgressCell, ProjectHealthBadge, ProjectStatusBadge } from "@/components/projects/project-badges"
+import { PriorityBadge, ProgressCell, ProjectHealthBadge, ProjectNotices, ProjectStatusBadge } from "@/components/projects/project-badges"
 import { CustomFieldValueView } from "@/components/projects/custom-fields/custom-field-value"
 import { bulkDeleteProjects, deleteProject, setProjectLifecycleStatus } from "@/actions/projects"
 import { useCrudTable } from "@/hooks/use-crud-table"
@@ -171,10 +171,21 @@ export function ProjectTable({ data, meta, options, defs }: ProjectTableProps) {
       {
         accessorKey: "plannedEndDate",
         header: "Término previsto",
+        meta: { minWidth: 200 },
         cell: ({ row }) => {
           const date = row.original.plannedEndDate
-          if (!date) return <span className="text-muted-foreground">-</span>
-          return <DateCell date={date} timeZone="UTC">{formatDateOnly(date)}</DateCell>
+          return (
+            <div>
+              {date ? (
+                <span className={row.original.isOverdue ? "font-medium text-destructive" : undefined}>
+                  <DateCell date={date} timeZone="UTC">{formatDateOnly(date)}</DateCell>
+                </span>
+              ) : (
+                <span className="text-muted-foreground">-</span>
+              )}
+              <ProjectNotices project={row.original} />
+            </div>
+          )
         },
       },
       {

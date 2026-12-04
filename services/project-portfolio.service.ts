@@ -37,6 +37,12 @@ export const projectPortfolioService = {
     const { data: projects } = await projectService.list({ page: 1, pageSize: 2000 }, ctx, []);
     const active = projects.filter((p) => (ACTIVE_STATUSES as readonly string[]).includes(p.status));
 
+    // Project deadlines count on their own: a late project may have no late task.
+    const dueProjects = active
+      .filter((p) => p.plannedEndDate && p.plannedEndDate <= soon)
+      .sort((a, b) => time(a.plannedEndDate) - time(b.plannedEndDate))
+      .map((p) => ({ id: p.id, code: p.code, name: p.name, color: p.color, status: p.status, progress: p.progress, plannedEndDate: p.plannedEndDate!, overdue: p.isOverdue }));
+
     const tasks = await prisma.projectTask.findMany({
       where: {
         projectId: { in: active.map((p) => p.id) },
@@ -83,6 +89,7 @@ export const projectPortfolioService = {
         priority: p.priority,
         progress: p.progress,
         plannedEndDate: p.plannedEndDate,
+        isOverdue: p.isOverdue,
         openCount: p.openCount,
         overdueCount: p.overdueCount,
         taskCount: p.taskCount,
@@ -106,6 +113,7 @@ export const projectPortfolioService = {
         atRiskProjects: active.filter((p) => p.health === "RED" || p.health === "YELLOW").length,
         openTasks: tasks.length,
         blockedTasks: tasks.filter((t) => t.status === "BLOCKED").length,
+        overdueProjects: active.filter((p) => p.isOverdue).length,
         overdueTasks: tasks.filter(isOverdue).length,
         dueSoonTasks: tasks.filter(isDueSoon).length,
         myOpenTasks: mine.length,
@@ -114,6 +122,7 @@ export const projectPortfolioService = {
         budgetHours: active.reduce((sum, p) => sum + (p.budgetHours ?? 0), 0),
       },
       attentionProjects,
+      dueProjects,
       myTasks: [...mine].sort(byUrgency).slice(0, 10),
       // Overdue first (oldest first), then the next 7 days, most urgent priority first on ties.
       dueTasks: tasks

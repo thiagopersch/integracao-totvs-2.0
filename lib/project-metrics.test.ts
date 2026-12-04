@@ -6,8 +6,7 @@ import {
   computeProjectProgress,
   expectedProgress,
   type HealthInput,
-  type MetricTask,
-} from "@/lib/project-metrics";
+  type MetricTask, isProjectOverdue, projectNotices } from "@/lib/project-metrics";
 
 const d = (s: string) => new Date(`${s}T00:00:00.000Z`);
 
@@ -138,3 +137,17 @@ describe("buildWorkload", () => {
     ]);
   });
 });
+
+describe("isProjectOverdue / projectNotices", () => {
+  const today = new Date("2026-12-03T00:00:00Z")
+  it("flags a past end date unless the project is closed", () => {
+    expect(isProjectOverdue({ status: "PLANNING", plannedEndDate: "2026-12-01" }, today)).toBe(true)
+    expect(isProjectOverdue({ status: "IN_PROGRESS", plannedEndDate: "2026-12-03" }, today)).toBe(false)
+    expect(isProjectOverdue({ status: "COMPLETED", plannedEndDate: "2026-10-19" }, today)).toBe(false)
+  })
+  it("points out planning with work done and 100% with open items", () => {
+    expect(projectNotices({ status: "PLANNING", progress: 73.6, openCount: 24 })).toEqual(["Em Planejamento com 73% concluído — revise o status"])
+    expect(projectNotices({ status: "IN_PROGRESS", progress: 100, openCount: 1 })).toEqual(["1 item(ns) aberto(s) fora do percentual (marcos não contam)"])
+    expect(projectNotices({ status: "IN_PROGRESS", progress: 50, openCount: 3 })).toEqual([])
+  })
+})

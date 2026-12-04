@@ -11,7 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { PendingRegion } from "@/components/shared/pending-region"
 import { ColorBadge } from "@/components/shared/color-badge"
 import { WithTooltip } from "@/components/shared/with-tooltip"
-import { PriorityBadge, ProgressCell, ProjectHealthBadge, ProjectStatusBadge } from "@/components/projects/project-badges"
+import { PriorityBadge, ProgressCell, ProjectHealthBadge, ProjectNotices, ProjectStatusBadge } from "@/components/projects/project-badges"
 import type { ProjectPickerOptions } from "@/components/projects/project-settings-form"
 import { WorkspaceFilters } from "@/components/projects/workspace/workspace-filters"
 import { kanbanStages } from "@/components/projects/workspace/kanban-stages"
@@ -229,6 +229,7 @@ export function ProjectWorkspace({
               {project.client && <ColorBadge label={project.client.name} color={project.client.color} solid />}
               {project.manager && <span className="text-sm text-muted-foreground">Gerente: {project.manager.name}</span>}
             </div>
+            <ProjectNotices project={project} />
           </div>
           <div className="flex flex-col gap-2 lg:items-end">
             <div className="w-full md:w-64">

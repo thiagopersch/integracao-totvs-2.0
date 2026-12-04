@@ -4,7 +4,7 @@ import { BaseRepository } from "@/repositories/base.repository";
 import { findBlockingReferences, formatBlockingReferences } from "@/lib/entity-relations";
 import { assertClientAllowed } from "@/lib/client-access";
 import { getTodayDateOnly } from "@/lib/export-period";
-import { computeHealth, computeProjectProgress, type HealthResult } from "@/lib/project-metrics";
+import { computeHealth, computeProjectProgress, type HealthResult, isProjectOverdue } from "@/lib/project-metrics";
 import {
   CLOSED_TASK_STATUSES,
   DEFAULT_STAGES,
@@ -168,6 +168,7 @@ function decorate(project: ProjectWithRelations, stats: ProjectTaskStats, today:
     budgetHours: project.budgetHours,
     budgetAmount: project.budgetAmount,
     progress: project.progress,
+    isOverdue: isProjectOverdue(project, today),
     settings: parseProjectSettings(project.settings),
     customFields: parseCustomFieldValues(project.customFields),
     client: project.client,

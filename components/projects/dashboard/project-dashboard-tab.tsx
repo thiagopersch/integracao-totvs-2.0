@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge"
 import { ColorBadge } from "@/components/shared/color-badge"
 import { ChartCard } from "@/components/shared/charts/chart-card"
 import type { ChartKind, ChartSeries } from "@/components/shared/charts/chart-types"
-import { ProgressCell, ProjectHealthBadge, StageBadge } from "@/components/projects/project-badges"
+import { ProgressCell, ProjectHealthBadge, ProjectNotices, StageBadge } from "@/components/projects/project-badges"
 import { DueDateLabel, PriorityDot, UserAvatar } from "@/components/projects/workspace/task-card-bits"
 import { formatHours, taskKey } from "@/lib/projects"
 import { formatDateOnly, formatNumber } from "@/utils/format"
@@ -80,9 +80,9 @@ export function ProjectKpiCards({ data }: { data: ProjectPortfolio }) {
       <KpiCard
         title="Tarefas Atrasadas"
         value={kpis.overdueTasks}
-        hint={`${kpis.dueSoonTasks} vencem nos próximos 7 dias`}
+        hint={`${kpis.dueSoonTasks} vencem em 7 dias · ${kpis.overdueProjects} projeto(s) com prazo vencido`}
         icon={AlertTriangle}
-        tone={kpis.overdueTasks > 0 ? "danger" : undefined}
+        tone={kpis.overdueTasks > 0 || kpis.overdueProjects > 0 ? "danger" : undefined}
       />
       <KpiCard
         title="Minhas Tarefas"
@@ -120,14 +120,34 @@ function TaskRow({ task, today, showAssignee }: { task: PortfolioTask; today: st
   )
 }
 
+function ProjectDueRow({ project }: { project: ProjectPortfolio["dueProjects"][number] }) {
+  return (
+    <Link href={`${PROJECTS_HREF}/${project.id}`} className="flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-muted/60">
+      <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: project.color }} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-medium">
+          {project.code} - {project.name}
+        </p>
+        <p className="text-xs text-muted-foreground">Prazo do projeto</p>
+      </div>
+      <span className={cn("shrink-0 text-xs tabular-nums", project.overdue ? "font-medium text-destructive" : "text-muted-foreground")}>
+        {project.overdue ? "Vencido em " : "Vence em "}
+        {formatDateOnly(project.plannedEndDate)}
+      </span>
+    </Link>
+  )
+}
+
 function TaskListCard({
   title,
   icon: Icon,
   tasks,
+  projects = [],
   today,
   empty,
   showAssignee,
 }: {
+  projects?: ProjectPortfolio["dueProjects"]
   title: string
   icon: React.ComponentType<{ className?: string }>
   tasks: PortfolioTask[]
@@ -140,15 +160,18 @@ function TaskListCard({
       <CardHeader className="flex flex-row items-center justify-between pb-2">
         <CardTitle className="text-sm font-medium">{title}</CardTitle>
         <div className="flex items-center gap-2">
-          {tasks.length > 0 && <Badge variant="outline">{tasks.length}</Badge>}
+          {tasks.length + projects.length > 0 && <Badge variant="outline">{tasks.length + projects.length}</Badge>}
           <Icon className="h-4 w-4 text-muted-foreground" />
         </div>
       </CardHeader>
       <CardContent className="px-4">
-        {tasks.length === 0 ? (
+        {tasks.length === 0 && projects.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">{empty}</p>
         ) : (
           <div className="divide-y">
+            {projects.map((project) => (
+              <ProjectDueRow key={project.id} project={project} />
+            ))}
             {tasks.map((task) => (
               <TaskRow key={task.id} task={task} today={today} showAssignee={showAssignee} />
             ))}
@@ -218,6 +241,7 @@ export function ProjectDashboardTab({ data, today }: { data: ProjectPortfolio; t
                     )}
                     {p.manager && <span className="ml-auto truncate">{p.manager.name}</span>}
                   </div>
+                  <ProjectNotices project={p} />
                 </Link>
               ))}
             </div>
@@ -234,8 +258,9 @@ export function ProjectDashboardTab({ data, today }: { data: ProjectPortfolio; t
           empty="Nenhuma tarefa aberta atribuída a você"
         />
         <TaskListCard
-          title="Prazos: atrasadas e próximos 7 dias"
+          title="Prazos: atrasados e próximos 7 dias"
           icon={CalendarClock}
+          projects={data.dueProjects}
           tasks={data.dueTasks}
           today={today}
           empty="Nenhum prazo vencido ou próximo"
@@ -279,6 +304,10 @@ export function ProjectDashboardTab({ data, today }: { data: ProjectPortfolio; t
         />
       </div>
 
+      <p className="text-xs text-muted-foreground">
+        Horas por projeto somam só as demandas vinculadas a um projeto ativo, de todo o período. Demandas lançadas no contrato sem projeto não entram.
+      </p>
+
       <div className="grid gap-4 lg:grid-cols-2">
         <ChartCard
           title="Tarefas Abertas por Responsável"
@@ -292,7 +321,7 @@ export function ProjectDashboardTab({ data, today }: { data: ProjectPortfolio; t
           height={300}
         />
         <ChartCard
-          title={`Horas por Projeto — ${formatHours(kpis.loggedHours)} apontadas${kpis.budgetHours ? ` de ${formatHours(kpis.budgetHours)}` : ""}`}
+          title={`Horas por Projeto — ${formatHours(kpis.loggedHours)} em demandas vinculadas${kpis.budgetHours ? ` de ${formatHours(kpis.budgetHours)} orçadas` : ""}`}
           data={charts.hoursByProject}
           nameKey="name"
           series={HOURS_SERIES}

@@ -49,6 +49,27 @@ export function effectiveTaskProgress(task: Pick<MetricTask, "status" | "progres
   return Math.max(0, Math.min(100, task.progress || 0));
 }
 
+/** A project whose planned end passed without being completed or cancelled — whatever its tasks say. */
+export function isProjectOverdue(project: { status: ProjectStatus; plannedEndDate?: DateLike }, today: Date): boolean {
+  const end = toDate(project.plannedEndDate);
+  return !!end && project.status !== "COMPLETED" && project.status !== "CANCELLED" && end.getTime() < today.getTime();
+}
+
+/**
+ * Things worth checking on a project, shown next to it. They only point things out: nothing is
+ * changed automatically.
+ */
+export function projectNotices(project: { status: ProjectStatus; progress: number; openCount: number }): string[] {
+  const notices: string[] = [];
+  if (project.status === "PLANNING" && project.progress > 0) {
+    notices.push(`Em Planejamento com ${Math.floor(project.progress)}% concluído — revise o status`);
+  }
+  if (project.progress >= 100 && project.openCount > 0) {
+    notices.push(`${project.openCount} item(ns) aberto(s) fora do percentual (marcos não contam)`);
+  }
+  return notices;
+}
+
 export function isOverdue(task: Pick<MetricTask, "status" | "dueDate">, today: Date): boolean {
   const due = toDate(task.dueDate);
   return !!due && !isClosedStatus(task.status) && due.getTime() < today.getTime();
