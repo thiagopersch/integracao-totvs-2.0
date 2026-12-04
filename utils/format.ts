@@ -16,7 +16,8 @@ export function formatDuration(ms: number): string {
 
 /** `link/wsName` as shown on screen — TBC links are often saved with a trailing slash. */
 export function soapPath(link: string | null | undefined, service: string | null | undefined): string {
-  return `${(link ?? "").replace(/\/+$/, "")}/${service ?? ""}`;
+  // No separator when one side is missing: "Dataserver", not "Dataserver/".
+  return [(link ?? "").replace(/\/+$/, ""), service ?? ""].filter(Boolean).join("/");
 }
 
 export function formatPercent(value: number): string {
