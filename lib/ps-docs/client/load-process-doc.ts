@@ -13,21 +13,20 @@ export type LoadProcessDocResult =
  *  "Comparar processos". */
 export async function loadProcessDoc(input: {
   credentials: PsCredentials
+  idPortal: string
   idPs: string
   crmDomain?: string
   /** Fallback title when the API doesn't return one. */
   fallbackTitle?: string
-  /** Fallback portal id when the API doesn't return one. */
-  fallbackIdPortal?: string
   onStart?: (doc: DocumentacaoPS, totalStages: number) => void
   onStage?: (doc: DocumentacaoPS, done: number, total: number) => void
   /** Aborted when the user leaves the page: no further call uses their credentials. */
   signal?: AbortSignal
 }): Promise<LoadProcessDocResult> {
-  const { credentials, idPs } = input
+  const { credentials, idPortal, idPs } = input
   const left = { success: false as const, error: LEFT_PAGE_MESSAGE }
   if (input.signal?.aborted) return left
-  const listRes = await listSelectiveProcessStages({ credentials, idPs, crmDomain: input.crmDomain?.trim() || undefined })
+  const listRes = await listSelectiveProcessStages({ credentials, idPortal, idPs, crmDomain: input.crmDomain?.trim() || undefined })
   if (!listRes.success || !listRes.stages || !listRes.fieldCatalogEntries)
     return { success: false, error: listRes.error || "Erro ao consultar o processo seletivo" }
 
@@ -35,7 +34,7 @@ export async function loadProcessDoc(input: {
     tituloPortal: listRes.tituloPortal ?? input.fallbackTitle ?? `Processo Seletivo ${idPs}`,
     idPs: listRes.idPs ?? idPs,
     identifier: listRes.identifier,
-    idPortal: listRes.idPortal ?? input.fallbackIdPortal,
+    idPortal: listRes.idPortal ?? idPortal,
     etapas: [],
   }
   const total = listRes.stages.length
@@ -47,6 +46,7 @@ export async function loadProcessDoc(input: {
     if (input.signal?.aborted) return left
     const stageRes = await fetchStageDocumentation({
       credentials,
+      idPortal,
       idPs,
       stage: stage.ref,
       fieldCatalogEntries: listRes.fieldCatalogEntries,

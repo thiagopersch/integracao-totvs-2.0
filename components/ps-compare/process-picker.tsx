@@ -2,6 +2,7 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { PortalSelect, type Portal } from "@/components/ps-docs/portal-select"
+import { processLabel } from "@/components/ps-docs/process-select"
 import { Combobox } from "@/components/ui/combobox"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress"
@@ -52,7 +53,7 @@ export function ProcessPicker(props: ProcessPickerProps) {
             <Skeleton className="h-10 w-full" />
           ) : (
             <Combobox
-              items={(processes ?? []).map((p) => ({ value: p.id, label: `${p.name} (${p.id})` }))}
+              items={(processes ?? []).map((p) => ({ value: p.id, label: processLabel(p) }))}
               value={props.psId}
               onValueChange={props.onPsChange}
               placeholder={!props.portalId ? "Selecione o portal primeiro" : processes?.length === 0 ? "Nenhum processo ativo" : "Selecione o processo seletivo"}

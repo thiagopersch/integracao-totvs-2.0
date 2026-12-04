@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { missingCookieNames } from "@/lib/ps-docs/credential";
 import { NO_PORTAL_SESSION_MESSAGE } from "@/lib/rubeus-account/messages";
+import { PORTAL_REQUIRED_MESSAGE, PROCESS_REQUIRED_MESSAGE } from "@/lib/ps-docs/portal-process";
 
 const required = (label: string) => z.string().trim().min(1, `${label} é obrigatório`);
-const integerId = (label: string) => required(label).regex(/^\d+$/, "Informe apenas números inteiros");
+const integerId = (requiredMessage: string, label: string) =>
+  z.string({ error: requiredMessage }).trim().min(1, requiredMessage).regex(/^\d+$/, `${label}: informe apenas números inteiros`);
 const urlLink = z
   .string()
   .trim()
@@ -29,18 +31,18 @@ const credentials = {
 export const psDocsProcessoSchema = z.object({
   docMode: z.literal("processo"),
   ...credentials,
-  idPs: integerId("ID do Processo Seletivo no I&M"),
+  idPs: integerId(PROCESS_REQUIRED_MESSAGE, "Processo seletivo"),
   crmDomain: urlLink,
-  idPortal: z.string(),
+  idPortal: integerId(PORTAL_REQUIRED_MESSAGE, "Portal"),
   localId: z.string(),
 });
 
 export const psDocsPortalSchema = z.object({
   docMode: z.literal("portal"),
   ...credentials,
-  idPortal: integerId("ID do portal no I&M"),
+  idPortal: integerId(PORTAL_REQUIRED_MESSAGE, "Portal"),
   crmDomain: urlLink,
-  localId: integerId("Local ID"),
+  localId: integerId("Local ID é obrigatório", "Local ID"),
   idPs: z.string(),
 });
 

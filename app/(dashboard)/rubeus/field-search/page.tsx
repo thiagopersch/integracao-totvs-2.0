@@ -52,6 +52,8 @@ import { psDocsSchema, type PsDocsFormInput } from "@/schemas/ps-docs.schema"
 import type { PortalOverviewSpec } from "@/lib/ps-docs/types"
 import { PortalSelect, useFormPortals } from "@/components/ps-docs/portal-select"
 import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
+import { MissingFieldsHint, PortalProcessFields } from "@/components/ps-docs/portal-process-fields"
+import { missingFieldsMessage } from "@/lib/ps-docs/portal-process"
 import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
 import { useFormCookie } from "@/components/rubeus-session/use-form-cookie"
 import { useDestroyOnLeave } from "@/hooks/use-destroy-on-leave"
@@ -82,7 +84,7 @@ interface LoadedScope {
 type DetailState = { status: "loading" } | { status: "done"; detail: ComponentDetail } | { status: "error"; error: string }
 
 function scopeKey(d: PsDocsFormInput): string {
-  const target = d.docMode === "processo" ? d.idPs : d.docMode === "portal" ? `${d.idPortal}:${d.localId}` : "*"
+  const target = d.docMode === "processo" ? `${d.idPortal}:${d.idPs}` : d.docMode === "portal" ? `${d.idPortal}:${d.localId}` : "*"
   const { clientId, branch, session } = parseCookieString(d.cookie)
   return [d.docMode, clientId, branch, session, target].join("|")
 }
@@ -120,6 +122,8 @@ function PsFieldSearchPage() {
   const docMode = useWatch({ control, name: "docMode" }) as DocMode
   const idPsValue = useWatch({ control, name: "idPs" })
   const idPortalValue = useWatch({ control, name: "idPortal" })
+  const crmDomainValue = useWatch({ control, name: "crmDomain" })
+  const selectProcess = (id: string) => setValue("idPs", id, { shouldValidate: true, shouldDirty: true })
 
   const [searchKind, setSearchKind] = useState<SearchKind>("elementos")
   const audit = useTotvsFieldAudit()
@@ -536,6 +540,14 @@ function PsFieldSearchPage() {
   const activePhase = isAudit ? audit.phase : phase
   const canSubmit = isValid && (isAudit || termo.trim().length > 0) && !busy
   const hasLoadedScope = !!loadedScope
+  const scoped = !isAudit && docMode !== "ambiente"
+  const missing = missingFieldsMessage([
+    ["sessão Rubeus", !!cookie.trim()],
+    ...(scoped ? ([["Portal", !!idPortalValue]] as [string, boolean][]) : []),
+    ...(scoped && docMode === "processo" ? ([["Processo seletivo", !!idPsValue]] as [string, boolean][]) : []),
+    ...(scoped ? ([["Link do CRM", !!crmDomainValue?.trim()]] as [string, boolean][]) : []),
+    ...(isAudit ? [] : ([["nome do campo ou componente", !!termo.trim()]] as [string, boolean][])),
+  ])
 
   return (
     <div className="p-4 md:p-6 space-y-4">
@@ -579,6 +591,7 @@ function PsFieldSearchPage() {
               onClientSwitch={() => {
                 forgetSession()
                 portalPicker.forgetClient()
+                selectProcess("")
               }}
               onLinkCrm={(link) => setValue("crmDomain", link, { shouldValidate: true })}
               disabled={loading || audit.loading}
@@ -634,14 +647,19 @@ function PsFieldSearchPage() {
             )}
 
             {isAudit || docMode === "ambiente" ? null : docMode === "processo" ? (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <PortalProcessFields
+                  picker={portalPicker}
+                  idPortal={idPortalValue}
+                  idPs={idPsValue}
+                  onPortalChange={portalPicker.select}
+                  onProcessChange={selectProcess}
+                  portalError={errors.idPortal?.message}
+                  processError={errors.idPs?.message}
+                  disabled={loading}
+                />
                 <Field>
-                  <FieldLabel htmlFor="idPs">ID do Processo Seletivo no I&M</FieldLabel>
-                  <Input id="idPs" inputMode="numeric" {...register("idPs")} placeholder="Ex: 5537" aria-invalid={!!errors.idPs} />
-                  <FieldError errors={[errors.idPs]} />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="crmDomain">Link do CRM</FieldLabel>
+                  <FieldLabel htmlFor="crmDomain">Link do CRM *</FieldLabel>
                   <Input id="crmDomain" {...register("crmDomain")} placeholder="Ex: https://crmtoledo.apprubeus.com.br/" aria-invalid={!!errors.crmDomain} />
                   <FieldError errors={[errors.crmDomain]} />
                 </Field>
@@ -649,7 +667,7 @@ function PsFieldSearchPage() {
             ) : (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <Field>
-                  <FieldLabel htmlFor="idPortal">Portal no I&M</FieldLabel>
+                  <FieldLabel htmlFor="idPortal">Portal *</FieldLabel>
                   <PortalSelect
                     id="idPortal"
                     portals={portalPicker.portals}
@@ -662,7 +680,7 @@ function PsFieldSearchPage() {
                   <FieldError errors={[errors.idPortal]} />
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="crmDomainPortal">Link do CRM</FieldLabel>
+                  <FieldLabel htmlFor="crmDomainPortal">Link do CRM *</FieldLabel>
                   <Input id="crmDomainPortal" {...register("crmDomain")} placeholder="Ex: https://crmtoledo.apprubeus.com.br/" aria-invalid={!!errors.crmDomain} />
                   <FieldError errors={[errors.crmDomain]} />
                 </Field>
@@ -718,6 +736,7 @@ function PsFieldSearchPage() {
                   </Button>
                 )}
               </div>
+              {!busy && <MissingFieldsHint message={missing} />}
               {busy && activePhase && (
                 <div className="w-full max-w-xs space-y-1">
                   {activePhase.total > 0 && <Progress value={(activePhase.done / activePhase.total) * 100} />}

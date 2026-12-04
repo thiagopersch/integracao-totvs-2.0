@@ -37,6 +37,9 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "@/lib/toast"
 import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
+import { MissingFieldsHint, PortalProcessFields } from "@/components/ps-docs/portal-process-fields"
+import { usePortals } from "@/components/ps-docs/portal-select"
+import { missingFieldsMessage, portalProcessError } from "@/lib/ps-docs/portal-process"
 import { useLeaveSignal } from "@/hooks/use-destroy-on-leave"
 import { LEFT_PAGE_MESSAGE, NO_PORTAL_SESSION_MESSAGE } from "@/lib/rubeus-account/messages"
 import { useRubeusHistory } from "@/components/rubeus-history/use-rubeus-history"
@@ -100,6 +103,7 @@ function StatusIcon({ status }: { status: CheckStatus }) {
 function PsFichaTestPage() {
   const [cookie, setCookie] = useState("")
   const credentials = useMemo(() => parseCookieString(cookie), [cookie])
+  const [idPortal, setIdPortal] = useState("")
   const [idPs, setIdPs] = useState("")
   const [pageUrl, setPageUrl] = useState("")
   const [crmDomain, setCrmDomain] = useState("")
@@ -122,8 +126,23 @@ function PsFichaTestPage() {
 
   // Cliente (obrigatório) + histórico: o resultado de cada execução (testes e automação) fica salvo
   // no cliente; `?history=<id>` reabre as checagens.
-  type FormTestsParams = { idPs: string; pageUrl: string; crmDomain: string; kind: "tests" | "automation" }
+  const portalPicker = usePortals({
+    cookie,
+    onLoaded: (list) => {
+      if (list.length === 1) setIdPortal((current) => current || String(list[0].id))
+    },
+  })
+
+  /** Another client: its portal and process don't apply to this one. */
+  function forgetClient() {
+    portalPicker.forget()
+    setIdPortal("")
+    setIdPs("")
+  }
+
+  type FormTestsParams = { idPortal?: string; idPs: string; pageUrl: string; crmDomain: string; kind: "tests" | "automation" }
   const history = useRubeusHistory<FormTestsParams, { checks: CheckItem[]; automationChecks: AutomationCheckItem[] }>("FORM_TESTS", ({ params, result }) => {
+    setIdPortal(params.idPortal ?? "")
     setIdPs(params.idPs ?? "")
     setPageUrl(params.pageUrl ?? "")
     setCrmDomain(params.crmDomain ?? "")
@@ -140,10 +159,10 @@ function PsFichaTestPage() {
     const failed = list.filter((c) => c.status === "failed").length
     void history.save(
       `${kind === "tests" ? "Testes" : "Automação"} — PS ${idPs.trim()} (${failed ? `${failed} falha(s)` : "sem falhas"})`,
-      { idPs: idPs.trim(), pageUrl: pageUrl.trim(), crmDomain: crmDomain.trim(), kind },
+      { idPortal, idPs: idPs.trim(), pageUrl: pageUrl.trim(), crmDomain: crmDomain.trim(), kind },
       { checks: kind === "tests" ? checks : [], automationChecks: kind === "automation" ? automationChecks : [] }
     )
-  }, [running, automationRunning, checks, automationChecks, history, idPs, pageUrl, crmDomain])
+  }, [running, automationRunning, checks, automationChecks, history, idPortal, idPs, pageUrl, crmDomain])
 
   function updateCheck(id: string, patch: Partial<CheckItem>) {
     setChecks((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)))
@@ -165,8 +184,9 @@ function PsFichaTestPage() {
 
   async function handleRunTests(e: React.FormEvent) {
     e.preventDefault()
-    if (!hasRequiredCredentials(credentials) || !idPs.trim()) {
-      toast.error(!hasRequiredCredentials(credentials) ? NO_PORTAL_SESSION_MESSAGE : "Informe o ID do Processo Seletivo")
+    const pairError = portalProcessError(idPortal, idPs)
+    if (!hasRequiredCredentials(credentials) || pairError) {
+      toast.error(!hasRequiredCredentials(credentials) ? NO_PORTAL_SESSION_MESSAGE : pairError!)
       return
     }
     if (!history.requireClient()) return
@@ -201,7 +221,7 @@ function PsFichaTestPage() {
 
       updateCheck("discovery", { status: "running" })
       const discoveryStart = Date.now()
-      const listRes = await listSelectiveProcessStages({ credentials, idPs, crmDomain: crmDomain.trim() || undefined })
+      const listRes = await listSelectiveProcessStages({ credentials, idPortal, idPs, crmDomain: crmDomain.trim() || undefined })
       const discoveryDuration = Date.now() - discoveryStart
       if (!listRes.success || !listRes.stages || !listRes.fieldCatalogEntries) {
         updateCheck("discovery", {
@@ -240,6 +260,7 @@ function PsFichaTestPage() {
         const stageStart = Date.now()
         const stageRes = await fetchStageDocumentation({
           credentials,
+          idPortal,
           idPs,
           stage: stage.ref,
           fieldCatalogEntries: listRes.fieldCatalogEntries,
@@ -355,12 +376,8 @@ function PsFichaTestPage() {
   /** Consulta a estrutura, monta o plano de testes completo (mostrado na tela ANTES de qualquer
    *  preenchimento real, por explícita instrução), abre o navegador e começa a executar. */
   async function handleStartAutomation() {
-    if (!hasRequiredCredentials(credentials) || !idPs.trim() || !pageUrl.trim()) {
-      toast.error(
-        !hasRequiredCredentials(credentials)
-          ? NO_PORTAL_SESSION_MESSAGE
-          : "Informe o ID do Processo Seletivo e o Link da página para rodar a automação"
-      )
+    if (!hasRequiredCredentials(credentials) || automationMissing) {
+      toast.error(!hasRequiredCredentials(credentials) ? NO_PORTAL_SESSION_MESSAGE : automationMissing!)
       return
     }
     if (!history.requireClient()) return
@@ -390,6 +407,7 @@ function PsFichaTestPage() {
     try {
       const startRes = await startFichaAutomationRun({
         credentials,
+        idPortal,
         idPs,
         pageUrl: pageUrl.trim(),
         crmDomain: crmDomain.trim() || undefined,
@@ -458,6 +476,14 @@ function PsFichaTestPage() {
     }
   }
 
+  const requiredFields: [string, boolean][] = [
+    ["sessão Rubeus", hasRequiredCredentials(credentials)],
+    ["Portal", !!idPortal],
+    ["Processo seletivo", !!idPs],
+  ]
+  const testsMissing = missingFieldsMessage(requiredFields)
+  const automationMissing = missingFieldsMessage([...requiredFields, ["Link da página", !!pageUrl.trim()]])
+
   const successCount = checks.filter((c) => c.status === "success").length
   const failedCount = checks.filter((c) => c.status === "failed").length
   const pendingCount = checks.filter((c) => c.status === "pending").length
@@ -515,15 +541,20 @@ function PsFichaTestPage() {
               history={history}
               cookie={cookie}
               onCookieChange={setCookie}
+              onClientSwitch={forgetClient}
               onLinkCrm={setCrmDomain}
               disabled={running || automationRunning}
             />
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Field>
-                <FieldLabel htmlFor="idPs">ID do Processo Seletivo</FieldLabel>
-                <Input id="idPs" value={idPs} onChange={(e) => setIdPs(e.target.value)} placeholder="Ex: 5537" />
-              </Field>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <PortalProcessFields
+                picker={portalPicker}
+                idPortal={idPortal}
+                idPs={idPs}
+                onPortalChange={setIdPortal}
+                onProcessChange={setIdPs}
+                disabled={running || automationRunning}
+              />
               <Field>
                 <FieldLabel htmlFor="crmDomain">Link do CRM (opcional)</FieldLabel>
                 <Input
@@ -545,11 +576,12 @@ function PsFichaTestPage() {
               />
             </Field>
 
-            <div className="flex justify-center">
-              <Button type="submit" disabled={running}>
+            <div className="flex flex-col items-center gap-2">
+              <Button type="submit" disabled={running || !!testsMissing}>
                 {running && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
                 Executar testes de estrutura
               </Button>
+              <MissingFieldsHint message={testsMissing} />
             </div>
           </form>
         </CardContent>
@@ -670,7 +702,7 @@ function PsFichaTestPage() {
 
           <div className="flex justify-center gap-2 flex-wrap">
             {!automationPaused && (
-              <Button onClick={handleStartAutomation} disabled={automationRunning}>
+              <Button onClick={handleStartAutomation} disabled={automationRunning || !!automationMissing}>
                 {automationRunning && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
                 Executar preenchimento automático
               </Button>

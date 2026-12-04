@@ -6,6 +6,8 @@ import { LogicTrailResult } from "@/components/ps-docs/logic-trail-result"
 import { PortalProcessesCard, portalRunSettled, settledProcessDocs } from "@/components/ps-docs/portal-processes-card"
 import { PortalSelect, useFormPortals } from "@/components/ps-docs/portal-select"
 import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
+import { MissingFieldsHint, PortalProcessFields } from "@/components/ps-docs/portal-process-fields"
+import { missingFieldsMessage } from "@/lib/ps-docs/portal-process"
 import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
 import { useFormCookie } from "@/components/rubeus-session/use-form-cookie"
 import { useRubeusHistory } from "@/components/rubeus-history/use-rubeus-history"
@@ -68,6 +70,8 @@ function PsLogicDocsPage() {
   const docMode = useWatch({ control, name: "docMode" }) as DocMode
   const idPsValue = useWatch({ control, name: "idPs" })
   const idPortalValue = useWatch({ control, name: "idPortal" })
+  const crmDomainValue = useWatch({ control, name: "crmDomain" })
+  const selectProcess = (id: string) => setValue("idPs", id, { shouldValidate: true, shouldDirty: true })
   const [style, setStyle] = useState<StyleConfig>(DEFAULT_STYLE)
   const [escopoPortal, setEscopoPortal] = useState<EscopoPortal>("tudo")
   const [formOpen, setFormOpen] = useState(true)
@@ -166,7 +170,7 @@ function PsLogicDocsPage() {
     setProgress(null)
 
     try {
-      const listRes = await listSelectiveProcessStages({ credentials, idPs, crmDomain: crmDomain.trim() || undefined })
+      const listRes = await listSelectiveProcessStages({ credentials, idPortal: data.idPortal, idPs, crmDomain: crmDomain.trim() || undefined })
       if (!listRes.success || !listRes.stages || !listRes.fieldCatalogEntries) {
         setError(listRes.error || "Erro ao consultar o processo seletivo")
         toast.error(listRes.error || "Erro ao consultar o processo seletivo")
@@ -189,6 +193,7 @@ function PsLogicDocsPage() {
         }
         const stageRes = await fetchStageDocumentation({
           credentials,
+          idPortal: data.idPortal,
           idPs,
           stage: stage.ref,
           fieldCatalogEntries: listRes.fieldCatalogEntries,
@@ -224,12 +229,13 @@ function PsLogicDocsPage() {
   /** Gera as trilhas de UM processo seletivo do portal — chamada em paralelo para todos os
    *  processos ativos, cada uma atualizando só a própria entrada de `processDocs` conforme
    *  progride, para que o usuário não precise esperar todas terminarem para ver as primeiras. */
-  async function generateOneProcessDoc(ref: PortalProcessRef, credentials: PsCredentials, crmDomain: string, signal: AbortSignal) {
+  async function generateOneProcessDoc(ref: PortalProcessRef, credentials: PsCredentials, idPortal: string, crmDomain: string, signal: AbortSignal) {
     if (signal.aborted) return void updateProcessDoc(ref.id, { status: "error", error: LEFT_PAGE_MESSAGE })
     updateProcessDoc(ref.id, { status: "loading" })
     try {
       const listRes = await listSelectiveProcessStages({
         credentials,
+        idPortal,
         idPs: ref.id,
         crmDomain: crmDomain.trim() || undefined,
       })
@@ -250,6 +256,7 @@ function PsLogicDocsPage() {
         if (signal.aborted) return void updateProcessDoc(ref.id, { status: "error", error: LEFT_PAGE_MESSAGE })
         const stageRes = await fetchStageDocumentation({
           credentials,
+          idPortal,
           idPs: ref.id,
           stage: stage.ref,
           fieldCatalogEntries: listRes.fieldCatalogEntries,
@@ -331,11 +338,18 @@ function PsLogicDocsPage() {
       setFormOpen(false)
       toast.success(`Gerando as trilhas de lógica de ${initial.length} processo(s) seletivo(s)...`)
 
-      for (const ref of listRes.processes) void generateOneProcessDoc(ref, credentials, crmDomain, signal)
+      for (const ref of listRes.processes) void generateOneProcessDoc(ref, credentials, idPortal, crmDomain, signal)
     } finally {
       setPortalSubmitting(false)
     }
   }
+
+  const missing = missingFieldsMessage([
+    ["sessão Rubeus", !!cookie.trim()],
+    ["Portal", !!idPortalValue],
+    ...(docMode === "processo" ? ([["Processo seletivo", !!idPsValue]] as [string, boolean][]) : []),
+    ["Link do CRM", !!crmDomainValue?.trim()],
+  ])
 
   const showStylePanel =
     docMode === "processo"
@@ -386,7 +400,10 @@ function PsLogicDocsPage() {
               history={history}
               cookie={cookie}
               onCookieChange={setCookie}
-              onClientSwitch={portalPicker.forgetClient}
+              onClientSwitch={() => {
+                portalPicker.forgetClient()
+                selectProcess("")
+              }}
               onLinkCrm={(link) => setValue("crmDomain", link, { shouldValidate: true })}
               disabled={loading || portalSubmitting || generating}
             />
@@ -430,20 +447,19 @@ function PsLogicDocsPage() {
 
             <div className="space-y-4">
               {docMode === "processo" ? (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                  <PortalProcessFields
+                    picker={portalPicker}
+                    idPortal={idPortalValue}
+                    idPs={idPsValue}
+                    onPortalChange={portalPicker.select}
+                    onProcessChange={selectProcess}
+                    portalError={errors.idPortal?.message}
+                    processError={errors.idPs?.message}
+                    disabled={loading}
+                  />
                   <Field>
-                    <FieldLabel htmlFor="idPs">ID do Processo Seletivo no I&M</FieldLabel>
-                    <Input
-                      id="idPs"
-                      inputMode="numeric"
-                      {...register("idPs")}
-                      placeholder="Ex: 5537"
-                      aria-invalid={!!errors.idPs}
-                    />
-                    <FieldError errors={[errors.idPs]} />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor="crmDomain">Link do CRM</FieldLabel>
+                    <FieldLabel htmlFor="crmDomain">Link do CRM *</FieldLabel>
                     <Input
                       id="crmDomain"
                       {...register("crmDomain")}
@@ -456,7 +472,7 @@ function PsLogicDocsPage() {
               ) : (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                   <Field>
-                    <FieldLabel htmlFor="idPortal">Portal no I&M</FieldLabel>
+                    <FieldLabel htmlFor="idPortal">Portal *</FieldLabel>
                     <PortalSelect
                       id="idPortal"
                       portals={portalPicker.portals}
@@ -469,7 +485,7 @@ function PsLogicDocsPage() {
                     <FieldError errors={[errors.idPortal]} />
                   </Field>
                   <Field>
-                    <FieldLabel htmlFor="crmDomainPortal">Link do CRM</FieldLabel>
+                    <FieldLabel htmlFor="crmDomainPortal">Link do CRM *</FieldLabel>
                     <Input
                       id="crmDomainPortal"
                       {...register("crmDomain")}
@@ -519,6 +535,7 @@ function PsLogicDocsPage() {
                 )}
                 Gerar trilhas de lógica
               </Button>
+              <MissingFieldsHint message={missing} />
               {docMode === "processo" && loading && progress && (
                 <div className="w-full max-w-xs space-y-1">
                   <Progress value={(progress.done / Math.max(progress.total, 1)) * 100} />
