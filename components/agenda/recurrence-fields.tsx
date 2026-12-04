@@ -139,7 +139,11 @@ export function RecurrenceFields({
           />
         </Field>
       )}
-      {value.freq !== "none" && <FieldDescription>{describeRecurrence({ ...value, byDay: value.freq === "weekly" ? days : [] })}</FieldDescription>}
+      {value.freq !== "none" && (
+        <FieldDescription>
+          {describeRecurrence({ ...value, byDay: value.freq === "weekly" ? days : [] })}
+        </FieldDescription>
+      )}
     </div>
   )
 }

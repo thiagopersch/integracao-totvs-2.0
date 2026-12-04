@@ -88,7 +88,9 @@ export function GoogleAgendaSettingsForm({ initial, redirectUri }: { initial: Se
                 onChange={(e) => setDomains(e.target.value)}
                 placeholder="empresa.com.br, time.empresa.com.br"
               />
-              <FieldDescription>Só contas Google desses domínios podem ser conectadas. Separe por vírgula.</FieldDescription>
+              <FieldDescription>
+                Só contas Google desses domínios podem ser conectadas. Separe por vírgula.
+              </FieldDescription>
             </Field>
             <div className="flex items-center gap-2">
               <Checkbox id="enabled" checked={enabled} onCheckedChange={setEnabled} />
@@ -117,7 +119,13 @@ export function GoogleAgendaSettingsForm({ initial, redirectUri }: { initial: Se
             {redirectUri ? (
               <div className="flex items-center gap-2">
                 <code className="min-w-0 flex-1 break-all rounded bg-muted p-2 text-xs">{redirectUri}</code>
-                <Button type="button" variant="outline" size="icon" aria-label="Copiar URL" onClick={() => copy(redirectUri)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label="Copiar URL"
+                  onClick={() => copy(redirectUri)}
+                >
                   <Copy className="h-4 w-4" />
                 </Button>
               </div>

@@ -245,7 +245,18 @@ export function DemandTable({
       header: "Data",
       cell: ({ row }) => {
         const date = row.getValue("date") as string
-        return <DateCell date={date} timeZone="UTC">{formatDateOnly(date)}</DateCell>
+        const { endTime } = row.original
+        const end = endTime ? new Date(endTime).toISOString() : ""
+        return (
+          <span className="flex items-center gap-1">
+            <DateCell date={date} timeZone="UTC">{formatDateOnly(date)}</DateCell>
+            {end && end.slice(0, 10) > new Date(date).toISOString().slice(0, 10) && (
+              <WithTooltip label={`Termina em ${formatDateOnly(end)} às ${end.slice(11, 16)}`}>
+                <span className="text-xs text-muted-foreground" tabIndex={0}>+1</span>
+              </WithTooltip>
+            )}
+          </span>
+        )
       },
     },
     {

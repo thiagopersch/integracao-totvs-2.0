@@ -70,7 +70,11 @@ export function AgendaList({
         meta: { flex: 2, minWidth: 180 },
         cell: ({ row }) => (
           <span className="flex min-w-0 items-center gap-2">
-            <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: colorOf(row.original.event.calendarId) }} />
+            <span
+              aria-hidden
+              className="size-2.5 shrink-0 rounded-full"
+              style={{ background: colorOf(row.original.event.calendarId) }}
+            />
             <TruncatedText text={row.original.calendar} />
           </span>
         ),

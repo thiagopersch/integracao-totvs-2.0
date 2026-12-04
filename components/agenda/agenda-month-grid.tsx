@@ -57,7 +57,11 @@ export function AgendaMonthGrid({
               {/* Phones only have room for dots: tapping the cell's number opens the day. */}
               <div className="flex flex-wrap justify-center gap-0.5 md:hidden" aria-hidden>
                 {items.slice(0, 4).map((event) => (
-                  <span key={`${event.calendarId}:${event.id}`} className="size-1.5 rounded-full" style={{ background: colorOf(event.calendarId) }} />
+                  <span
+                    key={`${event.calendarId}:${event.id}`}
+                    className="size-1.5 rounded-full"
+                    style={{ background: colorOf(event.calendarId) }}
+                  />
                 ))}
               </div>
               <div className="hidden min-w-0 flex-col gap-0.5 md:flex">

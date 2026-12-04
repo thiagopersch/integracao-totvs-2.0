@@ -45,7 +45,9 @@ function withStart(form: AgendaEventForm, start: string): AgendaEventForm {
 function withAllDay(form: AgendaEventForm, allDay: boolean): AgendaEventForm {
   const start = form.start.slice(0, 10)
   const end = form.end.slice(0, 10)
-  return allDay ? { ...form, allDay, start, end } : { ...form, allDay, start: `${start}T09:00`, end: `${end || start}T10:00` }
+  return allDay
+    ? { ...form, allDay, start, end }
+    : { ...form, allDay, start: `${start}T09:00`, end: `${end || start}T10:00` }
 }
 
 /** Mount it only while open (with a `key` per target): it starts from `target`. */
@@ -132,16 +134,29 @@ export function EventFormDialog({
               </Field>
 
               <div className="flex items-center gap-2">
-                <Switch id="allDay" checked={form.allDay} onCheckedChange={(allDay) => setForm((f) => withAllDay(f, allDay))} />
+                <Switch
+                  id="allDay"
+                  checked={form.allDay}
+                  onCheckedChange={(allDay) => setForm((f) => withAllDay(f, allDay))}
+                />
                 <Label htmlFor="allDay">Dia inteiro</Label>
               </div>
               <div className="grid gap-4">
                 <Field>
                   <FieldLabel htmlFor="start">Início</FieldLabel>
                   {form.allDay ? (
-                    <DatePicker id="start" value={form.start} onValueChange={(start) => setForm((f) => withStart(f, start))} />
+                    <DatePicker
+                      id="start"
+                      value={form.start}
+                      onValueChange={(start) => setForm((f) => withStart(f, start))}
+                    />
                   ) : (
-                    <DateTimePicker id="start" className="grid-cols-[minmax(0,1fr)_9.5rem]" value={form.start} onValueChange={(start) => setForm((f) => withStart(f, start))} />
+                    <DateTimePicker
+                      id="start"
+                      className="grid-cols-[minmax(0,1fr)_9.5rem]"
+                      value={form.start}
+                      onValueChange={(start) => setForm((f) => withStart(f, start))}
+                    />
                   )}
                 </Field>
                 <Field>
@@ -149,7 +164,12 @@ export function EventFormDialog({
                   {form.allDay ? (
                     <DatePicker id="end" value={form.end} onValueChange={(end) => set({ end })} />
                   ) : (
-                    <DateTimePicker id="end" className="grid-cols-[minmax(0,1fr)_9.5rem]" value={form.end} onValueChange={(end) => set({ end })} />
+                    <DateTimePicker
+                      id="end"
+                      className="grid-cols-[minmax(0,1fr)_9.5rem]"
+                      value={form.end}
+                      onValueChange={(end) => set({ end })}
+                    />
                   )}
                 </Field>
               </div>
@@ -177,13 +197,23 @@ export function EventFormDialog({
               </Field>
               <Field>
                 <FieldLabel htmlFor="description">Descrição</FieldLabel>
-                <Textarea id="description" rows={4} value={form.description} onChange={(e) => set({ description: e.target.value })} />
+                <Textarea
+                  id="description"
+                  rows={4}
+                  value={form.description}
+                  onChange={(e) => set({ description: e.target.value })}
+                />
               </Field>
 
               <div className="grid gap-4 md:grid-cols-2">
                 <Field>
                   <FieldLabel>Agenda</FieldLabel>
-                  <Select items={calendarItems} value={calendarId} onValueChange={(id) => id && setCalendarId(id)} disabled={!!editing}>
+                  <Select
+                    items={calendarItems}
+                    value={calendarId}
+                    onValueChange={(id) => id && setCalendarId(id)}
+                    disabled={!!editing}
+                  >
                     <SelectTrigger className="w-full">
                       <SelectValue />
                     </SelectTrigger>
@@ -199,7 +229,12 @@ export function EventFormDialog({
                 {!editing && canLinkClient && (
                   <Field>
                     <FieldLabel htmlFor="client">Cliente (opcional)</FieldLabel>
-                    <AsyncAutocomplete id="client" entity="clients" value={clientId} onValueChange={(id) => setClientId(id || null)} />
+                    <AsyncAutocomplete
+                      id="client"
+                      entity="clients"
+                      value={clientId}
+                      onValueChange={(id) => setClientId(id || null)}
+                    />
                   </Field>
                 )}
               </div>

@@ -19,14 +19,19 @@ type Page = { items: ClientMeeting[]; nextCursor: string | null }
 
 const when = (meeting: ClientMeeting) => {
   if (!meeting.start) return "-"
-  const day = formatDay(meeting.allDay ? meeting.start : toDay(meeting.start), { day: "2-digit", month: "2-digit", year: "numeric" })
+  const day = formatDay(meeting.allDay ? meeting.start : toDay(meeting.start), {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  })
   return meeting.allDay ? day : `${day} ${toTime(meeting.start)}`
 }
 
 const external = { target: "_blank", rel: "noopener noreferrer" }
 
 export function ClientMeetings({ client }: { client: { id: string; name: string } }) {
-  const path = (cursor?: string) => `clients/${client.id}/meetings${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`
+  const path = (cursor?: string) =>
+    `clients/${client.id}/meetings${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`
   const first = useAgendaData(client.id, (signal) => agendaFetch<Page>(path(), undefined, signal))
   const [more, setMore] = useState<Page | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -82,7 +87,9 @@ export function ClientMeetings({ client }: { client: { id: string; name: string 
         cell: ({ row }) =>
           row.original.accessible ? (
             <span className="flex gap-1">
-              <Badge variant={row.original.upcoming ? "success" : "outline"}>{row.original.upcoming ? "Próxima" : "Realizada"}</Badge>
+              <Badge variant={row.original.upcoming ? "success" : "outline"}>
+                {row.original.upcoming ? "Próxima" : "Realizada"}
+              </Badge>
               {row.original.recurring && <Badge variant="outline">Série</Badge>}
             </span>
           ) : (
@@ -95,12 +102,24 @@ export function ClientMeetings({ client }: { client: { id: string; name: string 
         cell: ({ row }) => (
           <span className="flex justify-end gap-1">
             {row.original.meetLink && (
-              <Button variant="ghost" size="icon-sm" aria-label="Entrar no Meet" nativeButton={false} render={<a href={row.original.meetLink} {...external} />}>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Entrar no Meet"
+                nativeButton={false}
+                render={<a href={row.original.meetLink} {...external} />}
+              >
                 <Video className="h-4 w-4" />
               </Button>
             )}
             {row.original.htmlLink && (
-              <Button variant="ghost" size="icon-sm" aria-label="Abrir no Google Agenda" nativeButton={false} render={<a href={row.original.htmlLink} {...external} />}>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Abrir no Google Agenda"
+                nativeButton={false}
+                render={<a href={row.original.htmlLink} {...external} />}
+              >
                 <ExternalLink className="h-4 w-4" />
               </Button>
             )}
@@ -113,7 +132,10 @@ export function ClientMeetings({ client }: { client: { id: string; name: string 
 
   return (
     <>
-      <PageHeader title={`Reuniões · ${client.name}`} description="Reuniões ligadas a este cliente que a sua conta Google consegue ver">
+      <PageHeader
+        title={`Reuniões · ${client.name}`}
+        description="Reuniões ligadas a este cliente que a sua conta Google consegue ver"
+      >
         <Button variant="outline" nativeButton={false} render={<Link href="/registry/clients" />}>
           <ArrowLeft className="mr-2 h-4 w-4" /> Clientes
         </Button>
@@ -127,7 +149,10 @@ export function ClientMeetings({ client }: { client: { id: string; name: string 
       ) : (
         <>
           {first.error && (
-            <div role="alert" className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-destructive/50 p-3 text-sm">
+            <div
+              role="alert"
+              className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-destructive/50 p-3 text-sm"
+            >
               <span className="min-w-0 flex-1">{first.error.message}</span>
               <Button size="sm" variant="outline" onClick={first.reload}>
                 Tentar de novo

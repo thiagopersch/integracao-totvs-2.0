@@ -65,7 +65,9 @@ function periodTitle(view: AgendaView, anchor: string, days: string[]) {
   if (view === "month") return capitalized(formatDay(anchor, { month: "long", year: "numeric" }))
   const [first, last] = [days[0], days[days.length - 1]]
   const full = { day: "numeric", month: "short", year: "numeric" } as const
-  return first === last ? formatDay(first, full) : `${formatDay(first, { day: "numeric", month: "short" })} – ${formatDay(last, full)}`
+  return first === last
+    ? formatDay(first, full)
+    : `${formatDay(first, { day: "numeric", month: "short" })} – ${formatDay(last, full)}`
 }
 
 /** An empty form for a new event on `day`, at `minutes` or at the next half hour. */
@@ -112,7 +114,11 @@ export function AgendaClient(props: Props) {
       {saved === null ? (
         <Skeleton className="h-[60vh] w-full" />
       ) : (
-        <ConnectState configured={props.status.configured} needsReauth={props.status.needsReauth} canConfigure={props.canConfigure} />
+        <ConnectState
+          configured={props.status.configured}
+          needsReauth={props.status.needsReauth}
+          canConfigure={props.canConfigure}
+        />
       )}
     </>
   )
@@ -143,7 +149,9 @@ function AgendaView({ status, canConfigure, connectError, savedView }: Props & {
   const [target, setTarget] = useState<FormTarget | null>(null)
   const [slotsOpen, setSlotsOpen] = useState(false)
 
-  const calendars = useAgendaData("calendars", (signal) => agendaFetch<AgendaCalendar[]>("calendars", undefined, signal))
+  const calendars = useAgendaData("calendars", (signal) =>
+    agendaFetch<AgendaCalendar[]>("calendars", undefined, signal)
+  )
   const list = useMemo(() => calendars.data ?? [], [calendars.data])
   const primary = list.find((calendar) => calendar.primary)
 
@@ -168,7 +176,8 @@ function AgendaView({ status, canConfigure, connectError, savedView }: Props & {
 
   const colorOf = useCallback(
     (id: string) =>
-      list.find((c) => c.id === id)?.color ?? COLLEAGUE_COLORS[Math.max(0, filters.colleagues.indexOf(id)) % COLLEAGUE_COLORS.length],
+      list.find((c) => c.id === id)?.color ??
+      COLLEAGUE_COLORS[Math.max(0, filters.colleagues.indexOf(id)) % COLLEAGUE_COLORS.length],
     [list, filters.colleagues]
   )
   const nameOf = useCallback((id: string) => list.find((c) => c.id === id)?.name ?? id, [list])
@@ -199,24 +208,36 @@ function AgendaView({ status, canConfigure, connectError, savedView }: Props & {
     canCreate && primary
       ? (day: string, minutes?: number) => {
           if (view === "month") return create(newForm(day, 9 * 60))
-          create(minutes === undefined ? newForm(day, 0, { allDay: true, start: day, end: day }) : newForm(day, minutes))
+          create(
+            minutes === undefined ? newForm(day, 0, { allDay: true, start: day, end: day }) : newForm(day, minutes)
+          )
         }
       : undefined
 
   const activeFilters =
-    Number(filters.calendars !== null) + Number(filters.response !== "all") + Number(filters.colleagues.length > 0) + Number(!!filters.search)
+    Number(filters.calendars !== null) +
+    Number(filters.response !== "all") +
+    Number(filters.colleagues.length > 0) +
+    Number(!!filters.search)
   const gridProps = { days, events: shown, colorOf, onOpen: setOpen, onCreate }
-  const needsReauth = calendars.error?.code === "REAUTH" || events.error?.code === "REAUTH" || calendars.error?.code === "NOT_CONNECTED"
+  const needsReauth =
+    calendars.error?.code === "REAUTH" || events.error?.code === "REAUTH" || calendars.error?.code === "NOT_CONNECTED"
   const error = calendars.error ?? events.error
 
   return (
     <>
-      <PageHeader title="Agenda" description={status.email ? `Google Agenda de ${status.email}` : "Sua agenda do Google"}>
+      <PageHeader
+        title="Agenda"
+        description={status.email ? `Google Agenda de ${status.email}` : "Sua agenda do Google"}
+      >
         <Button variant="outline" onClick={() => setSlotsOpen(true)}>
           <CalendarSearch className="mr-2 h-4 w-4" /> Horário livre
         </Button>
         {canCreate && (
-          <Button disabled={!primary} onClick={() => create(newForm(days.includes(toDay(new Date())) ? toDay(new Date()) : days[0]))}>
+          <Button
+            disabled={!primary}
+            onClick={() => create(newForm(days.includes(toDay(new Date())) ? toDay(new Date()) : days[0]))}
+          >
             <Plus className="mr-2 h-4 w-4" /> Novo evento
           </Button>
         )}
@@ -231,10 +252,20 @@ function AgendaView({ status, canConfigure, connectError, savedView }: Props & {
             <Button variant="outline" onClick={() => setAnchor(toDay(new Date()))}>
               Hoje
             </Button>
-            <Button variant="ghost" size="icon" aria-label="Período anterior" onClick={() => setAnchor(shiftAnchor(view, anchor, -1))}>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Período anterior"
+              onClick={() => setAnchor(shiftAnchor(view, anchor, -1))}
+            >
               <ChevronLeft className="h-4 w-4" />
             </Button>
-            <Button variant="ghost" size="icon" aria-label="Próximo período" onClick={() => setAnchor(shiftAnchor(view, anchor, 1))}>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Próximo período"
+              onClick={() => setAnchor(shiftAnchor(view, anchor, 1))}
+            >
               <ChevronRight className="h-4 w-4" />
             </Button>
             <h2 className="mr-auto font-heading text-base font-semibold" aria-live="polite">
@@ -251,7 +282,11 @@ function AgendaView({ status, canConfigure, connectError, savedView }: Props & {
             >
               <RefreshCw className={cn("h-4 w-4", events.refreshing && "animate-spin")} />
             </Button>
-            <Button variant={activeFilters ? "secondary" : "outline"} aria-expanded={filtersOpen} onClick={() => setFiltersOpen((v) => !v)}>
+            <Button
+              variant={activeFilters ? "secondary" : "outline"}
+              aria-expanded={filtersOpen}
+              onClick={() => setFiltersOpen((v) => !v)}
+            >
               <ListFilter className="mr-2 h-4 w-4" /> Filtros{activeFilters ? ` (${activeFilters})` : ""}
             </Button>
             <div className="w-36">
@@ -289,7 +324,11 @@ function AgendaView({ status, canConfigure, connectError, savedView }: Props & {
               </Field>
               <Field>
                 <FieldLabel>Minha resposta</FieldLabel>
-                <Select items={RESPONSE_ITEMS} value={draft.response} onValueChange={(v) => setDraft((d) => ({ ...d, response: v ?? "all" }))}>
+                <Select
+                  items={RESPONSE_ITEMS}
+                  value={draft.response}
+                  onValueChange={(v) => setDraft((d) => ({ ...d, response: v ?? "all" }))}
+                >
                   <SelectTrigger className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -335,7 +374,10 @@ function AgendaView({ status, canConfigure, connectError, savedView }: Props & {
           )}
 
           {error && (
-            <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/50 p-3 text-sm">
+            <div
+              role="alert"
+              className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/50 p-3 text-sm"
+            >
               <span className="min-w-0 flex-1">{error.message}</span>
               <Button size="sm" variant="outline" onClick={calendars.error ? calendars.reload : events.reload}>
                 Tentar de novo
@@ -383,7 +425,9 @@ function AgendaView({ status, canConfigure, connectError, savedView }: Props & {
           onChanged={events.reload}
         />
       )}
-      {target && <EventFormDialog target={target} calendars={list} onClose={() => setTarget(null)} onSaved={events.reload} />}
+      {target && (
+        <EventFormDialog target={target} calendars={list} onClose={() => setTarget(null)} onSaved={events.reload} />
+      )}
       <FreeSlotsSheet
         open={slotsOpen}
         onOpenChange={setSlotsOpen}

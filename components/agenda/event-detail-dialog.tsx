@@ -1,7 +1,22 @@
 "use client"
 
 import { useState } from "react"
-import { AlignLeft, Building2, CircleCheck, CircleHelp, CircleX, Circle, ExternalLink, MapPin, Paperclip, Pencil, Repeat, Trash2, Users, Video } from "lucide-react"
+import {
+  AlignLeft,
+  Building2,
+  CircleCheck,
+  CircleHelp,
+  CircleX,
+  Circle,
+  ExternalLink,
+  MapPin,
+  Paperclip,
+  Pencil,
+  Repeat,
+  Trash2,
+  Users,
+  Video,
+} from "lucide-react"
 import { deleteAgendaEvent, respondAgendaEvent, setAgendaEventClient } from "@/actions/agenda"
 import { AsyncAutocomplete } from "@/components/ui/async-autocomplete"
 import { Button } from "@/components/ui/button"
@@ -61,7 +76,9 @@ export function EventDetailDialog({
   onChanged: () => void
 }) {
   const ref = { calendarId: event.calendarId, eventId: event.id }
-  const detail = useAgendaData(`${event.calendarId}:${event.id}`, (signal) => agendaFetch<EventDetail>("event", ref, signal))
+  const detail = useAgendaData(`${event.calendarId}:${event.id}`, (signal) =>
+    agendaFetch<EventDetail>("event", ref, signal)
+  )
   const canUpdate = useHasPermission("agenda", "update")
   const canDelete = useHasPermission("agenda", "delete")
   const canSeeClients = useHasPermission("clients", "read")
@@ -75,7 +92,10 @@ export function EventDetailDialog({
   const recurring = data?.recurring ?? !!event.recurringEventId
   const guests = shown.attendees
 
-  async function run(action: () => Promise<{ success: true } | { success: false; error: string; code?: string }>, done: string) {
+  async function run(
+    action: () => Promise<{ success: true } | { success: false; error: string; code?: string }>,
+    done: string
+  ) {
     setBusy(true)
     const result = await action()
     setBusy(false)
@@ -119,7 +139,10 @@ export function EventDetailDialog({
   }
 
   const setClient = async (clientId: string | null) => {
-    const ok = await run(() => setAgendaEventClient({ ...ref, clientId }), clientId ? "Cliente ligado" : "Cliente removido")
+    const ok = await run(
+      () => setAgendaEventClient({ ...ref, clientId }),
+      clientId ? "Cliente ligado" : "Cliente removido"
+    )
     if (ok) detail.reload()
   }
 
@@ -140,7 +163,9 @@ export function EventDetailDialog({
                 <Video className="mr-2 h-4 w-4" /> Entrar com Google Meet
               </Button>
             )}
-            {recurring && <Row icon={Repeat}>{data ? describeRecurrence(data.form.recurrence) : "Evento recorrente"}</Row>}
+            {recurring && (
+              <Row icon={Repeat}>{data ? describeRecurrence(data.form.recurrence) : "Evento recorrente"}</Row>
+            )}
             {shown.location && <Row icon={MapPin}>{shown.location}</Row>}
             {shown.description && (
               <Row icon={AlignLeft}>

@@ -43,7 +43,9 @@ export function AgendaTimeGrid({ days, events, colorOf, onOpen, onCreate }: Grid
     if (node) node.scrollTop = FIRST_VISIBLE_HOUR * HOUR_PX
   }, [])
   const today = toDay(new Date())
-  const columns = { gridTemplateColumns: `3.5rem repeat(${days.length}, minmax(${days.length > 3 ? "7rem" : "0"}, 1fr))` }
+  const columns = {
+    gridTemplateColumns: `3.5rem repeat(${days.length}, minmax(${days.length > 3 ? "7rem" : "0"}, 1fr))`,
+  }
   const allDay = events.filter((event) => event.allDay)
 
   return (
@@ -56,7 +58,9 @@ export function AgendaTimeGrid({ days, events, colorOf, onOpen, onCreate }: Grid
               {days.map((day) => (
                 <div key={day} className={cn("border-l px-2 py-1 text-center", day === today && "text-primary")}>
                   <div className="text-xs uppercase text-muted-foreground">{formatDay(day, { weekday: "short" })}</div>
-                  <div className={cn("text-lg font-semibold", day === today && "font-bold")}>{formatDay(day, { day: "2-digit" })}</div>
+                  <div className={cn("text-lg font-semibold", day === today && "font-bold")}>
+                    {formatDay(day, { day: "2-digit" })}
+                  </div>
                 </div>
               ))}
             </div>
@@ -93,7 +97,11 @@ export function AgendaTimeGrid({ days, events, colorOf, onOpen, onCreate }: Grid
           <div className="grid" style={columns}>
             <div>
               {HOURS.map((hour) => (
-                <div key={hour} className="relative text-right text-[10px] text-muted-foreground" style={{ height: HOUR_PX }}>
+                <div
+                  key={hour}
+                  className="relative text-right text-[10px] text-muted-foreground"
+                  style={{ height: HOUR_PX }}
+                >
                   {hour > 0 && <span className="absolute -top-1.5 right-1">{String(hour).padStart(2, "0")}:00</span>}
                 </div>
               ))}

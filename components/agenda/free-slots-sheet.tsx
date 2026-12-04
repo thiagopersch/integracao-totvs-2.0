@@ -139,11 +139,14 @@ export function FreeSlotsSheet({
                 <div className="flex gap-2 rounded-lg border border-amber-500/50 p-3 text-xs">
                   <TriangleAlert className="size-4 shrink-0 text-amber-500" aria-hidden />
                   <p className="min-w-0 break-words">
-                    Sem acesso à disponibilidade de {result.unknown.join(", ")}. Os horários abaixo não consideram essas agendas.
+                    Sem acesso à disponibilidade de {result.unknown.join(", ")}. Os horários abaixo não consideram essas
+                    agendas.
                   </p>
                 </div>
               )}
-              {result.slots.length === 0 && <p className="text-sm text-muted-foreground">Nenhum horário em comum no período.</p>}
+              {result.slots.length === 0 && (
+                <p className="text-sm text-muted-foreground">Nenhum horário em comum no período.</p>
+              )}
               {[...byDay].map(([day, slots]) => (
                 <div key={day}>
                   <p className="mb-1 text-sm font-medium capitalize">

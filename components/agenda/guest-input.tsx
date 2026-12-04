@@ -117,14 +117,26 @@ export function GuestInput({
         renderValue={(emails, getItemProps) =>
           (emails as unknown as string[]).map((email, index) => {
             const { key, ...itemProps } = getItemProps({ index })
-            return <Chip key={key} label={nameOf(email) || email} title={email} size="small" variant="outlined" {...itemProps} />
+            return (
+              <Chip
+                key={key}
+                label={nameOf(email) || email}
+                title={email}
+                size="small"
+                variant="outlined"
+                {...itemProps}
+              />
+            )
           })
         }
         renderInput={(params) => (
           <TextField
             {...params}
             {...floatingTextFieldProps(floating)}
-            slotProps={{ ...params.slotProps, ...floatingTextFieldProps(floating, params.slotProps.inputLabel).slotProps }}
+            slotProps={{
+              ...params.slotProps,
+              ...floatingTextFieldProps(floating, params.slotProps.inputLabel).slotProps,
+            }}
             placeholder={value.length ? undefined : placeholder}
             error={Boolean(error)}
           />

@@ -72,6 +72,7 @@ describe("one permission per page", () => {
     ["/totvs/soap/endpoints", "soap_endpoints:manage"],
     ["/rubeus/logic-docs", "ps_logic_docs:execute"],
     ["/integrations/tpi", "tpi:execute"],
+    ["/integrations/tpc", "tpi:execute"],
     ["/integrations/cielo", "cielo:execute"],
     ["/integrations/ai", "ai_settings:manage"],
     ["/integrations/email", "email_settings:manage"],

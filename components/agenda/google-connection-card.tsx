@@ -46,7 +46,9 @@ export function GoogleConnectionCard({ status }: { status: ConnectionStatus }) {
       </CardHeader>
       {status.configured || linked ? (
         <CardContent className="flex flex-wrap gap-2">
-          {status.configured && !status.connected && <ConnectButton label={status.needsReauth ? "Reconectar" : undefined} />}
+          {status.configured && !status.connected && (
+            <ConnectButton label={status.needsReauth ? "Reconectar" : undefined} />
+          )}
           {linked && (
             <Button variant="outline" onClick={() => setConfirm(true)}>
               <Unplug className="mr-2 h-4 w-4" /> Desconectar

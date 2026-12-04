@@ -177,6 +177,7 @@ export const navGroups: NavGroup[] = [
     icon: "Plug",
     items: [
       { href: "/integrations/tpi", label: "TPI TOTVS", icon: "Landmark", resource: "tpi", action: "execute" },
+      { href: "/integrations/tpc", label: "TPC TOTVS", icon: "CreditCard", resource: "tpi", action: "execute" },
       { href: "/integrations/cielo", label: "Cielo", icon: "CreditCard", resource: "cielo", action: "execute" },
       { href: "/integrations/ai", label: "Assistente IA", icon: "Sparkles", resource: "ai_settings", action: "manage" },
     ],

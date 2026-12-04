@@ -3,7 +3,15 @@
 import { useState } from "react"
 import { Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import type { EventScope } from "@/schemas/agenda.schema"
@@ -85,7 +93,11 @@ export function ChangeOptionsDialog({
               {remove ? "Excluir sem avisar" : "Salvar sem avisar"}
             </Button>
           )}
-          <Button variant={remove ? "destructive" : "default"} disabled={busy} onClick={() => confirm(request?.guests ? "all" : "none")}>
+          <Button
+            variant={remove ? "destructive" : "default"}
+            disabled={busy}
+            onClick={() => confirm(request?.guests ? "all" : "none")}
+          >
             {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {request?.guests ? (remove ? "Excluir e avisar" : "Salvar e avisar") : remove ? "Excluir" : "Salvar"}
           </Button>
