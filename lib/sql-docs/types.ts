@@ -1,3 +1,5 @@
+import type { CodeStyle } from "@/lib/ps-docs/types";
+
 /** SQL query documentation (RB-34 "Mapeamento de consultas"). Plain types — shared by the client
  *  page, the API route and the renderers. */
 
@@ -54,9 +56,11 @@ export interface SqlDocOptions {
   includeSql: boolean;
   /** One-line summary above the rules. */
   includeSummary: boolean;
+  /** Look of the SQL blocks. */
+  estiloCodigo: CodeStyle;
 }
 
-export const DEFAULT_SQL_DOC_OPTIONS: SqlDocOptions = { includeTables: false, includeSql: false, includeSummary: false };
+export const DEFAULT_SQL_DOC_OPTIONS: SqlDocOptions = { includeTables: false, includeSql: false, includeSummary: false, estiloCodigo: "claro" };
 
 export interface SqlDocument {
   title: string;

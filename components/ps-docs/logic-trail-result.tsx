@@ -7,7 +7,7 @@ import { LogicTrailPreview } from "@/components/ps-docs/logic-trail-preview"
 import { Download, ClipboardCopy } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { logicTrailToMarkdown } from "@/lib/ps-docs/logic-trail-markdown"
-import { renderLogicTrailHtml } from "@/lib/ps-docs/logic-trail-html"
+import { renderLogicTrailHtml, renderLogicTrailStandaloneHtml } from "@/lib/ps-docs/logic-trail-html"
 import { downloadBlob, slugify } from "@/lib/ps-docs/download-utils"
 import { DEFAULT_STYLE, type LogicTrailDoc, type StyleConfig } from "@/lib/ps-docs/types"
 
@@ -30,13 +30,17 @@ export function LogicTrailResult({ model, warnings, style = DEFAULT_STYLE }: Log
   }
 
   function handleDownloadMarkdown() {
-    const markdown = logicTrailToMarkdown(model, style)
+    const markdown = logicTrailToMarkdown(model)
     downloadBlob(new Blob([markdown], { type: "text/markdown" }), `trilhas-logica-${slugify(model.tituloPortal)}.md`)
+  }
+
+  function handleDownloadHtml() {
+    downloadBlob(new Blob([renderLogicTrailStandaloneHtml(model, style)], { type: "text/html" }), `trilhas-logica-${slugify(model.tituloPortal)}.html`)
   }
 
   async function handleCopyForGoogleDocs() {
     const html = renderLogicTrailHtml(model, style)
-    const markdown = logicTrailToMarkdown(model, style)
+    const markdown = logicTrailToMarkdown(model)
     try {
       await navigator.clipboard.write([
         new ClipboardItem({
@@ -60,6 +64,9 @@ export function LogicTrailResult({ model, warnings, style = DEFAULT_STYLE }: Log
           <>
             <Button type="button" variant="outline" size="sm" onClick={handleDownloadDocx}>
               <Download className="h-4 w-4 mr-2" /> Baixar .docx
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={handleDownloadHtml}>
+              <Download className="h-4 w-4 mr-2" /> Baixar .html
             </Button>
             <Button type="button" variant="outline" size="sm" onClick={handleDownloadMarkdown}>
               <Download className="h-4 w-4 mr-2" /> Baixar .md

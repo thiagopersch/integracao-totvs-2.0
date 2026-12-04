@@ -10,7 +10,7 @@ import MuiSwitch from "@mui/material/Switch"
 import ToggleButton from "@mui/material/ToggleButton"
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup"
 import Typography from "@mui/material/Typography"
-import { Code2, LayoutList, Layers, ListTree, MousePointerClick, TextCursorInput } from "lucide-react"
+import { Code2, LayoutList, Palette, Layers, ListTree, MousePointerClick, TextCursorInput } from "lucide-react"
 import type { DocOptions } from "@/lib/ps-docs/types"
 
 type DetailKey = "detalhesComponentes" | "detalhesCampos" | "detalhesAcoesBotao"
@@ -130,6 +130,32 @@ export function DocOptionsPanel({ value, onChange, showScope }: DocOptionsPanelP
         )
       })}
 
+      <ListItem sx={{ flexWrap: "wrap", gap: 1.5, py: 1.5 }}>
+        <ListItemIcon sx={{ minWidth: 40, color: "primary.main" }}>
+          <Palette className="h-5 w-5" />
+        </ListItemIcon>
+        <ListItemText
+          sx={{ flex: "1 1 220px" }}
+          primary="Estilo dos blocos de código"
+          secondary={value.estiloCodigo === "escuro" ? "Fundo escuro com cores de sintaxe." : "Claro, como no RB-33."}
+        />
+        <ToggleButtonGroup
+          exclusive
+          size="small"
+          color="primary"
+          value={value.estiloCodigo ?? "claro"}
+          onChange={(_e, v: DocOptions["estiloCodigo"] | null) => v && set("estiloCodigo", v)}
+          aria-label="Estilo dos blocos de código"
+        >
+          <ToggleButton value="claro">
+            <Typography variant="button">Claro (RB-33)</Typography>
+          </ToggleButton>
+          <ToggleButton value="escuro">
+            <Typography variant="button">Escuro</Typography>
+          </ToggleButton>
+        </ToggleButtonGroup>
+      </ListItem>
+
       {showScope && (
         <ListItem sx={{ flexWrap: "wrap", gap: 1.5, py: 1.5 }}>
           <ListItemIcon sx={{ minWidth: 40, color: "primary.main" }}>
@@ -170,6 +196,7 @@ export function docOptionsSummary(o: DocOptions, portal: boolean): string {
   const parts: string[] = []
   if (portal && o.escopoPortal === "portal") parts.push("só portal")
   parts.push(o.modelo === "resumido" ? "modelo resumido (RB-33)" : "modelo detalhado")
+  if (o.estiloCodigo === "escuro") parts.push("código escuro")
   if (o.modelo === "resumido") {
     if (o.incluirCodigoScript) parts.push("com código dos scripts")
     return parts.join(" · ")

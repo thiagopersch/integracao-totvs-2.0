@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { downloadBlob, slugify } from "@/lib/ps-docs/download-utils"
 import { hitsToMarkdown, hitsToSheetRows } from "@/lib/ps-docs/field-search-export"
 import { extractLogicTrails, extractPortalLogicTrails } from "@/lib/ps-docs/logic-trail"
+import { overviewsOf } from "@/lib/rubeus-history/ps-docs-run"
 import type { FieldSearchHit } from "@/lib/ps-docs/field-search"
 import type { RubeusTool } from "@/lib/rubeus-history/tools"
 import type { PsDocsHistoryResult } from "@/lib/rubeus-history/types"
@@ -57,26 +58,29 @@ function PsDocsView({ tool, result }: { tool: "DOCS" | "LOGIC_DOCS"; result: PsD
       <LogicTrailResult model={extractLogicTrails(result.model)} warnings={result.warnings} style={result.style} />
     )
   }
-  const { overview, processDocs, style, options } = result
+  const { processDocs, style, options } = result
+  const overviews = overviewsOf(result)
   return (
     <div className="space-y-4">
-      {overview &&
-        (tool === "DOCS" ? (
-          <PortalOverviewPreview overview={overview} style={style} options={options} />
+      {overviews.map((overview) =>
+        tool === "DOCS" ? (
+          <PortalOverviewPreview key={overview.idPortal} overview={overview} style={style} options={options} />
         ) : (
           <LogicTrailResult
+            key={overview.idPortal}
             model={{ tituloPortal: overview.geral.nome, idPs: overview.idPortal, trilhas: extractPortalLogicTrails(overview) }}
             warnings={overview.warnings ?? []}
             style={style}
           />
-        ))}
+        )
+      )}
       <PortalProcessesCard
         processDocs={processDocs}
         open={processesOpen}
         onToggle={() => setProcessesOpen((o) => !o)}
         controlsId={`history-processes-${tool}`}
         errorFallback="Falha ao gerar este processo."
-        toolbar={tool === "DOCS" ? <PortalProcessesExport processDocs={processDocs} portalName={overview?.geral.nome} style={style} options={options} /> : undefined}
+        toolbar={tool === "DOCS" ? <PortalProcessesExport processDocs={processDocs} portalName={overviews.length === 1 ? overviews[0].geral.nome : undefined} style={style} options={options} /> : undefined}
         renderDoc={(doc, p) =>
           tool === "DOCS" ? (
             <ProcessDocResult model={doc} warnings={p.warnings} style={style} options={options} />

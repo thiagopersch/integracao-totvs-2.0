@@ -1,5 +1,6 @@
-/** Rules shared by every "Inscrições e matrículas" tool that works on a selective process: the user
- *  must pick the portal AND one of its processes, on screen and again on the server. */
+/** Rules shared by the "Inscrições e matrículas" tools. The ones that read a single process
+ *  ("Comparar processos", "Testes automatizados", the per-etapa actions) require the portal AND one
+ *  of its processes; the others take several of each, with the processes optional. */
 
 export const PORTAL_REQUIRED_MESSAGE = "Selecione o portal"
 export const PROCESS_REQUIRED_MESSAGE = "Selecione o processo seletivo"

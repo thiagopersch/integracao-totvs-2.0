@@ -39,8 +39,8 @@ function where(organizationId: string, clientId: string, f: StoredLogFilter): Pr
   }
   if (f.minDurationMs != null && f.minDurationMs > 0) and.push({ duration: { gte: f.minDurationMs } })
   if (f.maxDurationMs != null && f.maxDurationMs > 0) and.push({ duration: { lte: f.maxDurationMs } })
-  if (f.portalId) and.push({ portalId: f.portalId })
-  if (f.selectiveProcessId) and.push({ selectiveProcessId: f.selectiveProcessId })
+  if (f.portalIds?.length) and.push({ portalId: { in: f.portalIds } })
+  if (f.selectiveProcessIds?.length) and.push({ selectiveProcessId: { in: f.selectiveProcessIds } })
   if (f.from) and.push({ createdAtRubeus: { gte: new Date(`${f.from}T00:00:00`) } })
   if (f.to) and.push({ createdAtRubeus: { lte: new Date(`${f.to}T23:59:59.999`) } })
   return { organizationId, clientId, AND: and }

@@ -50,9 +50,11 @@ import {
 import { parseCookieString, type PsCredentials } from "@/lib/ps-docs/credential"
 import { psDocsSchema, type PsDocsFormInput } from "@/schemas/ps-docs.schema"
 import type { PortalOverviewSpec } from "@/lib/ps-docs/types"
-import { PortalSelect, useFormPortals } from "@/components/ps-docs/portal-select"
+import { useFormPortals } from "@/components/ps-docs/portal-select"
 import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
-import { MissingFieldsHint, PortalProcessFields } from "@/components/ps-docs/portal-process-fields"
+import { MissingFieldsHint } from "@/components/ps-docs/portal-process-fields"
+import { PortalMultiField, PortalProcessMultiFields, useMultiProcesses } from "@/components/ps-docs/portal-process-multi-fields"
+import { selectionFromParams } from "@/lib/ps-docs/process-selection"
 import { missingFieldsMessage } from "@/lib/ps-docs/portal-process"
 import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
 import { useFormCookie } from "@/components/rubeus-session/use-form-cookie"
@@ -83,8 +85,11 @@ interface LoadedScope {
 
 type DetailState = { status: "loading" } | { status: "done"; detail: ComponentDetail } | { status: "error"; error: string }
 
+/** The order the portals/processes were picked in doesn't change what is read. */
+const sorted = (values: string[]) => [...values].sort().join(",")
+
 function scopeKey(d: PsDocsFormInput): string {
-  const target = d.docMode === "processo" ? `${d.idPortal}:${d.idPs}` : d.docMode === "portal" ? `${d.idPortal}:${d.localId}` : "*"
+  const target = d.docMode === "processo" ? `${sorted(d.idPortals)}/${sorted(d.processos)}` : d.docMode === "portal" ? `${sorted(d.idPortals)}:${d.localId}` : "*"
   const { clientId, branch, session } = parseCookieString(d.cookie)
   return [d.docMode, clientId, branch, session, target].join("|")
 }
@@ -106,6 +111,16 @@ const OCULTO_VARIANT: Record<OcultoStatus, "destructive" | "secondary" | "succes
 
 const dash = (value?: string) => value || "—"
 
+/** "portal 3", "2 portais", "processo 10", "3 processos" — for the form summary and the history. */
+function scopeLabel(docMode: DocMode, idPortals: string[], processos: string[]): string {
+  if (docMode === "ambiente") return "ambiente"
+  if (docMode === "processo" && processos.length > 0) return processos.length === 1 ? `processo ${processos[0].split(":")[1]}` : `${processos.length} processos`
+  const portals = idPortals.length === 1 ? `portal ${idPortals[0]}` : idPortals.length === 0 ? "portal —" : `${idPortals.length} portais`
+  return docMode === "processo" ? `todos os processos (${portals})` : portals
+}
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
 function PsFieldSearchPage() {
   const {
     register,
@@ -117,13 +132,13 @@ function PsFieldSearchPage() {
   } = useForm<PsDocsFormInput>({
     mode: "onChange",
     resolver: zodResolver(psDocsSchema) as Resolver<PsDocsFormInput>,
-    defaultValues: { docMode: "processo", cookie: "", idPs: "", crmDomain: "", idPortal: "", localId: "2" },
+    defaultValues: { docMode: "processo", cookie: "", processos: [], crmDomain: "", idPortals: [], localId: "2" },
   })
   const docMode = useWatch({ control, name: "docMode" }) as DocMode
-  const idPsValue = useWatch({ control, name: "idPs" })
-  const idPortalValue = useWatch({ control, name: "idPortal" })
+  const processosValue = useWatch({ control, name: "processos" })
+  const idPortalsValue = useWatch({ control, name: "idPortals" })
   const crmDomainValue = useWatch({ control, name: "crmDomain" })
-  const selectProcess = (id: string) => setValue("idPs", id, { shouldValidate: true, shouldDirty: true })
+  const selectProcesses = (keys: string[]) => setValue("processos", keys, { shouldValidate: true, shouldDirty: true })
 
   const [searchKind, setSearchKind] = useState<SearchKind>("elementos")
   const audit = useTotvsFieldAudit()
@@ -146,7 +161,7 @@ function PsFieldSearchPage() {
   const [loading, setLoading] = useState(false)
   const [phase, setPhase] = useState<{ label: string; done: number; total: number } | null>(null)
   const [hits, setHits] = useState<FieldSearchHit[]>([])
-  const [searched, setSearched] = useState<{ termo: string; mode: DocMode } | null>(null)
+  const [searched, setSearched] = useState<{ termo: string; mode: DocMode; portals: number } | null>(null)
   const [warnings, setWarnings] = useState<string[]>([])
   const [tipoUsoFilter, setTipoUsoFilter] = useState("")
   const [ocultoFilter, setOcultoFilter] = useState("")
@@ -160,16 +175,18 @@ function PsFieldSearchPage() {
 
   // Cliente (obrigatório) + histórico: cada busca de elementos fica salva no cliente; `?history=<id>`
   // reabre a tabela de ocorrências (com cópia/.xlsx) sem varrer o portal de novo.
-  type FieldSearchParams = { docMode: DocMode; termo: string; exact: boolean; idPs: string; idPortal: string; localId: string; crmDomain: string }
+  // `idPs`/`idPortal`: searches saved when each field held a single id.
+  type FieldSearchParams = { docMode: DocMode; termo: string; exact: boolean; idPortals?: string[]; processos?: string[]; idPs?: string; idPortal?: string; localId: string; crmDomain: string }
   const history = useRubeusHistory<FieldSearchParams, { hits: FieldSearchHit[]; warnings: string[] }>("FIELD_SEARCH", ({ params, result }) => {
     setValue("docMode", params.docMode)
-    setValue("idPs", params.idPs ?? "")
-    setValue("idPortal", params.idPortal ?? "")
+    const selection = selectionFromParams(params)
+    setValue("idPortals", selection.idPortals)
+    setValue("processos", selection.processos)
     setValue("localId", params.localId || "2")
     setValue("crmDomain", params.crmDomain ?? "")
     setTermo(params.termo)
     setExact(!!params.exact)
-    setSearched({ termo: params.termo, mode: params.docMode })
+    setSearched({ termo: params.termo, mode: params.docMode, portals: selection.idPortals.length })
     setHits(result.hits)
     setWarnings(result.warnings ?? [])
     setResultsOpen(true)
@@ -177,13 +194,18 @@ function PsFieldSearchPage() {
   })
   const saveSearch = (data: PsDocsFormInput, found: FieldSearchHit[], found_warnings: string[]) =>
     void history.save(
-      `"${termo.trim()}" — ${data.docMode === "portal" ? `portal ${data.idPortal}` : data.docMode === "processo" ? `processo ${data.idPs}` : "ambiente"} (${found.length} ocorrência${found.length === 1 ? "" : "s"})`,
-      { docMode: data.docMode as DocMode, termo: termo.trim(), exact, idPs: data.idPs, idPortal: data.idPortal, localId: data.localId, crmDomain: data.crmDomain },
+      `"${termo.trim()}" — ${scopeLabel(data.docMode as DocMode, data.idPortals, data.processos)} (${found.length} ocorrência${found.length === 1 ? "" : "s"})`,
+      { docMode: data.docMode as DocMode, termo: termo.trim(), exact, idPortals: data.idPortals, processos: data.processos, localId: data.localId, crmDomain: data.crmDomain },
       { hits: found, warnings: found_warnings }
     )
 
   const [cookie, setCookie] = useFormCookie(setValue)
   const portalPicker = useFormPortals(cookie, getValues, setValue)
+  const processList = useMultiProcesses({ credentials: portalPicker.credentials, cookieReady: portalPicker.cookieReady, idPortals: idPortalsValue })
+  function reloadPortals() {
+    processList.reload()
+    void portalPicker.load()
+  }
   /** Drops the session kept with the loaded results (the results themselves stay on screen). */
   const forgetSession = () => setLoadedScope((scope) => scope && { ...scope, key: "", credentials: null })
   useDestroyOnLeave(forgetSession)
@@ -279,7 +301,7 @@ function PsFieldSearchPage() {
       toast.error("Informe o nome do campo ou componente")
       return
     }
-    setSearched({ termo: termo.trim(), mode: data.docMode })
+    setSearched({ termo: termo.trim(), mode: data.docMode, portals: data.idPortals.length })
     setResultsOpen(true)
 
     const cached = loadedScope
@@ -396,7 +418,7 @@ function PsFieldSearchPage() {
     if (!searched) return
     try {
       const XLSX = await import("xlsx")
-      const rows = hitsToSheetRows(filteredHits, { includePortal: searched.mode !== "processo" })
+      const rows = hitsToSheetRows(filteredHits, { includePortal: searched.mode !== "processo" || searched.portals > 1 })
       const sheet = XLSX.utils.json_to_sheet(rows)
       const headers = Object.keys(rows[0] ?? {})
       sheet["!cols"] = headers.map((h) => ({ wch: Math.min(60, Math.max(h.length, ...rows.map((r) => String(r[h] ?? "").length)) + 2) }))
@@ -413,7 +435,7 @@ function PsFieldSearchPage() {
     }
   }
 
-  const showPortalColumn = !!searched && searched.mode !== "processo"
+  const showPortalColumn = !!searched && (searched.mode !== "processo" || searched.portals > 1)
   const columns = useMemo<ColumnDef<FieldSearchHit>[]>(
     () => [
       ...(showPortalColumn ? [{ accessorKey: "portal", header: "Portal", cell: ({ row }) => dash(row.original.portal) } as ColumnDef<FieldSearchHit>] : []),
@@ -543,8 +565,7 @@ function PsFieldSearchPage() {
   const scoped = !isAudit && docMode !== "ambiente"
   const missing = missingFieldsMessage([
     ["sessão Rubeus", !!cookie.trim()],
-    ...(scoped ? ([["Portal", !!idPortalValue]] as [string, boolean][]) : []),
-    ...(scoped && docMode === "processo" ? ([["Processo seletivo", !!idPsValue]] as [string, boolean][]) : []),
+    ...(scoped ? ([["Portal", idPortalsValue.length > 0]] as [string, boolean][]) : []),
     ...(scoped ? ([["Link do CRM", !!crmDomainValue?.trim()]] as [string, boolean][]) : []),
     ...(isAudit ? [] : ([["nome do campo ou componente", !!termo.trim()]] as [string, boolean][])),
   ])
@@ -557,8 +578,8 @@ function PsFieldSearchPage() {
         </h1>
         <p className="text-sm text-muted-foreground">
           Localiza todos os lugares em que um campo ou componente aparece — etapas, passos, agrupamentos, feedbacks, páginas, pop-ups e
-          configurações do portal — inclusive quando oculto, e onde ele é referenciado em lógicas, ações e consultas. Busque num processo,
-          num portal ou no ambiente inteiro (todos os portais e fichas).
+          configurações do portal — inclusive quando oculto, e onde ele é referenciado em lógicas, ações e consultas. Busque em um ou vários
+          processos e portais, ou no ambiente inteiro (todos os portais e fichas).
         </p>
       </div>
 
@@ -575,7 +596,7 @@ function PsFieldSearchPage() {
               "Integração TOTVS dos campos"
             ) : (
               <>
-                {docMode === "ambiente" ? "Ambiente inteiro" : docMode === "portal" ? `Portal ${idPortalValue || "—"}` : `Processo ${idPsValue || "—"}`}
+                {docMode === "ambiente" ? "Ambiente inteiro" : capitalize(scopeLabel(docMode, idPortalsValue, processosValue))}
                 {termo.trim() && ` · "${termo.trim()}"`}
                 {exact && " · nome exato"}
               </>
@@ -591,7 +612,6 @@ function PsFieldSearchPage() {
               onClientSwitch={() => {
                 forgetSession()
                 portalPicker.forgetClient()
-                selectProcess("")
               }}
               onLinkCrm={(link) => setValue("crmDomain", link, { shouldValidate: true })}
               disabled={loading || audit.loading}
@@ -648,16 +668,19 @@ function PsFieldSearchPage() {
 
             {isAudit || docMode === "ambiente" ? null : docMode === "processo" ? (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <PortalProcessFields
-                  picker={portalPicker}
-                  idPortal={idPortalValue}
-                  idPs={idPsValue}
-                  onPortalChange={portalPicker.select}
-                  onProcessChange={selectProcess}
-                  portalError={errors.idPortal?.message}
-                  processError={errors.idPs?.message}
+                <PortalProcessMultiFields
+                  portals={portalPicker.portals}
+                  loadingPortals={portalPicker.loading}
+                  processes={processList}
+                  idPortals={idPortalsValue}
+                  processos={processosValue}
+                  onPortalsChange={portalPicker.select}
+                  onProcessosChange={selectProcesses}
+                  portalError={errors.idPortals?.message}
                   disabled={loading}
-                />
+                >
+                  <LoadPortalsButton onClick={reloadPortals} loading={portalPicker.loading} disabled={!portalPicker.cookieReady || loading} count={portalPicker.portals?.length} />
+                </PortalProcessMultiFields>
                 <Field>
                   <FieldLabel htmlFor="crmDomain">Link do CRM *</FieldLabel>
                   <Input id="crmDomain" {...register("crmDomain")} placeholder="Ex: https://crmtoledo.apprubeus.com.br/" aria-invalid={!!errors.crmDomain} />
@@ -666,19 +689,16 @@ function PsFieldSearchPage() {
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <Field>
-                  <FieldLabel htmlFor="idPortal">Portal *</FieldLabel>
-                  <PortalSelect
-                    id="idPortal"
-                    portals={portalPicker.portals}
-                    loading={portalPicker.loading}
-                    value={idPortalValue}
-                    onChange={portalPicker.select}
-                    invalid={!!errors.idPortal}
-                  />
-                  <LoadPortalsButton onClick={() => void portalPicker.load()} loading={portalPicker.loading} disabled={!portalPicker.cookieReady} count={portalPicker.portals?.length} />
-                  <FieldError errors={[errors.idPortal]} />
-                </Field>
+                <PortalMultiField
+                  portals={portalPicker.portals}
+                  loading={portalPicker.loading}
+                  value={idPortalsValue}
+                  onChange={portalPicker.select}
+                  error={errors.idPortals?.message}
+                  disabled={loading}
+                >
+                  <LoadPortalsButton onClick={reloadPortals} loading={portalPicker.loading} disabled={!portalPicker.cookieReady || loading} count={portalPicker.portals?.length} />
+                </PortalMultiField>
                 <Field>
                   <FieldLabel htmlFor="crmDomainPortal">Link do CRM *</FieldLabel>
                   <Input id="crmDomainPortal" {...register("crmDomain")} placeholder="Ex: https://crmtoledo.apprubeus.com.br/" aria-invalid={!!errors.crmDomain} />

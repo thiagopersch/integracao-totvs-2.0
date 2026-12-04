@@ -1,9 +1,10 @@
-import { unwrapData, asArray, type Raw } from "@/lib/ps-docs/api-helpers";
+import { unwrapData, asArray, sessionErrorMessage, type Raw } from "@/lib/ps-docs/api-helpers";
 import { buildIdTitleCatalog, buildFieldCatalog, formatFieldRefOptional, formatCacheInterval, parsePopup, mapItem, EMPTY_CATALOGS } from "@/lib/ps-docs/parse-structure";
 import type { PortalOverviewSpec, PortalConsultaSpec, PortalIntegracaoSpec, PortalSegurancaCampoSpec, PortalGeralSpec, PortalApplymentDetailFieldSpec, PortalCampoResumo, PortalProcessRef } from "@/lib/ps-docs/types";
 import { ADMIN_API } from "./process-structure";
 import { httpError, type RubeusClient } from "./rubeus-client";
 import { resolveStageRedirects } from "./stage-redirects";
+import type { PortalProcessList } from "@/lib/ps-docs/process-selection";
 
 /** HTTP + parse core of a whole portal, shared by the "Gerar documentação" Server Actions
  *  (`actions/integrations/ps-portal-docs.ts`, which documents the confirmed API contract) and the
@@ -249,6 +250,19 @@ export async function listPortalProcesses(client: RubeusClient, idPortal: string
     .filter((p) => p.status === 1)
     .map((p) => ({ id: String(p.id), identifier: firstString(p, ["identifier"]) ?? String(p.id), name: firstString(p, ["name"]) ?? "(processo sem nome)" }));
   return { total: all.length, processes };
+}
+
+/** Active processes of several portals; a portal that fails is reported without hiding the others. */
+export async function listProcessesOfPortals(client: RubeusClient, idPortals: string[]): Promise<PortalProcessList[]> {
+  return Promise.all(
+    idPortals.map(async (idPortal) => {
+      try {
+        return { idPortal, processes: (await listPortalProcesses(client, idPortal)).processes };
+      } catch (error) {
+        return { idPortal, processes: [], error: sessionErrorMessage(error) ?? (error as Error).message };
+      }
+    })
+  );
 }
 
 /** Status flag of a `GET /api/portal` entry — `status === 1` like the processes; the other keys

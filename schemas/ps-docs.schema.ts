@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { missingCookieNames } from "@/lib/ps-docs/credential";
 import { NO_PORTAL_SESSION_MESSAGE } from "@/lib/rubeus-account/messages";
-import { PORTAL_REQUIRED_MESSAGE, PROCESS_REQUIRED_MESSAGE } from "@/lib/ps-docs/portal-process";
+import { PORTAL_REQUIRED_MESSAGE } from "@/lib/ps-docs/portal-process";
+import { PROCESS_KEY_PATTERN } from "@/lib/ps-docs/process-selection";
 
 const required = (label: string) => z.string().trim().min(1, `${label} é obrigatório`);
 const integerId = (requiredMessage: string, label: string) =>
@@ -28,22 +29,27 @@ const credentials = {
   }),
 };
 
+const portalIds = z
+  .array(z.string().regex(/^\d+$/, "Portal: informe apenas números inteiros"), { error: PORTAL_REQUIRED_MESSAGE })
+  .min(1, PORTAL_REQUIRED_MESSAGE);
+
+/** `idPortal:idPs` per picked process; empty = every active process of the picked portals. */
 export const psDocsProcessoSchema = z.object({
   docMode: z.literal("processo"),
   ...credentials,
-  idPs: integerId(PROCESS_REQUIRED_MESSAGE, "Processo seletivo"),
+  idPortals: portalIds,
+  processos: z.array(z.string().regex(PROCESS_KEY_PATTERN, "Processo seletivo inválido")),
   crmDomain: urlLink,
-  idPortal: integerId(PORTAL_REQUIRED_MESSAGE, "Portal"),
   localId: z.string(),
 });
 
 export const psDocsPortalSchema = z.object({
   docMode: z.literal("portal"),
   ...credentials,
-  idPortal: integerId(PORTAL_REQUIRED_MESSAGE, "Portal"),
+  idPortals: portalIds,
   crmDomain: urlLink,
   localId: integerId("Local ID é obrigatório", "Local ID"),
-  idPs: z.string(),
+  processos: z.array(z.string()),
 });
 
 /** "Buscar elementos" only: the whole environment (every portal, active process, page and pop-up
@@ -51,8 +57,8 @@ export const psDocsPortalSchema = z.object({
 export const psDocsAmbienteSchema = z.object({
   docMode: z.literal("ambiente"),
   ...credentials,
-  idPs: z.string(),
-  idPortal: z.string(),
+  processos: z.array(z.string()),
+  idPortals: z.array(z.string()),
   crmDomain: z.string(),
   localId: z.string(),
 });

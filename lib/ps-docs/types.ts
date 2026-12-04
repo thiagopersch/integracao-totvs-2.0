@@ -376,15 +376,15 @@ export interface DocumentacaoPS {
   etapas: EtapaSpec[];
 }
 
+/** "claro" = the RB-33 code block; "escuro" = dark with syntax colors. */
+export type CodeStyle = "claro" | "escuro";
+
 export interface StyleConfig {
   titleColor: string;
   titleFont: string;
   stageColor: string;
-  subheadingColor: string;
   bodyColor: string;
   bodyFont: string;
-  positiveColor: string;
-  negativeColor: string;
   /** Quando true, o preview da documentação acompanha o tema (claro/escuro) do app. */
   followAppTheme: boolean;
 }
@@ -393,11 +393,8 @@ export const DEFAULT_STYLE: StyleConfig = {
   titleColor: "#1fa7a6",
   titleFont: "Poppins",
   stageColor: "#666666",
-  subheadingColor: "#666666",
   bodyColor: "#1a1a1a",
   bodyFont: "Poppins",
-  positiveColor: "#16a34a",
-  negativeColor: "#dc2626",
   followAppTheme: false,
 };
 
@@ -421,6 +418,8 @@ export interface DocOptions {
   modelo: DocModelo;
   /** RB-33 only: append the custom-validation script source below its plain-language text. */
   incluirCodigoScript: boolean;
+  /** Look of every code block, in both models. Generations saved before it existed use "claro". */
+  estiloCodigo: CodeStyle;
 }
 
 export type DocModelo = "resumido" | "detalhado";
@@ -432,6 +431,7 @@ export const DEFAULT_DOC_OPTIONS: DocOptions = {
   escopoPortal: "tudo",
   modelo: "resumido",
   incluirCodigoScript: false,
+  estiloCodigo: "claro",
 };
 
 export const FONT_OPTIONS =["Poppins", "Roboto", "Arial", "Times New Roman", "Calibri"] as const;
@@ -551,6 +551,8 @@ export interface PortalProcessRef {
   id: string;
   identifier: string;
   name: string;
+  /** Portal the process was read from — set by runs that may cover several portals. */
+  portal?: { id: string; title: string };
 }
 
 export type PortalProcessDocStatus = "pending" | "loading" | "done" | "error";

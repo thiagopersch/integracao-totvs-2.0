@@ -11,6 +11,7 @@ import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
 import { docDocx, docStandaloneHtml } from "@/lib/ps-docs/doc-exports"
 import { downloadBlob, slugify } from "@/lib/ps-docs/download-utils"
+import { processRefKey } from "@/lib/ps-docs/process-selection"
 import type { DocOptions, DocumentacaoPS, PortalProcessDocState, StyleConfig } from "@/lib/ps-docs/types"
 
 /**
@@ -35,10 +36,11 @@ export function PortalProcessesCard({
   renderDoc: (doc: DocumentacaoPS, p: PortalProcessDocState) => ReactNode
 }) {
   if (processDocs.length === 0) return null
+  const severalPortals = new Set(processDocs.map((p) => p.ref.portal?.id)).size > 1
   return (
     <Card>
       <CollapsibleCardHeader
-        title={`Processos seletivos do portal (${processDocs.length})`}
+        title={`${severalPortals ? "Processos seletivos dos portais" : "Processos seletivos do portal"} (${processDocs.length})`}
         open={open}
         onToggle={onToggle}
         controlsId={controlsId}
@@ -47,12 +49,13 @@ export function PortalProcessesCard({
       />
       <CardContent id={controlsId} hidden={!open}>
         {toolbar}
-        <Accordion defaultValue={[processDocs[0].ref.id]}>
+        <Accordion defaultValue={[processRefKey(processDocs[0].ref)]}>
           {processDocs.map((p) => (
-            <AccordionItem key={p.ref.id} value={p.ref.id}>
+            <AccordionItem key={processRefKey(p.ref)} value={processRefKey(p.ref)}>
               <AccordionTrigger className="gap-1.5">
                 <span className="flex flex-1 flex-wrap items-center gap-2">
                   <span>
+                    {severalPortals && p.ref.portal ? `${p.ref.portal.title} · ` : ""}
                     {p.ref.identifier} | {p.ref.name}
                   </span>
                   <ProcessStatusChip doc={p} />
@@ -104,13 +107,12 @@ export function PortalProcessesExport({
   const ready = processDocs.flatMap((p) => (p.doc && p.doc.etapas.length > 0 ? [p.doc] : []))
   const stillRunning = processDocs.some((p) => p.status === "pending" || p.status === "loading")
   if (ready.length === 0) return null
-  const base = `portal-${slugify(portalName ?? "processos")}-processos`
+  const base = portalName ? `portal-${slugify(portalName)}-processos` : "processos-seletivos"
 
   function handleHtml() {
     const html = docStandaloneHtml(ready, style, options, portalName ? `${portalName} — Documentação técnica` : undefined)
     downloadBlob(new Blob([html], { type: "text/html" }), `${base}.html`)
   }
-  // The detailed .docx is per process only, so this button exists just in the RB-33 model.
   async function handleDocx() {
     downloadBlob(await docDocx(ready, style, options), `${base}.docx`)
   }
@@ -124,11 +126,9 @@ export function PortalProcessesExport({
       <Button type="button" variant="outline" size="sm" onClick={handleHtml}>
         <FileCode className="h-4 w-4 mr-2" /> Baixar .html
       </Button>
-      {options.modelo === "resumido" && (
-        <Button type="button" variant="outline" size="sm" onClick={handleDocx}>
-          <Download className="h-4 w-4 mr-2" /> Baixar .docx
-        </Button>
-      )}
+      <Button type="button" variant="outline" size="sm" onClick={handleDocx}>
+        <Download className="h-4 w-4 mr-2" /> Baixar .docx
+      </Button>
     </div>
   )
 }

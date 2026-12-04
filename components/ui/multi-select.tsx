@@ -39,6 +39,8 @@ interface MultiSelectProps {
   className?: string
   /** Selected chips shown before collapsing the rest into a "+N" chip; all shown when unset. */
   maxVisible?: number
+  "aria-invalid"?: boolean
+  id?: string
 }
 
 /** Searchable multi select with chips (MUI Autocomplete `multiple`). Big ungrouped lists are virtualized. */
@@ -51,9 +53,11 @@ export function MultiSelect({
   disabled,
   className,
   maxVisible,
+  id,
+  ...props
 }: MultiSelectProps) {
   const { resolvedTheme } = useAppTheme()
-  const floating = useFloatingLabel()
+  const floating = useFloatingLabel(id)
   const isDarkTheme = resolvedTheme === "dark"
   const byValue = React.useMemo(() => new Map(items.map((item) => [item.value, item])), [items])
   const selected = React.useMemo(() => value.map((v) => byValue.get(v)).filter((x): x is MultiSelectItem => Boolean(x)), [value, byValue])
@@ -67,6 +71,7 @@ export function MultiSelect({
 
   return (
     <Autocomplete
+      id={id ?? floating?.id}
       multiple
       disableCloseOnSelect
       className={cn("w-full", className)}
@@ -104,6 +109,7 @@ export function MultiSelect({
           {...floatingTextFieldProps(floating)}
           slotProps={{ ...params.slotProps, ...floatingTextFieldProps(floating, params.slotProps.inputLabel).slotProps }}
           placeholder={selected.length === 0 ? placeholder : undefined}
+          error={props["aria-invalid"] === true}
           sx={floating ? undefined : { "& .MuiInputBase-root": { minHeight: 36, py: "2px !important" } }}
         />
       )}

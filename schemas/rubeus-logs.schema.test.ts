@@ -4,18 +4,21 @@ import { logFilterSchema } from "@/schemas/rubeus-logs.schema"
 const credentials = { branch: "xwf", clientId: "1", session: "s", xsrf: "x" }
 
 describe("logFilterSchema", () => {
-  it("requires the portal and the selective process", () => {
+  it("requires at least one portal", () => {
     expect(logFilterSchema.safeParse({ credentials, type: "all" }).success).toBe(false)
-    expect(logFilterSchema.safeParse({ credentials, type: "all", portalId: "5757" }).success).toBe(false)
-    expect(logFilterSchema.safeParse({ credentials, type: "all", selectiveProcessId: "10" }).success).toBe(false)
+    expect(logFilterSchema.safeParse({ credentials, type: "all", portalIds: [], processos: ["5757:10"] }).success).toBe(false)
   })
 
-  it("converts both ids to numbers", () => {
-    const parsed = logFilterSchema.safeParse({ credentials, type: "error", portalId: "5757", selectiveProcessId: "10" })
-    expect(parsed.success && [parsed.data.portalId, parsed.data.selectiveProcessId]).toEqual([5757, 10])
+  it("accepts portals without any selective process", () => {
+    const parsed = logFilterSchema.safeParse({ credentials, type: "error", portalIds: ["5757", 4997] })
+    expect(parsed.success && [parsed.data.portalIds, parsed.data.processos]).toEqual([[5757, 4997], []])
+  })
+
+  it("refuses a process without its portal", () => {
+    expect(logFilterSchema.safeParse({ credentials, type: "error", portalIds: [1], processos: ["10"] }).success).toBe(false)
   })
 
   it("still needs both ends of the period", () => {
-    expect(logFilterSchema.safeParse({ credentials, type: "error", portalId: 1, selectiveProcessId: 2, from: "2026-12-01" }).success).toBe(false)
+    expect(logFilterSchema.safeParse({ credentials, type: "error", portalIds: [1], from: "2026-12-01" }).success).toBe(false)
   })
 })

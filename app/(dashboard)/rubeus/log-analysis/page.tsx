@@ -14,11 +14,9 @@ import { LogExportDialog, type LogExportTarget } from "@/components/rubeus-logs/
 import { DataTable } from "@/components/shared/data-table"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Combobox } from "@/components/ui/combobox"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { DateRangePicker, type DateRange } from "@/components/ui/date-range-picker"
 import { Field, FieldLabel } from "@/components/ui/field"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Slider } from "@/components/ui/slider"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { PsCredentials } from "@/lib/ps-docs/credential"
@@ -37,9 +35,10 @@ import type { LogTypeFilter, RubeusLogCategory, RubeusLogDetail, RubeusLogRow } 
 import { exportRowsAsCsv, exportRowsAsPdf, exportRowsAsXlsx } from "@/lib/table-export"
 import { toast } from "@/lib/toast"
 import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
-import { PortalSelect, usePortals, type Portal } from "@/components/ps-docs/portal-select"
+import { usePortals, type Portal } from "@/components/ps-docs/portal-select"
+import { PortalProcessMultiFields, portalTitleOf, useMultiProcesses } from "@/components/ps-docs/portal-process-multi-fields"
+import { parseProcessKeys, pruneByPortals } from "@/lib/ps-docs/process-selection"
 import { MissingFieldsHint } from "@/components/ps-docs/portal-process-fields"
-import { processLabel } from "@/components/ps-docs/process-select"
 import { missingFieldsMessage } from "@/lib/ps-docs/portal-process"
 import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
 import { useDestroyOnLeave } from "@/hooks/use-destroy-on-leave"
@@ -55,16 +54,28 @@ const TYPE_OPTIONS: { value: LogTypeFilter; label: string }[] = [
 
 type Process = { id: number; name: string }
 /** `from`/`to` absent = no period (Rubeus returns the most recent logs). */
-/** `portal: null` = every portal. */
-type Searched = { portal: Portal | null; process: Process | null; from?: string; to?: string; type: LogTypeFilter; minDuration: number }
+/** Empty `portals` = every portal (only "Buscar do banco"); empty `processes` = all of them. */
+type Searched = { portals: Portal[]; processes: Process[]; from?: string; to?: string; type: LogTypeFilter; minDuration: number }
+/** What the history keeps — searches saved before the multi selection hold one portal and process. */
+type SavedSearch = Omit<Searched, "portals" | "processes"> & { portals?: Portal[]; processes?: Process[]; portal?: Portal | null; process?: Process | null }
+
+function fromSaved({ portal, process, portals, processes, ...rest }: SavedSearch): Searched {
+  return { ...rest, portals: portals ?? (portal ? [portal] : []), processes: processes ?? (process ? [process] : []) }
+}
 
 const MAX_DURATION_S = 30
 /** Inline `sent`/`result` payloads are cut in the PDF — a table cell can't hold a whole JSON. */
 const PDF_CELL_LIMIT = 500
 const ddmmyyyy = (iso: string) => iso.split("-").reverse().join("/")
 
+function targetLabel({ portals, processes }: Searched) {
+  const portal = portals.length === 0 ? "Todos os portais" : portals.length === 1 ? portals[0].title : `${portals.length} portais`
+  const process = processes.length === 0 ? "" : processes.length === 1 ? ` · ${processes[0].name}` : ` · ${processes.length} processos`
+  return `${portal}${process}`
+}
+
 function searchSummary(s: Searched) {
-  return `${s.portal?.title ?? "Todos os portais"}${s.process ? ` · ${s.process.name}` : ""} · ${periodLabel(s)}`
+  return `${targetLabel(s)} · ${periodLabel(s)}`
 }
 
 function periodLabel(s: Searched) {
@@ -84,11 +95,10 @@ function LogAnalysisPage() {
   // "Today" only exists in the browser's timezone — on the server (UTC) it can be another day.
   const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false)
   const [cookie, setCookie] = useState("")
-  const [portalId, setPortalId] = useState<string>("")
+  const [portalIds, setPortalIds] = useState<string[]>([])
   const [type, setType] = useState<LogTypeFilter>("error")
-  const [processes, setProcesses] = useState<Process[] | null>(null)
-  const [loadingProcesses, setLoadingProcesses] = useState(false)
-  const [processId, setProcessId] = useState<string>("")
+  /** `idPortal:idPs` keys; empty = every process of the selected portals. */
+  const [processKeys, setProcessKeys] = useState<string[]>([])
   const [minDuration, setMinDuration] = useState(0)
   // "default" = today–today (resolved on the client); `undefined` = no period (most recent logs).
   const [rangeState, setRange] = useState<DateRange | undefined | "default">("default")
@@ -132,9 +142,8 @@ function LogAnalysisPage() {
     forgetPortals()
     closeExport()
     detailsCache.current = new Map()
-    setPortalId("")
-    setProcesses(null)
-    setProcessId("")
+    setPortalIds([])
+    setProcessKeys([])
     setSearchCredentials(null)
     setLogs([])
     setCategories([])
@@ -149,29 +158,8 @@ function LogAnalysisPage() {
     setSyncTarget(null)
   }
 
-  /** Choosing a portal resets the process and loads that portal's processes. */
-  async function selectPortal(id: string) {
-    setPortalId(id)
-    setProcessId("")
-    setProcesses(null)
-    if (!id) return
-    setLoadingProcesses(true)
-    try {
-      const res = await fetchLogProcesses({ credentials, portalId: Number(id) })
-      if (!res.success) {
-        toast.error(res.error)
-        return
-      }
-      setProcesses(res.processes)
-    } catch (e) {
-      toast.error((e as Error).message)
-    } finally {
-      setLoadingProcesses(false)
-    }
-  }
-
   // Portals load by themselves once there is a session for the picked client (Acessar, a cookie kept
-  // from this visit, or a pasted cookie). A single portal is picked; a picked one that is gone is cleared.
+  // from this visit, or a pasted cookie). A single portal is picked; picked ones that are gone are cleared.
   const {
     portals,
     loading: loadingPortals,
@@ -183,17 +171,42 @@ function LogAnalysisPage() {
     cookie,
     loader: fetchLogPortals,
     onLoaded: (list) => {
-      if (list.length === 1) void selectPortal(String(list[0].id))
-      else if (portalId && !list.some((p) => String(p.id) === portalId)) void selectPortal("")
+      const active = new Set(list.map((p) => String(p.id)))
+      const kept = list.length === 1 ? [String(list[0].id)] : portalIds.filter((id) => active.has(id))
+      setPortalIds(kept)
+      setProcessKeys((keys) => pruneByPortals(keys, kept))
     },
   })
+  const processList = useMultiProcesses({
+    credentials,
+    cookieReady,
+    idPortals: portalIds,
+    loader: (ids) => fetchLogProcesses({ credentials, portalIds: ids }),
+  })
+  const loadingProcesses = processList.loading
+
+  function reloadPortals() {
+    processList.reload()
+    void loadPortals()
+  }
+
+  /** The current selection, as it is kept with the results and in the history. */
+  function selection(): Pick<Searched, "portals" | "processes"> {
+    return {
+      portals: portalIds.map((id) => ({ id: Number(id), title: portalTitleOf(portals, id) })),
+      processes: parseProcessKeys(processKeys).map(({ idPortal, idPs }) => ({
+        id: Number(idPs),
+        name: processList.byPortal[idPortal]?.find((p) => p.id === idPs)?.name ?? `Processo ${idPs}`,
+      })),
+    }
+  }
 
   // Cliente (obrigatório) + histórico: cada busca fica salva no cliente; `?history=<id>` reabre a
   // tabela (filtros, exportações). Detalhes/arquivos de um log reaberto pedem o cookie de novo.
-  const history = useRubeusHistory<Searched, { logs: RubeusLogRow[]; categories: RubeusLogCategory[] }>("LOG_ANALYSIS", ({ params, result }) => {
+  const history = useRubeusHistory<SavedSearch, { logs: RubeusLogRow[]; categories: RubeusLogCategory[] }>("LOG_ANALYSIS", ({ params, result }) => {
     setLogs(result.logs)
     setCategories(result.categories)
-    setSearched(params)
+    setSearched(fromSaved(params))
     detailsCache.current = new Map()
   })
 
@@ -227,8 +240,7 @@ function LogAnalysisPage() {
   /** "Buscar do banco": the client's stored logs with the current filters — no cookie needed. */
   async function searchStored() {
     if (!history.requireClient()) return
-    const portal = portals?.find((p) => String(p.id) === portalId) ?? null
-    const process = processes?.find((p) => String(p.id) === processId) ?? null
+    const picked = selection()
     const from = range?.from ? format(range.from, "yyyy-MM-dd") : undefined
     const to = range?.from ? format(range.to ?? range.from, "yyyy-MM-dd") : undefined
     setLoadingDb(true)
@@ -237,8 +249,8 @@ function LogAnalysisPage() {
       const res = await listStoredLogs({
         clientId: history.clientId,
         filter: {
-          portalId: portal?.id,
-          selectiveProcessId: process?.id,
+          portalIds: picked.portals.length ? picked.portals.map((p) => p.id) : undefined,
+          selectiveProcessIds: picked.processes.length ? picked.processes.map((p) => p.id) : undefined,
           from,
           to,
           type: type === "all" ? undefined : type,
@@ -249,7 +261,7 @@ function LogAnalysisPage() {
       const rows = res.logs.map((l) => l.row)
       setLogs(rows)
       setCategories(res.categories.map((c) => ({ id: Number(c.id), title: c.title })))
-      setSearched({ portal, process, from, to, type, minDuration })
+      setSearched({ ...picked, from, to, type, minDuration })
       setSource("db")
       setStoredStatus({})
       const details = new Map(res.logs.flatMap((l) => (l.detail ? [[l.row.id, l.detail] as const] : [])))
@@ -263,19 +275,15 @@ function LogAnalysisPage() {
     }
   }
 
-  const missing = missingFieldsMessage([
-    ["Portal", !!portalId],
-    ["Processo seletivo", !!processId],
-  ])
+  const missing = missingFieldsMessage([["Portal", portalIds.length > 0]])
 
   async function search() {
-    const portal = portals?.find((p) => String(p.id) === portalId) ?? null
     if (!cookieReady) return void toast.error(NO_PORTAL_SESSION_MESSAGE)
     if (missing) return void toast.error(missing)
     if (!history.requireClient()) return
-    const process = processes?.find((p) => String(p.id) === processId) ?? null
     const from = range?.from ? format(range.from, "yyyy-MM-dd") : undefined
     const to = range?.from ? format(range.to ?? range.from, "yyyy-MM-dd") : undefined
+    const params: Searched = { ...selection(), from, to, type, minDuration }
 
     setSearching(true)
     setSearchError(null)
@@ -285,8 +293,8 @@ function LogAnalysisPage() {
         type,
         from,
         to,
-        portalId: Number(portalId),
-        selectiveProcessId: Number(processId),
+        portalIds: portalIds.map(Number),
+        processos: processKeys,
         minDurationMs: minDuration > 0 ? minDuration * 1000 : undefined,
       })
       if (!res.success) {
@@ -296,7 +304,7 @@ function LogAnalysisPage() {
       }
       setLogs(res.logs)
       setCategories(res.categories)
-      setSearched({ portal, process, from, to, type, minDuration })
+      setSearched(params)
       setSearchCredentials(credentials)
       detailsCache.current = new Map()
       setCategoryFilter("")
@@ -308,7 +316,7 @@ function LogAnalysisPage() {
       if (res.warning) toast.warning(res.warning)
       if (res.logs.length === 0) toast.info("Nenhum log encontrado para os filtros informados")
       else
-        void history.save(`${searchSummary({ portal, process, from, to, type, minDuration })} (${res.logs.length} log${res.logs.length === 1 ? "" : "s"})`, { portal, process, from, to, type, minDuration }, {
+        void history.save(`${searchSummary(params)} (${res.logs.length} log${res.logs.length === 1 ? "" : "s"})`, params, {
           logs: res.logs,
           categories: res.categories,
         })
@@ -338,12 +346,16 @@ function LogAnalysisPage() {
     return [...map.entries()].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, "pt-BR"))
   }, [logs, categories])
 
-  const portalFallback = searched?.portal?.title ?? ""
+  const portalFallback = searched?.portals.length === 1 ? searched.portals[0].title : ""
   const errorCount = useMemo(() => filteredLogs.filter((l) => isErrorLog(l.log_type_id)).length, [filteredLogs])
 
-  const baseFileName = searched
-    ? `logs-${searched.portal ? slugify(searched.portal.title) || searched.portal.id : "todos-os-portais"}-${searched.process ? `ps${searched.process.id}-` : ""}${searched.from && searched.to ? `${searched.from}_${searched.to}` : "recentes"}`
-    : "logs"
+  function fileName(s: Searched) {
+    const [portal] = s.portals
+    const portals = s.portals.length === 0 ? "todos-os-portais" : s.portals.length === 1 ? slugify(portal.title) || portal.id : `${s.portals.length}-portais`
+    const processes = s.processes.length === 0 ? "" : s.processes.length === 1 ? `ps${s.processes[0].id}-` : `${s.processes.length}-processos-`
+    return `logs-${portals}-${processes}${s.from && s.to ? `${s.from}_${s.to}` : "recentes"}`
+  }
+  const baseFileName = searched ? fileName(searched) : "logs"
 
   function openExport(target: LogExportTarget) {
     setExportKey((k) => k + 1)
@@ -515,7 +527,7 @@ function LogAnalysisPage() {
           <ScrollText className="h-5 w-5" /> Análise de logs
         </h1>
         <p className="text-sm text-muted-foreground">
-          Busque os logs de integração de um portal Rubeus por processo seletivo, tipo, período e duração, abra cada log para ver os dados enviados e retornados, e exporte a
+          Busque os logs de integração de um ou mais portais Rubeus por processo seletivo (opcional), tipo, período e duração, abra cada log para ver os dados enviados e retornados, e exporte a
           lista (CSV, Excel, PDF ou Google Sheets) pelo menu Processos, escolhendo os campos.
         </p>
       </div>
@@ -533,33 +545,19 @@ function LogAnalysisPage() {
             onClientSwitch={forgetClientData}
             disabled={searching || loadingDb || loadingPortals || loadingProcesses || syncing}
           />
-          <LoadPortalsButton onClick={() => void loadPortals()} loading={loadingPortals} disabled={!cookieReady} count={portals?.length} />
+          <LoadPortalsButton onClick={reloadPortals} loading={loadingPortals} disabled={!cookieReady} count={portals?.length} />
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,0.7fr)_minmax(15rem,1.2fr)]">
-            <Field>
-              <FieldLabel>Portal *</FieldLabel>
-              <PortalSelect
-                portals={portals}
-                loading={loadingPortals}
-                value={portalId}
-                onChange={(v) => void selectPortal(v)}
-                placeholder="Selecione o portal"
-              />
-            </Field>
-            <Field>
-              <FieldLabel>Processo seletivo *</FieldLabel>
-              {loadingProcesses ? (
-                <Skeleton className="h-10 w-full" />
-              ) : (
-                <Combobox
-                  items={(processes ?? []).map((p) => ({ value: String(p.id), label: processLabel(p) }))}
-                  value={processId}
-                  onValueChange={(v) => setProcessId(v ?? "")}
-                  placeholder={!portalId ? "Selecione o portal primeiro" : processes?.length === 0 ? "Nenhum processo ativo" : "Selecione o processo seletivo"}
-                  disabled={!portalId || !processes}
-                />
-              )}
-            </Field>
+            <PortalProcessMultiFields
+              portals={portals}
+              loadingPortals={loadingPortals}
+              processes={processList}
+              idPortals={portalIds}
+              processos={processKeys}
+              onPortalsChange={setPortalIds}
+              onProcessosChange={setProcessKeys}
+              disabled={searching || loadingDb}
+            />
             <Field>
               <FieldLabel>Tipo</FieldLabel>
               <Select items={TYPE_OPTIONS} value={type} onValueChange={(v) => v && setType(v as LogTypeFilter)}>
@@ -584,8 +582,7 @@ function LogAnalysisPage() {
           <MissingFieldsHint
             message={missingFieldsMessage([
               ["sessão Rubeus (ou use Buscar do banco)", cookieReady],
-              ["Portal", !!portalId],
-              ["Processo seletivo", !!processId],
+              ["Portal", portalIds.length > 0],
             ])}
           />
 
@@ -631,8 +628,7 @@ function LogAnalysisPage() {
               Logs
               {searched && (
                 <span className="text-sm font-normal text-muted-foreground">
-                  {searched.portal?.title ?? "Todos os portais"}
-                  {searched.process ? ` · ${searched.process.name}` : ""} · {periodLabel(searched)}
+                  {targetLabel(searched)} · {periodLabel(searched)}
                   {searched.minDuration > 0 ? ` · ≥ ${searched.minDuration}s` : ""} ·{" "}
                   {filteredLogs.length} log(s){errorCount > 0 ? `, ${errorCount} erro(s)` : ""}
                 </span>

@@ -34,8 +34,8 @@ const filterSchema = z
     text: z.string().max(200).optional(),
     minDurationMs: z.number().min(0).optional(),
     maxDurationMs: z.number().min(0).optional(),
-    portalId: z.number().int().optional(),
-    selectiveProcessId: z.number().int().optional(),
+    portalIds: z.array(z.number().int()).max(500).optional(),
+    selectiveProcessIds: z.array(z.number().int()).max(2000).optional(),
     from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   })

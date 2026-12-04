@@ -5,8 +5,9 @@ import { requirePermission } from "@/lib/rbac"
 import { hasRequiredCredentials, type PsCredentials } from "@/lib/ps-docs/credential"
 import { logApiCall, logAndNotifyFailure, sessionErrorMessage } from "@/lib/ps-docs/api-helpers"
 import { createRubeusClient } from "@/lib/ps-docs/server/rubeus-client"
-import { listActivePortals, listPortalProcesses } from "@/lib/ps-docs/server/portal-structure"
-import { LOGS_API_ROOT, filterLogs, listLogCategories, showLog, timeoutMessage } from "@/lib/rubeus-logs/server/logs-api"
+import { listActivePortals, listProcessesOfPortals } from "@/lib/ps-docs/server/portal-structure"
+import type { PortalProcessList } from "@/lib/ps-docs/process-selection"
+import { LOGS_API_ROOT, filterLogsByPortals, listLogCategories, logTargets, showLog, timeoutMessage } from "@/lib/rubeus-logs/server/logs-api"
 import { LOG_TYPE_IDS, type RubeusLogCategory, type RubeusLogDetail, type RubeusLogRow } from "@/lib/rubeus-logs/types"
 import { logFilterSchema, logProcessesSchema, logShowSchema, type LogFilterInput, type LogProcessesInput, type LogShowInput } from "@/schemas/rubeus-logs.schema"
 
@@ -48,28 +49,32 @@ export async function fetchLogPortals(input: { credentials: PsCredentials }): Pr
   }
 }
 
-export type FetchLogProcessesResult = { success: true; processes: { id: number; name: string }[] } | { success: false; error: string }
+export type FetchLogProcessesResult = { success: true; results: PortalProcessList[] } | { success: false; error: string }
 
-/** Active selective processes of the chosen portal — feeds the "Processo seletivo" filter. */
+/** Active selective processes of the chosen portals — feeds the "Processos seletivos" filter. */
 export async function fetchLogProcesses(input: LogProcessesInput): Promise<FetchLogProcessesResult> {
   const { organizationId, userId } = await requirePermission(RESOURCE, "execute")
   const parsed = logProcessesSchema.safeParse(input)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Parâmetros inválidos" }
-  const { credentials, portalId } = parsed.data
+  const { credentials } = parsed.data
+  const idPortals = [...new Set(parsed.data.portalIds.map(String))]
 
-  const url = `https://admin.portal.apprbs.com.br/api/portal/selective-process-local/${portalId}`
+  const url = "https://admin.portal.apprbs.com.br/api/portal/selective-process-local"
   try {
-    const { total, processes } = await listPortalProcesses(await clientFor(organizationId, credentials), String(portalId))
-    await logApiCall({ organizationId, userId, integration: "PS_DOCS", url, httpMethod: "GET", httpStatus: 200, responseSummary: { total, ativos: processes.length } })
-    return {
-      success: true,
-      processes: processes
-        .map((p) => ({ id: Number(p.id), name: p.name }))
-        .filter((p) => Number.isInteger(p.id) && p.id > 0)
-        .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
-    }
+    const results = await listProcessesOfPortals(await clientFor(organizationId, credentials), idPortals)
+    await logApiCall({
+      organizationId,
+      userId,
+      integration: "PS_DOCS",
+      url,
+      httpMethod: "GET",
+      httpStatus: 200,
+      requestSummary: { idPortals },
+      responseSummary: { ativos: results.reduce((total, r) => total + r.processes.length, 0), falhas: results.filter((r) => r.error).length },
+    })
+    return { success: true, results }
   } catch (error) {
-    await logAndNotifyFailure({ organizationId, userId, url, method: "GET", idPs: String(portalId), error })
+    await logAndNotifyFailure({ organizationId, userId, url, method: "GET", idPs: idPortals.join(","), error })
     return { success: false, error: failure(error) }
   }
 }
@@ -78,22 +83,27 @@ export type SearchRubeusLogsResult =
   | { success: true; logs: RubeusLogRow[]; categories: RubeusLogCategory[]; warning?: string }
   | { success: false; error: string }
 
-/** One portal and one of its selective processes — both required by `logFilterSchema`. */
+/** One or more portals, optionally narrowed to some of their selective processes. A portal that
+ *  fails becomes a warning; the search only fails when every portal does. */
 export async function searchRubeusLogs(input: LogFilterInput): Promise<SearchRubeusLogsResult> {
   const { organizationId, userId } = await requirePermission(RESOURCE, "execute")
   const parsed = logFilterSchema.safeParse(input)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Parâmetros inválidos" }
-  const { credentials, type, from, to, portalId, selectiveProcessId, minDurationMs } = parsed.data
+  const { credentials, type, from, to, portalIds, processos, minDurationMs } = parsed.data
+  const targets = logTargets(portalIds, processos)
 
   const url = `${LOGS_API_ROOT}/log-filter`
   try {
     const timeoutMs = await rubeusTimeout(organizationId)
     const client = createRubeusClient(credentials, { timeoutMs })
-    const base = { typeIds: LOG_TYPE_IDS[type], from, to, selectiveProcessId, minDurationMs, timeoutMs }
     // Categories only feed the table's filter — a failure there must not hide the logs.
     const categoriesPromise = listLogCategories(client).catch(() => [] as RubeusLogCategory[])
 
-    const logs = await filterLogs(client, { ...base, portalId })
+    const { logs, failed } = await filterLogsByPortals(client, targets, { typeIds: LOG_TYPE_IDS[type], from, to, minDurationMs, timeoutMs })
+    if (failed.length === targets.length) throw failed[0].error
+    const warning = failed.length
+      ? `Sem os logs do(s) portal(is) ${failed.map((f) => f.portalId).join(", ")}: ${failure(failed[0].error)}`
+      : undefined
     const categories = await categoriesPromise
     await logApiCall({
       organizationId,
@@ -102,12 +112,12 @@ export async function searchRubeusLogs(input: LogFilterInput): Promise<SearchRub
       url,
       httpMethod: "POST",
       httpStatus: 200,
-      requestSummary: { portalId, selectiveProcessId, type, from, to, minDurationMs },
-      responseSummary: { logs: logs.length },
+      requestSummary: { portalIds, processos, type, from, to, minDurationMs },
+      responseSummary: { logs: logs.length, falhas: failed.length },
     })
-    return { success: true, logs, categories }
+    return { success: true, logs, categories, warning }
   } catch (error) {
-    await logAndNotifyFailure({ organizationId, userId, url, method: "POST", idPs: String(portalId), error })
+    await logAndNotifyFailure({ organizationId, userId, url, method: "POST", idPs: portalIds.join(","), error })
     return { success: false, error: failure(error) }
   }
 }

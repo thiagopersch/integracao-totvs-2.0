@@ -1,5 +1,6 @@
 import { asArray, unwrapData, type Raw } from "@/lib/ps-docs/api-helpers"
 import { httpError, type RubeusClient } from "@/lib/ps-docs/server/rubeus-client"
+import { groupByPortal } from "@/lib/ps-docs/process-selection"
 import type { RubeusLogCategory, RubeusLogDetail, RubeusLogRow } from "@/lib/rubeus-logs/types"
 
 /**
@@ -85,10 +86,10 @@ export async function listLogCategories(client: RubeusClient): Promise<RubeusLog
 }
 
 /** Body exactly as the Rubeus admin sends it; optional filters are left out when unset. */
-export function logFilterBody(params: { typeIds: number[]; portalId?: number; from?: string; to?: string; selectiveProcessId?: number; minDurationMs?: number }) {
+export function logFilterBody(params: { typeIds: number[]; portalId?: number; from?: string; to?: string; selectiveProcessIds?: number[]; minDurationMs?: number }) {
   return {
     ...(params.minDurationMs ? { duration: params.minDurationMs } : {}),
-    ...(params.selectiveProcessId ? { selective_process_id: [params.selectiveProcessId] } : {}),
+    ...(params.selectiveProcessIds?.length ? { selective_process_id: params.selectiveProcessIds } : {}),
     ...(params.portalId ? { portal_id: [params.portalId] } : {}),
     type_id: params.typeIds,
     ...(params.from && params.to ? { created_at: [params.from, params.to] } : {}),
@@ -101,9 +102,21 @@ export type FilterLogsParams = {
   /** Both or neither — without a period Rubeus returns the most recent logs. */
   from?: string
   to?: string
-  selectiveProcessId?: number
+  selectiveProcessIds?: number[]
   minDurationMs?: number
   timeoutMs?: number
+}
+
+export type LogTarget = { portalId: number; selectiveProcessIds?: number[] }
+
+/** One request per portal. With processes picked only their portals are queried, each with its own
+ *  processes; without any, every selected portal with all of its logs. */
+export function logTargets(portalIds: number[], processos: string[]): LogTarget[] {
+  const picked = groupByPortal(processos)
+  const portals = [...new Set(portalIds)]
+  const withPicks = portals.filter((id) => picked.has(String(id)))
+  if (withPicks.length === 0) return portals.map((portalId) => ({ portalId }))
+  return withPicks.map((portalId) => ({ portalId, selectiveProcessIds: picked.get(String(portalId))!.map(Number) }))
 }
 
 export async function filterLogs(client: RubeusClient, params: FilterLogsParams): Promise<RubeusLogRow[]> {
@@ -117,19 +130,19 @@ export async function filterLogs(client: RubeusClient, params: FilterLogsParams)
 }
 
 /**
- * Logs of several portals at once (no portal chosen): one `log-filter` per portal, so a portal that
- * fails or times out doesn't hide the others. The result is merged (deduped by id, newest first).
+ * Logs of several portals at once: one `log-filter` per portal, so a portal that fails or times out
+ * doesn't hide the others. The result is merged (deduped by id, newest first).
  */
 export async function filterLogsByPortals(
   client: RubeusClient,
-  portalIds: number[],
-  params: Omit<FilterLogsParams, "portalId">
+  targets: LogTarget[],
+  params: Omit<FilterLogsParams, "portalId" | "selectiveProcessIds">
 ): Promise<{ logs: RubeusLogRow[]; failed: { portalId: number; error: unknown }[] }> {
-  const settled = await Promise.allSettled(portalIds.map((portalId) => filterLogs(client, { ...params, portalId })))
+  const settled = await Promise.allSettled(targets.map((target) => filterLogs(client, { ...params, ...target })))
   const byId = new Map<number, RubeusLogRow>()
   const failed: { portalId: number; error: unknown }[] = []
   settled.forEach((r, i) => {
-    if (r.status === "rejected") failed.push({ portalId: portalIds[i], error: r.reason })
+    if (r.status === "rejected") failed.push({ portalId: targets[i].portalId, error: r.reason })
     else for (const row of r.value) byId.set(row.id, row)
   })
   const logs = [...byId.values()].sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : b.id - a.id))

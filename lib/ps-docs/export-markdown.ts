@@ -1,7 +1,7 @@
-import type { AcaoBotaoSpec, CampoDetalhado, ColunaDataserverSpec, ConsultaSqlSpec, DocumentacaoPS, EncaminhamentoSpec, FonteDadosSpec, ItemSpec, LogicaSpec, ParametroAcaoSpec, PopupSpec, PortalOverviewSpec, RegraLogicaItem, StyleConfig } from "./types";
-import { DEFAULT_DOC_OPTIONS, DEFAULT_STYLE, type DocOptions } from "./types";
+import type { AcaoBotaoSpec, CampoDetalhado, ColunaDataserverSpec, ConsultaSqlSpec, DocumentacaoPS, EncaminhamentoSpec, FonteDadosSpec, ItemSpec, LogicaSpec, ParametroAcaoSpec, PopupSpec, PortalOverviewSpec, RegraLogicaItem } from "./types";
+import { DEFAULT_DOC_OPTIONS, type DocOptions } from "./types";
 import { acaoNome, encaminhamentoNome, groupByDetail, isItemDetailed } from "./doc-options";
-import { logicColor } from "./logic-color";
+import { RB33_SECTION, docSubtitle, etapaIdLine } from "./rb33-format";
 import { detectLang, fenceTag } from "./code-highlight";
 import { HIDDEN_GROUP_HINT, HIDDEN_GROUP_SUFFIX, hiddenGroupReason } from "./hidden-group";
 
@@ -14,19 +14,11 @@ const sim = (v: boolean | undefined) => (v ? "Sim" : "Não");
  *  nesting just concatenates two more spaces per level, same as before. */
 const BASE = "  ";
 
-/** "- Label: **value**" — the highlighted-value bullet format used everywhere. */
-/** Colors used for logical values (Sim/Ativado/Não/Desativado…); set by each exported entry point
- *  from the user's StyleConfig. Markdown has no color, so it is emitted as an inline HTML span. */
-let logicColors: Pick<StyleConfig, "positiveColor" | "negativeColor"> = { positiveColor: DEFAULT_STYLE.positiveColor, negativeColor: DEFAULT_STYLE.negativeColor };
-const colorValue = (value: string) => {
-  const color = logicColor(value, logicColors);
-  return color ? `<span style="color:${color}">${value}</span>` : value;
-};
-
-/** The "Conteúdo da documentação" answers — set by each exported entry point, like `logicColors`. */
+/** The "Conteúdo da documentação" answers — set by each exported entry point. */
 let docOpts: DocOptions = DEFAULT_DOC_OPTIONS;
 
-const kv = (indent: string, label: string, value: string) => `${indent}- ${label}: **${colorValue(value)}**`;
+/** "- Label: **value**" — the highlighted-value bullet format used everywhere. */
+const kv = (indent: string, label: string, value: string) => `${indent}- ${label}: **${value}**`;
 const kvCode = (indent: string, label: string, value: string) => `${indent}- ${label}: \`${value}\``;
 
 /** A resolved field ref reads "Label (id)" (`formatFieldRef`) — bolds the whole thing, italicizing
@@ -92,9 +84,9 @@ function fonteDadosLines(fonte: FonteDadosSpec, indent: string): string[] {
 
 /** The real configured SQL query of an etapa/passo (`get-stage-querys`/`step/querys`). */
 function consultaSqlLines(titulo: string, consulta: ConsultaSqlSpec): string[] {
-  if (!consulta.configurada) return [`#### ${titulo}`, "", "Não há sentença SQL configurada", ""];
+  if (!consulta.configurada) return [`**${titulo}**`, "", "Não há sentença SQL configurada", ""];
   const lines = [
-    `#### ${titulo}`,
+    `**${titulo}**`,
     "",
     kv(BASE, "Coligada", consulta.codColigada),
     kv(BASE, "Sistema", consulta.codSistema),
@@ -132,7 +124,7 @@ function colunasLines(colunas: ColunaDataserverSpec[], indent: string): string[]
  *  dataserver + Coluna/Tabela/Correspondente table; Ação Rubeus shows campos configurados +
  *  eventos + pessoa vinculada, no parâmetros table. */
 function acaoLines(acao: AcaoBotaoSpec, indent: string): string[] {
-  const lines = [`${indent}- [${acao.ordem}] Tipo da ação: **${acao.tipoAcao}**${acao.ativada ? "" : ` **<span style="color:${logicColors.negativeColor}">[desativada]</span>**`}`];
+  const lines = [`${indent}- [${acao.ordem}] Tipo da ação: **${acao.tipoAcao}**${acao.ativada ? "" : ` **[desativada]**`}`];
   const body = indent + "  ";
   lines.push(kv(body, "Descrição", acao.descricao));
   if (acao.mensagemErro) lines.push(kv(body, "Mensagem de erro", acao.mensagemErro));
@@ -246,7 +238,7 @@ export function campoDetalhesBlock(detalhes: CampoDetalhado, out: string[]): voi
   const b = detalhes.basico;
   const dd = detalhes.dados;
 
-  out.push("###### Identificação", "");
+  out.push("**Identificação**", "");
   out.push(kv(BASE, "Tipo", id.tipoCampo));
   if (id.tabelaProcessoSeletivo) out.push(kv(BASE, "Tabela do processo seletivo", id.tabelaProcessoSeletivo));
   out.push(kv(BASE, "Multivalorado", sim(id.multivalorado)));
@@ -263,7 +255,7 @@ export function campoDetalhesBlock(detalhes: CampoDetalhado, out: string[]): voi
   }
   out.push("");
 
-  out.push("###### Básico", "");
+  out.push("**Básico**", "");
   const basicoEntries: [string, string | undefined, boolean?][] = [
     ["Rótulo", b.rotulo],
     ["Placeholder", b.placeholder],
@@ -283,19 +275,19 @@ export function campoDetalhesBlock(detalhes: CampoDetalhado, out: string[]): voi
   out.push("");
 
   if (detalhes.multivalorado) {
-    out.push("###### Multivalorado", "");
+    out.push("**Multivalorado**", "");
     if (detalhes.multivalorado.minOpcoes != null) out.push(kv(BASE, "Mínimo de opções", String(detalhes.multivalorado.minOpcoes)));
     if (detalhes.multivalorado.maxOpcoes != null) out.push(kv(BASE, "Máximo de opções", String(detalhes.multivalorado.maxOpcoes)));
     out.push("");
   }
 
   if (detalhes.validacoes.length > 0) {
-    out.push("###### Validação", "");
+    out.push("**Validação**", "");
     out.push(...validacaoLines(detalhes));
     out.push("");
   }
 
-  out.push("###### Dados", "");
+  out.push("**Dados**", "");
   if (dd.tipoValorPadrao) out.push(kv(BASE, `Valor padrão (${dd.tipoValorPadrao})`, dd.valorPadrao ?? ""));
   if (dd.fonteExterna) {
     out.push(`${BASE}- Fonte externa:`);
@@ -324,12 +316,12 @@ export function campoDetalhesBlock(detalhes: CampoDetalhado, out: string[]): voi
 
   const propriedadesEntries = Object.entries(detalhes.propriedades);
   if (propriedadesEntries.length > 0) {
-    out.push("###### Propriedades", "");
+    out.push("**Propriedades**", "");
     for (const [k, v] of propriedadesEntries) out.push(kv(BASE, k, v));
     out.push("");
   }
   if (detalhes.vinculos.length > 0) {
-    out.push("###### Vínculos", "");
+    out.push("**Vínculos**", "");
     for (const v of detalhes.vinculos) out.push(`${BASE}- ${v}`);
     out.push("");
   }
@@ -349,7 +341,7 @@ const CATEGORIA_LABEL: Record<ItemSpec["categoria"], string> = {
 /** "Não" to "Gerar detalhes das ações do botão": just each ação/encaminhamento's name, with its
  *  own logic nested — the logic is always documented. */
 function acaoNomeLines(acao: AcaoBotaoSpec, indent: string): string[] {
-  const off = acao.ativada ? "" : ` **<span style="color:${logicColors.negativeColor}">[desativada]</span>**`;
+  const off = acao.ativada ? "" : ` **[desativada]**`;
   return [`${indent}- ${acaoNome(acao)}${off}`, ...logicaSpecLines(acao.logica, indent + "  ")];
 }
 
@@ -358,7 +350,7 @@ function encaminhamentoNomeLines(enc: EncaminhamentoSpec, indent: string): strin
 }
 
 /** A botão's "Ações" bullets — full detail or names only, per `docOpts.detalhesAcoesBotao`. Used by
- *  the detailed botão (under "###### Ações") and the compact one (nested in its bullet). */
+ *  the detailed botão (under "**Ações**") and the compact one (nested in its bullet). */
 function botaoAcoesLines(item: ItemSpec, indent: string): string[] {
   const detalhe = docOpts.detalhesAcoesBotao;
   const acao = (a: AcaoBotaoSpec, i: string) => (detalhe ? acaoLines(a, i) : acaoNomeLines(a, i));
@@ -428,7 +420,7 @@ function renderItem(item: ItemSpec, out: string[], depth = 0): void {
       break;
     }
     case "texto": {
-      out.push("###### Geral", "");
+      out.push("**Geral**", "");
       out.push(kv(BASE, "Conteúdo", item.conteudoHtml ?? ""));
       if (item.classeCss) out.push(kvCode(BASE, "Classe CSS", item.classeCss));
       out.push(...logicaSpecLines(item.logica, BASE));
@@ -436,7 +428,7 @@ function renderItem(item: ItemSpec, out: string[], depth = 0): void {
       break;
     }
     case "agrupamento": {
-      out.push("###### Geral", "");
+      out.push("**Geral**", "");
       const motivoOculto = hiddenGroupReason(item);
       if (motivoOculto) out.push(kv(BASE, "Agrupamento de campos ocultos", `Sim (${motivoOculto})`));
       if (item.classeCss) out.push(kvCode(BASE, "Classe CSS", item.classeCss));
@@ -445,7 +437,7 @@ function renderItem(item: ItemSpec, out: string[], depth = 0): void {
       out.push("");
 
       if (item.camposAgrupados && item.camposAgrupados.length > 0) {
-        out.push("###### Conteúdo", "");
+        out.push("**Conteúdo**", "");
         item.camposAgrupados.forEach((campo) => {
           out.push(`${BASE}- ${fieldRefMd(campo.nome)}`);
           out.push(...logicaSpecLines(campo.logica, BASE + "  "));
@@ -462,7 +454,7 @@ function renderItem(item: ItemSpec, out: string[], depth = 0): void {
         if (item.background.cor) personalizacao.push(kv(BASE + "  ", "Cor", item.background.cor));
         if (item.background.possuiImagemVinculada) personalizacao.push(kv(BASE + "  ", "Possui imagem vinculada", "Sim"));
       }
-      if (personalizacao.length > 0) out.push("###### Personalização", "", ...personalizacao, "");
+      if (personalizacao.length > 0) out.push("**Personalização**", "", ...personalizacao, "");
 
       if (item.alinhamento) {
         const alinhamentoLines = [
@@ -470,22 +462,22 @@ function renderItem(item: ItemSpec, out: string[], depth = 0): void {
           item.alinhamento.horizontal ? kv(BASE, "Alinhamento horizontal", item.alinhamento.horizontal) : null,
           item.alinhamento.vertical ? kv(BASE, "Alinhamento vertical", item.alinhamento.vertical) : null,
         ].filter((l): l is string => !!l);
-        if (alinhamentoLines.length > 0) out.push("###### Alinhamento", "", ...alinhamentoLines, "");
+        if (alinhamentoLines.length > 0) out.push("**Alinhamento**", "", ...alinhamentoLines, "");
       }
 
-      if (item.logica) out.push("###### Lógica", "", ...logicaSpecLines(item.logica, BASE), "");
+      if (item.logica) out.push("**Lógica**", "", ...logicaSpecLines(item.logica, BASE), "");
 
       renderItems(item.filhos ?? [], out, depth + 1);
       break;
     }
     case "botao": {
-      out.push("###### Geral", "");
+      out.push("**Geral**", "");
       if (item.nomeComponente) out.push(kv(BASE, "Nome do componente", item.nomeComponente));
       if (item.classeCss) out.push(kvCode(BASE, "Classe CSS", item.classeCss));
       out.push("");
 
       out.push(
-        "###### Personalização",
+        "**Personalização**",
         "",
         kv(BASE, "Título do botão", item.nome),
         kv(BASE, "Tema do botão", item.tema ?? "padrão"),
@@ -496,37 +488,37 @@ function renderItem(item: ItemSpec, out: string[], depth = 0): void {
         ""
       );
 
-      out.push("###### Ações", "");
+      out.push("**Ações**", "");
       out.push(...botaoAcoesLines(item, BASE));
       out.push("");
       break;
     }
     case "cep": {
-      out.push("###### Geral", "");
+      out.push("**Geral**", "");
       if (item.classeCss) out.push(kvCode(BASE, "Classe CSS", item.classeCss));
       out.push("");
-      out.push("###### Configuração", "", kv(BASE, "Campo vinculado", item.campoCepVinculado ?? "(não identificado)"), kv(BASE, "Editável", sim(item.editavel)), "");
+      out.push("**Configuração**", "", kv(BASE, "Campo vinculado", item.campoCepVinculado ?? "(não identificado)"), kv(BASE, "Editável", sim(item.editavel)), "");
       break;
     }
     case "html": {
-      out.push("###### Geral", "");
+      out.push("**Geral**", "");
       out.push(kv(BASE, "Tipo", item.tipoHtml === "script" ? "Script" : "HTML"));
       if (item.classeCss) out.push(kvCode(BASE, "Classe CSS", item.classeCss));
       out.push("");
-      out.push("###### Conteúdo", "", `${BASE}\`\`\`${fenceTag(detectLang(item.conteudoHtml ?? "", item.tipoHtml))}`, `${BASE}${(item.conteudoHtml ?? "").split("\n").join(`\n${BASE}`)}`, `${BASE}\`\`\``, "");
+      out.push("**Conteúdo**", "", `${BASE}\`\`\`${fenceTag(detectLang(item.conteudoHtml ?? "", item.tipoHtml))}`, `${BASE}${(item.conteudoHtml ?? "").split("\n").join(`\n${BASE}`)}`, `${BASE}\`\`\``, "");
       break;
     }
     case "upload": {
-      out.push("###### Geral", "");
+      out.push("**Geral**", "");
       if (item.classeCss) out.push(kvCode(BASE, "Classe CSS", item.classeCss));
       out.push("");
       const configuracao = [kv(BASE, "Tamanho máximo", `${item.tamanhoMaximoMb ?? "?"}MB`), kv(BASE, "Múltiplos arquivos", sim(item.multiplosArquivos))];
       for (const alvo of item.camposVinculadosUpload ?? []) configuracao.push(kv(BASE, alvo.papel, alvo.campo));
-      out.push("###### Configuração", "", ...configuracao, "");
+      out.push("**Configuração**", "", ...configuracao, "");
       break;
     }
     default:
-      out.push("###### Geral", "", kv(BASE, "Tipo", item.tipo), ...(item.classeCss ? [kvCode(BASE, "Classe CSS", item.classeCss)] : []), "");
+      out.push("**Geral**", "", kv(BASE, "Tipo", item.tipo), ...(item.classeCss ? [kvCode(BASE, "Classe CSS", item.classeCss)] : []), "");
   }
 }
 
@@ -538,21 +530,24 @@ function renderItem(item: ItemSpec, out: string[], depth = 0): void {
  *  (regex, custom-validation scripts, HTML/CSS/JS component content) use code blocks/backticks.
  *  Markdown carries no color/font, only this structural emphasis. Used for the ".md" download and
  *  as the `text/plain` fallback when copying for Google Docs. */
-export function documentToMarkdown(doc: DocumentacaoPS, style: StyleConfig = DEFAULT_STYLE, opts: DocOptions = DEFAULT_DOC_OPTIONS): string {
-  logicColors = style;
+export function documentToMarkdown(doc: DocumentacaoPS, opts: DocOptions = DEFAULT_DOC_OPTIONS): string {
   docOpts = opts;
   const lines: string[] = [];
   lines.push(`# ${doc.tituloPortal}`, "");
+  const subtitle = docSubtitle(doc);
+  if (subtitle) lines.push(`\`${subtitle}\``, "");
 
   for (const etapa of doc.etapas) {
     lines.push(`## Etapa: ${etapa.nome}`, "");
+    const id = etapaIdLine(etapa);
+    if (id) lines.push(`\`${id}\``, "");
     lines.push(
-      "#### Lógica de exibição",
+      "**Lógica de exibição**",
       "",
       ...(etapa.logicaExibicao.regras.length > 0 ? logicaSpecLines(etapa.logicaExibicao, "") : ["Nenhuma restrição de exibição identificada."]),
       ""
     );
-    lines.push("#### Descrição", "", etapa.descricao, "");
+    lines.push("**Descrição**", "", etapa.descricao, "");
     lines.push(...consultaSqlLines("Fonte de dados da etapa", etapa.consultaSql));
 
     etapa.passos.forEach((passo) => {
@@ -562,13 +557,14 @@ export function documentToMarkdown(doc: DocumentacaoPS, style: StyleConfig = DEF
     });
 
     if (etapa.feedbacks.length > 0) {
-      lines.push("#### Feedbacks", "");
+      lines.push("**Feedbacks**", "");
       etapa.feedbacks.forEach((feedback, index) => {
         const conclusivo = feedback.conclusivo ? " **[conclusivo]**" : "";
         lines.push(`- Feedback ${index + 1} (${feedback.nome})${conclusivo}: **${feedback.condicao}**`);
       });
       lines.push("");
     }
+    lines.push(`**${RB33_SECTION.notas}**`, "", "", "---", "");
   }
 
   return lines.join("\n").trim() + "\n";
@@ -576,14 +572,13 @@ export function documentToMarkdown(doc: DocumentacaoPS, style: StyleConfig = DEF
 
 /** Same idea as `documentToMarkdown`, but for the portal-level "Geral/Consultas/Scripts/
  *  Integrações/Segurança/Domínio/TOTVS" overview instead of a single processo seletivo. */
-export function portalOverviewToMarkdown(overview: PortalOverviewSpec, style: StyleConfig = DEFAULT_STYLE, opts: DocOptions = DEFAULT_DOC_OPTIONS): string {
-  logicColors = style;
+export function portalOverviewToMarkdown(overview: PortalOverviewSpec, opts: DocOptions = DEFAULT_DOC_OPTIONS): string {
   docOpts = opts;
   const sim = (v: boolean | undefined) => (v ? "Sim" : "Não");
   const lines: string[] = [];
   const { geral, consultas, scripts, integracoes, seguranca, dominio, totvs } = overview;
 
-  lines.push(`# ${geral.nome}`, "");
+  lines.push(`# ${geral.nome}`, "", `\`portal_id ${overview.idPortal}\``, "");
 
   lines.push("## Geral", "");
   lines.push(kv(BASE, "Título", geral.titulo));
@@ -601,29 +596,29 @@ export function portalOverviewToMarkdown(overview: PortalOverviewSpec, style: St
   lines.push("");
 
   if (geral.popupLgpd) {
-    lines.push("#### Pop-up LGPD", "");
+    lines.push("**Pop-up LGPD**", "");
     lines.push(kv(BASE, "Nome", geral.popupLgpd.nome));
     lines.push(kv(BASE, "Permite fechar", sim(geral.popupLgpd.permiteFechar)));
     lines.push("");
   }
   if (geral.campoRegistro) {
-    lines.push("#### Campo de código do registro", "");
+    lines.push("**Campo de código do registro**", "");
     lines.push(kv(BASE, "Campo", geral.campoRegistro.nome), "");
   }
   if (geral.campoOfertaCurso) {
-    lines.push("#### Campo de oferta de curso", "");
+    lines.push("**Campo de oferta de curso**", "");
     if (opts.detalhesCampos) campoDetalhesBlock(geral.campoOfertaCurso.detalhes, lines);
     else lines.push(`${BASE}- ${fieldRefMd(geral.campoOfertaCurso.nome)}`, "");
   }
   if (geral.campoLocalOferta) {
-    lines.push("#### Campo de local de oferta", "");
+    lines.push("**Campo de local de oferta**", "");
     if (opts.detalhesCampos) campoDetalhesBlock(geral.campoLocalOferta.detalhes, lines);
     else lines.push(`${BASE}- ${fieldRefMd(geral.campoLocalOferta.nome)}`, "");
   }
 
   if (geral.camposDetalhesInscricao && geral.camposDetalhesInscricao.length > 0) {
     const cell = (v: string | number | undefined) => String(v ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
-    lines.push("#### Campos dos detalhes da inscrição", "");
+    lines.push("**Campos dos detalhes da inscrição**", "");
     lines.push("| Nome | Tipo | Posição | Alias | Valor fixo | Campo do sistema |", "| --- | --- | --- | --- | --- | --- |");
     for (const f of geral.camposDetalhesInscricao) {
       lines.push(`| ${cell(f.nome)} | ${cell(f.tipo)} | ${f.posicao} | ${cell(f.alias)} | ${cell(f.valorFixo)} | ${cell(f.campoSistema)} |`);

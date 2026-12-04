@@ -71,7 +71,7 @@ describe("hidden groups in the documentation", () => {
     const html = renderDocumentHtml(doc, DEFAULT_STYLE, detalhado)
     expect(html.match(/— campos ocultos/g)).toHaveLength(1)
     expect(html).toContain("Agrupamento de campos ocultos")
-    const md = documentToMarkdown(doc, DEFAULT_STYLE, detalhado)
+    const md = documentToMarkdown(doc, detalhado)
     expect(md.match(/CAMPOS OCULTOS/g)).toHaveLength(1)
     expect(md).toContain("Agrupamento de campos ocultos")
   })

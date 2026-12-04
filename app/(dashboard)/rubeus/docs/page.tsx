@@ -1,13 +1,16 @@
 "use client"
 
-import { fetchPortalOverview, listPortalSelectiveProcesses } from "@/actions/integrations/ps-portal-docs"
+import { fetchPortalOverview, listPortalsSelectiveProcesses } from "@/actions/integrations/ps-portal-docs"
 import { DocOptionsPanel, docOptionsSummary } from "@/components/ps-docs/doc-options-panel"
 import { PortalOverviewPreview } from "@/components/ps-docs/portal-overview-preview"
 import { ProcessDocResult } from "@/components/ps-docs/process-doc-result"
 import { PortalProcessesCard, PortalProcessesExport, portalRunSettled, settledProcessDocs } from "@/components/ps-docs/portal-processes-card"
-import { PortalSelect, useFormPortals } from "@/components/ps-docs/portal-select"
+import { useFormPortals } from "@/components/ps-docs/portal-select"
+import { PortalMultiField, PortalProcessMultiFields, portalTitleOf, useMultiProcesses } from "@/components/ps-docs/portal-process-multi-fields"
 import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
-import { MissingFieldsHint, PortalProcessFields } from "@/components/ps-docs/portal-process-fields"
+import { MissingFieldsHint } from "@/components/ps-docs/portal-process-fields"
+import { parseProcessKeys, pickedProcessRefs, processRefKey, selectionFromParams } from "@/lib/ps-docs/process-selection"
+import { overviewsOf, runTitle } from "@/lib/rubeus-history/ps-docs-run"
 import { missingFieldsMessage } from "@/lib/ps-docs/portal-process"
 import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
 import { useFormCookie } from "@/components/rubeus-session/use-form-cookie"
@@ -61,19 +64,20 @@ function PsDocsPage() {
     defaultValues: {
       docMode: "processo",
       cookie: "",
-      idPs: "",
+      processos: [],
       crmDomain: "",
-      idPortal: "",
+      idPortals: [],
       localId: "2",
     },
   })
   const docMode = useWatch({ control, name: "docMode" }) as DocMode
-  const idPsValue = useWatch({ control, name: "idPs" })
-  const idPortalValue = useWatch({ control, name: "idPortal" })
+  const processosValue = useWatch({ control, name: "processos" })
+  const idPortalsValue = useWatch({ control, name: "idPortals" })
   const crmDomainValue = useWatch({ control, name: "crmDomain" })
-  const selectProcess = (id: string) => setValue("idPs", id, { shouldValidate: true, shouldDirty: true })
+  const selectProcesses = (keys: string[]) => setValue("processos", keys, { shouldValidate: true, shouldDirty: true })
   const [cookie, setCookie] = useFormCookie(setValue)
   const portalPicker = useFormPortals(cookie, getValues, setValue)
+  const processList = useMultiProcesses({ credentials: portalPicker.credentials, cookieReady: portalPicker.cookieReady, idPortals: idPortalsValue })
   const leaveSignal = useLeaveSignal()
   const [style, setStyle] = useState<StyleConfig>(DEFAULT_STYLE)
   // "Conteúdo da documentação": the detail flags only affect rendering (preview + exports), so they
@@ -94,15 +98,19 @@ function PsDocsPage() {
   // Modo "portal inteiro".
   const [portalSubmitting, setPortalSubmitting] = useState(false)
   const [portalOverviewLoading, setPortalOverviewLoading] = useState(false)
-  const [portalOverview, setPortalOverview] = useState<PortalOverviewSpec | null>(null)
+  const [portalOverviews, setPortalOverviews] = useState<PortalOverviewSpec[]>([])
+  // Which mode the list of processes below belongs to: a run with several (or no) processes picked
+  // lists them too, not only "Portal inteiro".
+  const [listMode, setListMode] = useState<DocMode>("portal")
   const [processDocs, setProcessDocs] = useState<PortalProcessDocState[]>([])
 
   // Cliente (obrigatório) + histórico: a geração concluída fica salva no cliente e `?history=<id>`
   // reabre uma geração salva.
   const history = useRubeusHistory<PsDocsHistoryParams, PsDocsHistoryResult>("DOCS", ({ params, result }) => {
     setValue("docMode", params.docMode)
-    setValue("idPs", params.idPs ?? "")
-    setValue("idPortal", params.idPortal ?? "")
+    const selection = selectionFromParams(params)
+    setValue("processos", selection.processos)
+    setValue("idPortals", selection.idPortals)
     setValue("localId", params.localId || "2")
     setValue("crmDomain", params.crmDomain ?? "")
     setStyle(result.style)
@@ -111,20 +119,21 @@ function PsDocsPage() {
       setModel(result.model)
       setWarnings(result.warnings)
     } else {
-      setPortalOverview(result.overview)
+      setPortalOverviews(overviewsOf(result))
       setProcessDocs(result.processDocs)
+      setListMode(params.docMode)
     }
     setFormOpen(false)
   })
   // Portal runs finish asynchronously (one request per process); saved once every process settles.
-  const pendingPortalSave = useRef<{ params: PsDocsHistoryParams; overview: PortalOverviewSpec | null } | null>(null)
+  const pendingPortalSave = useRef<{ title: string; params: PsDocsHistoryParams; overviews: PortalOverviewSpec[] } | null>(null)
   useEffect(() => {
     const pending = pendingPortalSave.current
     if (!pending || !portalRunSettled(processDocs)) return
     pendingPortalSave.current = null
-    void history.save(`Portal ${pending.params.idPortal}${pending.overview?.geral.nome ? ` — ${pending.overview.geral.nome}` : ""}`, pending.params, {
+    void history.save(pending.title, pending.params, {
       mode: "portal",
-      overview: pending.overview,
+      overviews: pending.overviews,
       processDocs: settledProcessDocs(processDocs),
       style,
       options: docOptions,
@@ -140,26 +149,30 @@ function PsDocsPage() {
 
   const historyParams = (d: PsDocsFormInput): PsDocsHistoryParams => ({
     docMode: d.docMode as PsDocsHistoryParams["docMode"],
-    idPs: d.idPs,
-    idPortal: d.idPortal,
+    processos: d.processos,
+    idPortals: d.idPortals,
     localId: d.localId,
     crmDomain: d.crmDomain,
   })
 
   function updateProcessDoc(
-    id: string,
+    key: string,
     patch: Partial<PortalProcessDocState> | ((prev: PortalProcessDocState) => Partial<PortalProcessDocState>)
   ) {
     setProcessDocs((prev) =>
-      prev.map((p) => (p.ref.id === id ? { ...p, ...(typeof patch === "function" ? patch(p) : patch) } : p))
+      prev.map((p) => (processRefKey(p.ref) === key ? { ...p, ...(typeof patch === "function" ? patch(p) : patch) } : p))
     )
   }
 
   const toCredentials = (d: PsDocsFormInput): PsCredentials => parseCookieString(d.cookie)
 
-  async function handleSubmitProcesso(data: PsDocsFormInput) {
+  function reloadPortals() {
+    processList.reload()
+    void portalPicker.load()
+  }
+
+  async function handleSubmitProcesso(data: PsDocsFormInput, idPortal: string, idPs: string) {
     const credentials = toCredentials(data)
-    const idPs = data.idPs
     const crmDomain = data.crmDomain
     const signal = leaveSignal()
 
@@ -168,11 +181,16 @@ function PsDocsPage() {
     setWarnings([])
     setModel(null)
     setProgress(null)
+    // A list left by a previous multi run in this mode would sit under the new single result.
+    if (listMode === "processo") {
+      setPortalOverviews([])
+      setProcessDocs([])
+    }
 
     try {
       const res = await loadProcessDoc({
         credentials,
-        idPortal: data.idPortal,
+        idPortal,
         idPs,
         crmDomain,
         signal,
@@ -210,113 +228,145 @@ function PsDocsPage() {
     }
   }
 
-  /** Gera a documentação de UM processo seletivo do portal — chamada em paralelo para todos os
-   *  processos ativos, cada uma atualizando só a própria entrada de `processDocs` conforme
-   *  progride, para que o usuário não precise esperar todas terminarem para ver as primeiras. */
-  async function generateOneProcessDoc(ref: PortalProcessRef, credentials: PsCredentials, idPortal: string, crmDomain: string, signal: AbortSignal) {
-    updateProcessDoc(ref.id, { status: "loading" })
+  /** Gera a documentação de UM processo seletivo — chamada em paralelo para todos os processos da
+   *  execução, cada uma atualizando só a própria entrada de `processDocs` conforme progride, para
+   *  que o usuário não precise esperar todas terminarem para ver as primeiras. */
+  async function generateOneProcessDoc(ref: PortalProcessRef, credentials: PsCredentials, crmDomain: string, signal: AbortSignal) {
+    const key = processRefKey(ref)
+    updateProcessDoc(key, { status: "loading" })
     try {
       const res = await loadProcessDoc({
         credentials,
-        idPortal,
+        idPortal: ref.portal!.id,
         idPs: ref.id,
         crmDomain,
         fallbackTitle: ref.name,
         signal,
-        onStart: (doc, total) => updateProcessDoc(ref.id, { doc, progress: { done: 0, total } }),
-        onStage: (doc, done, total) => updateProcessDoc(ref.id, { doc, progress: { done, total } }),
+        onStart: (doc, total) => updateProcessDoc(key, { doc, progress: { done: 0, total } }),
+        onStage: (doc, done, total) => updateProcessDoc(key, { doc, progress: { done, total } }),
       })
       if (!res.success) {
-        updateProcessDoc(ref.id, { status: "error", error: res.error })
+        updateProcessDoc(key, { status: "error", error: res.error })
         return
       }
       const { doc, warnings: allWarnings } = res
-      updateProcessDoc(ref.id, { status: "done", doc, warnings: allWarnings })
+      updateProcessDoc(key, { status: "done", doc, warnings: allWarnings })
     } catch (e) {
-      updateProcessDoc(ref.id, { status: "error", error: (e as Error).message })
+      updateProcessDoc(key, { status: "error", error: (e as Error).message })
     }
   }
 
-  async function handleSubmitPortal(data: PsDocsFormInput) {
+  /** Lists the processes and starts one generation for each, without waiting here. */
+  function runProcessList(data: PsDocsFormInput, refs: PortalProcessRef[], overviews: PortalOverviewSpec[], signal: AbortSignal) {
     const credentials = toCredentials(data)
-    const { idPortal, localId, crmDomain } = data
+    pendingPortalSave.current = signal.aborted ? null : { title: runTitle(data.idPortals, overviews, refs.length), params: historyParams(data), overviews }
+    setProcessDocs(refs.map((ref) => ({ ref, status: "pending", warnings: [] })))
+    setProcessesOpen(true)
+    // Each process reports its own progress in the list below, so the form can step aside now.
+    setFormOpen(false)
+    toast.success(`Gerando a documentação de ${refs.length} processo(s) seletivo(s)...`)
+    for (const ref of refs) void generateOneProcessDoc(ref, credentials, data.crmDomain, signal)
+  }
+
+  /** Several processes picked: only they are documented, without the portal configuration. */
+  function handleSubmitSelected(data: PsDocsFormInput) {
+    setModel(null)
+    setError(null)
+    setPortalOverviews([])
+    setListMode("processo")
+    const refs = pickedProcessRefs(data.processos, processList.byPortal, (id) => portalTitleOf(portalPicker.portals, id))
+    runProcessList(data, refs, [], leaveSignal())
+  }
+
+  /** Portal configuration of every picked portal and, unless `scope` is "portal", all their active
+   *  processes. Also the path of "Processo seletivo" with no process picked. */
+  async function handleSubmitPortal(data: PsDocsFormInput, scope: DocOptions["escopoPortal"]) {
+    const credentials = toCredentials(data)
+    const { idPortals, localId } = data
     const signal = leaveSignal()
 
     setPortalSubmitting(true)
     setPortalOverviewLoading(true)
-    setPortalOverview(null)
+    setPortalOverviews([])
     setProcessDocs([])
+    setListMode(data.docMode as DocMode)
+    if (data.docMode === "processo") {
+      setModel(null)
+      setError(null)
+    }
 
     try {
+      const loadOverviews = Promise.all(
+        idPortals.map(async (idPortal) => {
+          const res = await fetchPortalOverview({ credentials, idPortal, localId })
+          if (res.success && res.overview) return res.overview
+          toast.error(`Portal ${idPortal}: ${res.error || "erro ao consultar os dados gerais do portal"}`)
+          return null
+        })
+      ).then((list) => list.filter((o) => o !== null))
+
       // "Apenas o portal": only the portal configuration — the selective processes aren't even listed.
-      if (docOptions.escopoPortal === "portal") {
-        const overviewRes = await fetchPortalOverview({ credentials, idPortal, localId })
-        setPortalOverviewLoading(false)
-        if (overviewRes.success && overviewRes.overview) {
-          setPortalOverview(overviewRes.overview)
-          setFormOpen(false)
-          toast.success("Documentação do portal gerada com sucesso")
-          void history.save(`Portal ${idPortal} — ${overviewRes.overview.geral.nome || "configuração"}`, historyParams(data), {
-            mode: "portal",
-            overview: overviewRes.overview,
-            processDocs: [],
-            style,
-            options: docOptions,
-          })
-        } else toast.error(overviewRes.error || "Erro ao consultar os dados gerais do portal")
+      if (scope === "portal") {
+        const overviews = await loadOverviews
+        if (overviews.length === 0) return
+        setPortalOverviews(overviews)
+        setFormOpen(false)
+        toast.success("Documentação do portal gerada com sucesso")
+        void history.save(runTitle(idPortals, overviews), historyParams(data), {
+          mode: "portal",
+          overviews,
+          processDocs: [],
+          style,
+          options: docOptions,
+        })
         return
       }
 
-      const [overviewRes, listRes] = await Promise.all([
-        fetchPortalOverview({ credentials, idPortal, localId }),
-        listPortalSelectiveProcesses({ credentials, idPortal }),
-      ])
-
-      if (overviewRes.success && overviewRes.overview) setPortalOverview(overviewRes.overview)
-      else toast.error(overviewRes.error || "Erro ao consultar os dados gerais do portal")
+      const [overviews, listRes] = await Promise.all([loadOverviews, listPortalsSelectiveProcesses({ credentials, idPortals })])
+      setPortalOverviews(overviews)
       setPortalOverviewLoading(false)
 
-      if (!listRes.success || !listRes.processes) {
+      if (!listRes.success) {
         toast.error(listRes.error || "Erro ao listar os processos seletivos do portal")
         return
       }
-      if (listRes.processes.length === 0) {
-        toast.warning("Nenhum processo seletivo ativo encontrado no portal")
+      const refs = listRes.results.flatMap((result) => {
+        if (result.error) toast.error(`Portal ${result.idPortal}: ${result.error}`)
+        const title = overviews.find((o) => String(o.idPortal) === result.idPortal)?.geral.nome || portalTitleOf(portalPicker.portals, result.idPortal)
+        return result.processes.map((p) => ({ id: p.id, identifier: p.identifier ?? p.id, name: p.name, portal: { id: result.idPortal, title } }))
+      })
+      if (refs.length === 0) {
+        toast.warning("Nenhum processo seletivo ativo encontrado")
         return
       }
-
-      const initial: PortalProcessDocState[] = listRes.processes.map((ref) => ({
-        ref,
-        status: "pending",
-        warnings: [],
-      }))
-      pendingPortalSave.current = signal.aborted ? null : { params: historyParams(data), overview: overviewRes.success ? (overviewRes.overview ?? null) : null }
-      setProcessDocs(initial)
-      setProcessesOpen(true)
-      // Each process reports its own progress in the list below, so the form can step aside now.
-      setFormOpen(false)
-      toast.success(`Gerando a documentação de ${initial.length} processo(s) seletivo(s)...`)
-
-      // Dispara a geração de cada processo em paralelo, sem aguardar aqui — cada uma atualiza sua
-      // própria aba conforme progride.
-      for (const ref of listRes.processes) void generateOneProcessDoc(ref, credentials, idPortal, crmDomain, signal)
+      runProcessList(data, refs, overviews, signal)
     } finally {
       setPortalSubmitting(false)
+      setPortalOverviewLoading(false)
     }
+  }
+
+  function submit(data: PsDocsFormInput) {
+    if (data.docMode === "portal") return handleSubmitPortal(data, docOptions.escopoPortal)
+    const picked = parseProcessKeys(data.processos)
+    if (picked.length === 0) return handleSubmitPortal(data, "tudo")
+    if (picked.length === 1) return handleSubmitProcesso(data, picked[0].idPortal, picked[0].idPs)
+    return handleSubmitSelected(data)
   }
 
   const missing = missingFieldsMessage([
     ["sessão Rubeus", !!cookie.trim()],
-    ["Portal", !!idPortalValue],
-    ...(docMode === "processo" ? ([["Processo seletivo", !!idPsValue]] as [string, boolean][]) : []),
+    ["Portal", idPortalsValue.length > 0],
     ["Link do CRM", !!crmDomainValue?.trim()],
   ])
 
   // A Estilização só aparece depois que o usuário pede para gerar a documentação.
-  const showStylePanel =
-    docMode === "processo"
-      ? loading || !!model || !!error
-      : portalSubmitting || portalOverviewLoading || !!portalOverview || processDocs.length > 0
+  const showList = listMode === docMode
+  const listActive = showList && (portalSubmitting || portalOverviewLoading || portalOverviews.length > 0 || processDocs.length > 0)
+  /** One run at a time: a new one would replace the list still being filled. */
+  const busy = loading || portalSubmitting || generating
+
+  const showStylePanel = listActive || (docMode === "processo" && (loading || !!model || !!error))
 
   return (
     <div className="p-4 md:p-6 space-y-4">
@@ -325,8 +375,8 @@ function PsDocsPage() {
           <FileText className="h-5 w-5" /> Gerar documentação
         </h1>
         <p className="text-sm text-muted-foreground">
-          Lê a estrutura completa de um processo seletivo (etapas, passos, campos, componentes, ações TOTVS/Rubeus e
-          feedbacks) ou de um portal inteiro a partir da sessão do portal admin, e gera a documentação técnica no padrão
+          Lê a estrutura completa de um ou mais processos seletivos (etapas, passos, campos, componentes, ações TOTVS/Rubeus e
+          feedbacks) ou de portais inteiros a partir da sessão do portal admin, e gera a documentação técnica no padrão
           do mapeamento de ficha.
         </p>
       </div>
@@ -340,7 +390,8 @@ function PsDocsPage() {
           expandLabel="Expandir parâmetros"
           collapseLabel="Recolher parâmetros"
           summary={[
-            docMode === "portal" ? `Portal inteiro · ${idPortalValue || "—"}` : `Processo seletivo · ${idPsValue || "—"}`,
+            `${docMode === "portal" ? "Portal inteiro" : "Processos seletivos"} · ${idPortalsValue.join(", ") || "—"}`,
+            docMode === "processo" ? (processosValue.length ? `${processosValue.length} processo(s)` : "todos os processos") : "",
             docOptionsSummary(docOptions, docMode === "portal"),
           ]
             .filter(Boolean)
@@ -353,7 +404,7 @@ function PsDocsPage() {
                 e.preventDefault()
                 return
               }
-              void handleSubmit((d) => (d.docMode === "processo" ? handleSubmitProcesso(d) : handleSubmitPortal(d)))(e)
+              void handleSubmit(submit)(e)
             }}
             className="space-y-4"
             noValidate
@@ -362,16 +413,13 @@ function PsDocsPage() {
               history={history}
               cookie={cookie}
               onCookieChange={setCookie}
-              onClientSwitch={() => {
-                portalPicker.forgetClient()
-                selectProcess("")
-              }}
+              onClientSwitch={portalPicker.forgetClient}
               onLinkCrm={(link) => setValue("crmDomain", link, { shouldValidate: true })}
               disabled={loading || portalSubmitting || generating}
             />
             <Field>
               <FieldLabel>
-                Deseja realizar a documentação de um processo seletivo específico ou do portal inteiro?
+                Deseja documentar processos seletivos ou o portal inteiro?
               </FieldLabel>
               <ToggleButtonGroup
                 exclusive
@@ -382,7 +430,7 @@ function PsDocsPage() {
                 sx={{ flexWrap: "wrap", "& .MuiToggleButton-root": { gap: 1, px: 2, textTransform: "none" } }}
               >
                 <ToggleButton value="processo">
-                  <Workflow className="h-4 w-4" /> Processo seletivo específico
+                  <Workflow className="h-4 w-4" /> Processos seletivos
                 </ToggleButton>
                 <ToggleButton value="portal">
                   <Globe className="h-4 w-4" /> Portal inteiro
@@ -395,16 +443,19 @@ function PsDocsPage() {
             <div className="space-y-4">
               {docMode === "processo" ? (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                  <PortalProcessFields
-                    picker={portalPicker}
-                    idPortal={idPortalValue}
-                    idPs={idPsValue}
-                    onPortalChange={portalPicker.select}
-                    onProcessChange={selectProcess}
-                    portalError={errors.idPortal?.message}
-                    processError={errors.idPs?.message}
-                    disabled={loading}
-                  />
+                  <PortalProcessMultiFields
+                    portals={portalPicker.portals}
+                    loadingPortals={portalPicker.loading}
+                    processes={processList}
+                    idPortals={idPortalsValue}
+                    processos={processosValue}
+                    onPortalsChange={portalPicker.select}
+                    onProcessosChange={selectProcesses}
+                    portalError={errors.idPortals?.message}
+                    disabled={busy}
+                  >
+                    <LoadPortalsButton onClick={reloadPortals} loading={portalPicker.loading} disabled={!portalPicker.cookieReady || busy} count={portalPicker.portals?.length} />
+                  </PortalProcessMultiFields>
                   <Field>
                     <FieldLabel htmlFor="crmDomain">Link do CRM *</FieldLabel>
                     <Input
@@ -418,19 +469,16 @@ function PsDocsPage() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                  <Field>
-                    <FieldLabel htmlFor="idPortal">Portal *</FieldLabel>
-                    <PortalSelect
-                      id="idPortal"
-                      portals={portalPicker.portals}
-                      loading={portalPicker.loading}
-                      value={idPortalValue}
-                      onChange={portalPicker.select}
-                      invalid={!!errors.idPortal}
-                    />
-                    <LoadPortalsButton onClick={() => void portalPicker.load()} loading={portalPicker.loading} disabled={!portalPicker.cookieReady} count={portalPicker.portals?.length} />
-                    <FieldError errors={[errors.idPortal]} />
-                  </Field>
+                  <PortalMultiField
+                    portals={portalPicker.portals}
+                    loading={portalPicker.loading}
+                    value={idPortalsValue}
+                    onChange={portalPicker.select}
+                    error={errors.idPortals?.message}
+                    disabled={busy}
+                  >
+                    <LoadPortalsButton onClick={reloadPortals} loading={portalPicker.loading} disabled={!portalPicker.cookieReady || busy} count={portalPicker.portals?.length} />
+                  </PortalMultiField>
                   <Field>
                     <FieldLabel htmlFor="crmDomainPortal">Link do CRM *</FieldLabel>
                     <Input
@@ -472,10 +520,10 @@ function PsDocsPage() {
               <Button
                 type="submit"
                 size="lg"
-                disabled={!isValid || (docMode === "processo" ? loading : portalSubmitting)}
+                disabled={!isValid || busy}
                 sx={{ px: 4, borderRadius: 6 }}
               >
-                {(docMode === "processo" ? loading : portalSubmitting) ? (
+                {loading || portalSubmitting ? (
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
                 ) : (
                   <Sparkles className="h-4 w-4 mr-2" />
@@ -511,7 +559,7 @@ function PsDocsPage() {
         </Card>
       )}
 
-      {docMode === "portal" && portalOverviewLoading && (
+      {showList && portalOverviewLoading && (
         <Card>
           <CardHeader>
             <CardTitle className="text-sm">Consultando dados gerais do portal...</CardTitle>
@@ -525,18 +573,18 @@ function PsDocsPage() {
         </Card>
       )}
 
-      {docMode === "portal" && !portalOverviewLoading && portalOverview && (
-        <PortalOverviewPreview overview={portalOverview} style={style} options={docOptions} />
-      )}
+      {showList &&
+        !portalOverviewLoading &&
+        portalOverviews.map((overview) => <PortalOverviewPreview key={overview.idPortal} overview={overview} style={style} options={docOptions} />)}
 
-      {docMode === "portal" && (
+      {showList && (
         <PortalProcessesCard
           processDocs={processDocs}
           open={processesOpen}
           onToggle={() => setProcessesOpen((open) => !open)}
           controlsId="ps-docs-processes"
           errorFallback="Falha ao gerar a documentação deste processo."
-          toolbar={<PortalProcessesExport processDocs={processDocs} portalName={portalOverview?.geral.nome} style={style} options={docOptions} />}
+          toolbar={<PortalProcessesExport processDocs={processDocs} portalName={portalOverviews.length === 1 ? portalOverviews[0].geral.nome : undefined} style={style} options={docOptions} />}
           renderDoc={(doc, p) => <ProcessDocResult model={doc} warnings={p.warnings} style={style} options={docOptions} />}
         />
       )}

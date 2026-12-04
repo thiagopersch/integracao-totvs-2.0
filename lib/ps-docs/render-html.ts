@@ -1,23 +1,17 @@
-import { DEFAULT_DOC_OPTIONS, type AcaoBotaoSpec, type CampoDetalhado, type ColunaDataserverSpec, type ConsultaSqlSpec, type DocOptions, type DocumentacaoPS, type EncaminhamentoSpec, type FonteDadosSpec, type ItemSpec, type LogicaSpec, type ParametroAcaoSpec, type PopupSpec, type PortalOverviewSpec, type RegraLogicaItem, type StyleConfig } from "./types";
+import { DEFAULT_DOC_OPTIONS, type AcaoBotaoSpec, type CampoDetalhado, type ColunaDataserverSpec, type ConsultaSqlSpec, type DocOptions, type DocumentacaoPS, type EncaminhamentoSpec, type EtapaSpec, type FonteDadosSpec, type ItemSpec, type LogicaSpec, type ParametroAcaoSpec, type PopupSpec, type PortalOverviewSpec, type RegraLogicaItem, type StyleConfig } from "./types";
 import { acaoNome, encaminhamentoNome, groupByDetail, isItemDetailed } from "./doc-options";
-import { logicColor } from "./logic-color";
-import { codeBlockHtml, detectLang } from "./code-highlight";
+import { detectLang } from "./code-highlight";
 import { HIDDEN_GROUP_HINT, HIDDEN_GROUP_SUFFIX, hiddenGroupReason } from "./hidden-group";
+import { RB33_SECTION, docSubtitle, etapaIdLine } from "./rb33-format";
+import { esc, rb33Code, rb33Ctx, rb33Fragment, rb33Heading, rb33Label, rb33Notes, rb33Section, rb33Title, type Rb33Ctx } from "./rb33-kit/html";
+import { rb33Page } from "./rb33-kit/page";
+
+/** HTML of the "Detalhado" documentation and of the portal overview, in the RB-33 look
+ *  (`rb33-kit`): "inline" for the preview and "Copiar para Google Docs", "class" for `.html`. */
 
 /** Amber " — campos ocultos" badge appended to a hidden agrupamento's name. */
-function hiddenBadgeHtml(item: ItemSpec): string {
-  return hiddenGroupReason(item)
-    ? ` <span style="color:#904d00;background:#ffede2;border:1px solid #ffba3d;border-radius:4px;padding:0 6px;font-size:0.85em;">— ${HIDDEN_GROUP_SUFFIX} (${HIDDEN_GROUP_HINT})</span>`
-    : "";
-}
-
-function logicStyleAttr(value: string, style: StyleConfig): string {
-  const color = logicColor(value, style);
-  return color ? ` style="color:${color}"` : "";
-}
-
-function esc(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function hiddenBadgeHtml(item: ItemSpec, c: Rb33Ctx): string {
+  return hiddenGroupReason(item) ? ` <span${c.a("tagHidden")}>— ${HIDDEN_GROUP_SUFFIX} (${HIDDEN_GROUP_HINT})</span>` : "";
 }
 
 /** A resolved field ref reads "Label (id)" (`formatFieldRef`) — bolds the whole thing, italicizing
@@ -52,47 +46,28 @@ const CATEGORIA_LABEL: Record<ItemSpec["categoria"], string> = {
   componente: "Componente",
 };
 
-/** Renders the documentation as styled HTML — single source of truth for both the on-screen
- *  preview (`dangerouslySetInnerHTML`) and the `text/html` clipboard payload used by the
- *  "Copiar para Google Docs" button, so what the user sees is exactly what gets pasted.
+/** Every block of the Detalhado model for one skin.
  *
  *  Heading hierarchy (role-based, not depth-based): h1 processo seletivo, h2 etapa, h3 passo,
  *  h4 componente, h5 campo, h6 each campo/componente's own property groups (Identificação/
  *  Básico/Validação/Dados/Propriedades/Vínculos for a campo; Geral/Personalização/Alinhamento/
- *  Ações/Configuração for a componente) — h3-h6 all use `subheadingColor` at decreasing sizes.
- *  Every value is highlighted in `<strong>` — code-like values (regex, custom-validation JS,
- *  HTML/CSS/JS component content) go in `<code>` instead. */
-export function renderDocumentHtml(doc: DocumentacaoPS, style: StyleConfig, opts: DocOptions = DEFAULT_DOC_OPTIONS): string {
-  const titleStyle = `font-family:'${style.titleFont}',sans-serif;color:${style.titleColor};font-size:26pt;font-weight:900;`;
-  const stageStyle = `font-family:'${style.bodyFont}',sans-serif;color:${style.stageColor};font-size:15pt;font-weight:700;margin-top:28pt;`;
-  const h3Style = `font-family:'${style.bodyFont}',sans-serif;color:${style.subheadingColor};font-size:13pt;font-weight:700;margin-top:20pt;`;
-  const h4Style = `font-family:'${style.bodyFont}',sans-serif;color:${style.subheadingColor};font-size:12pt;font-weight:700;margin-top:14pt;`;
-  const h5Style = `font-family:'${style.bodyFont}',sans-serif;color:${style.subheadingColor};font-size:11pt;font-weight:700;margin-top:10pt;`;
-  const h6Style = `font-family:'${style.bodyFont}',sans-serif;color:${style.subheadingColor};font-size:10pt;font-weight:700;margin-top:8pt;`;
-  const bodyStyle = `font-family:'${style.bodyFont}',sans-serif;color:${style.bodyColor};font-size:11pt;line-height:1.5;`;
-  const inlineCodeStyle = `font-family:monospace;font-size:9.5pt;background:rgba(127,127,127,0.12);padding:1px 4px;`;
-  // Explicit list styling: the host page (Tailwind preflight) zeroes out `ul`/`ol` margin/padding
-  // and sets `list-style:none` by default, which collapses raw `<ul><li>` markup into flat,
-  // unindented text — this is what makes bullets/indentation show up regardless of the page's CSS.
-  const ulStyle = `margin:2px 0 8px 0;padding-left:22px;list-style-type:disc;`;
-  const hrStyle = `border:none;border-top:1px solid rgba(127,127,127,0.3);margin:18pt 0;`;
-  const hr = `<hr style="${hrStyle}">`;
-  const h4Tag = `<h4 style="${h4Style}">`;
-
+ *  Ações/Configuração for a componente). Every value is highlighted in `<strong>` — code-like
+ *  values (regex, custom-validation JS, HTML/CSS/JS component content) go in `<code>` instead. */
+function detalhado(c: Rb33Ctx, opts: DocOptions) {
   /** "Label: <strong>value</strong>" — the highlighted-value line format used everywhere. */
-  const kv = (label: string, value: string) => `${esc(label)}: <strong${logicStyleAttr(value, style)}>${esc(value)}</strong>`;
-  const kvCode = (label: string, value: string) => `${esc(label)}: <code style="${inlineCodeStyle}">${esc(value)}</code>`;
+  const kv = (label: string, value: string) => `${esc(label)}: <strong>${esc(value)}</strong>`;
+  const kvCode = (label: string, value: string) => `${esc(label)}: <code${c.a("queryCode")}>${esc(value)}</code>`;
 
   /** One `<li>` per sub-item — used for the handful of places that still need list nesting
    *  *within* one h6 section (e.g. each validation rule's own Mensagem/Valor/Inverter). */
   function subList(items: (string | null | undefined | false)[]): string {
     const filtered = items.filter((i): i is string => !!i);
-    return filtered.length > 0 ? `<ul style="${ulStyle}">${filtered.map((i) => `<li style="${bodyStyle}">${i}</li>`).join("")}</ul>` : "";
+    return filtered.length > 0 ? `<ul${c.a("ul")}>${filtered.map((i) => `<li${c.a("li")}>${i}</li>`).join("")}</ul>` : "";
   }
 
   function h6(title: string, innerHtml: string): string {
     if (!innerHtml) return "";
-    return `<h6 style="${h6Style}">${esc(title)}</h6>${innerHtml}`;
+    return `<h6${c.a("subLabel")}>${esc(title)}</h6>${innerHtml}`;
   }
 
   /** Every mention of "Lógica"/"Condição" renders in the builder's own "ficha" format, per explicit
@@ -125,7 +100,7 @@ export function renderDocumentHtml(doc: DocumentacaoPS, style: StyleConfig, opts
     if (!fonte.configurada) return "";
     const temContexto = fonte.contexto.length > 0;
     return (
-      `<p style="${bodyStyle}"><strong>Fonte de dados</strong></p>` +
+      `<p${c.a("btnTitle")}><strong>Fonte de dados</strong></p>` +
       subList([
         kv("Coligada", fonte.codColigada),
         kv("Sistema", fonte.codSistema),
@@ -142,9 +117,9 @@ export function renderDocumentHtml(doc: DocumentacaoPS, style: StyleConfig, opts
    *  "Não há sentença SQL configurada" text as `fonteDadosHtml` when unconfigured; otherwise lists
    *  Coligada/Sistema/Consulta/Cache(+frequência)/Parâmetros, reusing `parametrosHtml`. */
   function consultaSqlHtml(titulo: string, consulta: ConsultaSqlSpec): string {
-    if (!consulta.configurada) return `<h4 style="${h4Style}">${esc(titulo)}</h4><p style="${bodyStyle}">Não há sentença SQL configurada</p>`;
+    if (!consulta.configurada) return `${rb33Label(c, titulo, "h4")}<p${c.a("body")}>Não há sentença SQL configurada</p>`;
     return (
-      `<h4 style="${h4Style}">${esc(titulo)}</h4>` +
+      rb33Label(c, titulo, "h4") +
       subList([
         kv("Coligada", consulta.codColigada),
         kv("Sistema", consulta.codSistema),
@@ -181,7 +156,7 @@ export function renderDocumentHtml(doc: DocumentacaoPS, style: StyleConfig, opts
    *  Coluna/Tabela/Correspondente table; Ação Rubeus shows campos configurados + eventos + pessoa
    *  vinculada, no parâmetros table. */
   function acaoHtml(acao: AcaoBotaoSpec): string {
-    const header = `[${acao.ordem}] Tipo da ação: <strong>${esc(acao.tipoAcao)}</strong>${acao.ativada ? "" : ` <strong style="color:${style.negativeColor}">[desativada]</strong>`}`;
+    const header = `[${acao.ordem}] Tipo da ação: <strong>${esc(acao.tipoAcao)}</strong>${acao.ativada ? "" : ` <span${c.a("tagHidden")}>[desativada]</span>`}`;
     const condicao = logicaSpecHtml(acao.logica) || null;
 
     let body: (string | null)[];
@@ -215,7 +190,7 @@ export function renderDocumentHtml(doc: DocumentacaoPS, style: StyleConfig, opts
 
     const children = subList([acao.mensagemErro ? kv("Mensagem de erro", acao.mensagemErro) : null, ...body, condicao]);
     const fonte = acao.fonteDados !== undefined ? fonteDadosHtml(acao.fonteDados) : "";
-    return `<li style="${bodyStyle}">${header}${children}${fonte}</li>`;
+    return `<li${c.a("li")}>${header}${children}${fonte}</li>`;
   }
 
   /** A pop-up's own full config (`GET /api/popups/{id}`) — Nome/Permite fechar/Altura e Largura
@@ -238,7 +213,7 @@ export function renderDocumentHtml(doc: DocumentacaoPS, style: StyleConfig, opts
     const condicao = logicaSpecHtml(enc.logica) || null;
     const destino = enc.destino !== enc.tipo ? `${destinoHtml(enc.destino)}${enc.novaAba ? " (nova aba)" : ""}` : enc.novaAba ? kv("Nova aba", "Sim") : "";
     const popup = enc.popupDetalhe ? popupHtml(enc.popupDetalhe) : null;
-    return `<li style="${bodyStyle}">${kv("Tipo", enc.tipo)}${subList([destino || null, enc.parametros && enc.parametros.length > 0 ? parametrosHtml(enc.parametros) : null, condicao, popup])}</li>`;
+    return `<li${c.a("li")}>${kv("Tipo", enc.tipo)}${subList([destino || null, enc.parametros && enc.parametros.length > 0 ? parametrosHtml(enc.parametros) : null, condicao, popup])}</li>`;
   }
 
   function validacaoHtml(v: CampoDetalhado["validacoes"][number]): string {
@@ -247,9 +222,9 @@ export function renderDocumentHtml(doc: DocumentacaoPS, style: StyleConfig, opts
       v.mensagem ? kv("Mensagem", v.mensagem) : null,
       v.valor ? (isRegex ? kvCode("Valor", v.valor) : kv("Valor", v.valor)) : null,
       v.inverter !== undefined ? kv("Inverter", sim(v.inverter)) : null,
-      v.codigo ? `${esc("Código")}${codeBlockHtml(v.codigo, "javascript")}` : null,
+      v.codigo ? `${esc("Código")}${rb33Code(c, v.codigo, "javascript")}` : null,
     ]);
-    return `<li style="${bodyStyle}">${kv(v.tipo, sim(v.ativado))}${children}</li>`;
+    return `<li${c.a("li")}>${kv(v.tipo, sim(v.ativado))}${children}</li>`;
   }
 
   /** A campo's own detail — Identificação/Básico/Multivalorado/Validação/Dados/Propriedades/
@@ -301,7 +276,7 @@ export function renderDocumentHtml(doc: DocumentacaoPS, style: StyleConfig, opts
         )
       : "";
 
-    const validacoes = detalhes.validacoes.length > 0 ? h6("Validação", `<ul style="${ulStyle}">${detalhes.validacoes.map(validacaoHtml).join("")}</ul>`) : "";
+    const validacoes = detalhes.validacoes.length > 0 ? h6("Validação", `<ul${c.a("ul")}>${detalhes.validacoes.map(validacaoHtml).join("")}</ul>`) : "";
 
     const dadosItems: string[] = [];
     if (dd.tipoValorPadrao) dadosItems.push(kv(`Valor padrão (${dd.tipoValorPadrao})`, dd.valorPadrao ?? ""));
@@ -340,12 +315,12 @@ export function renderDocumentHtml(doc: DocumentacaoPS, style: StyleConfig, opts
   /** "Não" to "Gerar detalhes das ações do botão": just each ação/encaminhamento's name, with its
    *  own logic nested — the logic is always documented. */
   function acaoNomeHtml(acao: AcaoBotaoSpec): string {
-    const off = acao.ativada ? "" : ` <strong style="color:${style.negativeColor}">[desativada]</strong>`;
-    return `<li style="${bodyStyle}">${esc(acaoNome(acao))}${off}${acao.logica ? subList([logicaSpecHtml(acao.logica)]) : ""}</li>`;
+    const off = acao.ativada ? "" : ` <span${c.a("tagHidden")}>[desativada]</span>`;
+    return `<li${c.a("li")}>${esc(acaoNome(acao))}${off}${acao.logica ? subList([logicaSpecHtml(acao.logica)]) : ""}</li>`;
   }
 
   function encaminhamentoNomeHtml(enc: EncaminhamentoSpec): string {
-    return `<li style="${bodyStyle}">${esc(encaminhamentoNome(enc))}${enc.logica ? subList([logicaSpecHtml(enc.logica)]) : ""}</li>`;
+    return `<li${c.a("li")}>${esc(encaminhamentoNome(enc))}${enc.logica ? subList([logicaSpecHtml(enc.logica)]) : ""}</li>`;
   }
 
   /** A botão's "Ações" block — full detail or names only, per `opts.detalhesAcoesBotao`. Used by
@@ -357,12 +332,12 @@ export function renderDocumentHtml(doc: DocumentacaoPS, style: StyleConfig, opts
     const encaminhamentos = (item.encaminhamentos ?? []).map(detalhe ? encaminhamentoHtml : encaminhamentoNomeHtml).join("");
     return (
       subList([kv("Salvar dados", sim(item.salvaDados))]) +
-      (primeiro ? `<p style="${bodyStyle}"><strong>Primeiro plano (síncrono)</strong></p><ul style="${ulStyle}">${primeiro}</ul>` : "") +
-      (segundo ? `<p style="${bodyStyle}"><strong>Segundo plano (assíncrono)</strong></p><ul style="${ulStyle}">${segundo}</ul>` : "") +
+      (primeiro ? `<p${c.a("btnTitle")}><strong>Primeiro plano (síncrono)</strong></p><ul${c.a("ul")}>${primeiro}</ul>` : "") +
+      (segundo ? `<p${c.a("btnTitle")}><strong>Segundo plano (assíncrono)</strong></p><ul${c.a("ul")}>${segundo}</ul>` : "") +
       subList([kv("Fechar pop-up", sim(item.fecharPopup))]) +
-      `<p style="${bodyStyle}"><strong>Encaminhar usuário</strong></p>` +
+      `<p${c.a("btnTitle")}><strong>Encaminhar usuário</strong></p>` +
       subList([kv("Redireciona", sim(item.redirecionaUsuario))]) +
-      (encaminhamentos ? `<ul style="${ulStyle}">${encaminhamentos}</ul>` : "")
+      (encaminhamentos ? `<ul${c.a("ul")}>${encaminhamentos}</ul>` : "")
     );
   }
 
@@ -385,7 +360,7 @@ export function renderDocumentHtml(doc: DocumentacaoPS, style: StyleConfig, opts
       }
     }
     if (item.categoria === "botao") children.push(`${esc("Ações")}${botaoAcoesHtml(item)}`);
-    const li = `${esc(CATEGORIA_LABEL[item.categoria])}: ${fieldRefHtml(item.nome)}${hiddenBadgeHtml(item)}${subList(children)}`;
+    const li = `${esc(CATEGORIA_LABEL[item.categoria])}: ${fieldRefHtml(item.nome)}${hiddenBadgeHtml(item, c)}${subList(children)}`;
     return { li, after };
   }
 
@@ -412,8 +387,8 @@ export function renderDocumentHtml(doc: DocumentacaoPS, style: StyleConfig, opts
    *  groups (still fixed `<h6>` sections, e.g. "Geral"/"Personalização"), then — for an agrupamento
    *  — its children right after, one depth level deeper. */
   function itemHtml(item: ItemSpec, depth = 0): string {
-    const [level, tag] = depth <= 0 ? [h4Style, "h4"] : depth === 1 ? [h5Style, "h5"] : [h6Style, "h6"];
-    const heading = `<${tag} style="${level}">${esc(CATEGORIA_LABEL[item.categoria])}: ${esc(item.nome)}${hiddenBadgeHtml(item)}</${tag}>`;
+    const tag = depth <= 0 ? "h4" : depth === 1 ? "h5" : "h6";
+    const heading = `<${tag}${c.a("itemTitle")}>${esc(CATEGORIA_LABEL[item.categoria])}: ${esc(item.nome)}${hiddenBadgeHtml(item, c)}</${tag}>`;
     const totvs = item.integracaoTotvs && item.categoria !== "campo" ? [item.integracaoTotvs.tabela, item.integracaoTotvs.campo, item.integracaoTotvs.sentenca].filter(Boolean).join(".") : "";
 
     switch (item.categoria) {
@@ -433,7 +408,7 @@ export function renderDocumentHtml(doc: DocumentacaoPS, style: StyleConfig, opts
           motivoOculto ? kv("Agrupamento de campos ocultos", `Sim (${motivoOculto})`) : null,
           item.classeCss ? kvCode("Classe CSS", item.classeCss) : null,
           totvs ? kv("TOTVS", totvs) : null,
-          item.cssCodigo ? `${esc("CSS")}${codeBlockHtml(item.cssCodigo, "css")}` : null,
+          item.cssCodigo ? `${esc("CSS")}${rb33Code(c, item.cssCodigo, "css")}` : null,
         ]);
         const campos =
           item.camposAgrupados && item.camposAgrupados.length > 0
@@ -481,7 +456,7 @@ export function renderDocumentHtml(doc: DocumentacaoPS, style: StyleConfig, opts
       }
       case "html": {
         const geral = subList([kv("Tipo", item.tipoHtml === "script" ? "Script" : "HTML"), item.classeCss ? kvCode("Classe CSS", item.classeCss) : null]);
-        const conteudo = codeBlockHtml(item.conteudoHtml ?? "", detectLang(item.conteudoHtml ?? "", item.tipoHtml));
+        const conteudo = rb33Code(c, item.conteudoHtml ?? "", detectLang(item.conteudoHtml ?? "", item.tipoHtml));
         return heading + h6("Geral", geral) + h6("Conteúdo", conteudo);
       }
       case "upload": {
@@ -497,184 +472,97 @@ export function renderDocumentHtml(doc: DocumentacaoPS, style: StyleConfig, opts
     }
   }
 
-  const parts: string[] = [];
-  parts.push(`<h1 style="${titleStyle}">${esc(doc.tituloPortal)}</h1>`);
-
-  for (const etapa of doc.etapas) {
-    parts.push(`<h2 style="${stageStyle}">Etapa: ${esc(etapa.nome)}</h2>`);
-    parts.push(`<h4 style="${h4Style}">Lógica de exibição</h4>`);
-    parts.push(etapa.logicaExibicao.regras.length > 0 ? subList([logicaSpecHtml(etapa.logicaExibicao)]) : `<p style="${bodyStyle}">Nenhuma restrição de exibição identificada.</p>`);
-    parts.push(`<h4 style="${h4Style}">Descrição</h4>`);
-    parts.push(`<p style="${bodyStyle}">${esc(etapa.descricao)}</p>`);
-
-    parts.push(consultaSqlHtml("Fonte de dados da etapa", etapa.consultaSql));
-
-    etapa.passos.forEach((passo) => {
-      parts.push(`<h3 style="${h3Style}">Passo: ${esc(passo.nome)}</h3>`);
-      parts.push(consultaSqlHtml("Fonte de dados do passo", passo.consultaSql));
-      parts.push(...itemsParts(passo.itens, 0));
-    });
-
-    if (etapa.feedbacks.length > 0) {
-      parts.push(`<h4 style="${h4Style}">Feedbacks</h4>`);
-      const items = etapa.feedbacks
-        .map((f, i) => `<li style="${bodyStyle}">Feedback ${i + 1} (${esc(f.nome)})${f.conclusivo ? " <strong>[conclusivo]</strong>" : ""}: <strong>${esc(f.condicao)}</strong></li>`)
-        .join("");
-      parts.push(`<ul style="${ulStyle}">${items}</ul>`);
-    }
-  }
-
-  // Divide between h4-level blocks with a horizontal rule, per explicit instruction — inserted as
-  // a post-processing pass (every h4 in the document shares this exact opening tag, regardless of
-  // which section produced it) rather than at each individual push site, since h4 headings are
-  // emitted from several different places (etapa fields, `consultaSqlHtml`, item headings). Not
-  // shown directly under a title (h1/h2/h3) or at the very start of the document — only between two
-  // actual h4 blocks.
-  let html = parts.join("\n");
-  html = html.split(h4Tag).join(`${hr}${h4Tag}`);
-  for (const closer of ["</h1>", "</h2>", "</h3>"]) html = html.split(`${closer}\n${hr}`).join(closer);
-  if (html.startsWith(hr)) html = html.slice(hr.length);
-  return html;
+  return { kv, subList, logicaSpecHtml, consultaSqlHtml, itemsParts, campoDetalhesHtml };
 }
 
-/** Standalone version of the campo-detail block used inside `renderDocumentHtml`'s `itemHtml` —
- *  duplicated (not shared) because that one lives as a closure over `style` inside
- *  `renderDocumentHtml`; this one is used to describe a single field outside of any etapa/passo
- *  tree (the portal-level "Geral" section's `campoOfertaCurso`/`campoLocalOferta`), per explicit
- *  instruction to document those "como já é feita hoje" (same shape as a normal campo). */
-export function renderCampoDetalhadoHtml(detalhes: CampoDetalhado, style: StyleConfig): string {
-  const h6Style = `font-family:'${style.bodyFont}',sans-serif;color:${style.subheadingColor};font-size:10pt;font-weight:700;margin-top:8pt;`;
-  const bodyStyle = `font-family:'${style.bodyFont}',sans-serif;color:${style.bodyColor};font-size:11pt;line-height:1.5;`;
-  const inlineCodeStyle = `font-family:monospace;font-size:9.5pt;background:rgba(127,127,127,0.12);padding:1px 4px;`;
-  const ulStyle = `margin:2px 0 8px 0;padding-left:22px;list-style-type:disc;`;
-  const sim = (v: boolean | undefined) => (v ? "Sim" : "Não");
-  const kv = (label: string, value: string) => `${esc(label)}: <strong${logicStyleAttr(value, style)}>${esc(value)}</strong>`;
-  const kvCode = (label: string, value: string) => `${esc(label)}: <code style="${inlineCodeStyle}">${esc(value)}</code>`;
+function etapaHtml(etapa: EtapaSpec, index: number, c: Rb33Ctx, opts: DocOptions, docKey: string): string {
+  const d = detalhado(c, opts);
+  const body: string[] = [];
+  body.push(rb33Label(c, "Lógica de exibição", "h4"));
+  body.push(etapa.logicaExibicao.regras.length > 0 ? d.subList([d.logicaSpecHtml(etapa.logicaExibicao)]) : `<p${c.a("body")}>Nenhuma restrição de exibição identificada.</p>`);
+  body.push(rb33Label(c, "Descrição", "h4"));
+  body.push(`<p${c.a("body")}>${esc(etapa.descricao)}</p>`);
+  body.push(d.consultaSqlHtml("Fonte de dados da etapa", etapa.consultaSql));
 
-  function subList(items: (string | null | undefined | false)[]): string {
-    const filtered = items.filter((i): i is string => !!i);
-    return filtered.length > 0 ? `<ul style="${ulStyle}">${filtered.map((i) => `<li style="${bodyStyle}">${i}</li>`).join("")}</ul>` : "";
-  }
-  function h6(title: string, innerHtml: string): string {
-    if (!innerHtml) return "";
-    return `<h6 style="${h6Style}">${esc(title)}</h6>${innerHtml}`;
-  }
-  function validacaoHtml(v: CampoDetalhado["validacoes"][number]): string {
-    const isRegex = v.tipo.toLowerCase().includes("regular");
-    const children = subList([
-      v.mensagem ? kv("Mensagem", v.mensagem) : null,
-      v.valor ? (isRegex ? kvCode("Valor", v.valor) : kv("Valor", v.valor)) : null,
-      v.inverter !== undefined ? kv("Inverter", sim(v.inverter)) : null,
-      v.codigo ? `${esc("Código")}${codeBlockHtml(v.codigo, "javascript")}` : null,
-    ]);
-    return `<li style="${bodyStyle}">${kv(v.tipo, sim(v.ativado))}${children}</li>`;
+  for (const passo of etapa.passos) {
+    body.push(`<h3${c.a("stepName")}>Passo: ${esc(passo.nome)}</h3>`);
+    body.push(d.consultaSqlHtml("Fonte de dados do passo", passo.consultaSql));
+    body.push(...d.itemsParts(passo.itens, 0));
   }
 
-  const id = detalhes.identidade;
-  const b = detalhes.basico;
-  const dd = detalhes.dados;
+  if (etapa.feedbacks.length > 0) {
+    body.push(rb33Label(c, "Feedbacks", "h4"));
+    const items = etapa.feedbacks
+      .map((f, i) => `<li${c.a("li")}>Feedback ${i + 1} (${esc(f.nome)})${f.conclusivo ? " <strong>[conclusivo]</strong>" : ""}: <strong>${esc(f.condicao)}</strong></li>`)
+      .join("");
+    body.push(`<ul${c.a("ul")}>${items}</ul>`);
+  }
 
-  const identidade = h6(
-    "Identificação",
-    subList([
-      kv("Tipo", id.tipoCampo),
-      id.tabelaProcessoSeletivo ? kv("Tabela do processo seletivo", id.tabelaProcessoSeletivo) : null,
-      kv("Multivalorado", sim(id.multivalorado)),
-      id.integracaoRubeus ? `${kv("Integração Rubeus", sim(id.integracaoRubeus.ativada))}${id.integracaoRubeus.ativada ? subList([kv("Tabela | Coluna", `${id.integracaoRubeus.tabela ?? ""} | ${id.integracaoRubeus.coluna ?? ""}`)]) : ""}` : null,
-      id.integracaoTotvs
-        ? `${kv("Integração TOTVS", sim(id.integracaoTotvs.ativada))}${id.integracaoTotvs.ativada ? subList([kv("Tabela.Campo", `${id.integracaoTotvs.tabela ?? ""}.${id.integracaoTotvs.campo ?? ""}`), id.integracaoTotvs.nomeAlternativo ? kv("Nome alternativo", id.integracaoTotvs.nomeAlternativo) : null]) : ""}`
-        : null,
-    ])
+  const id = etapaIdLine(etapa);
+  const content = body.filter(Boolean).join("\n");
+  return rb33Section(
+    c,
+    `${docKey}-etapa-${etapa.id ?? index + 1}`,
+    [
+      rb33Heading(c, `Etapa: ${etapa.nome}`),
+      id ? `<div${c.a("internalId")}>${esc(id)}</div>` : "",
+      c.skin === "class" ? `<div class="section-body">${content}</div>` : content,
+      rb33Notes(c, RB33_SECTION.notas),
+    ]
+      .filter(Boolean)
+      .join("\n")
   );
-
-  const basico = h6(
-    "Básico",
-    subList([
-      b.rotulo ? kv("Rótulo", b.rotulo) : null,
-      b.placeholder ? kv("Placeholder", b.placeholder) : null,
-      b.posicaoRotulo ? kv("Posição do rótulo", b.posicaoRotulo) : null,
-      b.transformarTexto ? kv("Transformar texto", b.transformarTexto) : null,
-      b.descricao ? kv("Descrição", b.descricao) : null,
-      b.dica ? kv("Dica", b.dica) : null,
-      b.mascara ? kv("Máscara", b.mascara) : null,
-      b.sufixo ? kv("Sufixo", b.sufixo) : null,
-      b.prefixo ? kv("Prefixo", b.prefixo) : null,
-      b.classeCss ? kvCode("Classe CSS", b.classeCss) : null,
-      kv("Desabilitar", sim(b.desabilitar)),
-      kv("Esconder", sim(b.esconder)),
-      kv("Esconder rótulo", sim(b.esconderRotulo)),
-    ])
-  );
-
-  const multivalorado = detalhes.multivalorado
-    ? h6(
-        "Multivalorado",
-        subList([
-          detalhes.multivalorado.minOpcoes != null ? kv("Mínimo de opções", String(detalhes.multivalorado.minOpcoes)) : null,
-          detalhes.multivalorado.maxOpcoes != null ? kv("Máximo de opções", String(detalhes.multivalorado.maxOpcoes)) : null,
-        ])
-      )
-    : "";
-
-  const validacoes = detalhes.validacoes.length > 0 ? h6("Validação", `<ul style="${ulStyle}">${detalhes.validacoes.map(validacaoHtml).join("")}</ul>`) : "";
-
-  const dadosItems: string[] = [];
-  if (dd.tipoValorPadrao) dadosItems.push(kv(`Valor padrão (${dd.tipoValorPadrao})`, dd.valorPadrao ?? ""));
-  if (dd.fonteExterna) {
-    dadosItems.push(
-      `${esc("Fonte externa")}${subList([
-        kv("Tipo de envio", dd.fonteExterna.tipoEnvio ?? "não informado"),
-        kv("Link", dd.fonteExterna.link ?? "não informado"),
-        kv("Salva automaticamente", sim(dd.fonteExterna.salvaAutomaticamente)),
-        kv("Envia parâmetros", sim(dd.fonteExterna.enviaParametros)),
-        dd.fonteExterna.parametros.length > 0 ? `${esc("Parâmetros")}${subList(dd.fonteExterna.parametros.map((p) => (p.campoVinculado ? kv(p.nome, p.campoVinculado) : esc(p.nome))))}` : null,
-      ])}`
-    );
-  }
-  if (dd.opcoesPredefinidas?.ativado) {
-    dadosItems.push(
-      `${kv("Opções predefinidas", "Ativado")}${subList([
-        kv("Fonte", dd.opcoesPredefinidas.fonte ?? "não identificada"),
-        kv("Consulta SQL configurada", sim(dd.opcoesPredefinidas.consultaConfigurada)),
-        dd.opcoesPredefinidas.opcoesManuais ? `${esc("Opções manuais")}${subList(dd.opcoesPredefinidas.opcoesManuais.map((o) => kv(o.label, o.value)))}` : null,
-      ])}`
-    );
-  } else {
-    dadosItems.push(kv("Opções predefinidas", "Desativado"));
-  }
-  dadosItems.push(kv("Somente leitura", sim(dd.somenteLeitura)));
-  const dados = h6("Dados", subList(dadosItems));
-
-  const propriedadesEntries = Object.entries(detalhes.propriedades);
-  const propriedades = propriedadesEntries.length > 0 ? h6("Propriedades", subList(propriedadesEntries.map(([k, v]) => kv(k, v)))) : "";
-  const vinculos = detalhes.vinculos.length > 0 ? h6("Vínculos", subList(detalhes.vinculos.map((v) => esc(v)))) : "";
-
-  return `${identidade}${basico}${multivalorado}${validacoes}${dados}${propriedades}${vinculos}`;
 }
 
-/** Renders the "PortalOverview" documentation (Geral/Consultas/Scripts/Integrações/Segurança/
- *  Domínio/TOTVS) as styled HTML — same styling convention as `renderDocumentHtml`, used for both
- *  the on-screen preview and the .docx/.md/clipboard exports of the portal-level section. */
-export function renderPortalOverviewHtml(overview: PortalOverviewSpec, style: StyleConfig, opts: DocOptions = DEFAULT_DOC_OPTIONS): string {
-  const titleStyle = `font-family:'${style.titleFont}',sans-serif;color:${style.titleColor};font-size:26pt;font-weight:900;`;
-  const h3Style = `font-family:'${style.bodyFont}',sans-serif;color:${style.subheadingColor};font-size:13pt;font-weight:700;margin-top:20pt;`;
-  const h4Style = `font-family:'${style.bodyFont}',sans-serif;color:${style.subheadingColor};font-size:12pt;font-weight:700;margin-top:14pt;`;
-  const bodyStyle = `font-family:'${style.bodyFont}',sans-serif;color:${style.bodyColor};font-size:11pt;line-height:1.5;`;
-  const ulStyle = `margin:2px 0 8px 0;padding-left:22px;list-style-type:disc;`;
+function documentBody(doc: DocumentacaoPS, c: Rb33Ctx, opts: DocOptions, docKey: string): string {
+  const etapas = doc.etapas.map((e, i) => etapaHtml(e, i, c, opts, docKey));
+  return [rb33Title(c, doc.tituloPortal, docSubtitle(doc)), ...(etapas.length > 0 ? etapas : [`<p${c.a("muted")}>Nenhuma etapa ativa encontrada.</p>`])].join("\n");
+}
+
+/** Preview + "Copiar para Google Docs" payload, so what the user sees is exactly what gets pasted. */
+export function renderDocumentHtml(doc: DocumentacaoPS, style: StyleConfig, opts: DocOptions = DEFAULT_DOC_OPTIONS): string {
+  return rb33Fragment(style, documentBody(doc, rb33Ctx("inline", style, opts.estiloCodigo), opts, "doc"));
+}
+
+/** Full `.html` page for one process or several (the index grouped by process). */
+export function renderDetalhadoStandaloneHtml(docs: DocumentacaoPS[], style: StyleConfig, opts: DocOptions = DEFAULT_DOC_OPTIONS, pageTitle?: string): string {
+  const c = rb33Ctx("class", style, opts.estiloCodigo);
+  const single = docs.length === 1 ? docs[0].tituloPortal : undefined;
+  return rb33Page({
+    title: pageTitle ?? (single ? `${single} — Documentação técnica` : "Documentação técnica"),
+    heading: single ?? "Documentação técnica",
+    subheading: "Documentação técnica",
+    docKey: docs.map((d) => `ps${d.idPs}`).join("-"),
+    toc: docs.map((d) => ({
+      title: single ? undefined : d.tituloPortal,
+      links: d.etapas.map((e, i) => ({ id: `ps${d.idPs}-etapa-${e.id ?? i + 1}`, label: e.nome })),
+    })),
+    blocks: docs.map((d) => documentBody(d, c, opts, `ps${d.idPs}`)),
+    style,
+  });
+}
+
+/** A single field outside of any etapa/passo tree (the portal's "Campo de oferta de curso"/
+ *  "Campo de local de oferta"), documented the same way as a normal campo. */
+export function renderCampoDetalhadoHtml(detalhes: CampoDetalhado, style: StyleConfig, opts: DocOptions = DEFAULT_DOC_OPTIONS): string {
+  return detalhado(rb33Ctx("inline", style, opts.estiloCodigo), opts).campoDetalhesHtml(detalhes);
+}
+
+/** The portal-level documentation split into its top sections (Geral, Consultas TOTVS…), so the
+ *  `.html` page can card and index each one. */
+function portalSections(overview: PortalOverviewSpec, ctx: Rb33Ctx, opts: DocOptions): { id: string; titulo: string; html: string }[] {
+  const d = detalhado(ctx, opts);
+  const { kv, subList } = d;
   const sim = (v: boolean | undefined) => (v ? "Sim" : "Não");
-  const kv = (label: string, value: string) => `${esc(label)}: <strong${logicStyleAttr(value, style)}>${esc(value)}</strong>`;
-
-  function subList(items: (string | null | undefined | false)[]): string {
-    const filtered = items.filter((i): i is string => !!i);
-    return filtered.length > 0 ? `<ul style="${ulStyle}">${filtered.map((i) => `<li style="${bodyStyle}">${i}</li>`).join("")}</ul>` : "";
-  }
-
-  const parts: string[] = [];
+  const sections: { titulo: string; parts: string[] }[] = [];
+  let parts: string[] = [];
+  const open = (titulo: string) => {
+    parts = [];
+    sections.push({ titulo, parts });
+  };
   const { geral, consultas, scripts, integracoes, seguranca, dominio, totvs } = overview;
 
-  parts.push(`<h1 style="${titleStyle}">${esc(geral.nome)}</h1>`);
-
-  parts.push(`<h2 style="${h3Style}">Geral</h2>`);
+  open("Geral");
   parts.push(
     subList([
       kv("Título", geral.titulo),
@@ -693,40 +581,35 @@ export function renderPortalOverviewHtml(overview: PortalOverviewSpec, style: St
   );
 
   if (geral.popupLgpd) {
-    parts.push(`<h4 style="${h4Style}">Pop-up LGPD</h4>`);
+    parts.push(rb33Label(ctx, "Pop-up LGPD", "h4"));
     parts.push(subList([kv("Nome", geral.popupLgpd.nome), kv("Permite fechar", sim(geral.popupLgpd.permiteFechar))]));
   }
   if (geral.campoRegistro) {
-    parts.push(`<h4 style="${h4Style}">Campo de código do registro</h4>`);
+    parts.push(rb33Label(ctx, "Campo de código do registro", "h4"));
     parts.push(subList([kv("Campo", geral.campoRegistro.nome)]));
   }
   if (geral.campoOfertaCurso) {
-    parts.push(`<h4 style="${h4Style}">Campo de oferta de curso</h4>`);
-    parts.push(opts.detalhesCampos ? renderCampoDetalhadoHtml(geral.campoOfertaCurso.detalhes, style) : subList([fieldRefHtml(geral.campoOfertaCurso.nome)]));
+    parts.push(rb33Label(ctx, "Campo de oferta de curso", "h4"));
+    parts.push(opts.detalhesCampos ? d.campoDetalhesHtml(geral.campoOfertaCurso.detalhes) : subList([fieldRefHtml(geral.campoOfertaCurso.nome)]));
   }
   if (geral.campoLocalOferta) {
-    parts.push(`<h4 style="${h4Style}">Campo de local de oferta</h4>`);
-    parts.push(opts.detalhesCampos ? renderCampoDetalhadoHtml(geral.campoLocalOferta.detalhes, style) : subList([fieldRefHtml(geral.campoLocalOferta.nome)]));
+    parts.push(rb33Label(ctx, "Campo de local de oferta", "h4"));
+    parts.push(opts.detalhesCampos ? d.campoDetalhesHtml(geral.campoLocalOferta.detalhes) : subList([fieldRefHtml(geral.campoLocalOferta.nome)]));
   }
 
   if (geral.camposDetalhesInscricao && geral.camposDetalhesInscricao.length > 0) {
-    const cell = `${bodyStyle}border:1px solid #999;padding:4px 8px;text-align:left;vertical-align:top;`;
     const rows = geral.camposDetalhesInscricao
-      .map(
-        (f) =>
-          `<tr><td style="${cell}">${esc(f.nome)}</td><td style="${cell}">${esc(f.tipo)}</td><td style="${cell}">${f.posicao}</td><td style="${cell}">${esc(f.alias ?? "")}</td><td style="${cell}">${esc(f.valorFixo ?? "")}</td><td style="${cell}">${esc(f.campoSistema ?? "")}</td></tr>`
-      )
+      .map((f) => `<tr>${[f.nome, f.tipo, String(f.posicao), f.alias ?? "", f.valorFixo ?? "", f.campoSistema ?? ""].map((v) => `<td${ctx.skin === "inline" ? ctx.a("td") : ""}>${esc(v)}</td>`).join("")}</tr>`)
       .join("");
-    parts.push(`<h4 style="${h4Style}">Campos dos detalhes da inscrição</h4>`);
-    parts.push(
-      `<table style="border-collapse:collapse;width:100%;margin-bottom:8px;"><thead><tr>${["Nome", "Tipo", "Posição", "Alias", "Valor fixo", "Campo do sistema"].map((h) => `<th style="${cell}font-weight:700;">${h}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>`
-    );
+    const head = ["Nome", "Tipo", "Posição", "Alias", "Valor fixo", "Campo do sistema"].map((h) => `<th${ctx.skin === "inline" ? ctx.a("th") : ""}>${h}</th>`).join("");
+    parts.push(rb33Label(ctx, "Campos dos detalhes da inscrição", "h4"));
+    parts.push(`<table${ctx.a("table")}><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`);
   }
 
-  parts.push(`<h2 style="${h3Style}">Consultas TOTVS</h2>`);
-  if (consultas.length === 0) parts.push(`<p style="${bodyStyle}">Nenhuma consulta configurada.</p>`);
+  open("Consultas TOTVS");
+  if (consultas.length === 0) parts.push(`<p${ctx.a("body")}>Nenhuma consulta configurada.</p>`);
   for (const c of consultas) {
-    parts.push(`<h4 style="${h4Style}">${esc(c.codigo)} — ${esc(c.descricao)}</h4>`);
+    parts.push(`<h4${ctx.a("itemTitle")}>${esc(c.codigo)} — ${esc(c.descricao)}</h4>`);
     parts.push(
       subList([
         kv("Coligada", c.coligada),
@@ -750,7 +633,7 @@ export function renderPortalOverviewHtml(overview: PortalOverviewSpec, style: St
       ])
     );
   }
-  parts.push(`<h2 style="${h3Style}">Scripts</h2>`);
+  open("Scripts");
   parts.push(
     subList([
       scripts.gtagCode ? kv("Tag do Google Analytics", scripts.gtagCode) : null,
@@ -758,31 +641,31 @@ export function renderPortalOverviewHtml(overview: PortalOverviewSpec, style: St
       kv("Script do Body usa cookies", sim(scripts.scriptBodyComCookies)),
     ])
   );
-  if (scripts.scriptHead) parts.push(`<p style="${bodyStyle}"><strong>Script (Head)</strong></p>${codeBlockHtml(scripts.scriptHead, detectLang(scripts.scriptHead, "html"))}`);
-  if (scripts.scriptBody) parts.push(`<p style="${bodyStyle}"><strong>Script (Body)</strong></p>${codeBlockHtml(scripts.scriptBody, detectLang(scripts.scriptBody, "html"))}`);
+  if (scripts.scriptHead) parts.push(`<p${ctx.a("btnTitle")}><strong>Script (Head)</strong></p>${rb33Code(ctx, scripts.scriptHead, detectLang(scripts.scriptHead, "html"))}`);
+  if (scripts.scriptBody) parts.push(`<p${ctx.a("btnTitle")}><strong>Script (Body)</strong></p>${rb33Code(ctx, scripts.scriptBody, detectLang(scripts.scriptBody, "html"))}`);
 
-  parts.push(`<h2 style="${h3Style}">Integrações</h2>`);
-  parts.push(`<p style="${bodyStyle}">Consultas vinculadas ao portal a partir do app Integração TOTVS, na ordem configurada.</p>`);
-  if (integracoes.length === 0) parts.push(`<p style="${bodyStyle}">Nenhuma integração configurada.</p>`);
+  open("Integrações");
+  parts.push(`<p${ctx.a("body")}>Consultas vinculadas ao portal a partir do app Integração TOTVS, na ordem configurada.</p>`);
+  if (integracoes.length === 0) parts.push(`<p${ctx.a("body")}>Nenhuma integração configurada.</p>`);
   for (const i of integracoes) {
-    parts.push(`<h4 style="${h4Style}">[${i.posicao}] ${esc(i.query)} — ${esc(i.descricao)}</h4>`);
+    parts.push(`<h4${ctx.a("itemTitle")}>[${i.posicao}] ${esc(i.query)} — ${esc(i.descricao)}</h4>`);
     parts.push(subList([kv("Coligada", i.coligada), kv("Sistema", i.sistema), i.tbc ? kv("TBC", i.tbc) : null, kv("Código externo (Integração TOTVS)", i.codigoExterno)]));
   }
 
-  parts.push(`<h2 style="${h3Style}">Segurança</h2>`);
-  parts.push(seguranca.length > 0 ? subList(seguranca.map((s) => kv(s.label, s.tipo))) : `<p style="${bodyStyle}">Nenhum campo de login configurado.</p>`);
+  open("Segurança");
+  parts.push(seguranca.length > 0 ? subList(seguranca.map((s) => kv(s.label, s.tipo))) : `<p${ctx.a("body")}>Nenhum campo de login configurado.</p>`);
 
-  parts.push(`<h2 style="${h3Style}">Domínio</h2>`);
+  open("Domínio");
   parts.push(
     dominio
       ? subList([
           kv("Tipo", dominio.tipo === "sistema" ? "Domínio fornecido pelo sistema" : "Domínio próprio"),
           dominio.tipo === "sistema" ? kv("Domínio do sistema", dominio.dominioSistema) : kv("Domínio próprio", dominio.dominioProprio),
         ])
-      : `<p style="${bodyStyle}">Domínio não configurado.</p>`
+      : `<p${ctx.a("body")}>Domínio não configurado.</p>`
   );
 
-  parts.push(`<h2 style="${h3Style}">TOTVS</h2>`);
+  open("TOTVS");
   parts.push(
     subList([
       kv("TBC", totvs.tbc),
@@ -795,9 +678,42 @@ export function renderPortalOverviewHtml(overview: PortalOverviewSpec, style: St
   );
 
   if (overview.warnings.length > 0) {
-    parts.push(`<h2 style="${h3Style}">Avisos</h2>`);
+    open("Avisos");
     parts.push(subList(overview.warnings));
   }
 
-  return parts.join("\n");
+  return sections.map((section, index) => {
+    const id = `portal${overview.idPortal}-secao-${index + 1}`;
+    const content = section.parts.filter(Boolean).join("\n");
+    const html = rb33Section(
+      ctx,
+      id,
+      [rb33Heading(ctx, section.titulo), ctx.skin === "class" ? `<div class="section-body">${content}</div>` : content, rb33Notes(ctx, RB33_SECTION.notas)].filter(Boolean).join("\n")
+    );
+    return { id, titulo: section.titulo, html };
+  });
+}
+
+const portalBody = (overview: PortalOverviewSpec, c: Rb33Ctx, sections: { html: string }[]) =>
+  [rb33Title(c, overview.geral.nome, `portal_id ${overview.idPortal}`), ...sections.map((s) => s.html)].join("\n");
+
+/** Preview + "Copiar para Google Docs" payload of the portal-level documentation. */
+export function renderPortalOverviewHtml(overview: PortalOverviewSpec, style: StyleConfig, opts: DocOptions = DEFAULT_DOC_OPTIONS): string {
+  const c = rb33Ctx("inline", style, opts.estiloCodigo);
+  return rb33Fragment(style, portalBody(overview, c, portalSections(overview, c, opts)));
+}
+
+/** Full `.html` page of the portal-level documentation. */
+export function renderPortalOverviewStandaloneHtml(overview: PortalOverviewSpec, style: StyleConfig, opts: DocOptions = DEFAULT_DOC_OPTIONS): string {
+  const c = rb33Ctx("class", style, opts.estiloCodigo);
+  const sections = portalSections(overview, c, opts);
+  return rb33Page({
+    title: `${overview.geral.nome} — Documentação do portal`,
+    heading: overview.geral.nome,
+    subheading: "Documentação do portal",
+    docKey: `portal${overview.idPortal}`,
+    toc: [{ links: sections.map((s) => ({ id: s.id, label: s.titulo })) }],
+    blocks: [portalBody(overview, c, sections)],
+    style,
+  });
 }

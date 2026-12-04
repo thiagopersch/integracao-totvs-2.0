@@ -230,6 +230,7 @@ body {
               border-color var(--rb-duration-fast) var(--rb-easing),
               color var(--rb-duration-fast) var(--rb-easing);
 }
+.btn[hidden] { display: none; }
 .btn:hover:not(:disabled) { background: var(--rb-bg-brand-subtle-primary); }
 .btn:focus-visible { outline: 2px solid var(--rb-border-brand-primary); outline-offset: 2px; }
 .btn:disabled {
@@ -508,5 +509,14 @@ body.editing .notes-block:empty::before { content: attr(data-placeholder); color
 .hidden-group ul { margin: 4px 0 0; }
 .tag.tag-hidden { color: var(--rb-text-warning-on-subtle); background: var(--rb-border-warning-bold); }
 .notes-saved { font-size: 12px; color: var(--color-text-muted); }
+.section-body > p { margin: 0 0 4px; white-space: pre-line; }
+h4.section-label { font-size: 14px; line-height: 20px; margin: 26px 0 10px; }
+.item-title { font-size: 15px; line-height: 22px; font-weight: var(--rb-weight-medium); margin: 18px 0 6px; padding-top: 12px; border-top: 1px solid var(--color-border); }
+.sub-label { font-size: 12px; line-height: 18px; font-weight: var(--rb-weight-medium); text-transform: uppercase; letter-spacing: .05em; color: var(--color-text-muted); margin: 10px 0 4px; }
+.etapa h3.step-name { font-size: 16px; line-height: 24px; font-weight: var(--rb-weight-medium); margin: 24px 0 8px; }
+.etapa .action-btn-title { font-weight: var(--rb-weight-medium); margin: 14px 0 6px; }
+.etapa .actions-table { margin-bottom: 10px; }
+.etapa pre { max-width: 100%; }
+.doc .section-body ul { list-style: disc; }
 @media print { .etapa { break-inside: auto; } .notes-section:has(.notes-block:empty) { display: none !important; } body.editing .notes-block { border: none; padding: 0; } }
-`;
+`
