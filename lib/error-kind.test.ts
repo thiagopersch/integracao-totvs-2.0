@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyError, isPermissionDeniedMessage } from "./error-kind";
+import { classifyError, classifyErrorMessage, isPermissionDeniedMessage } from "./error-kind";
 
 describe("isPermissionDeniedMessage", () => {
   it("recognizes TOTVS RM permission-denied wording", () => {
@@ -23,3 +23,16 @@ describe("classifyError", () => {
     expect(classifyError({ response: { status: 401 } })).toBe("auth");
   });
 });
+
+describe("classifyErrorMessage", () => {
+  it.each([
+    ["timeout of 30000ms exceeded", "timeout"],
+    ["Autenticação HTTP rejeitada pelo TOTVS (usuário/senha do TBC inválidos) [wsDataServer]", "auth"],
+    ["TOTVS retornou HTTP 404 (não retentado): Request failed with status code 404", "http"],
+    ["Você não está autorizado a utilizar esta funcionalidade", "permission"],
+    ["connect ECONNREFUSED 10.0.0.1:8051", "connection"],
+    ["Object reference not set to an instance of an object.", "unknown"],
+  ])("classifies %s", (message, kind) => {
+    expect(classifyErrorMessage(message)).toBe(kind)
+  })
+})
