@@ -112,7 +112,7 @@ export function RubeusAccountTable({ data, meta }: Props) {
         accessorKey: "lastCheckedAt",
         header: "Último teste",
         meta: {
-          minWidth: 220,
+          minWidth: 290,
           exportValue: (row) => (row.lastCheckedAt ? formatDate(row.lastCheckedAt) : "Nunca testada"),
         },
         cell: ({ row }) => {
