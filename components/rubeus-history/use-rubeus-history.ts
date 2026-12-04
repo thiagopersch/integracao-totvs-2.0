@@ -9,7 +9,7 @@ import { toast } from "@/lib/toast"
 /** What the "Cliente" field needs from the hook — independent of the tool's params/result types. */
 export type RubeusHistoryField = Pick<
   ReturnType<typeof useRubeusHistory>,
-  "clients" | "clientId" | "selectClient" | "clientError" | "restored"
+  "clients" | "clientId" | "selectClient" | "clientError" | "restored" | "clientsFailed" | "reloadClients"
 >
 
 /**
@@ -34,14 +34,26 @@ export function useRubeusHistory<TParams extends Record<string, unknown>, TResul
     restoreRef.current = onRestore
   })
 
+  const [clientsFailed, setClientsFailed] = useState(false)
+  const [clientsAttempt, setClientsAttempt] = useState(0)
   useEffect(() => {
     let alive = true
     listRubeusClients()
       .then((list) => alive && setClients(list))
-      .catch(() => alive && setClients([]))
+      .catch(() => {
+        if (!alive) return
+        setClients([])
+        setClientsFailed(true)
+      })
     return () => {
       alive = false
     }
+  }, [clientsAttempt])
+
+  const reloadClients = useCallback(() => {
+    setClientsFailed(false)
+    setClients(null)
+    setClientsAttempt((n) => n + 1)
   }, [])
 
   useEffect(() => {
@@ -89,5 +101,5 @@ export function useRubeusHistory<TParams extends Record<string, unknown>, TResul
     [clientId, tool]
   )
 
-  return { tool, clients, client, clientId, selectClient, clientError, requireClient, save, restored, historyId }
+  return { tool, clientsFailed, reloadClients, clients, client, clientId, selectClient, clientError, requireClient, save, restored, historyId }
 }

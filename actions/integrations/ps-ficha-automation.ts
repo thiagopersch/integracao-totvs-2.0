@@ -3,6 +3,7 @@
 import { hasRequiredCredentials, type PsCredentials } from "@/lib/ps-docs/credential";
 import { requirePermission } from "@/lib/rbac";
 import { portalProcessError } from "@/lib/ps-docs/portal-process";
+import { automationUnavailableReason } from "@/lib/ps-ficha-automation/availability";
 import { prisma } from "@/lib/prisma";
 import { listSelectiveProcessStages, fetchStageDocumentation } from "@/actions/integrations/ps-docs";
 import type { EtapaSpec, ItemSpec } from "@/lib/ps-docs/types";
@@ -41,8 +42,17 @@ export interface StartAutomationResult {
   testPlan?: PlannedCheck[];
 }
 
+/** `null` = the automation can run here; otherwise why it can't. */
+export async function getFichaAutomationAvailability(): Promise<string | null> {
+  await requirePermission("ps_ficha_test", "execute");
+  return automationUnavailableReason();
+}
+
 export async function startFichaAutomationRun(input: { credentials: PsCredentials; idPortal: string; idPs: string; pageUrl: string; crmDomain?: string }): Promise<StartAutomationResult> {
   const { organizationId, userId } = await requirePermission("ps_ficha_test", "execute");
+
+  const unavailable = automationUnavailableReason();
+  if (unavailable) return { success: false, error: unavailable };
 
   const credentials = input.credentials;
   const idPs = input.idPs.trim();

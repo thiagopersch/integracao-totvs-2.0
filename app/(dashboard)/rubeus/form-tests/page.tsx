@@ -3,11 +3,13 @@
 import { fetchStageDocumentation, listSelectiveProcessStages } from "@/actions/integrations/ps-docs"
 import {
   finalizeFichaAutomationRun,
+  getFichaAutomationAvailability,
   runAutomationCheck,
   startFichaAutomationRun,
 } from "@/actions/integrations/ps-ficha-automation"
 import { testFichaPageReachability } from "@/actions/integrations/ps-ficha-test"
 import { MultiTypeChart } from "@/components/shared/charts/multi-type-chart"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -113,6 +115,18 @@ function PsFichaTestPage() {
   const [checks, setChecks] = useState<CheckItem[]>([])
 
   const [confirmFinalSubmit, setConfirmFinalSubmit] = useState(false)
+  // Why the browser automation can't run in this environment (null = it can).
+  const [unavailable, setUnavailable] = useState<string | null>(null)
+  useEffect(() => {
+    let alive = true
+    // A failure here only hides the warning; the start action checks again.
+    void getFichaAutomationAvailability()
+      .then((reason) => alive && setUnavailable(reason))
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
   const [automationRunning, setAutomationRunning] = useState(false)
   const [automationPaused, setAutomationPaused] = useState(false)
   const [automationAborted, setAutomationAborted] = useState(false)
@@ -700,9 +714,17 @@ function PsFichaTestPage() {
             </div>
           </div>
 
+          {unavailable ? (
+            <Alert>
+              <AlertDescription>{unavailable}</AlertDescription>
+            </Alert>
+          ) : (
+            <MissingFieldsHint message={automationMissing} />
+          )}
+
           <div className="flex justify-center gap-2 flex-wrap">
             {!automationPaused && (
-              <Button onClick={handleStartAutomation} disabled={automationRunning || !!automationMissing}>
+              <Button onClick={handleStartAutomation} disabled={automationRunning || !!automationMissing || !!unavailable}>
                 {automationRunning && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
                 Executar preenchimento automático
               </Button>

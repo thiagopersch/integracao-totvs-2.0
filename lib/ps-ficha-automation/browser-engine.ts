@@ -1,4 +1,4 @@
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
+import type { Browser, BrowserContext, Page } from "playwright-core";
 import type { ItemSpec } from "@/lib/ps-docs/types";
 import type { FichaFieldFillStrategy } from "./field-data-generator";
 import { assertPublicHttpUrl } from "@/lib/url-safety.server";
@@ -34,6 +34,9 @@ const NETWORK_IDLE_TIMEOUT_MS = 5_000;
  *  (exigiriam trocar toda a base de automação pra `playwright.firefox()`/`webkit()`, fora do
  *  escopo desse ajuste). */
 export async function launchBrowser(): Promise<Browser> {
+  // Loaded only here: `playwright-core` reads files (browsers.json) as soon as it is imported, which
+  // fails in the Vercel function bundle and took every Server Action of the page down with it (500).
+  const { chromium } = await import("playwright-core");
   const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
   if (executablePath) return chromium.launch({ executablePath, headless: true });
 
