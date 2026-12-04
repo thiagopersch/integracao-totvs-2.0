@@ -146,7 +146,7 @@ export function PassoEditor({ passo, etapas, onChange, onRemove, onMove, canMove
 
   return (
     <div className="surface p-3">
-      <div className={cn("flex items-center gap-2", !collapsed && "mb-2")}>
+      <div className={cn("flex flex-wrap items-center gap-2", !collapsed && "mb-2")}>
         <Button
           variant="ghost"
           size="icon-sm"
@@ -175,40 +175,42 @@ export function PassoEditor({ passo, etapas, onChange, onRemove, onMove, canMove
           value={passo.titulo}
           onChange={(e) => onChange({ titulo: e.target.value })}
           placeholder="Título do passo"
-          className="flex-1"
+          className="min-w-[180px] flex-1"
         />
         {collapsed && (
           <span className="shrink-0 text-xs text-muted-foreground">
             {passo.campos.length} {passo.campos.length === 1 ? "campo" : "campos"}
           </span>
         )}
-        <WithTooltip label="Mover passo para cima" disabledSafe>
-          <Button
-            aria-label="Mover passo para cima"
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => onMove(-1)}
-            disabled={!canMoveUp}
-          >
-            <ArrowUp className="h-3.5 w-3.5" />
-          </Button>
-        </WithTooltip>
-        <WithTooltip label="Mover passo para baixo" disabledSafe>
-          <Button
-            aria-label="Mover passo para baixo"
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => onMove(1)}
-            disabled={!canMoveDown}
-          >
-            <ArrowDown className="h-3.5 w-3.5" />
-          </Button>
-        </WithTooltip>
-        <WithTooltip label="Remover passo">
-          <Button aria-label="Remover passo" variant="ghost" size="icon-sm" onClick={onRemove}>
-            <Trash2 className="h-3.5 w-3.5 text-destructive" />
-          </Button>
-        </WithTooltip>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <WithTooltip label="Mover passo para cima" disabledSafe>
+            <Button
+              aria-label="Mover passo para cima"
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => onMove(-1)}
+              disabled={!canMoveUp}
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+            </Button>
+          </WithTooltip>
+          <WithTooltip label="Mover passo para baixo" disabledSafe>
+            <Button
+              aria-label="Mover passo para baixo"
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => onMove(1)}
+              disabled={!canMoveDown}
+            >
+              <ArrowDown className="h-3.5 w-3.5" />
+            </Button>
+          </WithTooltip>
+          <WithTooltip label="Remover passo">
+            <Button aria-label="Remover passo" variant="ghost" size="icon-sm" onClick={onRemove}>
+              <Trash2 className="h-3.5 w-3.5 text-destructive" />
+            </Button>
+          </WithTooltip>
+        </div>
       </div>
 
       {!collapsed && (

@@ -62,7 +62,10 @@ export function CamposPorEtapaBuilder() {
   }
 
   function removePasso(passoId: string) {
-    setCamposPorEtapa(etapa!.id, etapa!.camposPorEtapa.filter((p) => p.id !== passoId))
+    setCamposPorEtapa(
+      etapa!.id,
+      etapa!.camposPorEtapa.filter((p) => p.id !== passoId)
+    )
   }
 
   function movePasso(index: number, direction: -1 | 1) {
@@ -82,7 +85,7 @@ export function CamposPorEtapaBuilder() {
   }
 
   return (
-    <div className="grid gap-4 md:grid-cols-[220px_1fr]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[220px_minmax(0,1fr)]">
       <div className="space-y-1">
         {projeto.etapas.map((e, i) => (
           <button
@@ -116,7 +119,13 @@ export function CamposPorEtapaBuilder() {
         </Button>
 
         <div className="border-t pt-4">
-          <FeedbacksEditor etapaId={etapa.id} etapaNome={etapa.nome} projetoId={projeto.id} feedbacks={etapa.feedbacks} onChange={updateFeedbacks} />
+          <FeedbacksEditor
+            etapaId={etapa.id}
+            etapaNome={etapa.nome}
+            projetoId={projeto.id}
+            feedbacks={etapa.feedbacks}
+            onChange={updateFeedbacks}
+          />
         </div>
       </div>
     </div>

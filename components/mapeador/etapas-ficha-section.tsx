@@ -47,6 +47,7 @@ function EtapaRow({ etapa, index, total, onMove, onDuplicate, onDelete, onFieldB
             type="button"
             {...attributes}
             {...listeners}
+            aria-label="Arrastar para reordenar a etapa"
             className="cursor-grab touch-none text-muted-foreground hover:text-foreground active:cursor-grabbing"
           >
             <GripVertical className="h-4 w-4" />

@@ -93,6 +93,7 @@ function DetalheCampoRow({ campo, onChange, onRemove }: DetalheCampoRowProps) {
           type="button"
           {...attributes}
           {...listeners}
+          aria-label="Arrastar para reordenar o campo"
           className="cursor-grab touch-none text-muted-foreground hover:text-foreground active:cursor-grabbing"
         >
           <GripVertical className="h-4 w-4 shrink-0" />

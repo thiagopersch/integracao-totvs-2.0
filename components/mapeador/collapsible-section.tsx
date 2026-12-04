@@ -25,7 +25,15 @@ export function CollapsibleSection({ title, description, defaultOpen = true, chi
           <CardTitle>{title}</CardTitle>
           {description && <CardDescription>{description}</CardDescription>}
         </div>
-        <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
+        {/* The keyboard and screen reader entry point: its click reaches the header's handler. */}
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={`${open ? "Recolher" : "Expandir"} ${title}`}
+          className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:size-8"
+        >
+          <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} />
+        </button>
       </CardHeader>
       <CardContent className={cn(!open && "hidden", "print:block")}>{children}</CardContent>
     </Card>
