@@ -34,7 +34,8 @@ import {
 } from "@/components/demands/demand-recurrence-fields"
 import type { SeriesScope } from "@/schemas/demand.schema"
 import { listProjectTasksForDemand } from "@/actions/project-tasks"
-import { createDemandSchema, updateDemandSchema, timeToMinutes, type CreateDemandInput } from "@/schemas/demand.schema"
+import { createDemandSchema, updateDemandSchema, type CreateDemandInput } from "@/schemas/demand.schema"
+import { addDays, daysBetween, MAX_DEMAND_MINUTES, scheduleMinutes, splitAtMonthEnd } from "@/lib/demand-schedule"
 import { toDateInputValue } from "@/utils/format"
 import type { Analyst, Client, Department, DemandType, Requester, Tag } from "@/generated/prisma/client"
 
@@ -59,8 +60,9 @@ export const DEMAND_PRIORITY_COLORS: Record<string, string> = { LOW: "#22c55e", 
 const FIELD_LABELS: Record<string, string> = {
   name: "Nome",
   description: "Descrição",
-  date: "Data",
+  date: "Data de início",
   startTime: "Hora de início",
+  endDate: "Data de término",
   endTime: "Hora de término",
   analystIds: "Analistas",
   clientId: "Cliente",
@@ -83,6 +85,7 @@ const FIELD_TAB: Record<string, string> = {
   demandTypeIds: "atribuicao",
   date: "agendamento",
   startTime: "agendamento",
+  endDate: "agendamento",
   endTime: "agendamento",
   priority: "agendamento",
   status: "agendamento",
@@ -149,6 +152,10 @@ export function formatDurationHours(minutes: number): string {
   return (minutes / 60).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
+function monthName(date: string): string {
+  return new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" }).format(new Date(date))
+}
+
 function initialValues(demand: DemandFormEntity | null | undefined, defaults: DemandFormDefaults, myAnalystId: string | null, today: string): CreateDemandInput {
   if (demand) {
     return {
@@ -156,6 +163,7 @@ function initialValues(demand: DemandFormEntity | null | undefined, defaults: De
       description: demand.description,
       date: toDateInputValue(demand.date),
       startTime: toTimeInputValue(demand.startTime),
+      endDate: toDateInputValue(demand.endTime ?? demand.date),
       endTime: toTimeInputValue(demand.endTime),
       priority: demand.priority,
       status: demand.status,
@@ -175,6 +183,7 @@ function initialValues(demand: DemandFormEntity | null | undefined, defaults: De
     description: defaults.description ?? "",
     date: today,
     startTime: "08:00",
+    endDate: today,
     endTime: "09:00",
     priority: "MEDIUM",
     status: "PENDING",
@@ -289,12 +298,32 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
   const errors = form.formState.errors
   const projectId = form.watch("projectId") || ""
   const project = context.projects.find((p) => p.id === projectId)
+  const watchedDate = form.watch("date") || ""
+  const watchedEndDate = form.watch("endDate") || watchedDate
   const watchedStartTime = form.watch("startTime")
   const watchedEndTime = form.watch("endTime")
-  const previewMinutes =
-    watchedStartTime && watchedEndTime && timeToMinutes(watchedEndTime) > timeToMinutes(watchedStartTime)
-      ? timeToMinutes(watchedEndTime) - timeToMinutes(watchedStartTime)
-      : 0
+  const schedule =
+    watchedDate && watchedStartTime && watchedEndTime
+      ? { date: watchedDate, startTime: watchedStartTime, endDate: watchedEndDate, endTime: watchedEndTime }
+      : null
+  const rawMinutes = schedule ? scheduleMinutes(schedule) : 0
+  const previewMinutes = rawMinutes > 0 && rawMinutes <= MAX_DEMAND_MINUTES ? rawMinutes : 0
+  const parts = schedule && previewMinutes ? splitAtMonthEnd(schedule) : []
+
+  // The end date follows the start date, keeping a same-day or next-day demand as it was.
+  function selectDate(next: string) {
+    const offset = watchedDate && watchedEndDate ? daysBetween(watchedDate, watchedEndDate) : 0
+    form.setValue("date", next, { shouldValidate: true })
+    form.setValue("endDate", next ? addDays(next, offset === 1 ? 1 : 0) : "", { shouldValidate: true })
+    // The end-time rule depends on both dates.
+    void form.trigger("endTime")
+  }
+
+  // Errors of the schedule land on end date or end time, so any of the four fields revalidates all.
+  function setSchedule(field: "startTime" | "endDate" | "endTime", value: string) {
+    form.setValue(field, value, { shouldValidate: true })
+    void form.trigger(["endDate", "endTime"])
+  }
 
   async function loadTasks(nextProjectId: string) {
     if (!nextProjectId) return setTasks({ projectId: "", items: [] })
@@ -362,8 +391,11 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
     }
     if (result.success) {
       const created = "created" in result ? (result.created ?? 0) : 0
+      const split = "split" in result && result.split
       const message = demand
-        ? created > 0
+        ? split && created === 0
+          ? "Demanda atualizada e dividida na virada do mês (2 registros)"
+          : created > 0
           ? `Demanda atualizada e ${created} ${created === 1 ? "repetição criada" : "repetições criadas"}`
           : "Demanda atualizada"
         : created > 1
@@ -547,23 +579,33 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
           </TabsContent>
 
           <TabsContent value="agendamento" className="mt-4 space-y-4">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field>
-                <FieldLabel htmlFor="date">Data</FieldLabel>
-                <DatePicker id="date" value={form.watch("date") || ""} onValueChange={(v) => form.setValue("date", v, { shouldValidate: true })} aria-invalid={!!errors.date} />
+                <FieldLabel htmlFor="date">Data de início</FieldLabel>
+                <DatePicker id="date" value={watchedDate} onValueChange={selectDate} aria-invalid={!!errors.date} />
                 <FieldError errors={[errors.date]} />
               </Field>
               <Field>
                 <FieldLabel htmlFor="startTime">Hora de início</FieldLabel>
-                <TimePicker id="startTime" value={form.watch("startTime") || ""} onValueChange={(v) => form.setValue("startTime", v, { shouldValidate: true })} aria-invalid={!!errors.startTime} />
+                <TimePicker id="startTime" value={watchedStartTime || ""} onValueChange={(v) => setSchedule("startTime", v)} aria-invalid={!!errors.startTime} />
                 <FieldError errors={[errors.startTime]} />
               </Field>
               <Field>
+                <FieldLabel htmlFor="endDate">Data de término</FieldLabel>
+                <DatePicker id="endDate" value={watchedEndDate} onValueChange={(v) => setSchedule("endDate", v)} aria-invalid={!!errors.endDate} />
+                <FieldError errors={[errors.endDate]} />
+              </Field>
+              <Field>
                 <FieldLabel htmlFor="endTime">Hora de término</FieldLabel>
-                <TimePicker id="endTime" value={form.watch("endTime") || ""} onValueChange={(v) => form.setValue("endTime", v, { shouldValidate: true })} aria-invalid={!!errors.endTime} />
+                <TimePicker id="endTime" value={watchedEndTime || ""} onValueChange={(v) => setSchedule("endTime", v)} aria-invalid={!!errors.endTime} />
                 <FieldError errors={[errors.endTime]} />
               </Field>
             </div>
+            {parts.length > 1 && (
+              <FieldDescription>
+                Cruza a virada do mês: serão salvas 2 demandas ({parts.map((p) => `${formatDurationHours(p.minutes)}h em ${monthName(p.date)}`).join(" e ")}).
+              </FieldDescription>
+            )}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <Field>
                 <FieldLabel>Duração</FieldLabel>

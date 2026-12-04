@@ -25,7 +25,7 @@ class ClientRepository extends BaseRepository<Client> {
   // Department links are checked below so a soft-deleted department doesn't keep blocking.
   protected override ownedModels() {
     // Share links die with their client (access is cut by getShareContext) — they never block its deletion.
-    return ["DepartmentClient", "ClientShareLink"];
+    return ["DepartmentClient", "ClientShareLink", "CalendarEventLink"];
   }
 
   protected override async extraBlockingReferences(id: string): Promise<BlockingReference[]> {

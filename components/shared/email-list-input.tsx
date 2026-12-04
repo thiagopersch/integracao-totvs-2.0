@@ -1,9 +1,10 @@
 "use client"
 
 import { useState } from "react"
-import { X } from "lucide-react"
-import { Input } from "@/components/ui/input"
-import { cn } from "@/lib/utils"
+import Autocomplete from "@mui/material/Autocomplete"
+import Chip from "@mui/material/Chip"
+import TextField from "@mui/material/TextField"
+import { FieldDescription, FieldError, floatingTextFieldProps, useFloatingLabel } from "@/components/ui/field"
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -17,6 +18,7 @@ interface EmailListInputProps {
 
 /** Chips of e-mail addresses — Enter, comma, semicolon, space or blur adds what was typed (pasting a list works too). */
 export function EmailListInput({ id, value, onChange, placeholder, invalid }: EmailListInputProps) {
+  const floating = useFloatingLabel(id)
   const [draft, setDraft] = useState("")
   const [error, setError] = useState<string | null>(null)
 
@@ -35,50 +37,64 @@ export function EmailListInput({ id, value, onChange, placeholder, invalid }: Em
 
   return (
     <div className="space-y-1">
-      <div
-        className={cn(
-          "flex min-h-9 flex-wrap items-center gap-1 rounded-md border bg-transparent px-2 py-1",
-          (invalid || error) && "border-destructive"
+      <Autocomplete
+        id={id ?? floating?.id}
+        multiple
+        freeSolo
+        disableClearable
+        options={[] as string[]}
+        value={value}
+        inputValue={draft}
+        // Only typing changes the draft: MUI's "reset"/"blur" would wipe the invalid text kept for fixing.
+        onInputChange={(_event, text, reason) => {
+          // trimStart: a lone space + Enter would otherwise become a blank chip (freeSolo).
+          if (reason === "input") setDraft(text.trimStart())
+        }}
+        // Reached only by removing chips (the × or Backspace on an empty input).
+        onChange={(_event, next) => onChange(next)}
+        onKeyDown={(e) => {
+          if (["Enter", ",", ";", " ", "Tab"].includes(e.key) && draft.trim()) {
+            e.preventDefault()
+            ;(e as typeof e & { defaultMuiPrevented?: boolean }).defaultMuiPrevented = true
+            commit(draft)
+          }
+        }}
+        onPaste={(e) => {
+          const text = e.clipboardData.getData("text")
+          if (/[\s,;]/.test(text)) {
+            e.preventDefault()
+            commit(`${draft} ${text}`)
+          }
+        }}
+        onBlur={() => draft.trim() && commit(draft)}
+        size="small"
+        className="w-full"
+        renderValue={(emails, getItemProps) =>
+          emails.map((email, index) => {
+            const { key, ...itemProps } = getItemProps({ index })
+            return <Chip key={key} label={email} size="small" variant="outlined" {...itemProps} />
+          })
+        }
+        renderInput={(params) => (
+          <TextField
+            {...params}
+            {...floatingTextFieldProps(floating)}
+            slotProps={{
+              ...params.slotProps,
+              ...floatingTextFieldProps(floating, params.slotProps.inputLabel).slotProps,
+            }}
+            placeholder={value.length ? undefined : placeholder}
+            error={invalid || Boolean(error)}
+          />
         )}
-      >
-        {value.map((email) => (
-          <span key={email} className="inline-flex items-center gap-1 rounded bg-muted px-2 py-0.5 text-xs">
-            {email}
-            <button
-              type="button"
-              aria-label={`Remover ${email}`}
-              className="text-muted-foreground hover:text-foreground"
-              onClick={() => onChange(value.filter((e) => e !== email))}
-            >
-              <X className="h-3 w-3" />
-            </button>
-          </span>
-        ))}
-        <Input
-          id={id}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (["Enter", ",", ";", " ", "Tab"].includes(e.key) && draft.trim()) {
-              e.preventDefault()
-              commit(draft)
-            } else if (e.key === "Backspace" && !draft && value.length) {
-              onChange(value.slice(0, -1))
-            }
-          }}
-          onPaste={(e) => {
-            const text = e.clipboardData.getData("text")
-            if (/[\s,;]/.test(text)) {
-              e.preventDefault()
-              commit(`${draft} ${text}`)
-            }
-          }}
-          onBlur={() => draft.trim() && commit(draft)}
-          placeholder={value.length ? "" : placeholder}
-          className="h-7 min-w-40 flex-1 border-0 px-1 shadow-none focus-visible:ring-0"
-        />
-      </div>
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      />
+      {error ? (
+        <FieldError>{error}</FieldError>
+      ) : (
+        <FieldDescription>
+          Pressione Enter, vírgula ou espaço para adicionar. É possível colar uma lista.
+        </FieldDescription>
+      )}
     </div>
   )
 }

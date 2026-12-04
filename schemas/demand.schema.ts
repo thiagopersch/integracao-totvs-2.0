@@ -1,15 +1,11 @@
 import { z } from "zod";
 import { nameSchema } from "@/lib/validators";
 import { expandRecurrence, MAX_OCCURRENCES, RECURRENCE_FREQUENCIES } from "@/lib/demand-recurrence";
+import { scheduleError } from "@/lib/demand-schedule";
 
 const PRIORITIES = ["LOW", "MEDIUM", "HIGH", "URGENT"] as const;
 const STATUSES = ["PENDING", "IN_PROGRESS", "COMPLETED", "CANCELLED"] as const;
 const TIME_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
-
-export function timeToMinutes(time: string): number {
-  const [hours, minutes] = time.split(":").map(Number);
-  return hours * 60 + minutes;
-}
 
 /** "Repetir demanda": present only when the flag is on. The start is the demand's own date. */
 export const recurrenceSchema = z.object({
@@ -21,6 +17,18 @@ export const recurrenceSchema = z.object({
 /** Editing/deleting a demand of a series: only this one, or this one and the following ones. */
 export const SERIES_SCOPES = ["this", "following"] as const;
 export type SeriesScope = (typeof SERIES_SCOPES)[number];
+
+/** End after start and at most 24h; without `date` (partial/bulk edit) both times are on the same day. */
+function checkSchedule(data: { date?: string; startTime?: string; endDate?: string; endTime?: string }, ctx: z.RefinementCtx) {
+  const { date, startTime, endDate, endTime } = data;
+  if (!startTime || !endTime) return;
+  if (endDate && !date) {
+    ctx.addIssue({ code: "custom", message: "Informe a data de início", path: ["date"] });
+    return;
+  }
+  const error = scheduleError({ date: date || "2000-01-01", startTime, endDate: date ? endDate : undefined, endTime });
+  if (error) ctx.addIssue({ code: "custom", message: error.message, path: [error.path] });
+}
 
 /** Shared checks of the repeat fields (period, custom weekdays, occurrence count). */
 function checkRecurrence(data: { date?: string; recurrence?: z.output<typeof recurrenceSchema> }, ctx: z.RefinementCtx) {
@@ -47,6 +55,8 @@ export const createDemandSchema = z
     description: z.string().min(1, "Descrição é obrigatória"),
     date: z.string().min(1, "Data é obrigatória"),
     startTime: z.string().regex(TIME_REGEX, "Hora de início inválida"),
+    /** Empty = ends on the same day it starts. */
+    endDate: z.string().optional(),
     endTime: z.string().regex(TIME_REGEX, "Hora de término inválida"),
     priority: z.enum(PRIORITIES).default("MEDIUM"),
     status: z.enum(STATUSES).default("PENDING"),
@@ -66,10 +76,7 @@ export const createDemandSchema = z
   })
   .superRefine(checkRecurrence)
   .refine((data) => !data.projectTaskId || !!data.projectId, { message: "Selecione o projeto da tarefa", path: ["projectTaskId"] })
-  .refine((data) => timeToMinutes(data.endTime) > timeToMinutes(data.startTime), {
-    message: "Hora de término deve ser depois da hora de início",
-    path: ["endTime"],
-  });
+  .superRefine(checkSchedule);
 
 export const updateDemandSchema = z
   .object({
@@ -77,6 +84,7 @@ export const updateDemandSchema = z
     description: z.string().min(1, "Descrição é obrigatória").optional(),
     date: z.string().min(1, "Data é obrigatória").optional(),
     startTime: z.string().regex(TIME_REGEX, "Hora de início inválida").optional(),
+    endDate: z.string().optional(),
     endTime: z.string().regex(TIME_REGEX, "Hora de término inválida").optional(),
     priority: z.enum(PRIORITIES).optional(),
     status: z.enum(STATUSES).optional(),
@@ -96,10 +104,7 @@ export const updateDemandSchema = z
     seriesScope: z.enum(SERIES_SCOPES).optional(),
   })
   .superRefine(checkRecurrence)
-  .refine((data) => !data.startTime || !data.endTime || timeToMinutes(data.endTime) > timeToMinutes(data.startTime), {
-    message: "Hora de término deve ser depois da hora de início",
-    path: ["endTime"],
-  });
+  .superRefine(checkSchedule);
 
 const listChange = (label: string, required = true) =>
   z
@@ -133,10 +138,7 @@ export const bulkUpdateDemandSchema = z
     path: ["clientId"],
   })
   .refine((d) => !d.projectTaskId || d.projectId !== undefined, { message: "Selecione o projeto da tarefa", path: ["projectTaskId"] })
-  .refine((d) => !d.startTime || !d.endTime || timeToMinutes(d.endTime) > timeToMinutes(d.startTime), {
-    message: "Hora de término deve ser depois da hora de início",
-    path: ["endTime"],
-  });
+  .superRefine(({ startTime, endTime }, ctx) => checkSchedule({ startTime, endTime }, ctx));
 
 export type CreateDemandInput = z.output<typeof createDemandSchema>;
 export type UpdateDemandInput = z.output<typeof updateDemandSchema>;

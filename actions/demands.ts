@@ -11,7 +11,6 @@ import { auditService } from "@/services/audit.service";
 import {
   bulkUpdateDemandSchema,
   createDemandSchema,
-  timeToMinutes,
   updateDemandSchema,
   type BulkUpdateDemandInput,
   type RecurrenceInput,
@@ -31,6 +30,7 @@ import { listAllTags } from "@/actions/tags";
 import { formatBlockingReferences } from "@/lib/entity-relations";
 import type { Period } from "@/lib/period";
 import { periodToDateRange } from "@/lib/period";
+import { addDays, hoursOf, partsOn, storedHours, type DemandHours } from "@/lib/demand-schedule";
 export async function getDemandPeriodOptions() {
   const ctx = await getRequestContext();
   const analystScope = await getDemandAnalystScope(ctx);
@@ -97,6 +97,7 @@ function parseDemandForm(formData: FormData) {
     description: formData.get("description") as string,
     date: formData.get("date") as string,
     startTime: formData.get("startTime") as string,
+    endDate: (formData.get("endDate") as string) || undefined,
     endTime: formData.get("endTime") as string,
     priority: formData.get("priority") as string,
     status: formData.get("status") as string,
@@ -137,10 +138,14 @@ async function checkRecurrenceExceed(
   organizationId: string,
   clientId: string,
   dates: string[],
-  minutes: number,
+  /** Null = demand without times, which keeps `fallbackMinutes`. */
+  hours: DemandHours | null,
+  fallbackMinutes: number,
   excludeIds: string[]
 ): Promise<NeedsConfirmation | null> {
-  const exceed = await contractUsageService.projectUsage(organizationId, clientId, dates.map((date) => ({ date, minutes })), excludeIds);
+  // An occurrence crossing the turn of a month counts its hours in each of the two months.
+  const entries = dates.flatMap((date) => (hours ? partsOn(date, hours) : [{ date, minutes: fallbackMinutes }]));
+  const exceed = await contractUsageService.projectUsage(organizationId, clientId, entries, excludeIds);
   return exceed.length ? { success: false, needsConfirmation: true, exceed, occurrences: dates.length } : null;
 }
 
@@ -176,27 +181,37 @@ export async function createDemand(formData: FormData) {
   const { recurrence, confirmExceed, ...input } = parsed.data;
   // A repeat starts on its first matching date (e.g. "Personalizar" without the chosen date's weekday).
   const dates = recurrence ? occurrenceDates(input.date, recurrence) : [];
+  const hours = hoursOf(input);
   if (recurrence && !confirmExceed) {
-    const minutes = timeToMinutes(input.endTime) - timeToMinutes(input.startTime);
-    const warning = await checkRecurrenceExceed(ctx.organizationId, input.clientId, dates, minutes, []);
+    const warning = await checkRecurrenceExceed(ctx.organizationId, input.clientId, dates, hours, 0, []);
     if (warning) return warning;
   }
 
   try {
-    const entity = await demandService.create({ ...input, date: dates[0] ?? input.date }, ctx.organizationId, ctx.allowedClientIds);
-    await auditService.log({ action: "CREATE", entity: "Demand", entityId: entity.id, newData: { name: entity.name } });
+    // The end date follows the start when a repeat moves it to its first matching date.
+    const date = dates[0] ?? input.date.slice(0, 10);
+    const { entity, nextPart } = await demandService.create(
+      { ...input, date, endDate: addDays(date, hours.dayOffset) },
+      ctx.organizationId,
+      ctx.allowedClientIds,
+    );
+    const saved = nextPart ? [entity, nextPart] : [entity];
+    await auditService.log({ action: "CREATE", entity: "Demand", entityId: saved.map((d) => d.id).join(","), newData: { name: entity.name } });
     await syncProjectHours({ projectIds: [entity.projectId], taskIds: [entity.projectTaskId] });
     // A new demand always re-sends the consumption email once the month is at 80%+.
-    contractUsageService.scheduleCheck(ctx.organizationId, [{ clientId: entity.clientId, date: entity.date, trigger: "demand", demandId: entity.id }]);
+    contractUsageService.scheduleCheck(
+      ctx.organizationId,
+      saved.map((d) => ({ clientId: d.clientId, date: d.date, trigger: "demand" as const, demandId: d.id })),
+    );
     demandSheetSyncService.scheduleDemandsChanged(ctx.organizationId, { clientIds: [entity.clientId] });
-    let created = 1;
+    let created = saved.length;
     if (recurrence) {
-      const generated = await demandRecurrenceService.startSeries(entity, recurrence);
+      const generated = await demandRecurrenceService.startSeries(entity, recurrence, hours, nextPart?.id);
       await afterOccurrencesGenerated(ctx.organizationId, entity.id, entity.name, generated);
       created += generated.length;
     }
     invalidateDemandTags();
-    return { success: true, data: entity, created };
+    return { success: true, data: entity, created, split: !!nextPart };
   } catch (error) {
     return { success: false, error: (error as Error).message };
   }
@@ -229,22 +244,32 @@ export async function updateDemand(id: string, formData: FormData) {
   const regenerate: RecurrenceInput | undefined = !series ? recurrence : following ? recurrence : undefined;
   const followingIds = following ? await demandRecurrenceService.followingIds(series, existing.date, ctx.organizationId, id) : [];
 
+  // The times as typed: the saved demand holds only the first part when it crosses the month.
+  const startDate = (input.date ?? toYmd(existing.date)).slice(0, 10);
+  const hours =
+    input.startTime && input.endTime
+      ? hoursOf({ date: startDate, startTime: input.startTime, endDate: input.endDate, endTime: input.endTime })
+      : storedHours(existing);
+
   if (regenerate && !confirmExceed) {
-    const startDate = input.date ?? toYmd(existing.date);
-    const minutes = input.startTime && input.endTime ? timeToMinutes(input.endTime) - timeToMinutes(input.startTime) : existing.durationMinutes;
-    const dates = occurrenceDates(startDate, regenerate).filter((d) => d > startDate.slice(0, 10));
-    const warning = await checkRecurrenceExceed(ctx.organizationId, input.clientId ?? existing.clientId, [startDate.slice(0, 10), ...dates], minutes, [
-      id,
-      ...followingIds,
-    ]);
+    const dates = occurrenceDates(startDate, regenerate).filter((d) => d > startDate);
+    const warning = await checkRecurrenceExceed(
+      ctx.organizationId,
+      input.clientId ?? existing.clientId,
+      [startDate, ...dates],
+      hours,
+      existing.durationMinutes,
+      [id, ...followingIds],
+    );
     if (warning) return warning;
   }
 
   try {
     const before = await demandService.projectLinks([id, ...followingIds], ctx.organizationId);
     const clientsBefore = await demandService.clientIdsOf([id], ctx.organizationId);
-    const entity = await demandService.update(id, input, ctx.organizationId, ctx.allowedClientIds);
+    const { entity, nextPart } = await demandService.update(id, input, ctx.organizationId, ctx.allowedClientIds);
     await auditService.log({ action: "UPDATE", entity: "Demand", entityId: id, newData: { name: entity.name, ...(following ? { seriesScope } : {}) } });
+    if (nextPart) await auditService.log({ action: "CREATE", entity: "Demand", entityId: nextPart.id, newData: { name: nextPart.name, splitFrom: id } });
 
     if (following) {
       // The old series ends before this demand; its following occurrences are replaced.
@@ -254,25 +279,31 @@ export async function updateDemand(id: string, formData: FormData) {
         demandSheetSyncService.scheduleDemandsChanged(ctx.organizationId, { demandIds: followingIds });
       }
       await demandRecurrenceService.endSeriesBefore(series, existing.date);
-      if (!regenerate) await demandRecurrenceService.detach(id);
+      if (!regenerate) {
+        await demandRecurrenceService.detach(id);
+        if (nextPart) await demandRecurrenceService.detach(nextPart.id);
+      }
     }
 
     await syncProjectHours({
       projectIds: [...before.projectIds, entity.projectId],
       taskIds: [...before.taskIds, entity.projectTaskId],
     });
-    contractUsageService.scheduleCheck(ctx.organizationId, [{ clientId: entity.clientId, date: entity.date, trigger: "contract", demandId: entity.id }]);
+    contractUsageService.scheduleCheck(
+      ctx.organizationId,
+      (nextPart ? [entity, nextPart] : [entity]).map((d) => ({ clientId: d.clientId, date: d.date, trigger: "contract" as const, demandId: d.id })),
+    );
     // A demand moved to another client changes both clients' spreadsheets.
     demandSheetSyncService.scheduleDemandsChanged(ctx.organizationId, { clientIds: [...clientsBefore, entity.clientId] });
 
     let created = 0;
     if (regenerate) {
-      const generated = await demandRecurrenceService.startSeries(entity, regenerate);
+      const generated = await demandRecurrenceService.startSeries(entity, regenerate, hours, nextPart?.id);
       await afterOccurrencesGenerated(ctx.organizationId, entity.id, entity.name, generated);
       created = generated.length;
     }
     invalidateDemandTags();
-    return { success: true, data: entity, created, replaced: followingIds.length };
+    return { success: true, data: entity, created, replaced: followingIds.length, split: !!nextPart };
   } catch (error) {
     return { success: false, error: (error as Error).message };
   }
@@ -354,6 +385,17 @@ export async function bulkUpdateDemands(ids: string[], input: BulkUpdateDemandIn
     const clientsBefore = await demandService.clientIdsOf(ids, ctx.organizationId);
     const result = await demandService.bulkUpdate(ids, parsed.data, ctx.organizationId, ctx.allowedClientIds, scope);
     if (result.updated.length) {
+      const touched = [...result.updated, ...result.created];
+      if (result.created.length) {
+        await auditService.log({
+          action: "CREATE",
+          entity: "Demand",
+          entityId: result.created.map((d) => d.id).join(","),
+          organizationId: ctx.organizationId,
+          userId: ctx.userId,
+          newData: { count: result.created.length, splitByBulkUpdate: true },
+        });
+      }
       await auditService.log({
         action: "BULK_UPDATE",
         entity: "Demand",
@@ -363,12 +405,12 @@ export async function bulkUpdateDemands(ids: string[], input: BulkUpdateDemandIn
         newData: { count: result.updated.length, fields: Object.keys(parsed.data) },
       });
       await syncProjectHours({
-        projectIds: [...before.projectIds, ...result.updated.map((d) => d.projectId)],
-        taskIds: [...before.taskIds, ...result.updated.map((d) => d.projectTaskId)],
+        projectIds: [...before.projectIds, ...touched.map((d) => d.projectId)],
+        taskIds: [...before.taskIds, ...touched.map((d) => d.projectTaskId)],
       });
       contractUsageService.scheduleCheck(
         ctx.organizationId,
-        result.updated.map((d) => ({ clientId: d.clientId, date: d.date, trigger: "contract" as const, demandId: d.id })),
+        touched.map((d) => ({ clientId: d.clientId, date: d.date, trigger: "contract" as const, demandId: d.id })),
       );
       demandSheetSyncService.scheduleDemandsChanged(ctx.organizationId, {
         clientIds: [...clientsBefore, ...result.updated.map((d) => d.clientId)],

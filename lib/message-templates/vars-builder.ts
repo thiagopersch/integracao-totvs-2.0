@@ -32,6 +32,9 @@ const fmtPercent = (n: number) => `${n.toLocaleString("pt-BR", { maximumFraction
 const formatUtcDate = (date: Date) => date.toLocaleDateString("pt-BR", { timeZone: "UTC" });
 const formatUtcTime = (date: Date) =>
   date.toLocaleTimeString("pt-BR", { timeZone: "UTC", hour: "2-digit", minute: "2-digit" });
+/** A demand ending on another day says which one: "02:00 (05/12/2026)". */
+const formatEndTime = (date: Date, end: Date) =>
+  formatUtcDate(end) === formatUtcDate(date) ? formatUtcTime(end) : `${formatUtcTime(end)} (${formatUtcDate(end)})`;
 /** Real instants (now, failure time) — server-local time (process TZ = APP_TZ, see instrumentation.ts). */
 const formatDateTime = (date: Date) =>
   date.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -167,7 +170,7 @@ export function buildDemandVars(demand: DemandVarsInput | null): TemplateVars {
     demandDescription: demand.description,
     demandDate: formatUtcDate(demand.date),
     demandStartTime: demand.startTime ? formatUtcTime(demand.startTime) : "",
-    demandEndTime: demand.endTime ? formatUtcTime(demand.endTime) : "",
+    demandEndTime: demand.endTime ? formatEndTime(demand.date, demand.endTime) : "",
     demandHours: formatHours(round2(demand.durationMinutes / 60)),
     demandStatus: DEMAND_STATUS_LABELS[demand.status] ?? demand.status,
     demandPriority: DEMAND_PRIORITY_LABELS[demand.priority] ?? demand.priority,

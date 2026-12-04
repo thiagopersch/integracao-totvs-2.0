@@ -366,6 +366,20 @@ describe("extra variables", () => {
     expect(buildDemandVars(null)).toEqual({})
   })
 
+  it("tells the end date of a demand that ends on the next day", () => {
+    const vars = buildDemandVars({
+      name: "Plantão",
+      description: "Desc",
+      date: new Date(Date.UTC(2026, 11, 4)),
+      startTime: new Date(Date.UTC(2026, 11, 4, 21, 0)),
+      endTime: new Date(Date.UTC(2026, 11, 5, 2, 0)),
+      durationMinutes: 300,
+      status: "COMPLETED",
+      priority: "HIGH",
+    })
+    expect(vars).toMatchObject({ demandStartTime: "21:00", demandEndTime: "02:00 (05/12/2026)", demandHours: "5h" })
+  })
+
   it("computes contract values from the analysts' hourly rates", () => {
     const vars = buildContractUsageVars({
       client: { name: "ITE" },

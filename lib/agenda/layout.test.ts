@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest"
+import type { AgendaEvent } from "@/lib/agenda/events"
+import { eventDays, placeDay, shiftAnchor, viewDays } from "@/lib/agenda/layout"
+
+const event = (id: string, start: string, end: string, allDay = false) => ({ id, start, end, allDay }) as AgendaEvent
+const at = (time: string) => `2026-03-02T${time}:00-03:00`
+
+describe("agenda layout", () => {
+  it("lists the days of each view", () => {
+    expect(viewDays("3", "2026-03-04")).toEqual(["2026-03-04", "2026-03-05", "2026-03-06"])
+    expect(viewDays("week", "2026-03-04")[0]).toBe("2026-03-01")
+    const month = viewDays("month", "2026-03-18")
+    expect(month).toHaveLength(42)
+    expect(month[0]).toBe("2026-03-01")
+    expect(shiftAnchor("month", "2026-01-31", 1)).toBe("2026-02-01")
+    expect(shiftAnchor("4", "2026-03-04", -1)).toBe("2026-02-28")
+  })
+
+  it("does not carry an event ending at midnight into the next day", () => {
+    expect(eventDays(event("a", at("23:00"), "2026-03-03T00:00:00-03:00"))).toEqual({
+      first: "2026-03-02",
+      last: "2026-03-02",
+    })
+  })
+
+  it("puts overlapping events side by side and reuses freed columns", () => {
+    const placed = placeDay(
+      [
+        event("a", at("09:00"), at("11:00")),
+        event("b", at("09:30"), at("10:00")),
+        event("c", at("10:00"), at("10:30")),
+        event("d", at("14:00"), at("15:00")),
+      ],
+      "2026-03-02"
+    )
+    expect(placed.map((p) => [p.event.id, p.column, p.columns])).toEqual([
+      ["a", 0, 2],
+      ["b", 1, 2],
+      ["c", 1, 2],
+      ["d", 0, 1],
+    ])
+  })
+})

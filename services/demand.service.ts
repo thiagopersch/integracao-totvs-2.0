@@ -5,7 +5,8 @@ import { BaseRepository } from "@/repositories/base.repository";
 import { assertClientAllowed } from "@/lib/client-access";
 import { departmentsForRequesters } from "@/lib/demand-cascade";
 import { applyListChange, resolveBulkSchedule } from "@/lib/demand-bulk";
-import { timeToMinutes, type BulkUpdateDemandInput, type CreateDemandInput, type UpdateDemandInput } from "@/schemas/demand.schema";
+import { scheduleError, splitAtMonthEnd, type SchedulePart } from "@/lib/demand-schedule";
+import { type BulkUpdateDemandInput, type CreateDemandInput, type UpdateDemandInput } from "@/schemas/demand.schema";
 import type { Client, Demand, DemandStatus, Priority } from "@/generated/prisma/client";
 import type { ListParams } from "@/types/common";
 import { safeOrderBy } from "@/lib/sort";
@@ -14,6 +15,16 @@ export function combineDateAndTime(dateStr: string, time: string): Date {
   const date = new Date(dateStr);
   const [hours, minutes] = time.split(":").map(Number);
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), hours, minutes, 0, 0));
+}
+
+/** Columns of one saved part (see `splitAtMonthEnd`). */
+function partColumns(part: SchedulePart) {
+  return {
+    date: new Date(part.date),
+    startTime: combineDateAndTime(part.date, part.startTime),
+    endTime: combineDateAndTime(part.endDate, part.endTime),
+    durationMinutes: part.minutes,
+  };
 }
 
 class DemandRepository extends BaseRepository<Demand> {
@@ -322,6 +333,28 @@ function demandLinks({ analystIds, requesterIds, departmentIds, demandTypeIds }:
   };
 }
 
+/** Fields, links and tags of a demand (not comments/attachments), without its schedule or series. */
+function copyData(source: Prisma.DemandGetPayload<{ include: typeof demandIncludeRelations }>) {
+  return {
+    organizationId: source.organizationId,
+    name: source.name,
+    description: source.description,
+    priority: source.priority,
+    status: source.status,
+    notes: source.notes,
+    clientId: source.clientId,
+    projectId: source.projectId,
+    projectTaskId: source.projectTaskId,
+    demandTags: source.demandTags.length ? { create: source.demandTags.map(({ tag }) => ({ tagId: tag.id })) } : undefined,
+    ...demandLinks({
+      analystIds: source.demandAnalysts.map(({ analyst }) => analyst.id),
+      requesterIds: source.demandRequesters.map(({ requester }) => requester.id),
+      departmentIds: source.demandDepartments.map(({ department }) => department.id),
+      demandTypeIds: source.demandDemandTypes.map(({ demandType }) => demandType.id),
+    }),
+  };
+}
+
 /** Whether the demand has the given analyst among its analysts (analyst-scoped users). */
 export async function demandHasAnalyst(demandId: string, analystId: string) {
   return !!(await prisma.demandAnalyst.findUnique({ where: { demandId_analystId: { demandId, analystId } }, select: { demandId: true } }));
@@ -504,24 +537,26 @@ export const demandService = {
   async create(input: CreateDemandInput, organizationId: string, allowedClientIds: string[]) {
     assertClientAllowed(input.clientId, allowedClientIds);
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- repeat fields are handled by the action (demand-recurrence.service)
-    const { tagIds, analystIds, requesterIds, departmentIds, demandTypeIds, date, startTime, endTime, projectId, projectTaskId, recurrence, confirmExceed, ...rest } = input;
+    const { tagIds, analystIds, requesterIds, departmentIds, demandTypeIds, date, startTime, endDate, endTime, projectId, projectTaskId, recurrence, confirmExceed, ...rest } = input;
     await assertProjectLink(organizationId, allowedClientIds, input.clientId, projectId, projectTaskId);
     await assertPeopleLinks(organizationId, input.clientId, requesterIds ?? [], departmentIds ?? []);
-    return prisma.demand.create({
-      data: {
-        ...rest,
-        projectId: projectId || null,
-        projectTaskId: projectTaskId || null,
-        date: new Date(date),
-        startTime: combineDateAndTime(date, startTime),
-        endTime: combineDateAndTime(date, endTime),
-        durationMinutes: timeToMinutes(endTime) - timeToMinutes(startTime),
-        organizationId,
-        demandTags: tagIds?.length ? { create: tagIds.map((tagId) => ({ tagId })) } : undefined,
-        ...demandLinks({ analystIds, requesterIds, departmentIds, demandTypeIds }),
-      },
-      include: demandIncludeRelations,
-    });
+    const createPart = (part: SchedulePart) =>
+      prisma.demand.create({
+        data: {
+          ...rest,
+          projectId: projectId || null,
+          projectTaskId: projectTaskId || null,
+          ...partColumns(part),
+          organizationId,
+          demandTags: tagIds?.length ? { create: tagIds.map((tagId) => ({ tagId })) } : undefined,
+          ...demandLinks({ analystIds, requesterIds, departmentIds, demandTypeIds }),
+        },
+        include: demandIncludeRelations,
+      });
+    const [first, second] = splitAtMonthEnd({ date, startTime, endDate, endTime });
+    if (!second) return { entity: await createPart(first), nextPart: null };
+    const [entity, nextPart] = await prisma.$transaction([createPart(first), createPart(second)]);
+    return { entity, nextPart };
   },
 
   async update(id: string, input: UpdateDemandInput, organizationId: string, allowedClientIds: string[]) {
@@ -533,7 +568,7 @@ export const demandService = {
     if (!existing) throw new Error("Demanda não encontrada ou fora do seu escopo de acesso");
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- repeat fields are handled by the action (demand-recurrence.service)
-    const { tagIds, analystIds, requesterIds, departmentIds, demandTypeIds, date, startTime, endTime, projectId, projectTaskId, recurrence, confirmExceed, seriesScope, ...rest } = input;
+    const { tagIds, analystIds, requesterIds, departmentIds, demandTypeIds, date, startTime, endDate, endTime, projectId, projectTaskId, recurrence, confirmExceed, seriesScope, ...rest } = input;
     const nextProjectId = projectId === undefined ? existing.projectId : projectId || null;
     const nextTaskId = projectTaskId === undefined ? (projectId === "" ? null : existing.projectTaskId) : projectTaskId || null;
     await assertProjectLink(organizationId, allowedClientIds, input.clientId ?? existing.clientId, nextProjectId, nextTaskId);
@@ -554,21 +589,37 @@ export const demandService = {
       await prisma.demandTag.deleteMany({ where: { demandId: id } });
     }
     const effectiveDate = date ?? existing.date.toISOString();
+    const [first, second] = startTime && endTime ? splitAtMonthEnd({ date: effectiveDate, startTime, endDate, endTime }) : [];
 
-    return prisma.demand.update({
-      where: { id, organizationId },
-      data: {
-        ...rest,
-        projectId: nextProjectId,
-        projectTaskId: nextTaskId,
-        ...(date ? { date: new Date(date) } : {}),
-        ...(startTime && effectiveDate ? { startTime: combineDateAndTime(effectiveDate, startTime) } : {}),
-        ...(endTime && effectiveDate ? { endTime: combineDateAndTime(effectiveDate, endTime) } : {}),
-        ...(startTime && endTime ? { durationMinutes: timeToMinutes(endTime) - timeToMinutes(startTime) } : {}),
-        demandTags: tagIds?.length ? { create: tagIds.map((tagId) => ({ tagId })) } : undefined,
-        ...demandLinks({ analystIds, requesterIds, departmentIds, demandTypeIds }, true),
-      },
-      include: demandIncludeRelations,
+    const save = (db: Pick<typeof prisma, "demand">) =>
+      db.demand.update({
+        where: { id, organizationId },
+        data: {
+          ...rest,
+          projectId: nextProjectId,
+          projectTaskId: nextTaskId,
+          ...(first
+            ? partColumns(first)
+            : {
+                ...(date ? { date: new Date(date) } : {}),
+                ...(startTime ? { startTime: combineDateAndTime(effectiveDate, startTime) } : {}),
+                ...(endTime ? { endTime: combineDateAndTime(effectiveDate, endTime) } : {}),
+              }),
+          demandTags: tagIds?.length ? { create: tagIds.map((tagId) => ({ tagId })) } : undefined,
+          ...demandLinks({ analystIds, requesterIds, departmentIds, demandTypeIds }, true),
+        },
+        include: demandIncludeRelations,
+      });
+    if (!second) return { entity: await save(prisma), nextPart: null };
+
+    // Moved across the turn of the month: the hours past midnight become a demand of their own.
+    return prisma.$transaction(async (tx) => {
+      const entity = await save(tx);
+      const nextPart = await tx.demand.create({
+        data: { ...copyData(entity), ...partColumns(second), recurrenceId: entity.recurrenceId },
+        include: demandIncludeRelations,
+      });
+      return { entity, nextPart };
     });
   },
 
@@ -581,28 +632,13 @@ export const demandService = {
 
     return prisma.demand.create({
       data: {
-        organizationId,
+        ...copyData(existing),
         name: `${existing.name} (cópia)`.slice(0, 155),
-        description: existing.description,
         date: existing.date,
         startTime: existing.startTime,
         endTime: existing.endTime,
         durationMinutes: existing.durationMinutes,
-        priority: existing.priority,
         status: "PENDING",
-        notes: existing.notes,
-        clientId: existing.clientId,
-        projectId: existing.projectId,
-        projectTaskId: existing.projectTaskId,
-        demandTags: existing.demandTags.length
-          ? { create: existing.demandTags.map(({ tag }) => ({ tagId: tag.id })) }
-          : undefined,
-        ...demandLinks({
-          analystIds: existing.demandAnalysts.map(({ analyst }) => analyst.id),
-          requesterIds: existing.demandRequesters.map(({ requester }) => requester.id),
-          departmentIds: existing.demandDepartments.map(({ department }) => department.id),
-          demandTypeIds: existing.demandDemandTypes.map(({ demandType }) => demandType.id),
-        }),
       },
       include: demandIncludeRelations,
     });
@@ -687,6 +723,7 @@ export const demandService = {
         id: true,
         name: true,
         clientId: true,
+        date: true,
         startTime: true,
         endTime: true,
         demandAnalysts: { select: { analystId: true } },
@@ -700,7 +737,9 @@ export const demandService = {
     const failed: { id: string; name: string; reason: string }[] = ids
       .filter((id) => !found.has(id))
       .map((id) => ({ id, name: id, reason: "Demanda não encontrada ou fora do seu escopo de acesso" }));
-    const updated: Awaited<ReturnType<typeof this.update>>[] = [];
+    const updated: Awaited<ReturnType<typeof this.update>>["entity"][] = [];
+    // Second halves of demands the edit moved across the turn of a month.
+    const created: typeof updated = [];
     const { analystIds, requesterIds, departmentIds, demandTypeIds, tagIds, date, startTime, endTime, projectId, projectTaskId, ...simple } = input;
 
     // Independent per-demand edits, a few at a time (each one is several queries in its own transaction).
@@ -736,11 +775,12 @@ export const demandService = {
 
         // The schema only compares the times when both were edited; here the other one comes from the demand.
         const schedule = resolveBulkSchedule(demand, { date, startTime, endTime });
-        if (schedule.startTime && schedule.endTime && timeToMinutes(schedule.endTime) <= timeToMinutes(schedule.startTime)) {
-          throw new Error(`Hora de término (${schedule.endTime}) deve ser depois da hora de início (${schedule.startTime})`);
+        if (schedule.date && schedule.startTime && schedule.endTime) {
+          const error = scheduleError({ date: schedule.date, startTime: schedule.startTime, endDate: schedule.endDate, endTime: schedule.endTime });
+          if (error) throw new Error(`${error.message} (${schedule.startTime}–${schedule.endTime})`);
         }
 
-        const entity = await this.update(
+        const { entity, nextPart } = await this.update(
           demand.id,
           {
             ...simple,
@@ -755,16 +795,20 @@ export const demandService = {
           organizationId,
           allowedClientIds,
         );
-        return { ok: true as const, entity };
+        return { ok: true as const, entity, nextPart };
       } catch (error) {
         return { ok: false as const, failure: { id: demand.id, name: demand.name, reason: (error as Error).message } };
       }
     });
     for (const outcome of outcomes) {
-      if (outcome.ok) updated.push(outcome.entity);
-      else failed.push(outcome.failure);
+      if (!outcome.ok) {
+        failed.push(outcome.failure);
+        continue;
+      }
+      updated.push(outcome.entity);
+      if (outcome.nextPart) created.push(outcome.nextPart);
     }
-    return { updated, failed };
+    return { updated, created, failed };
   },
 
   async bulkSoftDelete(ids: string[], organizationId: string, allowedClientIds: string[]) {

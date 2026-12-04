@@ -34,6 +34,7 @@ const API_INTEGRATION_LABELS: Record<string, string> = {
   RUBEUS: "Rubeus",
   PS_DOCS: "Rubeus (PS)",
   TPI: "TPI",
+  TPC: "TPC",
   CIELO: "Cielo",
   AI: "IA",
   SMTP: "E-mail (SMTP)",

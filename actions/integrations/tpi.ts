@@ -8,7 +8,7 @@ import { notificationService } from "@/services/notification.service";
 import { buildIntegrationTestFailedNotification } from "@/lib/notification-types";
 import { classifyError } from "@/lib/error-kind";
 import { prisma } from "@/lib/prisma";
-import { redactObject } from "@/lib/redact";
+import { keyPaths, maskCpfsInText, maskLogin, sanitize } from "@/lib/tpc/response";
 import type { Prisma } from "@/generated/prisma/client";
 
 /** Fixed relative to the customer's own "portal do aluno" link — only the base link is per-client. */
@@ -25,6 +25,55 @@ export interface TpiLoginInput {
   useSsl: boolean;
 }
 
+function parseMaybeJson(data: unknown): unknown {
+  if (typeof data !== "string") return data;
+  try {
+    return JSON.parse(data);
+  } catch {
+    return data;
+  }
+}
+
+/** ApiLog never receives values from the portal (they carry TOKEN and personal data): only key paths and outcome codes. */
+function toLogSummary(data: unknown): Prisma.InputJsonValue {
+  if (!data || typeof data !== "object") return { nonJson: true, length: String(data ?? "").length };
+  const root = data as { data?: { LOGADOSUCESSO?: unknown }; CodReturno?: unknown };
+  const summary: Record<string, string[] | boolean | number> = { keys: keyPaths(data) };
+  if (typeof root.data?.LOGADOSUCESSO === "boolean") summary.LOGADOSUCESSO = root.data.LOGADOSUCESSO;
+  if (typeof root.CodReturno === "number") summary.CodReturno = root.CodReturno;
+  return summary;
+}
+
+function toRequestSummary(input: TpiLoginInput) {
+  return {
+    login: maskLogin(input.login),
+    tipoIdentificacao: input.tipoIdentificacao,
+    codcoligada: input.codcoligada,
+    codfilial: input.codfilial,
+    idps: input.idps,
+  };
+}
+
+/** What goes to the browser: session tokens removed at any depth, other secrets and CPFs masked. */
+function toClientData(data: unknown): unknown {
+  // A non-JSON body can't be inspected key by key and may echo the token or the password.
+  if (typeof data === "string") return data ? `[resposta não-JSON omitida: ${data.length} caracteres]` : data;
+  const withoutToken: unknown = JSON.parse(JSON.stringify(data ?? null, (key, value) => (/token/i.test(key) ? undefined : value)));
+  return sanitize(withoutToken);
+}
+
+/** Payment codes go through untouched: CPF masking would corrupt the QR image and the copia-e-cola. */
+function toClientPix(data: unknown): TpiPixData {
+  const safe = toClientData(data);
+  if (!safe || typeof safe !== "object" || !data || typeof data !== "object") return safe as TpiPixData;
+  const result = { ...(safe as TpiPixData) };
+  for (const key of ["QrCode", "QrCodeTexto", "Link"] as const) {
+    const original = (data as TpiPixData)[key];
+    if (typeof original === "string") result[key] = original;
+  }
+  return result;
+}
+
 export async function testTpiLogin(input: TpiLoginInput) {
   const { organizationId, userId } = await requirePermission("tpi", "execute");
 
@@ -32,14 +81,8 @@ export async function testTpiLogin(input: TpiLoginInput) {
   if (!base) return { success: false, error: "Informe o link do portal do aluno" };
 
   const url = `${base}${TPI_LOGIN_PATH}`;
-  // Never persist the password — only the non-sensitive identification fields.
-  const requestSummary = {
-    login: input.login,
-    tipoIdentificacao: input.tipoIdentificacao,
-    codcoligada: input.codcoligada,
-    codfilial: input.codfilial,
-    idps: input.idps,
-  };
+  // Never persist the password, and the login (usually a CPF) only masked.
+  const requestSummary = toRequestSummary(input);
   const startTime = Date.now();
 
   try {
@@ -70,8 +113,8 @@ export async function testTpiLogin(input: TpiLoginInput) {
         httpStatus: res.status,
         duration,
         error: failed ? `HTTP ${res.status}` : undefined,
-        requestSummary: requestSummary as Prisma.InputJsonValue,
-        responseSummary: (typeof res.data === "object" && res.data !== null ? redactObject(res.data as Record<string, unknown>) : { raw: String(res.data).slice(0, 500) }) as Prisma.InputJsonValue,
+        requestSummary,
+        responseSummary: toLogSummary(parseMaybeJson(res.data)),
       },
     });
 
@@ -85,7 +128,8 @@ export async function testTpiLogin(input: TpiLoginInput) {
       await notificationService.create({ organizationId, userId, ...notification });
     }
 
-    return { success: true, url, httpStatus: res.status, data: res.data };
+    const data = toClientData(parseMaybeJson(res.data)) as TpiPixResult["login"]["data"];
+    return { success: true, url, httpStatus: res.status, data };
   } catch (error) {
     const duration = Date.now() - startTime;
     const errorMessage = (error as Error).message;
@@ -151,22 +195,8 @@ export interface TpiPixResult {
   success: boolean;
   step: "login" | "pix";
   error?: string;
-  login: TpiStepResult<{ data?: { CODUSUARIOPS?: string; NOME?: string; TOKEN?: string; LOGADOSUCESSO?: boolean }; messages?: unknown[] }>;
+  login: TpiStepResult<{ data?: { CODUSUARIOPS?: string; NOME?: string; LOGADOSUCESSO?: boolean }; messages?: unknown[] }>;
   pix?: TpiStepResult<TpiPixData>;
-}
-
-function parseMaybeJson(data: unknown): unknown {
-  if (typeof data !== "string") return data;
-  try {
-    return JSON.parse(data);
-  } catch {
-    return data;
-  }
-}
-
-function toLogSummary(data: unknown): Prisma.InputJsonValue {
-  if (typeof data === "object" && data !== null) return redactObject(data as Record<string, unknown>) as Prisma.InputJsonValue;
-  return { raw: String(data).slice(0, 500) };
 }
 
 /** Logs in (same request as testTpiLogin) and, with the returned TOKEN as the auth cookie, fetches the PIX payment data of a boleto. */
@@ -187,6 +217,7 @@ export async function testTpiPix(input: TpiPixInput): Promise<TpiPixResult> {
   // ── 1. Login ──────────────────────────────────────────────────────────────
   let loginResult: TpiPixResult["login"];
   let cookies: string[] = [];
+  let token = ""; // stays on the server
   const loginStart = Date.now();
   try {
     const res = await axios.post(loginUrl, null, {
@@ -203,7 +234,7 @@ export async function testTpiPix(input: TpiPixInput): Promise<TpiPixResult> {
       validateStatus: () => true,
       timeout,
     });
-    const data = parseMaybeJson(res.data) as TpiPixResult["login"]["data"];
+    const data = parseMaybeJson(res.data) as { data?: { TOKEN?: string; LOGADOSUCESSO?: boolean } } | undefined;
     const failed = res.status >= 400;
     const inner = data && typeof data === "object" && data.data && typeof data.data === "object" ? data.data : undefined;
 
@@ -217,19 +248,12 @@ export async function testTpiPix(input: TpiPixInput): Promise<TpiPixResult> {
         httpStatus: res.status,
         duration: Date.now() - loginStart,
         error: failed ? `HTTP ${res.status}` : undefined,
-        requestSummary: {
-          login: input.login,
-          tipoIdentificacao: input.tipoIdentificacao,
-          codcoligada: input.codcoligada,
-          codfilial: input.codfilial,
-          idps: input.idps,
-        },
-        // TOKEN is nested under data — redact it explicitly (redactObject is shallow).
-        responseSummary: inner ? toLogSummary({ ...data, data: redactObject(inner as Record<string, unknown>) }) : toLogSummary(data),
+        requestSummary: toRequestSummary(input),
+        responseSummary: toLogSummary(data),
       },
     });
 
-    loginResult = { url: loginUrl, httpStatus: res.status, data };
+    loginResult = { url: loginUrl, httpStatus: res.status, data: toClientData(data) as TpiPixResult["login"]["data"] };
     cookies = (res.headers["set-cookie"] ?? []).map((c) => c.split(";")[0].trim()).filter(Boolean);
 
     if (failed || inner?.LOGADOSUCESSO !== true || !inner?.TOKEN) {
@@ -245,10 +269,11 @@ export async function testTpiPix(input: TpiPixInput): Promise<TpiPixResult> {
       }
       return { success: false, step: "login", error: errorMessage, login: loginResult };
     }
+    token = inner.TOKEN;
   } catch (error) {
     const errorMessage = (error as Error).message;
     await prisma.apiLog.create({
-      data: { organizationId, userId, integration: "TPI", url: loginUrl, httpMethod: "POST", duration: Date.now() - loginStart, error: errorMessage },
+      data: { organizationId, userId, integration: "TPI", url: loginUrl, httpMethod: "POST", duration: Date.now() - loginStart, error: errorMessage, requestSummary: toRequestSummary(input) },
     });
     const notification = buildIntegrationTestFailedNotification({ integration: "TPI", errorMessage, errorKind: classifyError(error), url: loginUrl });
     await notificationService.create({ organizationId, userId, ...notification });
@@ -256,7 +281,6 @@ export async function testTpiPix(input: TpiPixInput): Promise<TpiPixResult> {
   }
 
   // ── 2. PIX ────────────────────────────────────────────────────────────────
-  const token = loginResult.data!.data!.TOKEN!;
   const cookieParts = [".ASPXAUTH=", `EduPSAutenticacaoToken=${token}`];
   for (const c of cookies) {
     const name = c.split("=")[0];
@@ -276,8 +300,6 @@ export async function testTpiPix(input: TpiPixInput): Promise<TpiPixResult> {
     });
     const data = parseMaybeJson(res.data) as TpiPixData;
     const failed = res.status >= 400;
-    // Keep the log small: drop the base64 QR image.
-    const logData = data && typeof data === "object" && typeof data.QrCode === "string" ? { ...data, QrCode: "[base64 omitido]" } : data;
 
     await prisma.apiLog.create({
       data: {
@@ -290,24 +312,25 @@ export async function testTpiPix(input: TpiPixInput): Promise<TpiPixResult> {
         duration: Date.now() - pixStart,
         error: failed ? `HTTP ${res.status}` : undefined,
         requestSummary: pixParams,
-        responseSummary: toLogSummary(logData),
+        responseSummary: toLogSummary(data),
       },
     });
 
     if (failed) {
       const apiMessage = data && typeof data === "object" ? (data.Message ?? data.Mensagem) : undefined;
-      const pixError = typeof apiMessage === "string" && apiMessage ? `HTTP ${res.status}: ${apiMessage}` : `HTTP ${res.status}`;
+      // The API text may carry personal data: it is shown on screen but never persisted.
+      const pixError = typeof apiMessage === "string" && apiMessage ? `HTTP ${res.status}: ${maskCpfsInText(apiMessage)}` : `HTTP ${res.status}`;
       const notification = buildIntegrationTestFailedNotification({
         integration: "TPI",
-        errorMessage: pixError,
+        errorMessage: `HTTP ${res.status}`,
         errorKind: res.status === 401 ? "auth" : "http",
         url: pixUrl,
       });
       await notificationService.create({ organizationId, userId, ...notification });
-      return { success: false, step: "pix", error: pixError, login: loginResult, pix: { url: pixUrl, httpStatus: res.status, data } };
+      return { success: false, step: "pix", error: pixError, login: loginResult, pix: { url: pixUrl, httpStatus: res.status, data: toClientPix(data) } };
     }
 
-    return { success: true, step: "pix", login: loginResult, pix: { url: pixUrl, httpStatus: res.status, data } };
+    return { success: true, step: "pix", login: loginResult, pix: { url: pixUrl, httpStatus: res.status, data: toClientPix(data) } };
   } catch (error) {
     const errorMessage = (error as Error).message;
     await prisma.apiLog.create({

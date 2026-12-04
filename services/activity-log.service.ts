@@ -65,6 +65,7 @@ const SOAP_METHOD_VALUES = new Set<string>(Object.values(SoapMethod));
  *  shows up in "Tipo" even before that integration has ever been called. */
 const API_INTEGRATIONS = [
   { code: "TPI", label: "TPI" },
+  { code: "TPC", label: "TPC" },
   { code: "CIELO", label: "Cielo" },
 ] as const;
 

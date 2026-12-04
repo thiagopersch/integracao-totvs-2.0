@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyListChange, resolveBulkSchedule, toTimeValue } from "./demand-bulk";
+import { applyListChange, resolveBulkSchedule } from "./demand-bulk";
+import { toTimeValue } from "./demand-schedule";
 
 describe("applyListChange", () => {
   it("keeps the list without a change", () => {
@@ -21,7 +22,13 @@ describe("applyListChange", () => {
 });
 
 describe("resolveBulkSchedule", () => {
-  const existing = { startTime: new Date("2026-10-01T08:30:00.000Z"), endTime: new Date("2026-10-01T10:00:00.000Z") };
+  const existing = {
+    date: new Date("2026-10-01T00:00:00.000Z"),
+    startTime: new Date("2026-10-01T08:30:00.000Z"),
+    endTime: new Date("2026-10-01T10:00:00.000Z"),
+  };
+  const overnight = { ...existing, startTime: new Date("2026-10-01T21:00:00.000Z"), endTime: new Date("2026-10-02T02:00:00.000Z") };
+  const sameDay = { date: "2026-10-01", endDate: "2026-10-01" };
 
   it("reads the stored UTC wall-clock time", () => {
     expect(toTimeValue(existing.startTime)).toBe("08:30");
@@ -32,11 +39,29 @@ describe("resolveBulkSchedule", () => {
   });
 
   it("completes the time that didn't change", () => {
-    expect(resolveBulkSchedule(existing, { endTime: "12:00" })).toEqual({ startTime: "08:30", endTime: "12:00" });
-    expect(resolveBulkSchedule(existing, { startTime: "07:00" })).toEqual({ startTime: "07:00", endTime: "10:00" });
+    expect(resolveBulkSchedule(existing, { endTime: "12:00" })).toEqual({ ...sameDay, startTime: "08:30", endTime: "12:00" });
+    expect(resolveBulkSchedule(existing, { startTime: "07:00" })).toEqual({ ...sameDay, startTime: "07:00", endTime: "10:00" });
   });
 
   it("moves both times to the new date", () => {
-    expect(resolveBulkSchedule(existing, { date: "2026-10-05" })).toEqual({ date: "2026-10-05", startTime: "08:30", endTime: "10:00" });
+    expect(resolveBulkSchedule(existing, { date: "2026-10-05" })).toEqual({
+      date: "2026-10-05",
+      endDate: "2026-10-05",
+      startTime: "08:30",
+      endTime: "10:00",
+    });
+  });
+
+  it("keeps an overnight demand ending on the next day", () => {
+    expect(resolveBulkSchedule(overnight, { date: "2026-10-31" })).toEqual({
+      date: "2026-10-31",
+      endDate: "2026-11-01",
+      startTime: "21:00",
+      endTime: "02:00",
+    });
+  });
+
+  it("brings it back to one day when both times are typed", () => {
+    expect(resolveBulkSchedule(overnight, { startTime: "08:00", endTime: "09:00" })).toEqual({ ...sameDay, startTime: "08:00", endTime: "09:00" });
   });
 });

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { expandRecurrence, parseYmd, toYmd } from "@/lib/demand-recurrence";
 import { combineDateAndTime, demandIncludeRelations } from "@/services/demand.service";
+import { partsOn, storedHours, type DemandHours } from "@/lib/demand-schedule";
 import type { Prisma } from "@/generated/prisma/client";
 import type { RecurrenceInput } from "@/schemas/demand.schema";
 
@@ -10,11 +11,6 @@ type Tx = Prisma.TransactionClient;
 
 const DAY_MS = 86_400_000;
 
-function timeOf(date: Date | null): string | null {
-  if (!date) return null;
-  return `${String(date.getUTCHours()).padStart(2, "0")}:${String(date.getUTCMinutes()).padStart(2, "0")}`;
-}
-
 /** Dates of the rule starting at `startDate` (the demand's own date). */
 export function occurrenceDates(startDate: string, recurrence: RecurrenceInput): string[] {
   return expandRecurrence({ ...recurrence, startDate: startDate.slice(0, 10) });
@@ -22,22 +18,29 @@ export function occurrenceDates(startDate: string, recurrence: RecurrenceInput):
 
 /**
  * Copies `source` (fields + analysts/requesters/departments/types/tags) to each date, in bulk —
- * a year of daily demands is a handful of queries, not hundreds of nested creates.
+ * a year of daily demands is a handful of queries, not hundreds of nested creates. `hours` are the
+ * times typed by the user (the source itself may be only the first part of a month-crossing one).
  */
-export async function insertOccurrences(tx: Tx, source: DemandWithRelations, recurrenceId: string, dates: string[]) {
+export async function insertOccurrences(tx: Tx, source: DemandWithRelations, recurrenceId: string, dates: string[], hours: DemandHours | null) {
   if (dates.length === 0) return [];
-  const start = timeOf(source.startTime);
-  const end = timeOf(source.endTime);
-  const rows = dates.map((date) => ({
+  type Times = { date: Date; startTime: Date | null; endTime: Date | null; durationMinutes: number };
+  const schedules = dates.flatMap((date): Times[] =>
+    hours
+      ? partsOn(date, hours).map((part) => ({
+          date: parseYmd(part.date),
+          startTime: combineDateAndTime(part.date, part.startTime),
+          endTime: combineDateAndTime(part.endDate, part.endTime),
+          durationMinutes: part.minutes,
+        }))
+      : [{ date: parseYmd(date), startTime: null, endTime: null, durationMinutes: source.durationMinutes }],
+  );
+  const rows = schedules.map((schedule) => ({
+    ...schedule,
     id: randomUUID(),
     organizationId: source.organizationId,
     recurrenceId,
     name: source.name,
     description: source.description,
-    date: parseYmd(date),
-    startTime: start ? combineDateAndTime(date, start) : null,
-    endTime: end ? combineDateAndTime(date, end) : null,
-    durationMinutes: source.durationMinutes,
     priority: source.priority,
     status: source.status,
     notes: source.notes,
@@ -68,9 +71,15 @@ export type GeneratedOccurrence = Awaited<ReturnType<typeof insertOccurrences>>[
 export const demandRecurrenceService = {
   /**
    * Makes `source` the first occurrence of a new series and generates the other dates of the rule
-   * (only the ones after the source's date).
+   * (only the ones after the source's date). `nextPartId` is the second half of a source that
+   * crosses the month: it belongs to the series too.
    */
-  async startSeries(source: DemandWithRelations, recurrence: RecurrenceInput): Promise<GeneratedOccurrence[]> {
+  async startSeries(
+    source: DemandWithRelations,
+    recurrence: RecurrenceInput,
+    hours: DemandHours | null = storedHours(source),
+    nextPartId?: string,
+  ): Promise<GeneratedOccurrence[]> {
     const startDate = toYmd(source.date);
     const dates = occurrenceDates(startDate, recurrence).filter((d) => d > startDate);
     return prisma.$transaction(
@@ -85,7 +94,8 @@ export const demandRecurrenceService = {
           },
         });
         await tx.demand.update({ where: { id: source.id }, data: { recurrenceId: series.id } });
-        return insertOccurrences(tx, source, series.id, dates);
+        if (nextPartId) await tx.demand.update({ where: { id: nextPartId }, data: { recurrenceId: series.id } });
+        return insertOccurrences(tx, source, series.id, dates, hours);
       },
       { timeout: 30_000 },
     );

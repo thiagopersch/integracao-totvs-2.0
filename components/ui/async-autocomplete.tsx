@@ -48,6 +48,8 @@ export function AsyncAutocomplete(props: SingleProps | MultipleProps) {
   const floating = useFloatingLabel(id)
   const [open, setOpen] = React.useState(false)
   const [input, setInput] = React.useState("")
+  // What to search for: in single mode the box also shows the chosen label, which is not a search.
+  const [search, setSearch] = React.useState("")
   const [query, setQuery] = React.useState("")
   const [options, setOptions] = React.useState<LookupItem[]>([])
   const [cursor, setCursor] = React.useState<string | null>(null)
@@ -75,9 +77,9 @@ export function AsyncAutocomplete(props: SingleProps | MultipleProps) {
 
   // Debounce the typed text into `query`.
   React.useEffect(() => {
-    const timer = setTimeout(() => setQuery(input.trim()), DEBOUNCE_MS)
+    const timer = setTimeout(() => setQuery(search.trim()), DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [input])
+  }, [search])
 
   const load = React.useCallback(
     (q: string, after: string | null) => {
@@ -126,7 +128,12 @@ export function AsyncAutocomplete(props: SingleProps | MultipleProps) {
       getOptionLabel={(option) => option.label}
       isOptionEqualToValue={(a, b) => a.id === b.id}
       inputValue={input}
-      onInputChange={(_event, next, reason) => reason !== "reset" && setInput(next)}
+      onInputChange={(_event, next, reason) => {
+        // Multiple keeps what was typed across picks; single follows MUI so the chosen label shows.
+        if (props.multiple && reason === "reset") return
+        setInput(next)
+        setSearch(reason === "reset" || reason === "selectOption" || reason === "blur" ? "" : next)
+      }}
       onChange={(_event, next) => {
         const items = (Array.isArray(next) ? next : next ? [next] : []) as LookupItem[]
         setSelectedItems((prev) => [...prev, ...items.filter((i) => !prev.some((p) => p.id === i.id))])

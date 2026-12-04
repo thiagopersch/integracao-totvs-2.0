@@ -45,7 +45,7 @@ import type { PaginationMeta } from "@/types/common"
 import { zodResolver } from "@hookform/resolvers/zod"
 import type { Client } from "@/generated/prisma/client"
 import type { ColumnDef } from "@tanstack/react-table"
-import { FileSignature, History, Loader2, Pencil, Plus, ScrollText, Star } from "lucide-react"
+import { CalendarDays, FileSignature, History, Loader2, Pencil, Plus, ScrollText, Star } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { useMemo, useRef, useState } from "react"
@@ -90,6 +90,7 @@ export function ClientTable({ data, meta }: ClientTableProps) {
   const router = useRouter()
   const canViewLogs = useHasPermission("ps_log_analysis", "execute")
   const canViewContracts = useHasPermission("contracts", "read")
+  const canViewAgenda = useHasPermission("agenda", "read")
   const [loading, setLoading] = useState(false)
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "")
   const [favoriteFilter, setFavoriteFilter] = useState(searchParams.get("favorite") || "")
@@ -285,6 +286,11 @@ export function ClientTable({ data, meta }: ClientTableProps) {
                   <FileSignature className="mr-2 h-4 w-4" /> Contratos
                 </DropdownMenuItem>
               )}
+              {canViewAgenda && (
+                <DropdownMenuItem onClick={() => router.push(`/registry/clients/${row.original.id}/meetings`)}>
+                  <CalendarDays className="mr-2 h-4 w-4" /> Reuniões
+                </DropdownMenuItem>
+              )}
               {canViewLogs && (
                 <DropdownMenuItem onClick={() => router.push(`/registry/clients/${row.original.id}/logs`)}>
                   <ScrollText className="mr-2 h-4 w-4" /> Logs Inscrições e matrículas
@@ -298,7 +304,7 @@ export function ClientTable({ data, meta }: ClientTableProps) {
     // Always present: the per-client pages (history, logs, contracts) are available to readers too.
     columns.push(actionsColumn)
     return columns
-  }, [canUpdate, canDelete, setEditDialog, setDeleteDialog, handleToggleStatus, router, canViewLogs, canViewContracts])
+  }, [canUpdate, canDelete, setEditDialog, setDeleteDialog, handleToggleStatus, router, canViewLogs, canViewContracts, canViewAgenda])
 
   const newDialog = (
     <Dialog

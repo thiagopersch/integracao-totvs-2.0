@@ -22,4 +22,9 @@ export const ACTION_LABELS: Record<string, string> = {
   RENEW: "alterou a validade de",
   TEST_CONNECTION: "testou a conexão de",
   SYNC: "sincronizou",
+  CONNECT: "conectou",
+  DISCONNECT: "desconectou",
+  RESPOND: "respondeu",
+  LINK: "ligou ao cliente",
+  UNLINK: "desligou do cliente",
 };

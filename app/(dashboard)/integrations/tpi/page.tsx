@@ -31,11 +31,10 @@ interface TpiFormState {
 
 type PixResult = Awaited<ReturnType<typeof testTpiPix>>
 
-/** Masks the login TOKEN and truncates the base64 QR image so the raw JSON stays readable. */
+/** Truncates the base64 QR image so the raw JSON stays readable. */
 function sanitizeForView(value: unknown): unknown {
   return JSON.parse(
     JSON.stringify(value, (key, v) => {
-      if (key === "TOKEN" && typeof v === "string") return v.length > 12 ? `${v.slice(0, 6)}…${v.slice(-6)}` : "***"
       if (key === "QrCode" && typeof v === "string" && v.length > 80) return `${v.slice(0, 60)}… (${v.length} caracteres)`
       return v
     }),

@@ -35,6 +35,8 @@ function variantProps(variant: ButtonVariant): Pick<MuiButtonProps, "variant" | 
         color: "primary",
         sx: (theme) => ({
           bgcolor: TONAL,
+          // The theme paints a gradient on contained primary buttons; without this it hides the tint.
+          backgroundImage: "none",
           color: theme.vars?.palette.primary.dark,
           boxShadow: "none",
           "&:hover": { bgcolor: TONAL_HOVER, boxShadow: "none" },
@@ -66,7 +68,15 @@ export type ButtonProps = Omit<MuiButtonProps, "variant" | "size" | "color"> & {
   nativeButton?: boolean
 }
 
-function Button({ variant = "default", size = "default", render, nativeButton: _nativeButton, sx, children, ...props }: ButtonProps) {
+function Button({
+  variant = "default",
+  size = "default",
+  render,
+  nativeButton: _nativeButton,
+  sx,
+  children,
+  ...props
+}: ButtonProps) {
   const v = variantProps(variant)
   const isIcon = size.startsWith("icon")
   const height = HEIGHTS[size]
@@ -144,7 +154,10 @@ const LINK_SIZE_CLASSES: Record<ButtonSize, string> = {
 }
 
 /** Classes that make a plain element (e.g. a next/link `<Link>`) look like <Button>. */
-function buttonVariants({ variant = "default", size = "default" }: { variant?: ButtonVariant | null; size?: ButtonSize | null } = {}) {
+function buttonVariants({
+  variant = "default",
+  size = "default",
+}: { variant?: ButtonVariant | null; size?: ButtonSize | null } = {}) {
   return [
     "inline-flex shrink-0 items-center justify-center gap-2 rounded-lg max-md:min-h-11 text-sm font-medium tracking-[0.02em] whitespace-nowrap transition-colors select-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
     LINK_VARIANT_CLASSES[variant ?? "default"],
