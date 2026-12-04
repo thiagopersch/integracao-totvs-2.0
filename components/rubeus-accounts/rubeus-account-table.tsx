@@ -1,9 +1,14 @@
 "use client"
 
+import { WarningBadge } from "@/components/shared/warning-badge"
 import { useMemo, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
 import { CheckCircle2, Loader2, Plus, PlugZap, XCircle } from "lucide-react"
-import { deleteRubeusCredential, setRubeusCredentialActive, testRubeusCredential } from "@/actions/admin/rubeus-credentials"
+import {
+  deleteRubeusCredential,
+  setRubeusCredentialActive,
+  testRubeusCredential,
+} from "@/actions/admin/rubeus-credentials"
 import { ColorBadge } from "@/components/shared/color-badge"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { DataTable } from "@/components/shared/data-table"
@@ -31,14 +36,27 @@ interface Props {
 }
 
 export function RubeusAccountTable({ data, meta }: Props) {
-  const { searchParams, deleteDialog, setDeleteDialog, editDialog, setEditDialog, pushParams, handleDelete, handleToggleStatus, optimisticRows, sort, onSortChange, refresh, isPending } =
-    useCrudTable<RubeusAccountRow>({
-      statusKey: "isActive",
-      deleteAction: deleteRubeusCredential,
-      setStatusAction: setRubeusCredentialActive,
-      deleteSuccessMessage: "Conta Rubeus excluída",
-      defaultSort: { field: "name", direction: "asc" },
-    })
+  const {
+    searchParams,
+    deleteDialog,
+    setDeleteDialog,
+    editDialog,
+    setEditDialog,
+    pushParams,
+    handleDelete,
+    handleToggleStatus,
+    optimisticRows,
+    sort,
+    onSortChange,
+    refresh,
+    isPending,
+  } = useCrudTable<RubeusAccountRow>({
+    statusKey: "isActive",
+    deleteAction: deleteRubeusCredential,
+    setStatusAction: setRubeusCredentialActive,
+    deleteSuccessMessage: "Conta Rubeus excluída",
+    defaultSort: { field: "name", direction: "asc" },
+  })
   const canCreate = useHasPermission("rubeus_credentials", "create")
   const canUpdate = useHasPermission("rubeus_credentials", "update")
   const canDelete = useHasPermission("rubeus_credentials", "delete")
@@ -83,15 +101,47 @@ export function RubeusAccountTable({ data, meta }: Props) {
         accessorKey: "isActive",
         header: "Status",
         meta: { width: 100, minWidth: 100, flex: 0, exportValue: (row) => (row.isActive ? "Ativa" : "Inativa") },
-        cell: ({ row }) => <ColorBadge label={row.original.isActive ? "Ativa" : "Inativa"} color={row.original.isActive ? "#22c55e" : "#6b7280"} />,
+        cell: ({ row }) => (
+          <ColorBadge
+            label={row.original.isActive ? "Ativa" : "Inativa"}
+            color={row.original.isActive ? "#22c55e" : "#6b7280"}
+          />
+        ),
       },
       {
         accessorKey: "lastCheckedAt",
         header: "Último teste",
-        meta: { minWidth: 220, exportValue: (row) => (row.lastCheckedAt ? formatDate(row.lastCheckedAt) : "Nunca testada") },
+        meta: {
+          minWidth: 220,
+          exportValue: (row) => (row.lastCheckedAt ? formatDate(row.lastCheckedAt) : "Nunca testada"),
+        },
         cell: ({ row }) => {
           const account = row.original
-          if (!account.lastCheckedAt) return <span className="text-xs text-muted-foreground">Nunca testada</span>
+          if (!account.lastCheckedAt) {
+            if (!canUpdate || !account.isActive)
+              return <span className="text-xs text-muted-foreground">Nunca testada</span>
+            return (
+              <div className="flex flex-wrap items-center gap-2 py-1">
+                <WarningBadge
+                  label="Nunca testada"
+                  hint="Teste o login para confirmar que a senha salva ainda funciona."
+                />
+                <Button
+                  variant="outline"
+                  size="xs"
+                  disabled={testingId === account.id}
+                  onClick={() => void handleTest(account)}
+                >
+                  {testingId === account.id ? (
+                    <Loader2 className="mr-1 size-3 animate-spin" />
+                  ) : (
+                    <PlugZap className="mr-1 size-3" />
+                  )}
+                  Testar agora
+                </Button>
+              </div>
+            )
+          }
           return (
             <div className="flex min-w-0 items-start gap-1.5 py-1 text-xs">
               {account.lastError ? (
@@ -119,7 +169,11 @@ export function RubeusAccountTable({ data, meta }: Props) {
               extraItems={
                 canUpdate && account.isActive ? (
                   <DropdownMenuItem disabled={testingId === account.id} onClick={() => void handleTest(account)}>
-                    {testingId === account.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlugZap className="mr-2 h-4 w-4" />}
+                    {testingId === account.id ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <PlugZap className="mr-2 h-4 w-4" />
+                    )}
                     Testar conexão
                   </DropdownMenuItem>
                 ) : undefined

@@ -1,5 +1,7 @@
 "use client"
 
+import { missingContact } from "@/lib/missing-contact"
+import { WarningBadge } from "@/components/shared/warning-badge"
 import { useMemo, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
 import { useForm, Controller, type Resolver } from "react-hook-form"
@@ -28,7 +30,13 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Plus, Loader2 } from "lucide-react"
-import { deleteRequester, createRequester, updateRequester, bulkDeleteRequesters, setRequesterStatus } from "@/actions/requesters"
+import {
+  deleteRequester,
+  createRequester,
+  updateRequester,
+  bulkDeleteRequesters,
+  setRequesterStatus,
+} from "@/actions/requesters"
 import { createRequesterSchema, updateRequesterSchema, type CreateRequesterInput } from "@/schemas/requester.schema"
 import { formatPhone } from "@/lib/masks"
 import { toast } from "@/lib/toast"
@@ -81,9 +89,18 @@ export function RequesterTable({ data, meta, clients }: RequesterTableProps) {
 
   const form = useForm<CreateRequesterInput>({
     mode: "onChange",
-    resolver: zodResolver(editDialog.entity ? updateRequesterSchema : createRequesterSchema) as Resolver<CreateRequesterInput>,
+    resolver: zodResolver(
+      editDialog.entity ? updateRequesterSchema : createRequesterSchema
+    ) as Resolver<CreateRequesterInput>,
     values: editDialog.entity
-      ? { name: editDialog.entity.name, email: editDialog.entity.email || "", phone: formatPhone(editDialog.entity.phone), status: editDialog.entity.status, color: editDialog.entity.color, clientIds: editDialog.entity.requesterClients.map((rc) => rc.client.id) }
+      ? {
+          name: editDialog.entity.name,
+          email: editDialog.entity.email || "",
+          phone: formatPhone(editDialog.entity.phone),
+          status: editDialog.entity.status,
+          color: editDialog.entity.color,
+          clientIds: editDialog.entity.requesterClients.map((rc) => rc.client.id),
+        }
       : { name: "", email: "", phone: "", status: true, color: newColor, clientIds: [] },
   })
   const clientIds = form.watch("clientIds") || []
@@ -127,116 +144,169 @@ export function RequesterTable({ data, meta, clients }: RequesterTableProps) {
 
   const columns: ColumnDef<Requester>[] = useMemo(() => {
     const columns: ColumnDef<Requester>[] = [
-    createSelectColumn<Requester>(),
-    {
-      accessorKey: "status",
-      header: "Status",
-      cell: ({ row }) => {
-        const status = row.getValue("status") as boolean
-        return <Badge variant={status ? "success" : "destructive"}>{status ? "Ativo" : "Inativo"}</Badge>
+      createSelectColumn<Requester>(),
+      {
+        accessorKey: "status",
+        header: "Status",
+        cell: ({ row }) => {
+          const status = row.getValue("status") as boolean
+          return <Badge variant={status ? "success" : "destructive"}>{status ? "Ativo" : "Inativo"}</Badge>
+        },
       },
-    },
-    { accessorKey: "name", header: "Nome", cell: ({ row }) => <ColorBadge label={row.original.name} color={row.original.color} /> },
-    {
-      id: "client",
-      header: "Clientes",
-      cell: ({ row }) => <BadgeList items={row.original.requesterClients.map(({ client }) => client)} max={3} />,
-    },
-    { accessorKey: "email", header: "E-mail", cell: ({ row }) => row.getValue("email") || "-" },
-    { accessorKey: "phone", header: "Telefone", cell: ({ row }) => row.getValue("phone") || "-" },
-  ]
+      {
+        accessorKey: "name",
+        header: "Nome",
+        cell: ({ row }) => {
+          const missing = missingContact(row.original)
+          return (
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <ColorBadge label={row.original.name} color={row.original.color} />
+              {missing && <WarningBadge label={missing} hint="Cadastro incompleto: edite para informar o contato." />}
+            </div>
+          )
+        },
+      },
+      {
+        id: "client",
+        header: "Clientes",
+        cell: ({ row }) => <BadgeList items={row.original.requesterClients.map(({ client }) => client)} max={3} />,
+      },
+      { accessorKey: "email", header: "E-mail", cell: ({ row }) => row.getValue("email") || "-" },
+      { accessorKey: "phone", header: "Telefone", cell: ({ row }) => row.getValue("phone") || "-" },
+    ]
 
-  const actionsColumn: ColumnDef<Requester> = {
-    id: "actions",
-    cell: ({ row }) => (
-      <EntityActionsCell
-        onEdit={canUpdate ? () => setEditDialog({ open: true, entity: row.original }) : undefined}
-        onDelete={canDelete ? () => setDeleteDialog({ open: true, id: row.original.id }) : undefined}
-        onToggleStatus={canUpdate ? () => handleToggleStatus(row.original.id, row.original.status) : undefined}
-        isActive={row.original.status}
-      />
-    ),
-  }
+    const actionsColumn: ColumnDef<Requester> = {
+      id: "actions",
+      cell: ({ row }) => (
+        <EntityActionsCell
+          onEdit={canUpdate ? () => setEditDialog({ open: true, entity: row.original }) : undefined}
+          onDelete={canDelete ? () => setDeleteDialog({ open: true, id: row.original.id }) : undefined}
+          onToggleStatus={canUpdate ? () => handleToggleStatus(row.original.id, row.original.status) : undefined}
+          isActive={row.original.status}
+        />
+      ),
+    }
     if (canUpdate || canDelete) columns.push(actionsColumn)
     return columns
   }, [canUpdate, canDelete, setEditDialog, setDeleteDialog, handleToggleStatus])
 
   const newDialog = (
-    <Dialog open={editDialog.open} onOpenChange={(open) => { setEditDialog({ open, entity: open ? editDialog.entity : undefined }); if (open && !editDialog.entity) setNewColor(randomColor()); if (!open) form.reset() }}>
-      <DialogTrigger render={<Button><Plus className="h-4 w-4 mr-2" /> Novo Solicitante</Button>} />
+    <Dialog
+      open={editDialog.open}
+      onOpenChange={(open) => {
+        setEditDialog({ open, entity: open ? editDialog.entity : undefined })
+        if (open && !editDialog.entity) setNewColor(randomColor())
+        if (!open) form.reset()
+      }}
+    >
+      <DialogTrigger
+        render={
+          <Button>
+            <Plus className="h-4 w-4 mr-2" /> Novo Solicitante
+          </Button>
+        }
+      />
       <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle>{editDialog.entity ? "Editar Solicitante" : "Novo Solicitante"}</DialogTitle>
         </DialogHeader>
-        <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <DialogBody>
-          <div className="flex items-center gap-2">
-            <Controller
-              control={form.control}
-              name="status"
-              render={({ field }) => (
-                <Checkbox id="status" checked={field.value ?? true} onCheckedChange={(v) => field.onChange(!!v)} />
-              )}
-            />
-            <Label htmlFor="status">Solicitante ativo</Label>
-          </div>
-          <Field>
-            <FieldLabel htmlFor="name">Nome</FieldLabel>
-            <Input id="name" {...form.register("name")} placeholder="Nome do solicitante" aria-invalid={!!form.formState.errors.name} />
-            <FieldError errors={[form.formState.errors.name]} />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="clientIds">Clientes{clientIds.length > 0 && <span className="text-muted-foreground font-normal">({clientIds.length})</span>}</FieldLabel>
-            <MultiSelect
-              items={clients.map((c) => ({ value: c.id, label: c.name, color: c.color }))}
-              value={clientIds}
-              onValueChange={handleClientsChange}
-              placeholder="Selecione os clientes"
-              searchPlaceholder="Buscar cliente..."
-              emptyText="Nenhum cliente encontrado."
-              className={form.formState.errors.clientIds ? "border-destructive" : undefined}
-            />
-            <FieldError errors={[form.formState.errors.clientIds]} />
-          </Field>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Field>
-              <FieldLabel htmlFor="email">E-mail</FieldLabel>
-              <Input id="email" type="email" {...form.register("email")} placeholder="email@exemplo.com" aria-invalid={!!form.formState.errors.email} />
-              <FieldError errors={[form.formState.errors.email]} />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="phone">Telefone</FieldLabel>
+        <form
+          noValidate
+          onSubmit={form.handleSubmit(onSubmit)}
+          className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        >
+          <DialogBody>
+            <div className="flex items-center gap-2">
               <Controller
                 control={form.control}
-                name="phone"
+                name="status"
                 render={({ field }) => (
-                  <Input
-                    id="phone"
-                    inputMode="tel"
-                    value={field.value ?? ""}
-                    onChange={(e) => field.onChange(formatPhone(e.target.value))}
-                    onBlur={field.onBlur}
-                    placeholder="(00) 00000-0000"
-                    aria-invalid={!!form.formState.errors.phone}
-                  />
+                  <Checkbox id="status" checked={field.value ?? true} onCheckedChange={(v) => field.onChange(!!v)} />
                 )}
               />
-              <FieldError errors={[form.formState.errors.phone]} />
+              <Label htmlFor="status">Solicitante ativo</Label>
+            </div>
+            <Field>
+              <FieldLabel htmlFor="name">Nome</FieldLabel>
+              <Input
+                id="name"
+                {...form.register("name")}
+                placeholder="Nome do solicitante"
+                aria-invalid={!!form.formState.errors.name}
+              />
+              <FieldError errors={[form.formState.errors.name]} />
             </Field>
-          </div>
-          <Field>
-            <FieldLabel htmlFor="color">Cor</FieldLabel>
-            <Input id="color" type="color" className="h-10 p-1" style={{ width: "30%" }} {...form.register("color")} />
-            <FieldError errors={[form.formState.errors.color]} />
-          </Field>
-        </DialogBody>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={handleCancel} disabled={loading}>Cancelar</Button>
-          <Button type="submit" disabled={loading}>
-            {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-            Salvar
-          </Button>
-        </DialogFooter>
+            <Field>
+              <FieldLabel htmlFor="clientIds">
+                Clientes
+                {clientIds.length > 0 && (
+                  <span className="text-muted-foreground font-normal">({clientIds.length})</span>
+                )}
+              </FieldLabel>
+              <MultiSelect
+                items={clients.map((c) => ({ value: c.id, label: c.name, color: c.color }))}
+                value={clientIds}
+                onValueChange={handleClientsChange}
+                placeholder="Selecione os clientes"
+                searchPlaceholder="Buscar cliente..."
+                emptyText="Nenhum cliente encontrado."
+                className={form.formState.errors.clientIds ? "border-destructive" : undefined}
+              />
+              <FieldError errors={[form.formState.errors.clientIds]} />
+            </Field>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="email">E-mail</FieldLabel>
+                <Input
+                  id="email"
+                  type="email"
+                  {...form.register("email")}
+                  placeholder="email@exemplo.com"
+                  aria-invalid={!!form.formState.errors.email}
+                />
+                <FieldError errors={[form.formState.errors.email]} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="phone">Telefone</FieldLabel>
+                <Controller
+                  control={form.control}
+                  name="phone"
+                  render={({ field }) => (
+                    <Input
+                      id="phone"
+                      inputMode="tel"
+                      value={field.value ?? ""}
+                      onChange={(e) => field.onChange(formatPhone(e.target.value))}
+                      onBlur={field.onBlur}
+                      placeholder="(00) 00000-0000"
+                      aria-invalid={!!form.formState.errors.phone}
+                    />
+                  )}
+                />
+                <FieldError errors={[form.formState.errors.phone]} />
+              </Field>
+            </div>
+            <Field>
+              <FieldLabel htmlFor="color">Cor</FieldLabel>
+              <Input
+                id="color"
+                type="color"
+                className="h-10 p-1"
+                style={{ width: "30%" }}
+                {...form.register("color")}
+              />
+              <FieldError errors={[form.formState.errors.color]} />
+            </Field>
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={handleCancel} disabled={loading}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={loading}>
+              {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              Salvar
+            </Button>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -295,12 +365,16 @@ export function RequesterTable({ data, meta, clients }: RequesterTableProps) {
         sort={sort}
         onSortChange={onSortChange}
         sortableColumns={SORTABLE_COLUMNS}
-        bulkDelete={!canDelete ? undefined : {
-          getId: (row) => row.id,
-          getRowLabel: (row) => row.name,
-          action: bulkDeleteRequesters,
-          onSuccess: () => refresh(),
-        }}
+        bulkDelete={
+          !canDelete
+            ? undefined
+            : {
+                getId: (row) => row.id,
+                getRowLabel: (row) => row.name,
+                action: bulkDeleteRequesters,
+                onSuccess: () => refresh(),
+              }
+        }
       />
 
       <ConfirmDialog
