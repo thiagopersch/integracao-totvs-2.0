@@ -26,7 +26,7 @@ export interface TpiLoginInput {
 }
 
 export async function testTpiLogin(input: TpiLoginInput) {
-  const { organizationId, userId } = await requirePermission("integrations", "execute");
+  const { organizationId, userId } = await requirePermission("tpi", "execute");
 
   const base = input.portalLink.trim().replace(/\/+$/, "");
   if (!base) return { success: false, error: "Informe o link do portal do aluno" };
@@ -171,7 +171,7 @@ function toLogSummary(data: unknown): Prisma.InputJsonValue {
 
 /** Logs in (same request as testTpiLogin) and, with the returned TOKEN as the auth cookie, fetches the PIX payment data of a boleto. */
 export async function testTpiPix(input: TpiPixInput): Promise<TpiPixResult> {
-  const { organizationId, userId } = await requirePermission("integrations", "execute");
+  const { organizationId, userId } = await requirePermission("tpi", "execute");
 
   const base = input.portalLink.trim().replace(/\/+$/, "");
   const loginUrl = `${base}${TPI_LOGIN_PATH}`;

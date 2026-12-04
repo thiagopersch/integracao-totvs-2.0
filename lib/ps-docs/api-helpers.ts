@@ -10,9 +10,10 @@ import type { Prisma } from "@/generated/prisma/client";
  *  auth/unwrap/logging plumbing instead of duplicating it. */
 
 /** Grants accepted by the shared PS structure readers (`ps-docs.ts`/`ps-portal-docs.ts`), which
- *  back "Documentação PS", "Busca de campos PS" and "Comparar processos". */
+ *  back "Documentação PS", "Trilhas de lógica", "Busca de campos PS" and "Comparar processos". */
 export const PS_STRUCTURE_GRANTS: [string, string][] = [
   ["ps_docs", "execute"],
+  ["ps_logic_docs", "execute"],
   ["ps_field_search", "execute"],
   ["ps_compare", "execute"],
   ["ps_ficha_test", "execute"],

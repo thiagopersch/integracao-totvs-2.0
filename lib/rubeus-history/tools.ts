@@ -15,7 +15,7 @@ export interface RubeusToolMeta {
 export const RUBEUS_TOOLS: RubeusToolMeta[] = [
   { tool: "DOCS", label: "Documentações geradas", href: "/rubeus/docs", resource: "ps_docs" },
   { tool: "SQL_DOCS", label: "Documentações de consultas", href: "/rubeus/sql-docs", resource: "sql_docs" },
-  { tool: "LOGIC_DOCS", label: "Trilhas de lógica", href: "/rubeus/logic-docs", resource: "ps_docs" },
+  { tool: "LOGIC_DOCS", label: "Trilhas de lógica", href: "/rubeus/logic-docs", resource: "ps_logic_docs" },
   { tool: "COMPARE", label: "Comparador de processo", href: "/rubeus/compare", resource: "ps_compare" },
   { tool: "FIELD_SEARCH", label: "Buscador de elementos", href: "/rubeus/field-search", resource: "ps_field_search" },
   { tool: "LOG_ANALYSIS", label: "Análise de logs", href: "/rubeus/log-analysis", resource: "ps_log_analysis" },

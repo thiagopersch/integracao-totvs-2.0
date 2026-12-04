@@ -32,7 +32,7 @@ export type {
 
 /** Same scope the reader runs with: the signed-in user's, after the permission check. */
 async function readerScope() {
-  const { organizationId, allowedClientIds, userId } = await requirePermission("tbcs", "read")
+  const { organizationId, allowedClientIds, userId } = await requirePermission("tbc_checklist", "read")
   return { organizationId, allowedClientIds, userId }
 }
 
@@ -196,7 +196,7 @@ export async function searchProcessosSeletivos(input: {
  */
 export async function generateChecklistSql(input: { tbcId: string; checklistId: string; context?: ChecklistContext }) {
   try {
-    const { organizationId, allowedClientIds } = await requirePermission("tbcs", "read")
+    const { organizationId, allowedClientIds } = await requirePermission("tbc_checklist", "read")
     const checklist = await tbcChecklistService.getById(input.checklistId, organizationId, allowedClientIds)
     if (!checklist || checklist.tbcId !== input.tbcId) {
       return { success: false as const, error: "Checklist não encontrado ou fora do seu escopo de acesso.", permissionDenied: false }

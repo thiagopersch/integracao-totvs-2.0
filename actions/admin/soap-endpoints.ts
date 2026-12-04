@@ -7,7 +7,7 @@ import { denyUnlessPermitted } from "@/lib/rbac";
 import { createSoapEndpointTypeSchema, updateSoapEndpointTypeSchema, createSoapEndpointMethodSchema, updateSoapEndpointMethodSchema } from "@/schemas/soap-endpoint.schema";
 export async function createSoapEndpointType(formData: FormData) {
   // Global config (affects every organization's TOTVS URLs) — same permission as the nav item.
-  const denied = await denyUnlessPermitted("settings", "manage");
+  const denied = await denyUnlessPermitted("soap_endpoints", "manage");
   if (denied) return denied;
 
   const data = {
@@ -39,7 +39,7 @@ export async function createSoapEndpointType(formData: FormData) {
 
 export async function updateSoapEndpointType(id: string, formData: FormData) {
   // Global config (affects every organization's TOTVS URLs) — same permission as the nav item.
-  const denied = await denyUnlessPermitted("settings", "manage");
+  const denied = await denyUnlessPermitted("soap_endpoints", "manage");
   if (denied) return denied;
 
   const data = {
@@ -74,7 +74,7 @@ export async function updateSoapEndpointType(id: string, formData: FormData) {
 
 export async function deleteSoapEndpointType(id: string) {
   // Global config (affects every organization's TOTVS URLs) — same permission as the nav item.
-  const denied = await denyUnlessPermitted("settings", "manage");
+  const denied = await denyUnlessPermitted("soap_endpoints", "manage");
   if (denied) return denied;
 
   try {
@@ -95,7 +95,7 @@ export async function deleteSoapEndpointType(id: string) {
 
 export async function restoreSoapEndpointType(id: string) {
   // Global config (affects every organization's TOTVS URLs) — same permission as the nav item.
-  const denied = await denyUnlessPermitted("settings", "manage");
+  const denied = await denyUnlessPermitted("soap_endpoints", "manage");
   if (denied) return denied;
 
   try {
@@ -110,7 +110,7 @@ export async function restoreSoapEndpointType(id: string) {
 
 export async function bulkDeleteSoapEndpointTypes(ids: string[]) {
   // Global config (affects every organization's TOTVS URLs) — same permission as the nav item.
-  const denied = await denyUnlessPermitted("settings", "manage");
+  const denied = await denyUnlessPermitted("soap_endpoints", "manage");
   if (denied) return denied;
 
   try {
@@ -130,7 +130,7 @@ export async function bulkDeleteSoapEndpointTypes(ids: string[]) {
 
 export async function bulkRestoreSoapEndpointTypes(ids: string[]) {
   // Global config (affects every organization's TOTVS URLs) — same permission as the nav item.
-  const denied = await denyUnlessPermitted("settings", "manage");
+  const denied = await denyUnlessPermitted("soap_endpoints", "manage");
   if (denied) return denied;
 
   try {
@@ -150,7 +150,7 @@ export async function bulkRestoreSoapEndpointTypes(ids: string[]) {
 
 export async function createSoapEndpointMethod(formData: FormData) {
   // Global config (affects every organization's TOTVS URLs) — same permission as the nav item.
-  const denied = await denyUnlessPermitted("settings", "manage");
+  const denied = await denyUnlessPermitted("soap_endpoints", "manage");
   if (denied) return denied;
 
   const data = {
@@ -184,7 +184,7 @@ export async function createSoapEndpointMethod(formData: FormData) {
 
 export async function updateSoapEndpointMethod(id: string, formData: FormData) {
   // Global config (affects every organization's TOTVS URLs) — same permission as the nav item.
-  const denied = await denyUnlessPermitted("settings", "manage");
+  const denied = await denyUnlessPermitted("soap_endpoints", "manage");
   if (denied) return denied;
 
   const data = {
@@ -222,7 +222,7 @@ export async function updateSoapEndpointMethod(id: string, formData: FormData) {
 
 export async function deleteSoapEndpointMethod(id: string) {
   // Global config (affects every organization's TOTVS URLs) — same permission as the nav item.
-  const denied = await denyUnlessPermitted("settings", "manage");
+  const denied = await denyUnlessPermitted("soap_endpoints", "manage");
   if (denied) return denied;
 
   try {
@@ -246,7 +246,7 @@ export async function deleteSoapEndpointMethod(id: string) {
 
 export async function restoreSoapEndpointMethod(id: string) {
   // Global config (affects every organization's TOTVS URLs) — same permission as the nav item.
-  const denied = await denyUnlessPermitted("settings", "manage");
+  const denied = await denyUnlessPermitted("soap_endpoints", "manage");
   if (denied) return denied;
 
   try {

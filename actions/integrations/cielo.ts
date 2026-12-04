@@ -51,7 +51,7 @@ export interface CieloPaymentInput {
 }
 
 export async function testCieloPayment(input: CieloPaymentInput) {
-  const { organizationId, userId } = await requirePermission("integrations", "execute");
+  const { organizationId, userId } = await requirePermission("cielo", "execute");
 
   const url = CIELO_URLS[input.environment];
 
