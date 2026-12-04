@@ -47,8 +47,9 @@ export const DataTableToolbar = memo(function DataTableToolbar({
   }, [debouncedSearch])
 
   return (
-    // Below 768px every control takes the full width, one below the other.
-    <div className="flex flex-col items-stretch gap-2 md:flex-row md:flex-wrap md:items-center">
+    // Below 768px the search takes the first line and the buttons share the next ones, so the bar
+    // doesn't push the records off the first screen.
+    <div className="flex flex-row flex-wrap items-center gap-2">
       {searchable && (
         <Input
           placeholder={searchPlaceholder}
@@ -58,20 +59,14 @@ export const DataTableToolbar = memo(function DataTableToolbar({
         />
       )}
       {hasFilterPanel && (
-        <Button
-          type="button"
-          size="sm"
-          className="h-9 w-full md:w-auto"
-          aria-pressed={filtersOpen}
-          onClick={onToggleFilters}
-        >
+        <Button type="button" size="sm" className="h-9 max-md:flex-auto" aria-pressed={filtersOpen} onClick={onToggleFilters}>
           <FilterIcon className="h-4 w-4 mr-2" /> Filtro
         </Button>
       )}
       <div className="hidden flex-1 md:block" />
-      {pageSizeSelect}
-      {/* Pages pass buttons, links or a wrapper with several of them: all full width on phones. */}
-      <div className="grid w-full grid-cols-2 gap-2 empty:hidden max-md:*:w-full max-md:*:min-w-0 max-md:[&>:last-child:nth-child(odd)]:col-span-2 max-md:[&>div]:grid max-md:[&>div]:grid-cols-2 max-md:[&>div]:gap-2 max-md:[&>div>:last-child:nth-child(odd)]:col-span-2 max-md:[&_a]:w-full max-md:[&_button]:w-full md:flex md:w-auto md:flex-row md:flex-wrap md:items-center">
+      {pageSizeSelect && <div className="flex max-md:flex-auto max-md:*:flex-auto md:contents">{pageSizeSelect}</div>}
+      {/* Pages pass buttons, links or a wrapper with several of them. */}
+      <div className="flex flex-wrap items-center gap-2 empty:hidden max-md:flex-auto max-md:*:flex-auto max-md:[&>div]:flex max-md:[&>div]:flex-wrap max-md:[&>div]:gap-2">
         {toolbarActions}
       </div>
     </div>

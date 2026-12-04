@@ -25,7 +25,9 @@ import Badge from "@mui/material/Badge"
 import Tooltip from "@mui/material/Tooltip"
 import { ChevronDown, Columns3, FileDown, FileSpreadsheet, FileText, ListFilter, Trash2, Workflow } from "lucide-react"
 import { toast } from "@/lib/toast"
-import { exportRowsAsPdf, exportRowsAsXlsx, type ExportFormat } from "@/lib/table-export"
+import { exportRowsAsCsv, exportRowsAsPdf, exportRowsAsXlsx, type ExportFormat, type ExportTable } from "@/lib/table-export"
+import { useMediaQuery } from "@/hooks/use-media-query"
+import { DataTableCards, type CardColumn, type CardRow } from "./data-table-cards"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { FilterPanelCollapse } from "./data-table-filter-panel"
@@ -237,26 +239,52 @@ function collectExportRows(apiRef: React.RefObject<GridApiCommunity | null>) {
   return { headers, rows }
 }
 
-/** Writes the grid's visible columns and filtered/sorted rows to an .xlsx file (formatted values). */
-async function exportExcel(apiRef: React.RefObject<GridApiCommunity | null>) {
-  const data = collectExportRows(apiRef)
-  if (!data) return
-  await exportRowsAsXlsx(data, exportFileName())
+function plainValue(value: unknown) {
+  return value instanceof Date || typeof value === "number" ? value : value == null ? "" : String(value)
 }
 
-/** Same rows as the Excel export, laid out as a landscape PDF table. */
-async function exportPdf(apiRef: React.RefObject<GridApiCommunity | null>, title: string) {
-  const data = collectExportRows(apiRef)
-  if (!data) return
-  await exportRowsAsPdf(data, exportFileName(), title)
+/** The TanStack column's cell for one row (a minimal `CellContext` shim, shared by grid and cards). */
+function renderColumnCell<TData>(
+  col: AnyColumn<TData>,
+  getters: Map<string, (row: TData, index: number) => unknown>,
+  row: { id: string; index: number; original: TData }
+): React.ReactNode {
+  const id = columnId(col)
+  const getValue = () => getters.get(id)?.(row.original, row.index) ?? col.meta?.exportValue?.(row.original)
+  if (col.cell == null) {
+    const value = getValue()
+    return value == null ? "" : String(value)
+  }
+  if (typeof col.cell !== "function") return col.cell
+  // Callers read `row.original` / `row.getValue(key)`.
+  const ctx = {
+    getValue,
+    renderValue: getValue,
+    row: { id: row.id, index: row.index, original: row.original, getValue: (key: string) => getters.get(key)?.(row.original, row.index) },
+    column: { id },
+    cell: { id: `${row.id}_${id}` },
+    table: {},
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- shim of TanStack's CellContext
+  return (col.cell as (ctx: any) => React.ReactNode)(ctx)
 }
 
-function ProcessesMenu({
-  apiRef,
-  processActions,
-  processExportActions,
-  onExport,
-}: Pick<ToolbarSlotProps, "apiRef" | "processActions" | "processExportActions" | "onExport">) {
+const normalized = (value: unknown) =>
+  String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+
+type ProcessesMenuProps = Pick<ToolbarSlotProps, "processActions" | "processExportActions" | "onExport"> & {
+  /** The rows on screen, as exported by the menu. */
+  collect: () => ExportTable | null
+}
+
+function ProcessesMenu({ collect, processActions, processExportActions, onExport }: ProcessesMenuProps) {
+  const run = (write: (data: ExportTable) => unknown, error: string) => {
+    const data = collect()
+    if (data) Promise.resolve(write(data)).catch(() => toast.error(error))
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" className="h-9 w-full md:w-auto" />}>
@@ -264,17 +292,13 @@ function ProcessesMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-52">
         <DropdownMenuLabel>Exportar</DropdownMenuLabel>
-        <DropdownMenuItem
-          onClick={() =>
-            onExport ? onExport("csv") : apiRef.current?.exportDataAsCsv({ utf8WithBom: true, delimiter: ";", fileName: exportFileName() })
-          }
-        >
+        <DropdownMenuItem onClick={() => (onExport ? onExport("csv") : run((data) => exportRowsAsCsv(data, exportFileName()), "Erro ao exportar CSV"))}>
           <FileText /> Exportar CSV
         </DropdownMenuItem>
         <DropdownMenuItem
           onClick={() => {
             if (onExport) return onExport("xlsx")
-            exportExcel(apiRef).catch(() => toast.error("Erro ao exportar Excel"))
+            run((data) => exportRowsAsXlsx(data, exportFileName()), "Erro ao exportar Excel")
           }}
         >
           <FileSpreadsheet /> Exportar Excel
@@ -284,7 +308,7 @@ function ProcessesMenu({
             if (onExport) return onExport("pdf")
             // The page header names the table better than the (app-wide) document title.
             const title = document.querySelector("main h1, h1")?.textContent?.trim() || "Relatório"
-            exportPdf(apiRef, title).catch(() => toast.error("Erro ao exportar PDF"))
+            run((data) => exportRowsAsPdf(data, exportFileName(), title), "Erro ao exportar PDF")
           }}
         >
           <FileDown /> Exportar PDF
@@ -328,7 +352,12 @@ function DataTableGridToolbar(props: Partial<ToolbarSlotProps>) {
           />
         </Tooltip>
       )}
-      <ProcessesMenu apiRef={p.apiRef} processActions={p.processActions} processExportActions={p.processExportActions} onExport={p.onExport} />
+      <ProcessesMenu
+        collect={() => collectExportRows(p.apiRef)}
+        processActions={p.processActions}
+        processExportActions={p.processExportActions}
+        onExport={p.onExport}
+      />
     </div>
   )
   return (
@@ -386,6 +415,9 @@ export function DataTable<TData, TValue>({
   footer,
 }: DataTableProps<TData, TValue>) {
   const apiRef = useGridApiRef()
+  // Phones get cards: the grid is many screens wide there.
+  const phone = useMediaQuery("(max-width: 767px)")
+  const [quickFilter, setQuickFilter] = useState("")
   const manual = !!pageCount
   const serverSort = manual && !!onSortChange
   // Detail rows are interleaved by hand, so an expandable table sorts/paginates its rows itself.
@@ -511,24 +543,7 @@ export function DataTable<TData, TValue>({
         renderCell: (params: GridRenderCellParams<GridRow<TData>>) => {
           const row = params.row
           if (row.__detail) return colIndex === 0 && isExpandable ? <ExpandedContent row={row.__original} /> : null
-          if (col.cell == null) return params.value == null ? "" : String(params.value)
-          if (typeof col.cell !== "function") return col.cell
-          // Minimal TanStack CellContext shim: callers read `row.original` / `row.getValue(key)`.
-          const ctx = {
-            getValue: () => params.value,
-            renderValue: () => params.value,
-            row: {
-              id: row.__id,
-              index: row.__index,
-              original: row.__original,
-              getValue: (key: string) => getters.get(key)?.(row.__original, row.__index),
-            },
-            column: { id },
-            cell: { id: `${row.__id}_${id}` },
-            table: {},
-          }
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- shim of TanStack's CellContext
-          return (col.cell as (ctx: any) => React.ReactNode)(ctx)
+          return renderColumnCell(col, getters, { id: row.__id, index: row.__index, original: row.__original })
         },
       }
       if (typeof col.header === "function") {
@@ -649,8 +664,10 @@ export function DataTable<TData, TValue>({
   // ── Search ──────────────────────────────────────────────────────────────────
   const handleSearch = useCallback(
     (value: string) => {
-      if (onSearch) onSearch(value)
-      else apiRef.current?.setQuickFilterValues(value.split(/\s+/).filter(Boolean))
+      if (onSearch) return onSearch(value)
+      setQuickFilter(value)
+      setClientPagination((model) => ({ ...model, page: 0 }))
+      apiRef.current?.setQuickFilterValues(value.split(/\s+/).filter(Boolean))
     },
     [onSearch, apiRef]
   )
@@ -722,6 +739,112 @@ export function DataTable<TData, TValue>({
     filterPanel,
     filterPanelKey,
   }
+
+  // ── Phone cards ─────────────────────────────────────────────────────────────
+  const cardColumns: CardColumn[] = cols
+    .filter((c) => columnId(c) !== "select")
+    .map((c) => {
+      const id = columnId(c)
+      const label = typeof c.header === "string" && c.header ? c.header : id
+      return { id, label, kind: id === "actions" ? "actions" : c.meta?.compact ? "compact" : "field" }
+    })
+  const columnById = new Map(cols.map((c) => [columnId(c), c]))
+  const cardSort = manual ? sort : clientSort[0] ? { field: clientSort[0].field, direction: clientSort[0].sort ?? "asc" } : undefined
+  const cardSortable = cardColumns.filter(
+    (c) => c.kind === "field" && (serverSort ? !!sortableColumns?.includes(c.id) : !manual && getters.has(c.id))
+  )
+
+  // Client data: the cards filter, sort and page the rows themselves.
+  let cardList = baseRows
+  if (phone && !manual) {
+    const terms = normalized(quickFilter).split(/\s+/).filter(Boolean)
+    if (terms.length > 0) {
+      cardList = cardList.filter((r) => {
+        const text = normalized(
+          cols.map((c) => getters.get(columnId(c))?.(r.__original, r.__index) ?? c.meta?.exportValue?.(r.__original)).join(" ")
+        )
+        return terms.every((term) => text.includes(term))
+      })
+    }
+    const getter = clientSort[0] ? getters.get(clientSort[0].field) : undefined
+    if (getter) {
+      const dir = clientSort[0].sort === "desc" ? -1 : 1
+      cardList = [...cardList].sort((a, b) => dir * compareValues(getter(a.__original, a.__index), getter(b.__original, b.__index)))
+    }
+  }
+  const cardStart = manual ? 0 : clientPagination.page * clientPagination.pageSize
+  const cardRows: CardRow<TData>[] = (manual ? cardList : cardList.slice(cardStart, cardStart + clientPagination.pageSize)).map((r) => ({
+    id: r.__id,
+    index: r.__index,
+    original: r.__original,
+  }))
+
+  const collectCardRows = (): ExportTable => {
+    const exported = cardColumns.filter((c) => c.kind === "field")
+    return {
+      headers: exported.map((c) => c.label),
+      rows: cardList.map((r) =>
+        exported.map((c) => plainValue(getters.get(c.id)?.(r.__original, r.__index) ?? columnById.get(c.id)?.meta?.exportValue?.(r.__original)))
+      ),
+    }
+  }
+
+  const selectCards = (ids: string[], selected: boolean) => {
+    const next = new Set(selectedRows.map((row, index) => rowKey(row, index)))
+    for (const id of ids) {
+      if (selected) next.add(id)
+      else next.delete(id)
+    }
+    setSelection({ type: "include", ids: next })
+  }
+
+  const cards = (
+    <div className="space-y-3">
+      <DataTableToolbar
+        searchable={searchable}
+        searchPlaceholder={searchPlaceholder}
+        searchDefaultValue={onSearch ? searchDefaultValue : quickFilter}
+        onSearch={handleSearch}
+        toolbarActions={toolbarActions}
+        pageSizeSelect={
+          <ProcessesMenu collect={collectCardRows} processActions={processActions} processExportActions={processExportActions} onExport={onExport} />
+        }
+        hasFilterPanel={!!filterPanel}
+        filtersOpen={filtersOpen}
+        onToggleFilters={toggleFilters}
+      />
+      {filterPanel && (
+        <FilterPanelCollapse key={filterPanelKey} open={filtersOpen}>
+          {filterPanel}
+        </FilterPanelCollapse>
+      )}
+      <DataTableCards<TData>
+        columns={cardColumns}
+        rows={cardRows}
+        renderCell={(id, row) => {
+          const col = columnById.get(id)
+          return col ? renderColumnCell(col, getters, row) : null
+        }}
+        sortable={cardSortable}
+        sort={cardSort}
+        onSortChange={(next) => (serverSort ? onSortChange?.(next) : setClientSort([{ field: next.field, sort: next.direction }]))}
+        selectable={selectable}
+        selectedIds={new Set(selectedRows.map((row, index) => rowKey(row, index)))}
+        onSelect={selectCards}
+        onRowClick={onRowClick}
+        isRowHighlighted={isRowHighlighted}
+        expanded={expandable ? (row) => (expandable.isExpanded(row) ? expandable.renderExpanded(row) : null) : undefined}
+        loading={loading || refreshing}
+        emptyMessage={emptyMessage}
+        page={paginationModel.page}
+        pageSize={paginationModel.pageSize}
+        total={manual ? (total ?? data.length) : cardList.length}
+        pageSizeOptions={PAGE_SIZE_OPTIONS}
+        onPageChange={(next) => handlePagination({ ...paginationModel, page: next })}
+        onPageSizeChange={(size) => handlePagination({ page: 0, pageSize: size })}
+      />
+    </div>
+  )
 
   const grid = (
     <DataGrid<GridRow<TData>>
@@ -875,9 +998,27 @@ export function DataTable<TData, TValue>({
                 }
               }}
             >
-              <ContextMenuTrigger render={<div />}>{grid}</ContextMenuTrigger>
+              <ContextMenuTrigger
+                render={
+                  <div
+                    onContextMenuCapture={
+                      phone
+                        ? (event: React.MouseEvent<HTMLElement>) => {
+                            const id = (event.target as HTMLElement).closest<HTMLElement>("[data-row-id]")?.dataset.rowId
+                            menuRowRef.current = (id ? byId.get(id)?.__original : null) ?? null
+                            setMenuRow(menuRowRef.current)
+                          }
+                        : undefined
+                    }
+                  />
+                }
+              >
+                {phone ? cards : grid}
+              </ContextMenuTrigger>
               {menuRow && rowContextMenu(menuRow)}
             </ContextMenu>
+          ) : phone ? (
+            cards
           ) : (
             grid
           )}
