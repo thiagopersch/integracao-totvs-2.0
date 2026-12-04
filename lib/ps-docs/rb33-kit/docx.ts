@@ -21,26 +21,36 @@ import {
   type CodeLang,
 } from "../code-highlight"
 import type { CodeStyle, StyleConfig } from "../types"
+import { RB33_COLOR, RB33_PX, halfPt } from "./tokens"
 
 /** The RB-33 look for `.docx`, shared by every documentation exporter. */
 
 export const hex = (color: string) => color.replace("#", "")
 
+const color = (key: keyof typeof RB33_COLOR) => hex(RB33_COLOR[key])
+
 export const RB33_DOCX = {
-  tealDeep: "004f4f",
-  tealBorder: "005c5c",
-  tealSoft: "e2fffe",
-  muted: "505353",
-  border: "c5c7c6",
-  rule: "e1e3e2",
-  headerFill: "eff1f0",
-  zebra: "f8faf9",
-  required: "7e0007",
-  amberBg: "ffede2",
-  amberTag: "ffdcc2",
-  amberText: "904d00",
-  amberBorder: "ffba3d",
+  text: color("text"),
+  textSecondary: color("textSecondary"),
+  tealDeep: color("tealDeep"),
+  tealBorder: color("tealBorder"),
+  tealSoft: color("tealSoft"),
+  muted: color("muted"),
+  border: color("border"),
+  headerFill: color("surfaceAlt"),
+  zebra: color("zebra"),
+  required: color("required"),
+  amberBg: color("amberBg"),
+  amberTag: color("amberTag"),
+  amberText: color("amberText"),
+  amberBorder: color("amberBorder"),
 } as const
+
+/** Half-points of the reference sizes. */
+export const RB33_SIZE = Object.fromEntries(Object.entries(RB33_PX).map(([k, px]) => [k, halfPt(px)])) as Record<keyof typeof RB33_PX, number>
+
+/** The reference `line-height: 1.65`, in 240ths of a line. */
+const BODY_LINE = 396
 
 export interface RunOptions {
   bold?: boolean
@@ -72,8 +82,8 @@ export function rb33DocxKit(style: StyleConfig, codeStyle: CodeStyle = "claro") 
       italics: o.italics,
       allCaps: o.caps,
       font: o.mono ? "Consolas" : font,
-      color: o.color ?? hex(style.bodyColor),
-      size: o.size ?? 22,
+      color: o.color ?? RB33_DOCX.text,
+      size: o.size ?? RB33_SIZE.body,
       shading: o.shade ? { type: ShadingType.CLEAR, fill: o.shade, color: "auto" } : undefined,
     })
 
@@ -82,24 +92,24 @@ export function rb33DocxKit(style: StyleConfig, codeStyle: CodeStyle = "claro") 
 
   /** Amber tag: "Oculto", "desativada"… */
   const warnTag = (text: string) =>
-    run(` ${text} `, { bold: true, size: 16, color: RB33_DOCX.amberText, shade: RB33_DOCX.amberTag })
+    run(` ${text} `, { bold: true, size: RB33_SIZE.tag, color: RB33_DOCX.amberText, shade: RB33_DOCX.amberTag })
 
   const title = (text: string) =>
     new Paragraph({
       heading: HeadingLevel.TITLE,
       spacing: { after: 60 },
-      children: [new TextRun({ text, bold: true, font: style.titleFont, color: hex(style.titleColor), size: 48 })],
+      children: [new TextRun({ text, bold: true, font: style.titleFont, color: RB33_DOCX.text, size: RB33_SIZE.h1 })],
     })
 
   const subtitle = (text: string) =>
-    new Paragraph({ spacing: { after: 300 }, children: [run(text, { mono: true, size: 18, color: RB33_DOCX.muted })] })
+    new Paragraph({ spacing: { after: 300 }, children: [run(text, { mono: true, size: RB33_SIZE.subtitle, color: RB33_DOCX.muted })] })
 
   /** Etapa / main section heading. */
   const h2 = (text: string) =>
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
       spacing: { before: 480, after: 40 },
-      children: [new TextRun({ text, bold: true, font, color: hex(style.stageColor), size: 30 })],
+      children: [new TextRun({ text, bold: true, font, color: RB33_DOCX.text, size: RB33_SIZE.h2 })],
     })
 
   /** Teal eyebrow with the left rule. */
@@ -107,7 +117,7 @@ export function rb33DocxKit(style: StyleConfig, codeStyle: CodeStyle = "claro") 
     new Paragraph({
       spacing: { before: 260, after: 100 },
       border: { left: { style: BorderStyle.SINGLE, size: 18, color: RB33_DOCX.tealBorder, space: 6 } },
-      children: [run(text, { bold: true, caps: true, color: RB33_DOCX.tealDeep, size: 20 })],
+      children: [run(text, { bold: true, caps: true, color: RB33_DOCX.tealDeep, size: RB33_SIZE.label })],
     })
 
   /** Passo (3) and component/field headings (4–6); `extra` goes after the text (badges). */
@@ -115,28 +125,28 @@ export function rb33DocxKit(style: StyleConfig, codeStyle: CodeStyle = "claro") 
     new Paragraph({
       heading: HEADING[depth],
       spacing: { before: depth === 3 ? 160 : 200, after: 60 },
-      border: depth > 3 ? { top: { style: BorderStyle.SINGLE, size: 4, color: RB33_DOCX.rule, space: 6 } } : undefined,
-      children: [run(text, { bold: true, size: depth === 3 ? 23 : 22 }), ...extra],
+      border: depth > 3 ? { top: { style: BorderStyle.SINGLE, size: 4, color: RB33_DOCX.border, space: 6 } } : undefined,
+      children: [run(text, { bold: true, size: depth === 3 ? RB33_SIZE.stepName : RB33_SIZE.itemTitle }), ...extra],
     })
 
   /** Property group of a component/field. */
   const subLabel = (text: string) =>
     new Paragraph({
       spacing: { before: 140, after: 60 },
-      children: [run(text, { bold: true, caps: true, size: 18, color: RB33_DOCX.muted })],
+      children: [run(text, { bold: true, caps: true, size: RB33_SIZE.subLabel, color: RB33_DOCX.muted })],
     })
 
   /** Bold line that introduces a button/block. */
   const blockTitle = (text: string, extra: TextRun[] = []) =>
     new Paragraph({ spacing: { before: 160, after: 60 }, children: [run(text, { bold: true }), ...extra] })
 
-  const body = (text: string) => new Paragraph({ spacing: { after: 80 }, children: lines(text) })
+  const body = (text: string) => new Paragraph({ spacing: { after: 80, line: BODY_LINE }, children: lines(text) })
   const muted = (text: string) =>
     new Paragraph({ spacing: { after: 80 }, children: [run(text, { italics: true, color: RB33_DOCX.muted })] })
   const mono = (text: string) =>
-    new Paragraph({ spacing: { after: 100 }, children: [run(text, { mono: true, size: 17, color: RB33_DOCX.muted })] })
+    new Paragraph({ spacing: { after: 100 }, children: [run(text, { mono: true, size: RB33_SIZE.internalId, color: RB33_DOCX.muted })] })
   const bullet = (children: TextRun[], level = 0, after = 80) =>
-    new Paragraph({ bullet: { level }, spacing: { after }, children })
+    new Paragraph({ bullet: { level }, spacing: { after, line: BODY_LINE }, children })
 
   const cell = (children: TextRun[], fill: string | undefined, width: number | undefined) =>
     new TableCell({
@@ -157,7 +167,7 @@ export function rb33DocxKit(style: StyleConfig, codeStyle: CodeStyle = "claro") 
         new TableRow({
           tableHeader: true,
           children: head.map((h, i) =>
-            cell([run(h, { bold: true, caps: true, size: 17, color: "2e3131" })], RB33_DOCX.headerFill, widths?.[i])
+            cell([run(h, { bold: true, caps: true, size: RB33_SIZE.th, color: RB33_DOCX.textSecondary })], RB33_DOCX.headerFill, widths?.[i])
           ),
         }),
         ...rows.map(
@@ -175,7 +185,7 @@ export function rb33DocxKit(style: StyleConfig, codeStyle: CodeStyle = "claro") 
           indent: { left: indent },
           spacing: { after: 100 },
           shading: { type: ShadingType.CLEAR, fill: RB33_DOCX.headerFill, color: "auto" },
-          children: lines(source, { mono: true, size: 17 }),
+          children: lines(source, { mono: true, size: RB33_SIZE.code }),
         }),
       ]
     }
@@ -230,7 +240,7 @@ export type Rb33DocxKit = ReturnType<typeof rb33DocxKit>
 /** One section per item of `sections` — each starts on a new page. */
 export function packRb33Docx(style: StyleConfig, sections: (Paragraph | Table)[][]): Promise<Blob> {
   const document = new Document({
-    styles: { default: { document: { run: { font: style.bodyFont } } } },
+    styles: { default: { document: { run: { font: style.bodyFont, color: RB33_DOCX.text } } } },
     sections: sections.map((children) => ({ children })),
   })
   return Packer.toBlob(document)

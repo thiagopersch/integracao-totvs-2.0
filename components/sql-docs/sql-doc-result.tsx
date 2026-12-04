@@ -1,5 +1,6 @@
 "use client"
 
+import { copyForGoogleDocs } from "@/lib/ps-docs/copy-for-docs"
 import DOMPurify from "dompurify"
 import { useMemo } from "react"
 import { ClipboardCopy, Download, FileCode } from "lucide-react"
@@ -11,7 +12,6 @@ import type { StyleConfig } from "@/lib/ps-docs/types"
 import { sqlDocToMarkdown } from "@/lib/sql-docs/export-sql-doc-markdown"
 import { renderSqlDocFragment, renderSqlDocStandaloneHtml } from "@/lib/sql-docs/render-sql-doc-html"
 import type { SqlDocOptions, SqlDocument } from "@/lib/sql-docs/types"
-import { toast } from "@/lib/toast"
 
 interface SqlDocResultProps {
   doc: SqlDocument
@@ -38,17 +38,7 @@ export function SqlDocResult({ doc, style, options }: SqlDocResultProps) {
   }
 
   async function handleCopyForGoogleDocs() {
-    try {
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          "text/html": new Blob([previewHtml], { type: "text/html" }),
-          "text/plain": new Blob([sqlDocToMarkdown(doc, options)], { type: "text/plain" }),
-        }),
-      ])
-      toast.success("Copiado — cole diretamente no Google Docs")
-    } catch {
-      toast.error("Não foi possível copiar para a área de transferência")
-    }
+    await copyForGoogleDocs(previewHtml, sqlDocToMarkdown(doc, options))
   }
 
   return (

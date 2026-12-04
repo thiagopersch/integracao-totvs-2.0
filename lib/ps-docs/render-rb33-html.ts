@@ -13,10 +13,8 @@ function itemHtml(item: Rb33Item, c: Rb33Ctx): string {
   const nome = item.obrigatorio
     ? c.skin === "class"
       ? `<span class="field-required">${esc(item.nome)}</span>`
-      : `<strong>${esc(item.nome)}</strong><span${c.a("required")}> *</span>`
-    : c.skin === "inline"
-      ? `<strong>${esc(item.nome)}</strong>`
-      : `<span>${esc(item.nome)}</span>`;
+      : `<span>${esc(item.nome)}</span><span${c.a("required")}> *</span>`
+    : `<span>${esc(item.nome)}</span>`;
   const cond = item.cond ? `<span${c.a("cond")}> — ${esc(item.cond)}</span>` : "";
   const notas = item.notas
     .map((n) => `<span${c.a("note")}>${esc(n.texto)}</span>${n.codigo ? rb33Code(c, n.codigo, "javascript") : ""}`)

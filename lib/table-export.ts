@@ -1,4 +1,5 @@
 /** Client-side table exports (CSV/Excel/PDF) shared by the DataTable "Processos" menu and pages with their own rows. */
+import { loadXlsx, styleSheet } from "./sheet-style"
 
 export type ExportFormat = "csv" | "xlsx" | "pdf"
 export type ExportCell = string | number | Date | null | undefined
@@ -53,7 +54,7 @@ export async function exportRowsAsXlsx(
   fileName: string,
   options: { sheetName?: string; autoWidth?: boolean; autoFilter?: boolean } = {}
 ) {
-  const XLSX = await import("xlsx")
+  const XLSX = await loadXlsx()
   const plain = rows.map((r) =>
     r.map((v) => {
       if (isExportLink(v)) return v.text.slice(0, XLSX_CELL_LIMIT)
@@ -75,6 +76,7 @@ export async function exportRowsAsXlsx(
   }
   if (options.autoFilter && sheet["!ref"]) sheet["!autofilter"] = { ref: sheet["!ref"] }
   const book = XLSX.utils.book_new()
+  styleSheet(sheet)
   XLSX.utils.book_append_sheet(book, sheet, options.sheetName ?? "Dados")
   XLSX.writeFile(book, fileName.endsWith(".xlsx") ? fileName : `${fileName}.xlsx`)
 }

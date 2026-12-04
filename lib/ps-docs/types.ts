@@ -380,20 +380,14 @@ export interface DocumentacaoPS {
 export type CodeStyle = "claro" | "escuro";
 
 export interface StyleConfig {
-  titleColor: string;
   titleFont: string;
-  stageColor: string;
-  bodyColor: string;
   bodyFont: string;
   /** Quando true, o preview da documentação acompanha o tema (claro/escuro) do app. */
   followAppTheme: boolean;
 }
 
 export const DEFAULT_STYLE: StyleConfig = {
-  titleColor: "#1fa7a6",
   titleFont: "Poppins",
-  stageColor: "#666666",
-  bodyColor: "#1a1a1a",
   bodyFont: "Poppins",
   followAppTheme: false,
 };

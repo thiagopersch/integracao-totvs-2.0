@@ -1,7 +1,6 @@
 "use client"
 
 import { Field, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -12,19 +11,7 @@ interface StylePanelProps {
   onChange: (style: StyleConfig) => void
 }
 
-type ColorKey = "titleColor" | "stageColor" | "bodyColor"
 type FontKey = "titleFont" | "bodyFont"
-
-const COLORS: { title: string; items: { key: ColorKey; label: string }[] }[] = [
-  {
-    title: "Cores do texto",
-    items: [
-      { key: "titleColor", label: "Título" },
-      { key: "stageColor", label: 'Etapa' },
-      { key: "bodyColor", label: "Corpo de texto" },
-    ],
-  },
-]
 
 const FONTS: { key: FontKey; label: string }[] = [
   { key: "titleFont", label: "Fonte do título" },
@@ -52,20 +39,7 @@ export function StylePanel({ style, onChange }: StylePanelProps) {
         <p className="text-xs text-muted-foreground">Vale para toda a documentação (portal e processos seletivos).</p>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {COLORS.map((group) => (
-            <Section key={group.title} title={group.title}>
-              <div className="grid grid-cols-3 gap-3">
-                {group.items.map(({ key, label }) => (
-                  <Field key={key}>
-                    <FieldLabel htmlFor={key}>{label}</FieldLabel>
-                    <Input id={key} type="color" className="[&_input]:cursor-pointer [&_input::-webkit-color-swatch-wrapper]:p-0 [&_input::-webkit-color-swatch]:rounded-sm [&_input::-webkit-color-swatch]:border-0" value={style[key]} onChange={(e) => update(key, e.target.value)} />
-                  </Field>
-                ))}
-              </div>
-            </Section>
-          ))}
-
+        <div className="grid grid-cols-1 gap-4">
           <Section title="Fontes">
             <div className="grid grid-cols-1 gap-3">
               {FONTS.map(({ key, label }) => (
@@ -100,7 +74,7 @@ export function StylePanel({ style, onChange }: StylePanelProps) {
         </Section>
 
         <p className="text-xs text-muted-foreground">
-          Aplicada na prévia, no .docx e na cópia para o Google Docs. O .html segue o padrão RB-33 (só as fontes mudam) e o Markdown não tem cores.
+          Prévia, .html, .docx e cópia para o Google Docs seguem o padrão RB-33; só as fontes mudam. O Markdown não tem estilo.
         </p>
       </CardContent>
     </Card>

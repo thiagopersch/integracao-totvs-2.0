@@ -1,5 +1,6 @@
 "use client"
 
+import { loadXlsx, styleSheet } from "@/lib/sheet-style"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useForm, useWatch, type Resolver } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -417,14 +418,14 @@ function PsFieldSearchPage() {
   async function exportXlsx() {
     if (!searched) return
     try {
-      const XLSX = await import("xlsx")
+      const XLSX = await loadXlsx()
       const rows = hitsToSheetRows(filteredHits, { includePortal: searched.mode !== "processo" || searched.portals > 1 })
       const sheet = XLSX.utils.json_to_sheet(rows)
       const headers = Object.keys(rows[0] ?? {})
       sheet["!cols"] = headers.map((h) => ({ wch: Math.min(60, Math.max(h.length, ...rows.map((r) => String(r[h] ?? "").length)) + 2) }))
       if (sheet["!ref"]) sheet["!autofilter"] = { ref: sheet["!ref"] }
       const workbook = XLSX.utils.book_new()
-      XLSX.utils.book_append_sheet(workbook, sheet, "Ocorrências")
+      XLSX.utils.book_append_sheet(workbook, styleSheet(sheet), "Ocorrências")
       const data = XLSX.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer
       downloadBlob(
         new Blob([data], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),

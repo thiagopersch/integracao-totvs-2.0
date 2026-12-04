@@ -1,11 +1,11 @@
 "use client"
 
+import { copyForGoogleDocs } from "@/lib/ps-docs/copy-for-docs"
 import DOMPurify from "dompurify"
 import { useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { ChevronDown, ChevronUp, ClipboardCopy, Download } from "lucide-react"
-import { toast } from "@/lib/toast"
 import { renderPortalOverviewHtml, renderPortalOverviewStandaloneHtml } from "@/lib/ps-docs/render-html"
 import { portalOverviewToMarkdown } from "@/lib/ps-docs/export-markdown"
 import { downloadBlob, slugify } from "@/lib/ps-docs/download-utils"
@@ -42,18 +42,7 @@ export function PortalOverviewPreview({ overview, style, options = DEFAULT_DOC_O
   }
 
   async function handleCopyForGoogleDocs() {
-    const markdown = portalOverviewToMarkdown(overview, options)
-    try {
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          "text/html": new Blob([html], { type: "text/html" }),
-          "text/plain": new Blob([markdown], { type: "text/plain" }),
-        }),
-      ])
-      toast.success("Copiado — cole diretamente no Google Docs")
-    } catch {
-      toast.error("Não foi possível copiar para a área de transferência")
-    }
+    await copyForGoogleDocs(html, portalOverviewToMarkdown(overview, options))
   }
 
   return (

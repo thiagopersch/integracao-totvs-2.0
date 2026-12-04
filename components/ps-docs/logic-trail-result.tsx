@@ -1,11 +1,11 @@
 "use client"
 
+import { copyForGoogleDocs } from "@/lib/ps-docs/copy-for-docs"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { LogicTrailPreview } from "@/components/ps-docs/logic-trail-preview"
 import { Download, ClipboardCopy } from "lucide-react"
-import { toast } from "@/lib/toast"
 import { logicTrailToMarkdown } from "@/lib/ps-docs/logic-trail-markdown"
 import { renderLogicTrailHtml, renderLogicTrailStandaloneHtml } from "@/lib/ps-docs/logic-trail-html"
 import { downloadBlob, slugify } from "@/lib/ps-docs/download-utils"
@@ -39,19 +39,7 @@ export function LogicTrailResult({ model, warnings, style = DEFAULT_STYLE }: Log
   }
 
   async function handleCopyForGoogleDocs() {
-    const html = renderLogicTrailHtml(model, style)
-    const markdown = logicTrailToMarkdown(model)
-    try {
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          "text/html": new Blob([html], { type: "text/html" }),
-          "text/plain": new Blob([markdown], { type: "text/plain" }),
-        }),
-      ])
-      toast.success("Copiado — cole diretamente no Google Docs")
-    } catch {
-      toast.error("Não foi possível copiar para a área de transferência")
-    }
+    await copyForGoogleDocs(renderLogicTrailHtml(model, style), logicTrailToMarkdown(model))
   }
 
   return (
