@@ -114,7 +114,7 @@ function matchEnumLabels<T extends string>(labels: Record<T, string>, search: st
  * Ids of demands where the term appears in any column the table shows: name/description/notes,
  * client/analyst/requester/department/type/tag names, priority/status labels or the dd/mm/yyyy date.
  */
-async function searchDemandIds(search: string, organizationId: string): Promise<string[]> {
+export async function searchDemandIds(search: string, organizationId: string): Promise<string[]> {
   const pattern = `%${search}%`;
   const matches = (column: Prisma.Sql) => Prisma.sql`immutable_unaccent(lower(${column})) ILIKE immutable_unaccent(lower(${pattern}))`;
   const priorities = matchEnumLabels(DEMAND_PRIORITY_LABELS, search);

@@ -45,6 +45,16 @@ describe("retrieveSnippets", () => {
     expect(retrieveSnippets(pages, "")).toEqual([]);
   });
 
+  it("casa singular com plural e aceita siglas de 2 letras", () => {
+    expect(tokenize("funções do RM")).toEqual(["funcao", "rm"]);
+    expect(retrieveSnippets(pages, "como ver a matrícula do aluno")[0].pageTitle).toBe("Alunos");
+  });
+
+  it("descarta trechos fracos e limita trechos por página", () => {
+    const many = [page("A", Array.from({ length: 6 }, () => "flan ".repeat(250)).join("\n\n"))];
+    expect(retrieveSnippets(many, "flan", { budget: 100_000 })).toHaveLength(3);
+  });
+
   it("respeita o orçamento de caracteres", () => {
     const big = [page("A", "flan ".repeat(200)), page("B", "flan ".repeat(200))];
     const out = retrieveSnippets(big, "flan", { budget: 1200 });

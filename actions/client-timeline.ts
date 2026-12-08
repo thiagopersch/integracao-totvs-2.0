@@ -36,16 +36,30 @@ const GRANTS: Record<TimelineType, [resource: string, action: string] | null> = 
   meeting: ["agenda", "read"],
 }
 
+/** Which sources this person may see, and whose demands. */
+async function accessFor(ctx: Awaited<ReturnType<typeof requireClientDashboard>>) {
+  const types = new Set(TIMELINE_TYPES.filter((t) => !GRANTS[t] || hasPermission(ctx.permissions, ...GRANTS[t]!)))
+  const analystScope = types.has("demand") ? ((await getDemandAnalystScope(ctx)) ?? null) : null
+  return { types, analystScope }
+}
+
 export async function getClientTimeline(clientId: string, input: unknown) {
   const ctx = await requireClientDashboard(clientId)
   const { type, cursor } = querySchema.parse(input)
-  const types = new Set(TIMELINE_TYPES.filter((t) => !GRANTS[t] || hasPermission(ctx.permissions, ...GRANTS[t]!)))
-  const analystScope = types.has("demand") ? ((await getDemandAnalystScope(ctx)) ?? null) : null
-  const page = await clientTimelineService.list(ctx.organizationId, clientId, { types, analystScope }, type, cursor)
-  return { ...page, types: [...types], canWrite: hasPermission(ctx.permissions, "clients", "update") }
+  const access = await accessFor(ctx)
+  const page = await clientTimelineService.list(ctx.organizationId, clientId, access, type, cursor)
+  return { ...page, types: [...access.types], canWrite: hasPermission(ctx.permissions, "clients", "update") }
 }
 
 export type ClientTimeline = Awaited<ReturnType<typeof getClientTimeline>>
+
+export async function getClientTimelineChart(clientId: string, input: unknown) {
+  const ctx = await requireClientDashboard(clientId)
+  const { type } = querySchema.pick({ type: true }).parse(input)
+  return clientTimelineService.monthly(ctx.organizationId, clientId, await accessFor(ctx), type)
+}
+
+export type ClientTimelineChart = Awaited<ReturnType<typeof getClientTimelineChart>>
 
 export async function addClientNote(clientId: string, input: unknown) {
   const ctx = await requireClientDashboard(clientId, ["clients", "update"])

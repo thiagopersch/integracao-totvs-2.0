@@ -12,7 +12,8 @@ export const maxDuration = 300
 /**
  * Floating assistant: sends the conversation to the configured AI and streams the answer as
  * NDJSON — `{"type":"delta","chunk":"…"}` for each fragment of the tool-call JSON the model writes
- * (the client renders the reply and the records as they arrive), then one `{"type":"done",…}` with
+ * (the client renders the reply and the records as they arrive), `{"type":"status",…}` while it
+ * searches, then one `{"type":"done",…}` with
  * the validated result.
  */
 export async function POST(request: Request) {
@@ -29,7 +30,11 @@ export async function POST(request: Request) {
         }
       }
       try {
-        const result = await proposeRecordsWithAi(body?.messages, (chunk) => write({ type: "delta", chunk }))
+        const result = await proposeRecordsWithAi(
+          body?.messages,
+          (chunk) => write({ type: "delta", chunk }),
+          (label) => write({ type: "status", label })
+        )
         write({ type: "done", result })
       } catch (error) {
         // getRequestContext() throws without a session.

@@ -468,28 +468,27 @@ export function DemandsTab({ clientId, period }: TabProps) {
         <KpiCard title="Em aberto" value={data.kpis.open} tone={data.kpis.open ? "warn" : "good"} pending={loading} />
         <KpiCard title="Média por demanda" value={hoursLabel(data.kpis.avgHours)} pending={loading} />
       </KpiGrid>
-      <ChartGrid>
-        <InsightChart
-          title="Horas por mês: avulsas e projetos"
-          data={data.monthly}
-          nameKey="month"
-          series={[
-            { key: "avulsas", name: "Avulsas", color: "var(--cat-1)" },
-            { key: "projetos", name: "Projetos", color: "var(--cat-2)" },
-          ]}
-          defaultKind="bar-v"
-          stacked
-          pending={loading}
-        />
-        <InsightChart
-          title="Demandas por mês"
-          data={data.monthly}
-          nameKey="month"
-          series={[{ key: "demandas", name: "Demandas", color: "var(--cat-3)" }]}
-          defaultKind="line"
-          pending={loading}
-        />
-      </ChartGrid>
+      {/* Twelve months each: one per row, full width. */}
+      <InsightChart
+        title="Horas por mês: avulsas e projetos"
+        data={data.monthly}
+        nameKey="month"
+        series={[
+          { key: "avulsas", name: "Avulsas", color: "var(--cat-1)" },
+          { key: "projetos", name: "Projetos", color: "var(--cat-2)" },
+        ]}
+        defaultKind="bar-v"
+        stacked
+        pending={loading}
+      />
+      <InsightChart
+        title="Demandas por mês"
+        data={data.monthly}
+        nameKey="month"
+        series={[{ key: "demandas", name: "Demandas", color: "var(--cat-3)" }]}
+        defaultKind="line"
+        pending={loading}
+      />
       <ChartGrid cols={3}>
         <InsightChart
           title="Status"

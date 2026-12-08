@@ -5,8 +5,15 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { Loader2, Trash2 } from "lucide-react"
-import { addClientNote, deleteClientNote, getClientTimeline, type ClientTimeline } from "@/actions/client-timeline"
-import { InsightsError } from "@/components/dashboard/insights/insight-parts"
+import {
+  addClientNote,
+  deleteClientNote,
+  getClientTimeline,
+  getClientTimelineChart,
+  type ClientTimeline,
+  type ClientTimelineChart,
+} from "@/actions/client-timeline"
+import { InsightChart, InsightsError } from "@/components/dashboard/insights/insight-parts"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -14,6 +21,7 @@ import { DatePicker } from "@/components/ui/date-picker"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/lib/toast"
 import { formatDate } from "@/utils/format"
@@ -39,6 +47,68 @@ const TONE: Record<Item["tone"], string> = {
   neutral: "var(--muted-foreground)",
 }
 const ALL = "all"
+
+/** One color per type, whatever the filter or the grants leave out. */
+const colorOf = (type: Type) => `var(--cat-${Object.keys(TYPE_LABELS).indexOf(type) + 1})`
+
+type View = "list" | "chart"
+
+function TimelineCharts({ clientId, type, version }: { clientId: string; type: Type | null; version: number }) {
+  const key = `${clientId}:${type ?? ALL}:${version}`
+  const [state, setState] = useState<{ key: string; data: ClientTimelineChart | null; failed: boolean } | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    getClientTimelineChart(clientId, { type })
+      .then((data) => alive && setState({ key, data, failed: false }))
+      .catch(() => alive && setState({ key, data: null, failed: true }))
+    return () => {
+      alive = false
+    }
+  }, [clientId, type, key])
+
+  const current = state?.key === key
+  if (current && state.failed) return <InsightsError />
+  if (!state?.data) return <Skeleton className="h-[340px] w-full" />
+
+  const { types, rows } = state.data
+  const totals = types
+    .map((t) => ({
+      type: t,
+      name: TYPE_LABELS[t],
+      value: rows.reduce((sum, row) => sum + Number(row[t]), 0),
+      color: colorOf(t),
+    }))
+    .filter((t) => t.value > 0)
+  const empty = "Nada registrado nos últimos 12 meses"
+
+  return (
+    <div className="space-y-4">
+      <InsightChart
+        title="Eventos por mês (últimos 12 meses)"
+        data={totals.length ? rows : []}
+        nameKey="month"
+        series={totals.map((t) => ({ key: t.type, name: t.name, color: t.color }))}
+        defaultKind="bar-v"
+        allowedKinds={["bar-v", "line"]}
+        stacked
+        height={320}
+        pending={!current}
+        emptyMessage={empty}
+      />
+      <InsightChart
+        title="Eventos por tipo (últimos 12 meses)"
+        data={totals}
+        nameKey="name"
+        series={[{ key: "value", name: "Eventos" }]}
+        colorKey="color"
+        defaultKind="donut"
+        pending={!current}
+        emptyMessage={empty}
+      />
+    </div>
+  )
+}
 
 function NoteForm({ clientId, onSaved }: { clientId: string; onSaved: () => void }) {
   const [body, setBody] = useState("")
@@ -82,6 +152,7 @@ function NoteForm({ clientId, onSaved }: { clientId: string; onSaved: () => void
 
 export function TimelineTab({ clientId }: TabProps) {
   const [type, setType] = useState<Type | null>(null)
+  const [view, setView] = useState<View>("list")
   const [version, setVersion] = useState(0)
   const key = `${clientId}:${type ?? ALL}:${version}`
   const [state, setState] = useState<{ key: string; data: ClientTimeline | null; failed: boolean } | null>(null)
@@ -128,8 +199,8 @@ export function TimelineTab({ clientId }: TabProps) {
   return (
     <div className="space-y-4">
       {data.canWrite && <NoteForm clientId={clientId} onSaved={() => setVersion((v) => v + 1)} />}
-      <div className="max-w-xs">
-        <Field>
+      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+        <Field className="max-w-xs">
           <FieldLabel>Mostrar</FieldLabel>
           <Select
             items={options}
@@ -148,9 +219,17 @@ export function TimelineTab({ clientId }: TabProps) {
             </SelectContent>
           </Select>
         </Field>
+        <Tabs value={view} onValueChange={(v: View) => setView(v)}>
+          <TabsList>
+            <TabsTrigger value="list">Lista</TabsTrigger>
+            <TabsTrigger value="chart">Gráfico</TabsTrigger>
+          </TabsList>
+        </Tabs>
       </div>
 
-      {!current ? (
+      {view === "chart" ? (
+        <TimelineCharts clientId={clientId} type={type} version={version} />
+      ) : !current ? (
         <Skeleton className="h-64 w-full" />
       ) : !data.items.length ? (
         <p className="py-8 text-center text-sm text-muted-foreground">Nada registrado até agora.</p>
@@ -190,7 +269,7 @@ export function TimelineTab({ clientId }: TabProps) {
           ))}
         </ol>
       )}
-      {current && data.next && (
+      {view === "list" && current && data.next && (
         <Button variant="outline" onClick={() => void loadMore()} disabled={loadingMore}>
           {loadingMore && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Carregar mais
         </Button>

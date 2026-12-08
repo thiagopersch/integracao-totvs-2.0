@@ -49,6 +49,17 @@ export const AI_TIMEOUT_MIN_SECONDS = 10;
 export const AI_TIMEOUT_MAX_SECONDS = 280;
 export const AI_TIMEOUT_DEFAULT_SECONDS = 120;
 
+/** Read tools the model may call before the final one: each result goes back to it for another turn. */
+export interface AiAgentTools {
+  tools: AiToolDefinition[];
+  /** Returns the text handed back to the model — failures included, so it never throws. */
+  execute: (name: string, input: unknown) => Promise<string>;
+}
+
+/** Model turns per message; the last one is reserved for the answer. */
+export const AI_MAX_STEPS = 5;
+export const AI_LAST_SEARCH_NOTE = "[Limite de buscas atingido: responda agora com o que já tem.]";
+
 export interface AiClientConfig {
   provider: AiProviderId;
   model: string;

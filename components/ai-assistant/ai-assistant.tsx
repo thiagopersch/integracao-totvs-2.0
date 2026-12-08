@@ -22,6 +22,8 @@ import {
   type AiEntityKey,
 } from "@/lib/ai/entities"
 import type { AiChatMessage } from "@/lib/ai/types"
+import { buildHistory, withSources } from "@/lib/ai/history"
+import { ChatMarkdown } from "./chat-markdown"
 import { createRecord } from "./create-record"
 import { ProposalCard, type ProposalState } from "./proposal-card"
 import { parsePartialJson } from "@/lib/ai/partial-json"
@@ -30,7 +32,7 @@ import { ConversationHistory } from "./conversation-history"
 type ProposeResult = Awaited<ReturnType<typeof proposeRecordsWithAi>>
 
 /** What the model has written so far, shown while it streams. */
-type StreamPreview = { reply: string; records: number }
+type StreamPreview = { reply: string; records: number; status?: string }
 
 /** Calls the assistant route (not a Server Action: a large batch outlives the page's action timeout).
  *  The route streams NDJSON: tool-call JSON fragments as the model writes them (`onPreview` gets the
@@ -65,8 +67,15 @@ async function requestProposals(messages: AiChatMessage[], onPreview: (preview: 
         const line = buffer.slice(0, newline).trim()
         buffer = buffer.slice(newline + 1)
         if (!line) continue
-        const event = JSON.parse(line) as { type: "delta"; chunk: string } | { type: "done"; result: ProposeResult }
+        const event = JSON.parse(line) as
+          | { type: "delta"; chunk: string }
+          | { type: "status"; label: string }
+          | { type: "done"; result: ProposeResult }
         if (event.type === "done") return event.result
+        if (event.type === "status") {
+          onPreview({ reply: "", records: 0, status: event.label })
+          continue
+        }
         json += event.chunk
         // Re-parse at most ~12×/s: enough for a fluid preview without parsing on every token.
         const now = Date.now()
@@ -100,7 +109,7 @@ interface ChatEntry {
 }
 
 const EXAMPLE =
-  "Ex.: \"Cadastra o cliente ACME e um projeto de implantação do RM para ele, com início em 01/11\" ou \"Lança 3 demandas para o ITE Toledo ontem das 08:00 às 10:00, ajuste no relatório de matrícula\"."
+  "Ex.: \"Quantas horas o cliente ACME consumiu este mês?\", \"Cadastra o cliente ACME e um projeto de implantação do RM para ele, com início em 01/11\" ou \"Lança 3 demandas para o ITE Toledo ontem das 08:00 às 10:00, ajuste no relatório de matrícula\"."
 
 /** Panel width: dragged from its left edge, between MIN_WIDTH and half the screen. */
 const MIN_WIDTH = 380
@@ -231,7 +240,11 @@ export function AiAssistant({ onCreated }: AiAssistantProps) {
     setInput("")
     setThinking(true)
     const request = ++requestRef.current
-    const history: AiChatMessage[] = nextChat.map((m) => ({ role: m.role, content: m.content }))
+    const history = buildHistory(
+      nextChat,
+      proposalsRef.current.filter((p) => !p.created),
+      proposals.length > 0
+    )
     setPreview(null)
     const result = await requestProposals(history, (next) => {
       if (request === requestRef.current) setPreview(next)
@@ -245,10 +258,14 @@ export function AiAssistant({ onCreated }: AiAssistantProps) {
       setChatNow([...chatRef.current, { role: "assistant", display: `⚠️ ${result.error}`, content: "Não foi possível processar o pedido." }])
       return
     }
-    setChatNow([...chatRef.current, { role: "assistant", display: result.reply, questions: result.questions, content: result.assistantMessage }])
-    // The AI always returns the full updated list; records already created stay listed above it.
+    const display = withSources(result.reply, result.sources)
+    setChatNow([...chatRef.current, { role: "assistant", display, questions: result.questions, content: result.assistantMessage }])
+    // A list replaces the pending cards (records already created stay above it); an answer without
+    // records is just conversation and leaves them as they are.
     const reportedKeys = new Set(newlyCreated.map((p) => p.key))
-    const kept = proposalsRef.current.filter((p) => p.created).map((p) => (reportedKeys.has(p.key) ? { ...p, reported: true } : p))
+    const kept = proposalsRef.current
+      .filter((p) => p.created || !result.proposals.length)
+      .map((p) => (reportedKeys.has(p.key) ? { ...p, reported: true } : p))
     commit([...kept, ...result.proposals.map((p) => ({ ...p, key: nextKey() }))])
     void persist()
   }
@@ -427,7 +444,7 @@ export function AiAssistant({ onCreated }: AiAssistantProps) {
 
   return (
     <>
-      <DraggableBubble onActivate={openAssistant} label="Assistente IA" title="Assistente IA — cadastrar conversando (arraste para mover)">
+      <DraggableBubble onActivate={openAssistant} label="Assistente IA" title="Assistente IA — pergunte ou cadastre conversando (arraste para mover)">
         <Sparkles className="size-5" />
       </DraggableBubble>
       <Sheet open={open} onOpenChange={(next) => (next ? setOpen(true) : requestClose())}>
@@ -461,7 +478,7 @@ export function AiAssistant({ onCreated }: AiAssistantProps) {
             <SheetDescription>
               {showHistory
                 ? "Busque uma conversa anterior para reler o contexto ou continuar de onde parou."
-                : "Peça o que quer cadastrar. Quando faltar algo, o assistente pergunta; revise a prévia e confirme — nada é gravado sem confirmação."}
+                : "Tire dúvidas sobre a documentação e os dados do sistema, ou peça um cadastro — nada é gravado sem sua confirmação."}
             </SheetDescription>
           </SheetHeader>
 
@@ -488,11 +505,11 @@ export function AiAssistant({ onCreated }: AiAssistantProps) {
               <div
                 key={i}
                 className={cn(
-                  "max-w-[90%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap",
-                  m.role === "user" ? "ml-auto bg-primary text-primary-foreground" : "bg-muted"
+                  "max-w-[90%] rounded-lg px-3 py-2 text-sm",
+                  m.role === "user" ? "ml-auto bg-primary whitespace-pre-wrap text-primary-foreground" : "bg-muted"
                 )}
               >
-                {m.display}
+                {m.role === "assistant" ? <ChatMarkdown>{m.display}</ChatMarkdown> : m.display}
                 {m.questions && m.questions.length > 0 && (
                   <ul className="mt-2 list-disc space-y-0.5 pl-4 text-xs">
                     {m.questions.map((q) => (
@@ -505,11 +522,13 @@ export function AiAssistant({ onCreated }: AiAssistantProps) {
             {thinking && (
               <div className="space-y-1 text-xs text-muted-foreground" aria-live="polite">
                 {preview?.reply ? (
-                  <p className="rounded-lg bg-muted px-3 py-2 text-sm whitespace-pre-wrap text-foreground">{preview.reply}<span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-foreground/60 align-middle" /></p>
+                  <div className="rounded-lg bg-muted px-3 py-2 text-sm text-foreground">
+                    <ChatMarkdown>{preview.reply}</ChatMarkdown>
+                  </div>
                 ) : null}
                 <div className="flex items-center gap-2">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  {preview?.records ? `Montando ${preview.records} registro(s)...` : preview?.reply ? "Escrevendo..." : "Pensando..."}
+                  {preview?.records ? `Montando ${preview.records} registro(s)...` : preview?.reply ? "Escrevendo..." : (preview?.status ?? "Pensando...")}
                 </div>
               </div>
             )}
@@ -549,10 +568,11 @@ export function AiAssistant({ onCreated }: AiAssistantProps) {
               rows={3}
               className="max-h-[40vh] resize-none overflow-y-auto"
               value={input}
-              placeholder="O que você quer cadastrar? (Ctrl+Enter para enviar)"
+              placeholder="Pergunte ou peça um cadastro (Enter envia, Shift+Enter quebra linha)"
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                // isComposing: Enter that only closes an accent/IME composition.
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault()
                   void send()
                 }

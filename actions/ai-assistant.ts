@@ -9,7 +9,9 @@ import { hasPermission } from "@/lib/permissions";
 import { findLinkedAnalystId, getDemandAnalystScope } from "@/lib/demand-scope";
 import { isMissingTableError, logMigrationPending } from "@/lib/prisma-errors";
 import { AI_ENTITIES, AI_ENTITY_KEYS, type AiCatalogItem, type AiCatalogKey, type AiCatalogs, type AiEntityKey } from "@/lib/ai/entities";
+import { MAX_MESSAGE_CHARS, MAX_MESSAGES } from "@/lib/ai/history";
 import { aiAssistantService } from "@/services/ai-assistant.service";
+import { ASSISTANT_READ_RESOURCES } from "@/services/ai-assistant-tools.service";
 import { projectService, projectScopeWhere } from "@/services/project.service";
 import { resolveStage } from "@/services/project-task.service";
 import { listAllClients } from "@/actions/admin/clients";
@@ -24,9 +26,9 @@ import { aiConversationService } from "@/services/ai-conversation.service";
 import { formatDateOnly } from "@/utils/format";
 
 const messagesSchema = z
-  .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().trim().min(1).max(20000) }))
+  .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().trim().min(1).max(MAX_MESSAGE_CHARS) }))
   .min(1)
-  .max(60);
+  .max(MAX_MESSAGES);
 
 const active = <T extends { status?: boolean | null }>(items: T[]) => items.filter((i) => i.status !== false);
 const toItems = (items: { id: string; name: string }[]): AiCatalogItem[] => items.map((i) => ({ id: i.id, name: i.name }));
@@ -35,6 +37,10 @@ const toItems = (items: { id: string; name: string }[]): AiCatalogItem[] => item
 function creatableEntities(ctx: RequestContext): AiEntityKey[] {
   return AI_ENTITY_KEYS.filter((key) => hasPermission(ctx.permissions, AI_ENTITIES[key].resource, "create"));
 }
+
+/** The assistant is for whoever can create something or look something up. */
+const canUse = (ctx: RequestContext) =>
+  creatableEntities(ctx).length > 0 || ASSISTANT_READ_RESOURCES.some((resource) => hasPermission(ctx.permissions, resource, "read"));
 
 /** Lookup lists the creatable entities reference — scoped like the regular forms (client access, analyst scope). */
 async function loadCatalogs(ctx: RequestContext, entities: AiEntityKey[], analystScope: string | undefined): Promise<AiCatalogs> {
@@ -69,8 +75,16 @@ async function loadCatalogs(ctx: RequestContext, entities: AiEntityKey[], analys
   if (clients) catalogs.clients = toItems(active(clients));
   // A non-privileged user only launches demands for their own analyst.
   if (analysts) catalogs.analysts = toItems(active(analysts).filter((a) => !analystScope || a.id === analystScope));
-  if (requesters) catalogs.requesters = active(requesters).map((r) => ({ id: r.id, name: r.name, parentId: r.clientIds }));
-  if (departments) catalogs.departments = toItems(departments);
+  // Neither has a client scope of its own: names tied only to clients outside the user's access stay out.
+  const visible = (clientIds: string[]) => !clientIds.length || clientIds.some((id) => ctx.allowedClientIds.includes(id));
+  if (requesters) {
+    catalogs.requesters = active(requesters)
+      .filter((r) => visible(r.clientIds))
+      .map((r) => ({ id: r.id, name: r.name, parentId: r.clientIds.filter((id) => ctx.allowedClientIds.includes(id)) }));
+  }
+  if (departments) {
+    catalogs.departments = departments.filter((d) => visible(d.clientIds)).map((d) => ({ id: d.id, name: d.name, parentId: d.requesterIds }));
+  }
   if (demandTypes) catalogs.demandTypes = toItems(demandTypes);
   if (tags) catalogs.tags = toItems(tags);
   if (picker && want("contracts")) {
@@ -102,7 +116,7 @@ async function ensureEnabled(organizationId: string) {
 export async function getAiAssistantBubbleEnabled() {
   try {
     const ctx = await getRequestContext();
-    if (!creatableEntities(ctx).length) return false;
+    if (!canUse(ctx)) return false;
     return await ensureEnabled(ctx.organizationId);
   } catch {
     return false;
@@ -122,17 +136,20 @@ export async function getAiAssistantData() {
  * the user confirms each proposal, which goes through the entity's regular create action.
  */
 /** `onDelta` is only passed by the streaming route (app/api/ai-assistant/propose); a client can't send a function. */
-export async function proposeRecordsWithAi(messages: unknown, onDelta?: (jsonFragment: string) => void) {
+export async function proposeRecordsWithAi(
+  messages: unknown,
+  onDelta?: (jsonFragment: string) => void,
+  onStatus?: (label: string) => void
+) {
   const ctx = await getRequestContext();
   const entities = creatableEntities(ctx);
-  if (!entities.length) return { success: false as const, error: "Você não tem permissão para criar cadastros" };
+  if (!canUse(ctx)) return { success: false as const, error: "Você não tem permissão para usar o assistente" };
   const parsed = messagesSchema.safeParse(messages);
   if (!parsed.success) return { success: false as const, error: "Mensagem inválida" };
 
   try {
-    const [analystScope, myAnalystId] = entities.includes("demand")
-      ? await Promise.all([getDemandAnalystScope(ctx), findLinkedAnalystId(ctx.userId)])
-      : [undefined, null];
+    // Resolved even without demands:create — the search tools read demands too.
+    const [analystScope, myAnalystId] = await Promise.all([getDemandAnalystScope(ctx), findLinkedAnalystId(ctx.userId)]);
     const catalogs = await loadCatalogs(ctx, entities, analystScope);
     const result = await aiAssistantService.propose({
       organizationId: ctx.organizationId,
@@ -141,7 +158,10 @@ export async function proposeRecordsWithAi(messages: unknown, onDelta?: (jsonFra
       catalogs,
       defaultAnalystId: analystScope ?? myAnalystId,
       analystScope,
+      permissions: ctx.permissions,
+      allowedClientIds: ctx.allowedClientIds,
       onDelta: typeof onDelta === "function" ? onDelta : undefined,
+      onStatus: typeof onStatus === "function" ? onStatus : undefined,
     });
     return { success: true as const, ...result };
   } catch (error) {
