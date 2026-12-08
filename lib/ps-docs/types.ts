@@ -382,6 +382,11 @@ export type CodeStyle = "claro" | "escuro";
 export interface StyleConfig {
   titleFont: string;
   bodyFont: string;
+  title1Color: string;
+  title2Color: string;
+  /** Título 3 e abaixo (passos, componentes, campos). */
+  title3Color: string;
+  textColor: string;
   /** Quando true, o preview da documentação acompanha o tema (claro/escuro) do app. */
   followAppTheme: boolean;
 }
@@ -389,6 +394,10 @@ export interface StyleConfig {
 export const DEFAULT_STYLE: StyleConfig = {
   titleFont: "Poppins",
   bodyFont: "Poppins",
+  title1Color: "#1fa7a6",
+  title2Color: "#666666",
+  title3Color: "#434343",
+  textColor: "#434343",
   followAppTheme: false,
 };
 

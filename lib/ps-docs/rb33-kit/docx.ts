@@ -82,7 +82,7 @@ export function rb33DocxKit(style: StyleConfig, codeStyle: CodeStyle = "claro") 
       italics: o.italics,
       allCaps: o.caps,
       font: o.mono ? "Consolas" : font,
-      color: o.color ?? RB33_DOCX.text,
+      color: o.color ?? hex(style.textColor),
       size: o.size ?? RB33_SIZE.body,
       shading: o.shade ? { type: ShadingType.CLEAR, fill: o.shade, color: "auto" } : undefined,
     })
@@ -98,7 +98,7 @@ export function rb33DocxKit(style: StyleConfig, codeStyle: CodeStyle = "claro") 
     new Paragraph({
       heading: HeadingLevel.TITLE,
       spacing: { after: 60 },
-      children: [new TextRun({ text, bold: true, font: style.titleFont, color: RB33_DOCX.text, size: RB33_SIZE.h1 })],
+      children: [new TextRun({ text, bold: true, font: style.titleFont, color: hex(style.title1Color), size: RB33_SIZE.h1 })],
     })
 
   const subtitle = (text: string) =>
@@ -109,7 +109,7 @@ export function rb33DocxKit(style: StyleConfig, codeStyle: CodeStyle = "claro") 
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
       spacing: { before: 480, after: 40 },
-      children: [new TextRun({ text, bold: true, font, color: RB33_DOCX.text, size: RB33_SIZE.h2 })],
+      children: [new TextRun({ text, bold: true, font, color: hex(style.title2Color), size: RB33_SIZE.h2 })],
     })
 
   /** Teal eyebrow with the left rule. */
@@ -126,7 +126,7 @@ export function rb33DocxKit(style: StyleConfig, codeStyle: CodeStyle = "claro") 
       heading: HEADING[depth],
       spacing: { before: depth === 3 ? 160 : 200, after: 60 },
       border: depth > 3 ? { top: { style: BorderStyle.SINGLE, size: 4, color: RB33_DOCX.border, space: 6 } } : undefined,
-      children: [run(text, { bold: true, size: depth === 3 ? RB33_SIZE.stepName : RB33_SIZE.itemTitle }), ...extra],
+      children: [run(text, { bold: true, size: depth === 3 ? RB33_SIZE.stepName : RB33_SIZE.itemTitle, color: hex(style.title3Color) }), ...extra],
     })
 
   /** Property group of a component/field. */
@@ -240,7 +240,7 @@ export type Rb33DocxKit = ReturnType<typeof rb33DocxKit>
 /** One section per item of `sections` — each starts on a new page. */
 export function packRb33Docx(style: StyleConfig, sections: (Paragraph | Table)[][]): Promise<Blob> {
   const document = new Document({
-    styles: { default: { document: { run: { font: style.bodyFont, color: RB33_DOCX.text } } } },
+    styles: { default: { document: { run: { font: style.bodyFont, color: hex(style.textColor) } } } },
     sections: sections.map((children) => ({ children })),
   })
   return Packer.toBlob(document)

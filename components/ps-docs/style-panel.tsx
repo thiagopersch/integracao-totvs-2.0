@@ -1,6 +1,7 @@
 "use client"
 
 import { Field, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -16,6 +17,13 @@ type FontKey = "titleFont" | "bodyFont"
 const FONTS: { key: FontKey; label: string }[] = [
   { key: "titleFont", label: "Fonte do título" },
   { key: "bodyFont", label: "Fonte do corpo de texto" },
+]
+
+const COLORS: { key: "title1Color" | "title2Color" | "title3Color" | "textColor"; label: string }[] = [
+  { key: "title1Color", label: "Título 1" },
+  { key: "title2Color", label: "Título 2" },
+  { key: "title3Color", label: "Título 3" },
+  { key: "textColor", label: "Texto normal" },
 ]
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -61,6 +69,17 @@ export function StylePanel({ style, onChange }: StylePanelProps) {
               ))}
             </div>
           </Section>
+
+          <Section title="Cores">
+            <div className="grid grid-cols-2 gap-3">
+              {COLORS.map(({ key, label }) => (
+                <Field key={key}>
+                  <FieldLabel htmlFor={key}>{label}</FieldLabel>
+                  <Input id={key} type="color" className="h-9 p-1" value={style[key]} onChange={(e) => update(key, e.target.value)} />
+                </Field>
+              ))}
+            </div>
+          </Section>
         </div>
 
         <Section title="Preview">
@@ -74,7 +93,7 @@ export function StylePanel({ style, onChange }: StylePanelProps) {
         </Section>
 
         <p className="text-xs text-muted-foreground">
-          Prévia, .html, .docx e cópia para o Google Docs seguem o padrão RB-33; só as fontes mudam. O Markdown não tem estilo.
+          Prévia, .html, .docx e cópia para o Google Docs seguem o padrão RB-33; fontes e cores são ajustáveis. O Markdown não tem estilo.
         </p>
       </CardContent>
     </Card>

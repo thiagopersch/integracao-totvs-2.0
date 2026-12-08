@@ -8,7 +8,7 @@ import { DEFAULT_DOC_OPTIONS, type DocOptions, type DocumentacaoPS, type StyleCo
  *  - "class": the standalone `.html` export (`rb33-kit/page.ts`). */
 
 function itemHtml(item: Rb33Item, c: Rb33Ctx): string {
-  const tag = item.tag ? `<span${c.a(/^Oculto/.test(item.tag) ? "tagHidden" : "tag")}>${esc(item.tag)}</span>` : "";
+  const tag = item.tag ? `<span${c.a(/^Oculto/.test(item.tag) ? "tagHidden" : "tag")}>${esc(item.tag)}</span> ` : "";
   // The class skin adds the " *" via CSS (`.field-required::after`); inline needs it in the text.
   const nome = item.obrigatorio
     ? c.skin === "class"

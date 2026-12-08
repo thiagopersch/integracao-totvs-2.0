@@ -19,20 +19,20 @@ export function rb33InlineStyles(style: StyleConfig) {
   const px = RB33_PX
   const font = `font-family:'${style.bodyFont}',sans-serif;`
   const mono = `font-family:${RB33_MONO};`
-  const text = `${font}color:${c.text};font-size:${pt(px.body)};line-height:1.65;`
+  const text = `${font}color:${style.textColor};font-size:${pt(px.body)};line-height:1.65;`
   const tag = `display:inline-block;font-size:${pt(px.tag)};font-weight:500;text-transform:uppercase;letter-spacing:.04em;padding:1px 6px;border-radius:999px;margin-right:6px;`
   const cell = `border:1px solid ${c.border};padding:6px 8px;vertical-align:top;`
   return {
-    h1: `font-family:'${style.titleFont}',sans-serif;color:${c.text};font-size:${pt(px.h1)};font-weight:700;margin:0 0 4pt;`,
+    h1: `font-family:'${style.titleFont}',sans-serif;color:${style.title1Color};font-size:${pt(px.h1)};font-weight:700;margin:0 0 4pt;`,
     subtitle: `${mono}color:${c.muted};font-size:${pt(px.subtitle)};margin:0 0 21pt;`,
-    h2: `${font}color:${c.text};font-size:${pt(px.h2)};font-weight:500;margin:26pt 0 3pt;`,
+    h2: `${font}color:${style.title2Color};font-size:${pt(px.h2)};font-weight:500;margin:26pt 0 3pt;`,
     internalId: `${mono}color:${c.muted};font-size:${pt(px.internalId)};border-bottom:1px solid ${c.border};padding-bottom:15pt;margin:0 0 16pt;`,
     label: `${font}color:${c.tealDeep};font-size:${pt(px.label)};font-weight:500;text-transform:uppercase;letter-spacing:.08em;border-left:3px solid ${c.tealBorder};padding-left:8px;margin:19pt 0 7pt;`,
     body: `${text}margin:0 0 3pt;white-space:pre-line;`,
     fonte: `${mono}color:${c.muted};font-size:${pt(px.fonte)};margin:0 0 8pt;`,
-    stepName: `${font}color:${c.text};font-size:${pt(px.stepName)};font-weight:500;margin:18pt 0 6pt;`,
+    stepName: `${font}color:${style.title3Color};font-size:${pt(px.stepName)};font-weight:500;margin:18pt 0 6pt;`,
     /** A component/field heading under a passo (Detalhado and portal). */
-    itemTitle: `${font}color:${c.text};font-size:${pt(px.itemTitle)};font-weight:500;border-top:1px solid ${c.border};padding-top:9pt;margin:14pt 0 5pt;`,
+    itemTitle: `${font}color:${style.title3Color};font-size:${pt(px.itemTitle)};font-weight:500;border-top:1px solid ${c.border};padding-top:9pt;margin:14pt 0 5pt;`,
     /** A property group of a component/field ("Identificação", "Básico"…). */
     subLabel: `${font}color:${c.muted};font-size:${pt(px.subLabel)};font-weight:500;text-transform:uppercase;letter-spacing:.05em;margin:8pt 0 3pt;`,
     ul: `margin:5px 0 8px 0;padding-left:24px;list-style-type:disc;`,
@@ -44,11 +44,11 @@ export function rb33InlineStyles(style: StyleConfig) {
     code: `display:block;${mono}font-size:${pt(px.code)};color:${c.text};white-space:pre-wrap;background:${c.surfaceAlt};border-radius:4px;padding:8px 10px;margin:4px 0 6px;`,
     fb: `${text}margin:0 0 7pt;white-space:pre-line;`,
     fbLabel: `font-weight:500;`,
-    btnTitle: `${font}color:${c.text};font-size:${pt(px.btnTitle)};font-weight:500;margin:11pt 0 5pt;`,
+    btnTitle: `${font}color:${style.textColor};font-size:${pt(px.btnTitle)};font-weight:500;margin:11pt 0 5pt;`,
     btnCond: `font-style:italic;color:${c.muted};font-size:${pt(px.btnCond)};font-weight:400;`,
     table: `border-collapse:collapse;width:100%;margin:3pt 0 8pt;${font}font-size:${pt(px.table)};`,
     th: `${cell}background:${c.surfaceAlt};color:${c.textSecondary};text-align:left;font-weight:500;font-size:${pt(px.th)};text-transform:uppercase;letter-spacing:.04em;`,
-    td: `${cell}color:${c.text};white-space:pre-line;`,
+    td: `${cell}color:${style.textColor};white-space:pre-line;`,
     tdMuted: `${cell}color:${c.muted};`,
     queryCode: `${mono}font-size:${pt(px.queryCode)};color:${c.tealDeep};`,
     muted: `color:${c.muted};font-style:italic;${font}font-size:${pt(px.body)};`,

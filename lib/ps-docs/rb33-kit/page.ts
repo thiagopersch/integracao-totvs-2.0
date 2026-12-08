@@ -36,7 +36,7 @@ export function rb33Page({ title, heading, subheading, docKey, toc, blocks, styl
   const fontLink = fontFamilies.length
     ? `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?${fontFamilies.map((f) => `family=${encodeURIComponent(f)}:wght@400;500;600;700`).join("&")}&display=swap">`
     : ""
-  const override = `:root{--rb-font-family:'${style.bodyFont}',"Segoe UI",system-ui,sans-serif;} .doc h1{font-family:'${style.titleFont}',sans-serif;} .etapa pre{white-space:pre-wrap;}`
+  const override = `:root{--rb-font-family:'${style.bodyFont}',"Segoe UI",system-ui,sans-serif;--color-text:${style.textColor};} .doc h1{color:${style.title1Color};} .etapa h2{color:${style.title2Color};} .etapa h3.step-name,.step-block > .step-name,.item-title{color:${style.title3Color};} .doc h1{font-family:'${style.titleFont}',sans-serif;} .etapa pre{white-space:pre-wrap;}`
 
   return `<!DOCTYPE html>
 <html lang="pt-BR">

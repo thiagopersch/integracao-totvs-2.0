@@ -43,7 +43,7 @@ describe("toDocsHtml", () => {
 
 describe("reference look", () => {
   it("inline and .docx use the sizes and colors of the standalone page", () => {
-    expect(c.a("h1")).toContain("color:#191c1c;font-size:21pt")
+    expect(c.a("h1")).toContain("color:#1fa7a6;font-size:21pt")
     expect(c.a("h2")).toContain("font-size:13.5pt;font-weight:500")
     expect(RB33_SIZE.h1).toBe(42)
     expect(RB33_DOCX.text).toBe("191c1c")
