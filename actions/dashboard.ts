@@ -9,6 +9,7 @@ import { lastAppDays, toInstantRange } from "@/lib/app-time";
 import { monthForPeriod } from "@/lib/contract-usage";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
+import { requirePermission } from "@/lib/rbac";
 import { dashboardClientUsageService } from "@/services/dashboard-client-usage.service";
 
 export async function getDashboardStats(period?: Period | null) {
@@ -66,7 +67,7 @@ export async function getDashboardUsageOptions(): Promise<DashboardUsageOptions>
  * in the user's scope, optionally for one analyst.
  */
 export async function getClientYearlyUsage(input: { clientId: string; year: number; analystId?: string | null }) {
-  const { organizationId, allowedClientIds, permissions } = await getRequestContext();
+  const { organizationId, allowedClientIds, permissions } = await requirePermission("dashboard", "view");
   const allClients = input.clientId === "all";
   if (!allClients && !allowedClientIds.includes(input.clientId)) throw new Error("Cliente não permitido");
   if (input.analystId && !hasPermission(permissions, "analysts", "read")) throw new Error("Sem permissão para ver analistas");
@@ -85,7 +86,7 @@ async function getCachedYearlyUsage(organizationId: string, clientIds: string[],
 
 /** Integrações tab filtered by one client (SOAP logs of its TBCs) for the selected period. */
 export async function getClientIntegrations(input: { clientId: string; period?: Period | null }) {
-  const { organizationId, allowedClientIds } = await getRequestContext();
+  const { organizationId, allowedClientIds } = await requirePermission("dashboard", "view");
   if (!allowedClientIds.includes(input.clientId)) throw new Error("Cliente não permitido");
   const range = periodToDateRange(input.period ?? null);
   return dashboardClientUsageService.integrations(organizationId, input.clientId, range ? toInstantRange(range) : lastAppDays(7), !!range);

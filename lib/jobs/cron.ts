@@ -39,6 +39,23 @@ export const CRON_TASKS = {
       return demandReportService.runDueSchedules();
     },
   },
+  "rubeus-routine": {
+    // Cheap tick: the hour of the daily search (08:00 by default) lives in the settings.
+    cron: "* * * * *",
+    async run() {
+      const { rubeusRoutineService } = await import("@/services/rubeus-routine.service");
+      return rubeusRoutineService.runDue();
+    },
+  },
+  "rubeus-purge": {
+    cron: "30 7 * * *",
+    async run() {
+      const { withLock } = await import("@/lib/locks");
+      const { rubeusRoutineService } = await import("@/services/rubeus-routine.service");
+      const outcome = await withLock("scheduler:rubeus-purge", 10 * 60_000, () => rubeusRoutineService.purge());
+      return outcome.skipped ? { skipped: "locked" } : outcome.value;
+    },
+  },
   "sheet-sync": {
     cron: "* * * * *",
     async run() {

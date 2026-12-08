@@ -1,9 +1,59 @@
-import type { Prisma } from "@/generated/prisma/client"
+import { Prisma } from "@/generated/prisma/client"
 import { prisma } from "@/lib/prisma"
+import { startOfAppDay } from "@/lib/app-time"
+import { isDownloadUrl } from "@/lib/rubeus-logs/format"
+import { downloadLogFileText } from "@/lib/rubeus-logs/server/download-payload"
+import { openPayload, sealPayload } from "@/lib/rubeus-logs/server/payload-box"
 import { canonicalRow, parseRubeusDate, type StoredLog, type StoredLogFilter, type StoredLogStatus } from "@/lib/rubeus-logs/stored"
 import type { RubeusLogDetail, RubeusLogRow } from "@/lib/rubeus-logs/types"
+import { rubeusErrorGroupService } from "@/services/rubeus-error-group.service"
 
 const CHUNK = 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** Days the sent/returned content is kept when the routine settings don't say otherwise. */
+export const DEFAULT_PAYLOAD_RETENTION_DAYS = 30
+
+export type PayloadOrigin = "MANUAL" | "ROUTINE"
+
+type PayloadField = { enc: string | null; source: "inline" | "file" | "unavailable" | null; size: number; truncated: boolean }
+
+/** The content of one `sent`/`result`: a file link is downloaded now, since it stops working in ~2h. */
+async function sealField(value: string | null | undefined, signal?: AbortSignal): Promise<PayloadField> {
+  if (!value) return { enc: null, source: null, size: 0, truncated: false }
+  const fromFile = isDownloadUrl(value)
+  const text = fromFile ? await downloadLogFileText(value.trim(), signal) : value
+  if (text === null) return { enc: null, source: "unavailable", size: 0, truncated: false }
+  const sealed = sealPayload(text)
+  return { enc: sealed.enc, source: fromFile ? "file" : "inline", size: sealed.size, truncated: sealed.truncated }
+}
+
+type PayloadRow = {
+  sentEnc: string | null
+  resultEnc: string | null
+  sentSource: string | null
+  resultSource: string | null
+  sentTruncated: boolean
+  resultTruncated: boolean
+  origin: string
+  purgedAt: Date | null
+}
+
+/** Stored metadata + decrypted content, in the shape the log dialog and the exports read. */
+function mergeDetail(metadata: RubeusLogDetail, payload: PayloadRow | null): RubeusLogDetail {
+  // Saved before payloads existed: still inside the JSON until the cleanup moves it.
+  if (!payload) return metadata
+  return {
+    ...metadata,
+    sent: payload.sentEnc ? openPayload(payload.sentEnc) : null,
+    result: payload.resultEnc ? openPayload(payload.resultEnc) : null,
+    sent_from_file: payload.sentSource === "file",
+    result_from_file: payload.resultSource === "file",
+    sent_truncated: payload.sentTruncated,
+    result_truncated: payload.resultTruncated,
+    purged: !!payload.purgedAt,
+  }
+}
 
 function columns(row: RubeusLogRow) {
   return {
@@ -41,8 +91,8 @@ function where(organizationId: string, clientId: string, f: StoredLogFilter): Pr
   if (f.maxDurationMs != null && f.maxDurationMs > 0) and.push({ duration: { lte: f.maxDurationMs } })
   if (f.portalIds?.length) and.push({ portalId: { in: f.portalIds } })
   if (f.selectiveProcessIds?.length) and.push({ selectiveProcessId: { in: f.selectiveProcessIds } })
-  if (f.from) and.push({ createdAtRubeus: { gte: new Date(`${f.from}T00:00:00`) } })
-  if (f.to) and.push({ createdAtRubeus: { lte: new Date(`${f.to}T23:59:59.999`) } })
+  if (f.from) and.push({ createdAtRubeus: { gte: startOfAppDay(new Date(`${f.from}T00:00:00.000Z`)) } })
+  if (f.to) and.push({ createdAtRubeus: { lt: startOfAppDay(new Date(Date.parse(`${f.to}T00:00:00.000Z`) + DAY_MS)) } })
   return { organizationId, clientId, AND: and }
 }
 
@@ -73,6 +123,7 @@ export const rubeusLogStoreService = {
         status[r.id] = !stored ? "new" : canonicalRow(stored) === canonicalRow(r) ? "same" : "changed"
       }
     }
+    await rubeusErrorGroupService.assignPending(organizationId, clientId)
     return status
   },
 
@@ -88,26 +139,91 @@ export const rubeusLogStoreService = {
         })
       )
     )
+    await rubeusErrorGroupService.assignPending(organizationId, clientId)
     return rows.length
   },
 
-  async saveDetail(organizationId: string, clientId: string, detail: RubeusLogDetail) {
-    await prisma.rubeusLog.updateMany({
+  /**
+   * Saves the `log-show` of a stored log: metadata in clear, sent/returned content encrypted in
+   * `RubeusLogPayload` for `retentionDays`. Returns false when the client doesn't have the log.
+   */
+  async saveDetail(
+    organizationId: string,
+    clientId: string,
+    detail: RubeusLogDetail,
+    { origin = "MANUAL", retentionDays = DEFAULT_PAYLOAD_RETENTION_DAYS, signal }: { origin?: PayloadOrigin; retentionDays?: number; signal?: AbortSignal } = {}
+  ): Promise<boolean> {
+    const log = await prisma.rubeusLog.findFirst({
       where: { organizationId, clientId, rubeusLogId: detail.id },
-      data: { detail: detail as unknown as Prisma.InputJsonValue },
+      select: { id: true, payload: { select: { origin: true } } },
     })
+    if (!log) return false
+    const { sent, result, sent_from_file, result_from_file, sent_truncated, result_truncated, purged, ...metadata } = detail
+    // A detail that came back from storage already carries the content, not the link: nothing to rewrite.
+    if (sent_from_file !== undefined || result_from_file !== undefined || purged) return false
+    const [sentField, resultField] = await Promise.all([sealField(sent, signal), sealField(result, signal)])
+    const data = {
+      sentEnc: sentField.enc,
+      sentSource: sentField.source,
+      sentSize: sentField.size,
+      sentTruncated: sentField.truncated,
+      resultEnc: resultField.enc,
+      resultSource: resultField.source,
+      resultSize: resultField.size,
+      resultTruncated: resultField.truncated,
+      // What a person already saved stays theirs when the routine refreshes it.
+      origin: log.payload?.origin === "MANUAL" ? "MANUAL" : origin,
+      fetchedAt: new Date(),
+      expiresAt: new Date(Date.now() + retentionDays * DAY_MS),
+      purgedAt: null,
+    }
+    await prisma.$transaction([
+      prisma.rubeusLog.update({
+        where: { id: log.id },
+        data: { detail: { ...metadata, sent: null, result: null } as unknown as Prisma.InputJsonValue },
+      }),
+      prisma.rubeusLogPayload.upsert({ where: { logId: log.id }, create: { logId: log.id, ...data }, update: data }),
+    ])
+    return true
+  },
+
+  /** Removes the content past its retention; the log, its metadata and the counts stay. */
+  async purgeExpired(now = new Date()) {
+    const result = await prisma.rubeusLogPayload.updateMany({
+      where: { purgedAt: null, expiresAt: { lt: now } },
+      data: { sentEnc: null, resultEnc: null, purgedAt: now },
+    })
+    return result.count
+  },
+
+  /** Encrypts the content of details saved before `RubeusLogPayload` existed (idempotent, in batches). */
+  async migrateLegacyDetails(batch = 200) {
+    const rows = await prisma.rubeusLog.findMany({
+      where: { detail: { not: Prisma.AnyNull }, payload: null },
+      select: { organizationId: true, clientId: true, detail: true },
+      take: batch,
+    })
+    for (const row of rows) {
+      await this.saveDetail(row.organizationId, row.clientId, row.detail as unknown as RubeusLogDetail)
+    }
+    return rows.length
   },
 
   async list(organizationId: string, clientId: string, filter: StoredLogFilter, take = 5000): Promise<StoredLog[]> {
-    const rows = await prisma.rubeusLog.findMany({
-      where: where(organizationId, clientId, filter),
-      select: { row: true, detail: true, syncedAt: true },
-      orderBy: [{ createdAtRubeus: "desc" }, { rubeusLogId: "desc" }],
-      take,
-    })
+    const filtered = where(organizationId, clientId, filter)
+    const [rows, detailed] = await Promise.all([
+      prisma.rubeusLog.findMany({
+        where: filtered,
+        select: { row: true, rubeusLogId: true, syncedAt: true },
+        orderBy: [{ createdAtRubeus: "desc" }, { rubeusLogId: "desc" }],
+        take,
+      }),
+      prisma.rubeusLog.findMany({ where: { AND: [filtered, { detail: { not: Prisma.AnyNull } }] }, select: { rubeusLogId: true } }),
+    ])
+    const withDetail = new Set(detailed.map((r) => r.rubeusLogId))
     return rows.map((r) => ({
       row: r.row as unknown as RubeusLogRow,
-      detail: (r.detail as unknown as RubeusLogDetail | null) ?? null,
+      hasDetail: withDetail.has(r.rubeusLogId),
       syncedAt: r.syncedAt.toISOString(),
     }))
   },
@@ -123,13 +239,29 @@ export const rubeusLogStoreService = {
     return rows.map((r) => r.row as unknown as RubeusLogRow);
   },
 
-  /** One saved `log-show` payload, or `null` when the log is not this client's or has none saved. */
+  /** One saved `log-show`, decrypted, or `null` when the log is not this client's or has none saved. */
   async getDetail(organizationId: string, clientId: string, rubeusLogId: number) {
-    const found = await prisma.rubeusLog.findFirst({
-      where: { organizationId, clientId, rubeusLogId },
-      select: { detail: true },
-    });
-    return (found?.detail as unknown as RubeusLogDetail | null) ?? null;
+    const [detail] = await this.getDetails(organizationId, clientId, [rubeusLogId])
+    return detail ?? null
+  },
+
+  /** Like `getDetail` for several logs. `share` hides what only the routine fetched. */
+  async getDetails(organizationId: string, clientId: string, rubeusLogIds: number[], { share = false } = {}) {
+    const rows = await prisma.rubeusLog.findMany({
+      where: { organizationId, clientId, rubeusLogId: { in: rubeusLogIds }, detail: { not: Prisma.AnyNull } },
+      select: { detail: true, payload: true },
+    })
+    return rows.map((row) => {
+      const detail = mergeDetail(row.detail as unknown as RubeusLogDetail, row.payload)
+      if (!share) return detail
+      const routine = row.payload?.origin === "ROUTINE"
+      return {
+        ...detail,
+        // Files stay inside the app, as before payloads were stored.
+        sent: routine || detail.sent_from_file ? null : detail.sent,
+        result: routine || detail.result_from_file ? null : detail.result,
+      }
+    })
   },
 
   count(organizationId: string, clientId: string, filter: StoredLogFilter) {

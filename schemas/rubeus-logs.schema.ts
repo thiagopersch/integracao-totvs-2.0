@@ -36,19 +36,19 @@ export const logShowSchema = z.object({
   id: z.coerce.number().int().positive(),
 })
 
+/** The only files the server ever fetches for a log: Rubeus' own log bucket on Google Cloud Storage. */
+export function isRubeusFileUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value)
+    return parsed.protocol === "https:" && parsed.hostname === "storage.googleapis.com" && parsed.pathname.startsWith("/rb-arquivos/")
+  } catch {
+    return false
+  }
+}
+
 /** Body of `POST /api/rubeus-logs/file`: only Rubeus' own log bucket on Google Cloud Storage is proxied. */
 export const logFileSchema = z.object({
-  url: z
-    .string()
-    .url()
-    .refine((u) => {
-      try {
-        const parsed = new URL(u)
-        return parsed.protocol === "https:" && parsed.hostname === "storage.googleapis.com" && parsed.pathname.startsWith("/rb-arquivos/")
-      } catch {
-        return false
-      }
-    }, "Link de arquivo não permitido"),
+  url: z.string().url().refine(isRubeusFileUrl, "Link de arquivo não permitido"),
   fileName: z
     .string()
     .trim()

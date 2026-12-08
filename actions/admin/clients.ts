@@ -116,6 +116,7 @@ export async function deleteClient(id: string) {
       oldData: old ? { name: old.name, linkCrm: old.linkCrm } : undefined,
     });
     updateTag("clients");
+    updateTag(`client-${id}`);
     return { success: true };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -128,6 +129,7 @@ export async function restoreClient(id: string) {
     await clientService.restore(id, organizationId, allowedClientIds);
     await auditService.log({ action: "RESTORE", entity: "Client", entityId: id });
     updateTag("clients");
+    updateTag(`client-${id}`);
     return { success: true };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -140,6 +142,7 @@ export async function setClientStatus(id: string, status: boolean) {
     await clientService.setStatus(id, status, organizationId, allowedClientIds);
     await auditService.log({ action: status ? "ACTIVATE" : "DEACTIVATE", entity: "Client", entityId: id });
     updateTag("clients");
+    updateTag(`client-${id}`);
     return { success: true };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -164,6 +167,7 @@ export async function bulkDeleteClients(ids: string[]) {
       await auditService.logBulkDeleteBlocked("Client", result.blocked, organizationId, userId);
     }
     updateTag("clients");
+    for (const clientId of result.deletedIds) updateTag(`client-${clientId}`);
     return {
       success: true,
       deletedCount: result.deletedCount,
@@ -185,6 +189,7 @@ export async function bulkRestoreClients(ids: string[]) {
       newData: { count },
     });
     updateTag("clients");
+    for (const clientId of ids) updateTag(`client-${clientId}`);
     return { success: true, count };
   } catch (error) {
     return { success: false, error: (error as Error).message };

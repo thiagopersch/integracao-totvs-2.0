@@ -1,0 +1,67 @@
+"use server"
+
+// The "Erros" tab of the client dashboard. Needs the dashboard grant plus the log analysis one.
+
+import { z } from "zod"
+import { lastAppDays, toInstantRange } from "@/lib/app-time"
+import { requireClientDashboard } from "@/lib/client-dashboard-guard"
+import { periodToDateRange, type Period } from "@/lib/period"
+import { prisma } from "@/lib/prisma"
+import { auditService } from "@/services/audit.service"
+import { rubeusErrorGroupService } from "@/services/rubeus-error-group.service"
+
+const DEFAULT_WINDOW_DAYS = 30
+const GRANT: [string, string] = ["ps_log_analysis", "execute"]
+
+const periodSchema = z
+  .object({ year: z.number().int().min(2000).max(2999), month: z.number().int().min(1).max(12).optional() })
+  .nullable()
+
+const statusSchema = z
+  .object({
+    groupIds: z.array(z.string().uuid()).min(1, "Nenhum erro selecionado").max(500),
+    status: z.enum(["NEW", "ANALYSING", "RESOLVED", "IGNORED"]).optional(),
+    note: z.string().trim().max(2000, "Anotação: máximo de 2000 caracteres").optional(),
+  })
+  .refine((d) => d.status || d.note, "Escolha uma situação ou escreva uma anotação")
+
+export async function getClientErrors(clientId: string, periodInput: Period | null) {
+  const ctx = await requireClientDashboard(clientId, GRANT)
+  const period = periodSchema.catch(null).parse(periodInput)
+  const calendar = periodToDateRange(period)
+  const range = calendar ? toInstantRange(calendar) : lastAppDays(DEFAULT_WINDOW_DAYS)
+  const data = await rubeusErrorGroupService.dashboard(ctx.organizationId, clientId, range)
+  return { ...data, windowLabel: period ? null : `Últimos ${DEFAULT_WINDOW_DAYS} dias` }
+}
+
+export type ClientErrors = Awaited<ReturnType<typeof getClientErrors>>
+
+export async function getClientErrorGroup(clientId: string, groupId: string) {
+  const ctx = await requireClientDashboard(clientId, GRANT)
+  return rubeusErrorGroupService.detail(ctx.organizationId, clientId, z.string().uuid().parse(groupId))
+}
+
+export type ClientErrorGroup = NonNullable<Awaited<ReturnType<typeof getClientErrorGroup>>>
+
+export async function setClientErrorStatus(clientId: string, input: unknown) {
+  const ctx = await requireClientDashboard(clientId, GRANT)
+  const parsed = statusSchema.safeParse(input)
+  if (!parsed.success) return { success: false as const, error: parsed.error.issues[0]?.message ?? "Dados inválidos" }
+  const user = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { name: true } })
+  const { groupIds, status, note } = parsed.data
+  const changed = await rubeusErrorGroupService.setStatus(ctx.organizationId, clientId, groupIds, {
+    status,
+    note,
+    userName: user?.name ?? ctx.email,
+  })
+  if (changed) {
+    await auditService.log({
+      action: "UPDATE",
+      entity: "RubeusErrorGroup",
+      entityId: groupIds[0],
+      newData: { clientId, groups: changed, status, note },
+      notify: false,
+    })
+  }
+  return { success: true as const, changed }
+}

@@ -11,6 +11,6 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const id = Number(logId)
   if (!Number.isSafeInteger(id) || id <= 0) return shareJson({ error: "Not found" }, 404)
 
-  const detail = await rubeusLogStoreService.getDetail(auth.ctx.organizationId, auth.ctx.clientId, id)
+  const detail = await (await rubeusLogStoreService.getDetails(auth.ctx.organizationId, auth.ctx.clientId, [id], { share: true }))[0] ?? null
   return shareJson({ detail })
 }

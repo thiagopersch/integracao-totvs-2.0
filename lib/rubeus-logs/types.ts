@@ -36,6 +36,14 @@ export interface RubeusLogDetail {
   description: string | null
   person_name: string | null
   log_status_id: number | null
+  /** Set only on stored details: the content came from the log's file (the signed link is never kept). */
+  sent_from_file?: boolean
+  result_from_file?: boolean
+  /** The stored content was cut at the size limit. */
+  sent_truncated?: boolean
+  result_truncated?: boolean
+  /** The stored content was removed after the retention period. */
+  purged?: boolean
 }
 
 export interface RubeusLogCategory {

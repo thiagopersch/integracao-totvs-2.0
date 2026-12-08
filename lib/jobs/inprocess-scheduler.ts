@@ -8,6 +8,8 @@ const INTERVAL_MS: Record<CronTask, number> = {
   "project-risks": 24 * 60 * 60_000,
   "demand-report": 60_000,
   "sheet-sync": 60_000,
+  "rubeus-routine": 60_000,
+  "rubeus-purge": 24 * 60 * 60_000,
 };
 
 const globalForScheduler = globalThis as unknown as { inprocessSchedulerStarted?: boolean };

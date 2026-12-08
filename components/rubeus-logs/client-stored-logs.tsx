@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { ArrowLeft, Eraser, Loader2 } from "lucide-react"
-import { countStoredLogs, deleteStoredLogs, listStoredLogs } from "@/actions/rubeus-log-store"
+import { countStoredLogs, deleteStoredLogs, getStoredLogDetails, listStoredLogs } from "@/actions/rubeus-log-store"
 import { buildLogColumns } from "@/components/rubeus-logs/log-columns"
 import { LogDetailDialog } from "@/components/rubeus-logs/log-detail-dialog"
 import { EMPTY, FilterFields, matches, toStoreFilter, type Filters } from "@/components/rubeus-logs/log-filters"
@@ -81,9 +81,15 @@ export function ClientStoredLogs({ client, canClear }: { client: { id: string; n
   }, [clearOpen, clearFilters, client.id])
 
   const rows = useMemo(() => (logs ?? []).map((l) => l.row).filter((r) => matches(filters, r)), [logs, filters])
-  const details = useMemo(() => new Map((logs ?? []).flatMap((l) => (l.detail ? [[l.row.id, l.detail] as const] : []))), [logs])
   const columns = useMemo(() => buildLogColumns(""), [])
   const categoryItems = useMemo(() => categories.map((c) => ({ value: c.id, label: `${c.title} (${c.count})` })), [categories])
+
+  // The saved content is encrypted: loaded only for the log being opened.
+  async function loadDetail(row: RubeusLogRow) {
+    const res = await getStoredLogDetails({ clientId: client.id, ids: [row.id] })
+    if (!res.success) throw new Error(res.error)
+    return res.details[0] ?? null
+  }
 
   async function confirmClear() {
     setClearing(true)
@@ -131,7 +137,7 @@ export function ClientStoredLogs({ client, canClear }: { client: { id: string; n
         emptyMessage="Nenhum log salvo para este cliente."
       />
 
-      <LogDetailDialog row={selected} credentials={null} storedDetail={selected ? (details.get(selected.id) ?? null) : null} onOpenChange={(open) => !open && setSelected(null)} />
+      <LogDetailDialog row={selected} credentials={null} loadDetail={loadDetail} onOpenChange={(open) => !open && setSelected(null)} />
 
       <Dialog open={clearOpen} onOpenChange={(o) => !clearing && setClearOpen(o)}>
         <DialogContent size="lg">

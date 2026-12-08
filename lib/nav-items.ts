@@ -165,6 +165,7 @@ export const navGroups: NavGroup[] = [
       { href: "/rubeus/compare", label: "Comparar processos", icon: "GitCompare", resource: "ps_compare", action: "execute" },
       { href: "/rubeus/field-search", label: "Buscar elementos", icon: "SearchCode", resource: "ps_field_search", action: "execute" },
       { href: "/rubeus/log-analysis", label: "Análise de logs", icon: "ScrollText", resource: "ps_log_analysis", action: "execute" },
+      { href: "/rubeus/routine", label: "Rotina de erros", icon: "CalendarClock", resource: "rubeus_routine", action: "read" },
       { href: "/rubeus/form-tests", label: "Testes automatizados", icon: "FlaskConical", resource: "ps_ficha_test", action: "execute" },
       { href: "/rubeus/accounts", label: "Contas Rubeus", icon: "KeyRound", resource: "rubeus_credentials", action: "read" },
     ],

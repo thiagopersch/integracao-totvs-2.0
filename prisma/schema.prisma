@@ -197,10 +197,15 @@ model Organization {
 
   integrationSettings IntegrationSettings[]
 
-  backgroundJobs BackgroundJob[]
+  backgroundJobs            BackgroundJob[]
   googleCalendarSettings    GoogleCalendarSettings?
   googleCalendarConnections GoogleCalendarConnection[]
   calendarEventLinks        CalendarEventLink[]
+  rubeusRoutineSettings     RubeusRoutineSettings?
+  rubeusSyncRuns            RubeusSyncRun[]
+  rubeusErrorGroups         RubeusErrorGroup[]
+  clientErrorAlerts         ClientErrorAlert[]
+  clientNotes               ClientNote[]
 
   @@map("organizations")
 }
@@ -255,32 +260,32 @@ model User {
   updatedAt         DateTime      @updatedAt @map("updated_at")
   deletedAt         DateTime?     @map("deleted_at")
 
-  organization         Organization          @relation(fields: [organizationId], references: [id])
-  auditLogs            AuditLog[]
-  soapLogs             SoapLog[]
-  soapTemplates        SoapTemplate[]
-  soapFavorites        SoapFavorite[]
-  emailLogs            EmailLog[]
-  apiLogs              ApiLog[]
-  userRoles            UserRole[]
-  analyst              Analyst?
-  comments             Comment[]
-  uploadedAttachments  Attachment[]
-  notifications        Notification[]
-  notificationSettings NotificationSetting[]
-  backupRuns           BackupRun[]
-  filtersLastBackedUp  Filter[]
-  backupsRestored      Backup[]
-  allowedClients       UserClient[]
-  fichaAutomationRuns  FichaAutomationRun[]
-  rubeusGenerations    RubeusGeneration[]
-  managedProjects      Project[]             @relation("ProjectManager")
-  projectMemberships   ProjectMember[]
-  assignedProjectTasks ProjectTask[]         @relation("ProjectTaskAssignee")
-  projectTimeEntries   ProjectTimeEntry[]
-  projectTaskComments  ProjectTaskComment[]
-  ownedProjectRisks    ProjectRisk[]         @relation("ProjectRiskOwner")
-  backgroundJobs       BackgroundJob[]
+  organization             Organization              @relation(fields: [organizationId], references: [id])
+  auditLogs                AuditLog[]
+  soapLogs                 SoapLog[]
+  soapTemplates            SoapTemplate[]
+  soapFavorites            SoapFavorite[]
+  emailLogs                EmailLog[]
+  apiLogs                  ApiLog[]
+  userRoles                UserRole[]
+  analyst                  Analyst?
+  comments                 Comment[]
+  uploadedAttachments      Attachment[]
+  notifications            Notification[]
+  notificationSettings     NotificationSetting[]
+  backupRuns               BackupRun[]
+  filtersLastBackedUp      Filter[]
+  backupsRestored          Backup[]
+  allowedClients           UserClient[]
+  fichaAutomationRuns      FichaAutomationRun[]
+  rubeusGenerations        RubeusGeneration[]
+  managedProjects          Project[]                 @relation("ProjectManager")
+  projectMemberships       ProjectMember[]
+  assignedProjectTasks     ProjectTask[]             @relation("ProjectTaskAssignee")
+  projectTimeEntries       ProjectTimeEntry[]
+  projectTaskComments      ProjectTaskComment[]
+  ownedProjectRisks        ProjectRisk[]             @relation("ProjectRiskOwner")
+  backgroundJobs           BackgroundJob[]
   googleCalendarConnection GoogleCalendarConnection?
   calendarEventLinks       CalendarEventLink[]
 
@@ -336,43 +341,49 @@ model Process {
 }
 
 model Client {
-  id             String    @id @default(uuid())
-  organizationId String    @map("organization_id")
-  image          String?
-  favicon        String?
-  background     String?
-  name           String
-  legalName      String?   @map("legal_name")
-  document       String?
-  linkCrm        String?   @map("link_crm")
-  site           String?
-  email          String?
-  phone          String?
-  responsible    String?
-  color          String    @default("#22c55e")
-  notes          String?   @db.Text
-  favorite       Boolean   @default(false)
-  status         Boolean   @default(true)
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
-  deletedAt      DateTime? @map("deleted_at")
+  id                   String    @id @default(uuid())
+  organizationId       String    @map("organization_id")
+  image                String?
+  favicon              String?
+  background           String?
+  name                 String
+  legalName            String?   @map("legal_name")
+  document             String?
+  linkCrm              String?   @map("link_crm")
+  site                 String?
+  email                String?
+  phone                String?
+  responsible          String?
+  color                String    @default("#22c55e")
+  notes                String?   @db.Text
+  favorite             Boolean   @default(false)
+  status               Boolean   @default(true)
+  /// Takes part in the daily Rubeus error search.
+  rubeusRoutineEnabled Boolean   @default(true) @map("rubeus_routine_enabled")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+  deletedAt            DateTime? @map("deleted_at")
 
-  organization      Organization         @relation(fields: [organizationId], references: [id])
-  tbcs              Tbc[]
-  filters           Filter[]
-  contracts         ClientContract[]
-  demands           Demand[]
-  userClients       UserClient[]
-  mapeadorProjetos  MapeadorProjeto[]
-  usageAlerts       ContractUsageAlert[]
-  projects          Project[]
-  requesterClients  RequesterClient[]
-  departmentClients DepartmentClient[]
-  rubeusGenerations RubeusGeneration[]
-  rubeusLogs        RubeusLog[]
-  expenses          Expense[]
-  shareLinks        ClientShareLink[]
+  organization       Organization         @relation(fields: [organizationId], references: [id])
+  tbcs               Tbc[]
+  filters            Filter[]
+  contracts          ClientContract[]
+  demands            Demand[]
+  userClients        UserClient[]
+  mapeadorProjetos   MapeadorProjeto[]
+  usageAlerts        ContractUsageAlert[]
+  projects           Project[]
+  requesterClients   RequesterClient[]
+  departmentClients  DepartmentClient[]
+  rubeusGenerations  RubeusGeneration[]
+  rubeusLogs         RubeusLog[]
+  expenses           Expense[]
+  shareLinks         ClientShareLink[]
   calendarEventLinks CalendarEventLink[]
+  rubeusSyncItems    RubeusSyncItem[]
+  rubeusErrorGroups  RubeusErrorGroup[]
+  errorAlerts        ClientErrorAlert[]
+  timelineNotes      ClientNote[]
 
   @@unique([organizationId, linkCrm])
   @@map("clients")
@@ -2256,17 +2267,48 @@ model RubeusLog {
   row                Json
   /// `log-show` payload (`RubeusLogDetail`), saved when the detail was opened/exported.
   detail             Json?
+  /// Error logs only: the group of "same error" this occurrence belongs to.
+  errorGroupId       String?   @map("error_group_id")
   syncedAt           DateTime  @default(now()) @map("synced_at")
   createdAt          DateTime  @default(now()) @map("created_at")
 
-  organization Organization @relation(fields: [organizationId], references: [id])
-  client       Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  organization Organization      @relation(fields: [organizationId], references: [id])
+  client       Client            @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  payload      RubeusLogPayload?
+  errorGroup   RubeusErrorGroup? @relation(fields: [errorGroupId], references: [id], onDelete: SetNull)
 
   @@unique([clientId, rubeusLogId])
   @@index([clientId, createdAtRubeus])
   @@index([organizationId, clientId, createdAtRubeus])
   @@index([organizationId])
+  @@index([errorGroupId])
   @@map("rubeus_logs")
+}
+
+/// Sent/returned content of a Rubeus log, compressed and encrypted (it holds personal data) and
+/// removed after the retention period. `RubeusLog.detail` keeps only the metadata.
+model RubeusLogPayload {
+  id              String    @id @default(uuid())
+  logId           String    @unique @map("log_id")
+  sentEnc         String?   @map("sent_enc") @db.Text
+  resultEnc       String?   @map("result_enc") @db.Text
+  /// inline | file | unavailable (the file link had expired)
+  sentSource      String?   @map("sent_source")
+  resultSource    String?   @map("result_source")
+  sentSize        Int       @default(0) @map("sent_size")
+  resultSize      Int       @default(0) @map("result_size")
+  sentTruncated   Boolean   @default(false) @map("sent_truncated")
+  resultTruncated Boolean   @default(false) @map("result_truncated")
+  /// MANUAL (a person opened the log) | ROUTINE. Routine content is never shown on share links.
+  origin          String    @default("MANUAL")
+  fetchedAt       DateTime  @default(now()) @map("fetched_at")
+  expiresAt       DateTime  @map("expires_at")
+  purgedAt        DateTime? @map("purged_at")
+
+  log RubeusLog @relation(fields: [logId], references: [id], onDelete: Cascade)
+
+  @@index([purgedAt, expiresAt])
+  @@map("rubeus_log_payloads")
 }
 
 /// Public, login-less link that exposes read-only slices of ONE client (logs, demands, checklist,
@@ -2349,7 +2391,8 @@ model RubeusCredential {
   updatedAt      DateTime  @updatedAt @map("updated_at")
   deletedAt      DateTime? @map("deleted_at")
 
-  organization Organization @relation(fields: [organizationId], references: [id])
+  organization    Organization            @relation(fields: [organizationId], references: [id])
+  routineSettings RubeusRoutineSettings[]
 
   @@index([organizationId, deletedAt])
   @@map("rubeus_credentials")
@@ -2418,4 +2461,179 @@ model CalendarEventLink {
   @@unique([organizationId, icalUid])
   @@index([clientId, createdAt])
   @@map("calendar_event_links")
+}
+
+/// Daily search of the Rubeus error logs: one configuration per organization.
+model RubeusRoutineSettings {
+  organizationId      String    @id @map("organization_id")
+  credentialId        String?   @map("credential_id")
+  enabled             Boolean   @default(false)
+  /// "HH:mm" in the app's time zone.
+  runTime             String    @default("08:00") @map("run_time")
+  nextRunAt           DateTime? @map("next_run_at")
+  /// How far back the first search of a client goes.
+  backfillDays        Int       @default(7) @map("backfill_days")
+  maxDetailsPerClient Int       @default(30) @map("max_details_per_client")
+  retentionDays       Int       @default(30) @map("retention_days")
+  spikeMinErrors      Int       @default(10) @map("spike_min_errors")
+  spikeFactor         Float     @default(2) @map("spike_factor")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  organization Organization      @relation(fields: [organizationId], references: [id])
+  credential   RubeusCredential? @relation(fields: [credentialId], references: [id], onDelete: SetNull)
+
+  @@index([enabled, nextRunAt])
+  @@map("rubeus_routine_settings")
+}
+
+enum RubeusSyncRunStatus {
+  RUNNING
+  DONE
+  PARTIAL
+  FAILED
+}
+
+enum RubeusSyncItemStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+  SKIPPED
+}
+
+model RubeusSyncRun {
+  id             String              @id @default(uuid())
+  organizationId String              @map("organization_id")
+  /// SCHEDULE | MANUAL
+  trigger        String
+  status         RubeusSyncRunStatus @default(RUNNING)
+  createdById    String?             @map("created_by_id")
+  maxDetails     Int                 @map("max_details")
+  /// Encrypted Rubeus account cookies, only while the run is going.
+  sessionEnc     String?             @map("session_enc") @db.Text
+  error          String?
+  errorKind      String?             @map("error_kind")
+  startedAt      DateTime            @default(now()) @map("started_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
+  finishedAt     DateTime?           @map("finished_at")
+
+  organization Organization     @relation(fields: [organizationId], references: [id])
+  items        RubeusSyncItem[]
+
+  @@index([organizationId, startedAt])
+  @@index([status])
+  @@map("rubeus_sync_runs")
+}
+
+model RubeusSyncItem {
+  id             String               @id @default(uuid())
+  runId          String               @map("run_id")
+  clientId       String               @map("client_id")
+  status         RubeusSyncItemStatus @default(PENDING)
+  attempts       Int                  @default(0)
+  windowFrom     DateTime?            @map("window_from")
+  windowTo       DateTime?            @map("window_to")
+  found          Int                  @default(0)
+  newLogs        Int                  @default(0) @map("new_logs")
+  detailsFetched Int                  @default(0) @map("details_fetched")
+  detailsPending Int                  @default(0) @map("details_pending")
+  requestCount   Int                  @default(0) @map("request_count")
+  error          String?
+  errorKind      String?              @map("error_kind")
+  startedAt      DateTime?            @map("started_at")
+  finishedAt     DateTime?            @map("finished_at")
+
+  run    RubeusSyncRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  client Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, clientId])
+  @@index([clientId, status, finishedAt])
+  @@map("rubeus_sync_items")
+}
+
+enum RubeusErrorStatus {
+  NEW
+  ANALYSING
+  RESOLVED
+  IGNORED
+}
+
+/// The occurrences of one error of one client, with its triage.
+model RubeusErrorGroup {
+  id              String            @id @default(uuid())
+  organizationId  String            @map("organization_id")
+  clientId        String            @map("client_id")
+  /// Category + description without what changes between occurrences (lib/rubeus-logs/fingerprint.ts).
+  fingerprint     String
+  title           String
+  categoriesTitle String?           @map("categories_title")
+  status          RubeusErrorStatus @default(NEW)
+  firstSeenAt     DateTime          @map("first_seen_at")
+  lastSeenAt      DateTime          @map("last_seen_at")
+  resolvedAt      DateTime?         @map("resolved_at")
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  organization Organization            @relation(fields: [organizationId], references: [id])
+  client       Client                  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  logs         RubeusLog[]
+  events       RubeusErrorGroupEvent[]
+
+  @@unique([clientId, fingerprint])
+  @@index([organizationId, clientId, status])
+  @@map("rubeus_error_groups")
+}
+
+/// Status changes and notes of a group. `userName` null = the app itself (the error came back).
+model RubeusErrorGroupEvent {
+  id         String             @id @default(uuid())
+  groupId    String             @map("group_id")
+  userName   String?            @map("user_name")
+  fromStatus RubeusErrorStatus? @map("from_status")
+  toStatus   RubeusErrorStatus  @map("to_status")
+  note       String?            @db.Text
+  createdAt  DateTime           @default(now()) @map("created_at")
+
+  group RubeusErrorGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, createdAt])
+  @@map("rubeus_error_group_events")
+}
+
+/// A day with far more Rubeus errors than usual: one alert per client and day.
+model ClientErrorAlert {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  clientId       String   @map("client_id")
+  /// yyyy-MM-dd in the app's time zone.
+  day            String
+  errors         Int
+  average        Float
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  client       Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, day])
+  @@map("client_error_alerts")
+}
+
+/// A note written on the client's timeline.
+model ClientNote {
+  id             String    @id @default(uuid())
+  organizationId String    @map("organization_id")
+  clientId       String    @map("client_id")
+  userId         String    @map("user_id")
+  userName       String    @map("user_name")
+  body           String    @db.Text
+  occurredAt     DateTime  @map("occurred_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  client       Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId, occurredAt])
+  @@map("client_notes")
 }

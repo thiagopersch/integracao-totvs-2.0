@@ -59,12 +59,15 @@ function PayloadSection({
   fileLabel,
   fileName,
   allowFileDownload,
+  stored,
 }: {
   value: string | null
   label: string
   fileLabel: string
   fileName: string
   allowFileDownload: boolean
+  /** Set when the content came from the app's storage instead of a Rubeus link. */
+  stored?: { fromFile?: boolean; truncated?: boolean; purged?: boolean }
 }) {
   const [downloading, setDownloading] = useState(false)
   const isFile = isDownloadUrl(value)
@@ -96,7 +99,11 @@ function PayloadSection({
     <AccordionItem value={label} className="rounded-md border bg-card shadow-md">
       <AccordionTrigger className="px-4 text-base font-semibold">{label}</AccordionTrigger>
       <AccordionContent className="px-4 pb-2">
-        {isFile ? (
+        {stored?.purged ? (
+          <p className="text-muted-foreground">Conteúdo removido após o prazo de retenção.</p>
+        ) : stored?.fromFile && !allowFileDownload ? (
+          <p className="text-muted-foreground">Arquivo disponível apenas no painel interno.</p>
+        ) : isFile ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <FileText className="size-8 text-muted-foreground" />
@@ -114,7 +121,13 @@ function PayloadSection({
           <p className="text-muted-foreground">{payload.text}</p>
         ) : (
           <div className="space-y-2">
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {stored?.truncated && <span className="mr-auto text-xs text-muted-foreground">Conteúdo cortado no limite de 2 MB.</span>}
+              {stored?.fromFile && value && (
+                <Button variant="outline" size="sm" onClick={() => downloadBlob(new Blob([value], { type: "text/plain;charset=utf-8" }), fileName)}>
+                  <Download className="size-4" /> Baixar arquivo
+                </Button>
+              )}
               <Button variant="outline" size="sm" onClick={handleCopy}>
                 <Copy className="size-4" /> Copiar
               </Button>
@@ -247,8 +260,8 @@ export function LogDetailDialog({ row, credentials, onOpenChange, storedDetail, 
               </AccordionItem>
 
               <div className="pt-2 text-sm font-medium text-muted-foreground">Detalhes</div>
-              <PayloadSection value={log.sent} label="Dados enviados" fileLabel="Detalhes do envio" fileName={`log-${log.id}-enviado.txt`} allowFileDownload={allowFileDownload} />
-              <PayloadSection value={log.result} label="Dados retornados" fileLabel="Detalhes do retorno" fileName={`log-${log.id}-retornado.txt`} allowFileDownload={allowFileDownload} />
+              <PayloadSection value={log.sent} label="Dados enviados" fileLabel="Detalhes do envio" fileName={`log-${log.id}-enviado.txt`} allowFileDownload={allowFileDownload} stored={{ fromFile: log.sent_from_file, truncated: log.sent_truncated, purged: log.purged }} />
+              <PayloadSection value={log.result} label="Dados retornados" fileLabel="Detalhes do retorno" fileName={`log-${log.id}-retornado.txt`} allowFileDownload={allowFileDownload} stored={{ fromFile: log.result_from_file, truncated: log.result_truncated, purged: log.purged }} />
             </Accordion>
           )}
         </DialogBody>

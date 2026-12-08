@@ -20,6 +20,8 @@ export const NOTIFICATION_TYPES = {
   PROJECT_TASK_HOURS_EXCEEDED: "projects.task.hours_exceeded",
   PROJECT_RISKS_DETECTED: "projects.risk.detected",
   SHEET_SYNC_FAILED: "integrations.sheet_sync.failed",
+  RUBEUS_SYNC_FAILED: "rubeus.sync.failed",
+  RUBEUS_ERRORS_SPIKE: "rubeus.errors.spike",
 } as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[keyof typeof NOTIFICATION_TYPES];
@@ -163,6 +165,52 @@ export function buildSheetSyncFailedNotification(params: {
       errorMessage: params.errorMessage,
       errorKind: params.errorKind,
       url: params.url,
+    },
+  };
+}
+
+/** One summary per run of the daily Rubeus routine; `clients` holds only what the recipient may see. */
+export function buildRubeusSyncFailedNotification(params: {
+  clients: { id: string; name: string }[];
+  runError: string | null;
+  errorMessage: string;
+  errorKind?: ErrorKind;
+}): BuiltNotification {
+  const names = params.clients.slice(0, 3).map((c) => c.name).join(", ");
+  const more = params.clients.length > 3 ? ` e mais ${params.clients.length - 3}` : "";
+  return {
+    type: NOTIFICATION_TYPES.RUBEUS_SYNC_FAILED,
+    title: params.runError ? "Rotina Rubeus interrompida" : `Rotina Rubeus: falha em ${params.clients.length} cliente(s)`,
+    body: params.runError
+      ? `A busca diária de erros na Rubeus foi interrompida: ${params.runError}`
+      : `A busca de erros na Rubeus falhou para ${names}${more}: ${params.errorMessage}`,
+    data: {
+      href: "/rubeus/routine",
+      source: "api",
+      sourceLabel: "Integração (API) — Rubeus (rotina diária)",
+      clientId: params.clients.length === 1 ? params.clients[0].id : undefined,
+      clientName: names ? `${names}${more}` : undefined,
+      errorMessage: params.errorMessage,
+      errorKind: params.errorKind,
+    },
+  };
+}
+
+export function buildRubeusErrorSpikeNotification(params: { clientId: string; clientName: string; day: string; errors: number; average: number }): BuiltNotification {
+  const day = params.day.split("-").reverse().join("/");
+  const message = `${params.errors} erros em ${day}, contra uma média de ${params.average.toLocaleString("pt-BR")} por dia`;
+  return {
+    type: NOTIFICATION_TYPES.RUBEUS_ERRORS_SPIKE,
+    title: `Pico de erros na Rubeus — ${params.clientName}`,
+    body: `${params.clientName} teve ${message}.`,
+    data: {
+      href: `/registry/clients/${params.clientId}?tab=errors`,
+      source: "api",
+      sourceLabel: "Integração (API) — Rubeus (pico de erros)",
+      clientId: params.clientId,
+      clientName: params.clientName,
+      errorMessage: message,
+      errorKind: "fault",
     },
   };
 }

@@ -8,7 +8,7 @@ import { fetchLogPortals, fetchLogProcesses, searchRubeusLogs } from "@/actions/
 import { LogDetailDialog } from "@/components/rubeus-logs/log-detail-dialog"
 import { buildLogColumns } from "@/components/rubeus-logs/log-columns"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
-import { listStoredLogs, saveStoredLogDetail, storeSearchedLogs, syncStoredLogs } from "@/actions/rubeus-log-store"
+import { getStoredLogDetails, listStoredLogs, saveStoredLogDetail, storeSearchedLogs, syncStoredLogs } from "@/actions/rubeus-log-store"
 import type { StoredLogStatus } from "@/lib/rubeus-logs/stored"
 import { LogExportDialog, type LogExportTarget } from "@/components/rubeus-logs/log-export-dialog"
 import { DataTable } from "@/components/shared/data-table"
@@ -132,6 +132,8 @@ function LogAnalysisPage() {
   const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null)
   const detailsCache = useRef(new Map<number, RubeusLogDetail>())
   const exportAbort = useRef<AbortController | null>(null)
+  /** Logs of a database search whose detail is saved. */
+  const savedDetailIds = useRef(new Set<number>())
 
   useDestroyOnLeave(() => {
     exportAbort.current?.abort()
@@ -265,9 +267,10 @@ function LogAnalysisPage() {
       setSearched({ ...picked, from, to, type, minDuration })
       setSource("db")
       setStoredStatus({})
-      const details = new Map(res.logs.flatMap((l) => (l.detail ? [[l.row.id, l.detail] as const] : [])))
-      setStoredDetails(details)
-      detailsCache.current = new Map(details)
+      // Saved content is encrypted: loaded when a log is opened or exported.
+      savedDetailIds.current = new Set(res.logs.flatMap((l) => (l.hasDetail ? [l.row.id] : [])))
+      setStoredDetails(new Map())
+      detailsCache.current = new Map()
       setCategoryFilter("")
       setTypeFilter("")
       toast[rows.length ? "success" : "info"](rows.length ? `${rows.length} log(s) salvo(s) no cliente` : "Nenhum log salvo no cliente para estes filtros")
@@ -371,8 +374,29 @@ function LogAnalysisPage() {
     setExportTarget(null)
   }
 
+  /** Saved details of a database search, in batches (one action at a time). */
+  async function loadSavedDetails(rows: RubeusLogRow[]): Promise<boolean> {
+    const ids = rows.filter((r) => savedDetailIds.current.has(r.id) && !detailsCache.current.has(r.id)).map((r) => r.id)
+    for (let i = 0; i < ids.length; i += 200) {
+      const res = await getStoredLogDetails({ clientId: history.clientId, ids: ids.slice(i, i + 200) })
+      if (!res.success) {
+        toast.error(res.error)
+        return false
+      }
+      for (const detail of res.details) detailsCache.current.set(detail.id, detail)
+    }
+    return true
+  }
+
+  async function loadStoredDetail(row: RubeusLogRow) {
+    const res = await getStoredLogDetails({ clientId: history.clientId, ids: [row.id] })
+    if (!res.success) throw new Error(res.error)
+    return res.details[0] ?? null
+  }
+
   /** Loads the `log-show` of the logs not cached yet; `false` when cancelled or failed (already reported). */
   async function loadMissingDetails(rows: RubeusLogRow[]): Promise<boolean> {
+    if (source === "db") return loadSavedDetails(rows)
     const missing = rows.filter((r) => r.categories_id && !detailsCache.current.has(r.id))
     if (missing.length === 0) return true
     if (!searchCredentials) {
@@ -691,6 +715,7 @@ function LogAnalysisPage() {
       <LogDetailDialog
         row={selected}
         credentials={source === "api" ? searchCredentials : null}
+        loadDetail={source === "db" ? loadStoredDetail : undefined}
         storedDetail={selected ? (storedDetails.get(selected.id) ?? null) : null}
         onDetailLoaded={(detail) => {
           detailsCache.current.set(detail.id, detail)

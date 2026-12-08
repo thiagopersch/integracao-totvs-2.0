@@ -36,6 +36,14 @@ export function startOfAppDay(dateOnly: Date): Date {
   return new Date(utc - zoneOffset(utc - zoneOffset(utc)))
 }
 
+/** A wall-clock time without zone ("2026-12-08 08:00:00") as the instant it happened in the app's zone. */
+export function appLocalToInstant(value: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/.exec(value)
+  if (!m) return null
+  const utc = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6] ?? 0))
+  return new Date(utc - zoneOffset(utc - zoneOffset(utc)))
+}
+
 /** A calendar range (UTC midnights, from `periodToDateRange`) as the instants it covers in the app's zone. */
 export function toInstantRange(range: { gte: Date; lt: Date }): InstantRange {
   return { gte: startOfAppDay(range.gte), lt: startOfAppDay(range.lt) }

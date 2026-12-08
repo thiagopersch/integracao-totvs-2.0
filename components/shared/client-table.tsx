@@ -11,6 +11,7 @@ import {
   setClientStatus,
 } from "@/actions/admin/clients"
 import Image from "next/image"
+import Link from "next/link"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { DataTable } from "@/components/shared/data-table"
 import { DataTableFilterPanel } from "@/components/shared/data-table-filter-panel"
@@ -91,6 +92,7 @@ export function ClientTable({ data, meta }: ClientTableProps) {
   const canViewLogs = useHasPermission("ps_log_analysis", "execute")
   const canViewContracts = useHasPermission("contracts", "read")
   const canViewAgenda = useHasPermission("agenda", "read")
+  const canViewDashboard = useHasPermission("client_dashboard", "view")
   const [loading, setLoading] = useState(false)
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "")
   const [favoriteFilter, setFavoriteFilter] = useState(searchParams.get("favorite") || "")
@@ -241,7 +243,16 @@ export function ClientTable({ data, meta }: ClientTableProps) {
             <div className="flex min-w-0 items-center gap-2 max-md:flex-wrap">
               {row.original.favorite && <Star className="h-3.5 w-3.5 shrink-0 fill-yellow-400 text-yellow-400" />}
               <div className="min-w-0">
-                <TruncatedText text={row.original.name} />
+                {canViewDashboard ? (
+                  <Link
+                    href={`/registry/clients/${row.original.id}`}
+                    className="block min-w-0 underline decoration-dotted underline-offset-4 hover:text-primary"
+                  >
+                    <TruncatedText text={row.original.name} />
+                  </Link>
+                ) : (
+                  <TruncatedText text={row.original.name} />
+                )}
               </div>
               {missing && <WarningBadge label={missing} hint="Cadastro incompleto: edite para informar o contato." />}
             </div>
@@ -304,7 +315,7 @@ export function ClientTable({ data, meta }: ClientTableProps) {
     // Always present: the per-client pages (history, logs, contracts) are available to readers too.
     columns.push(actionsColumn)
     return columns
-  }, [canUpdate, canDelete, setEditDialog, setDeleteDialog, handleToggleStatus, router, canViewLogs, canViewContracts, canViewAgenda])
+  }, [canUpdate, canDelete, setEditDialog, setDeleteDialog, handleToggleStatus, router, canViewLogs, canViewContracts, canViewAgenda, canViewDashboard])
 
   const newDialog = (
     <Dialog
@@ -673,6 +684,8 @@ export function ClientTable({ data, meta }: ClientTableProps) {
       <PageHeader title="Clientes" description="Gerenciar clientes (TOTVS RM e demandas)" />
 
       <DataTable
+        // Without the grant the row is not clickable and the name is plain text.
+        onRowClick={canViewDashboard ? (row) => router.push(`/registry/clients/${row.id}`) : undefined}
         refreshing={isPending}
         columns={columns}
         data={optimisticRows(data)}

@@ -130,7 +130,8 @@ export function payloadExportValue(raw: string | null | undefined): LogExportVal
     return { text: url, link: url }
   }
   const payload = formatPayload(raw)
-  return payload.kind === "empty" ? "-" : payload.text
+  // Spreadsheet cells stop at 32 767 characters.
+  return payload.kind === "empty" ? "-" : payload.text.slice(0, 32_000)
 }
 
 /** Every field the export dialog offers, in output order. */

@@ -1,4 +1,4 @@
-import { FileText, Radio, Archive, ShieldCheck, Plug, Bell, FileClock, FolderKanban, type LucideIcon } from "lucide-react";
+import { FileText, Radio, Archive, ShieldCheck, Plug, Bell, FileClock, FolderKanban, ScrollText, type LucideIcon } from "lucide-react";
 
 export type NotificationCategory = { label: string; icon: LucideIcon };
 
@@ -13,6 +13,7 @@ const CATEGORIES: Record<string, NotificationCategory> = {
   integrations: { label: "Integração", icon: Plug },
   contracts: { label: "Contrato", icon: FileClock },
   projects: { label: "Projetos", icon: FolderKanban },
+  rubeus: { label: "Rubeus", icon: ScrollText },
 };
 
 export function getNotificationCategory(type: string): NotificationCategory {

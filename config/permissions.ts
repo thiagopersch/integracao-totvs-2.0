@@ -24,6 +24,7 @@ export const PERMISSIONS: PermissionDef[] = [
   ...crud("dataservers", "Dataservers", "totvs"),
   ...crud("processes", "Processos", "totvs"),
   ...crud("clients", "Clientes", "totvs"),
+  { resource: "client_dashboard", action: "view", name: "Visualizar Dashboard do Cliente", description: "Abrir o dashboard de um cliente a partir do cadastro (cada seção ainda exige a permissão do próprio dado)", module: "totvs" },
   ...crud("tbcs", "TBCs", "totvs"),
   ...crud("filters", "Filtros para backup", "totvs"),
   ...crud("backups", "Backups", "totvs"),
@@ -141,6 +142,9 @@ export const PERMISSIONS: PermissionDef[] = [
     description: "Buscar e analisar os logs de integração de um portal Rubeus (erros e informações), com detalhes e exportação",
     module: "integrations",
   },
+  { resource: "rubeus_routine", action: "read", name: "Visualizar Rotina de Erros Rubeus", description: "Ver a configuração e o histórico da busca diária de erros na Rubeus", module: "integrations" },
+  { resource: "rubeus_routine", action: "update", name: "Configurar Rotina de Erros Rubeus", description: "Ligar, desligar, definir horário, limites e quais clientes participam da busca diária", module: "integrations" },
+  { resource: "rubeus_routine", action: "execute", name: "Executar Rotina de Erros Rubeus", description: "Rodar a busca de erros na hora, para um cliente ou para todos", module: "integrations" },
   {
     resource: "ps_ficha_test",
     action: "execute",
@@ -179,6 +183,7 @@ Object.assign(resourceLabels, {
   ps_ficha_test: "Testes automatizados",
   ps_field_search: "Buscar elementos",
   ps_log_analysis: "Análise de logs",
+  rubeus_routine: "Rotina de erros Rubeus",
   ps_compare: "Comparar processos",
   sql_docs: "Documentar consultas",
   soap_favorites: "Favoritos SOAP",
@@ -193,6 +198,7 @@ Object.assign(resourceLabels, {
   email_settings: "E-mail (SMTP)",
   google_agenda_settings: "Google Agenda",
   dashboard: "Dashboard",
+  client_dashboard: "Dashboard do Cliente",
   settings: "Configurações",
   notifications: "Notificações",
   reports: "Relatórios",
@@ -217,15 +223,15 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<"ADMIN" | "MANAGER" | "USER", stri
       ? p.action !== "delete"
       : ["dataservers", "processes"].includes(p.resource)
         ? p.action === "read"
-        : ["soap", "integrations", "tbc_reports", "ps_docs", "ps_ficha_test", "ps_field_search", "ps_log_analysis", "ps_compare", "sql_docs", "soap_favorites", "soap_templates", "tbc_permissions", "tbc_checklist", "ps_logic_docs", "tpi", "cielo", "ai_settings", "email_settings", "dashboard", "notifications", "reports", "deletion_logs", "activity_logs", "agenda"].includes(p.resource)
+        : ["soap", "integrations", "tbc_reports", "ps_docs", "ps_ficha_test", "ps_field_search", "ps_log_analysis", "ps_compare", "sql_docs", "soap_favorites", "soap_templates", "tbc_permissions", "tbc_checklist", "ps_logic_docs", "tpi", "cielo", "ai_settings", "email_settings", "dashboard", "client_dashboard", "rubeus_routine", "notifications", "reports", "deletion_logs", "activity_logs", "agenda"].includes(p.resource)
           ? true
           : ["analysts", "contracts", "expenses", "requesters", "departments", "demand_types", "tags", "demands", "mapeador_projetos", "mapeador_temas", "message_templates", "report_schedules", "sheet_syncs", "share_links", "rubeus_credentials", "projects", "project_tasks", "project_custom_fields"].includes(p.resource)
             ? p.action !== "delete"
             : false
   ).map(toKey),
   USER: PERMISSIONS.filter((p) =>
-    // Share links and saved Rubeus accounts are managed by the team, not listed to every user.
-    (p.action === "read" && !["share_links", "rubeus_credentials"].includes(p.resource)) ||
+    // Share links, saved Rubeus accounts and the daily routine are managed by the team, not listed to every user.
+    (p.action === "read" && !["share_links", "rubeus_credentials", "rubeus_routine"].includes(p.resource)) ||
     (p.resource === "soap" && (p.action === "execute" || p.action === "history")) ||
     (p.resource === "dashboard" && p.action === "view") ||
     (p.resource === "notifications" && p.action === "read") ||

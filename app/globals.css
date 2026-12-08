@@ -90,6 +90,15 @@
   --chart-warning: #fab219;
   --chart-serious: #ec835a;
   --chart-critical: #d03b3b;
+  /* Categorical series that must stay distinguishable (client dashboard); --chart-1..5 are one hue. */
+  --cat-1: #257de0;
+  --cat-2: #f47230;
+  --cat-3: #00b894;
+  --cat-4: #f2a600;
+  --cat-5: #ee7fac;
+  --cat-6: #008a17;
+  --cat-7: #6a4ce2;
+  --cat-8: #ec4647;
   --radius: 0.5rem;
   --sidebar: var(--mui-palette-background-paper);
   --sidebar-foreground: var(--mui-palette-text-primary);
@@ -137,6 +146,14 @@
   --chart-warning: #fab219;
   --chart-serious: #ec835a;
   --chart-critical: #d03b3b;
+  --cat-1: #338ced;
+  --cat-2: #e76624;
+  --cat-3: #00a888;
+  --cat-4: #d28e05;
+  --cat-5: #e24d8b;
+  --cat-6: #0aac23;
+  --cat-7: #9887ef;
+  --cat-8: #eb6263;
   --sidebar: var(--card);
   --sidebar-foreground: var(--mui-palette-text-primary);
   --sidebar-primary: var(--mui-palette-primary-main);

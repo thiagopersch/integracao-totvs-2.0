@@ -66,7 +66,13 @@ export type FinanceInsights = {
 };
 
 export const dashboardFinanceService = {
-  async getInsights(organizationId: string, allowedClientIds: string[], months: Month[]): Promise<FinanceInsights> {
+  async getInsights(
+    organizationId: string,
+    allowedClientIds: string[],
+    months: Month[],
+    /** `false` on a single client's view: company-wide expenses (no client) are not that client's cost. */
+    { includeCompanyExpenses = true }: { includeCompanyExpenses?: boolean } = {}
+  ): Promise<FinanceInsights> {
     const keys = months.map(periodKey);
     const first = periodToDateRange(months[0])!;
     const last = periodToDateRange(months[months.length - 1])!;
@@ -99,7 +105,7 @@ export const dashboardFinanceService = {
           organizationId,
           deletedAt: null,
           period: { in: keys },
-          OR: [{ clientId: null }, { clientId: { in: allowedClientIds } }],
+          OR: [...(includeCompanyExpenses ? [{ clientId: null }] : []), { clientId: { in: allowedClientIds } }],
         },
         select: { category: true, amount: true, clientId: true, period: true },
       }),

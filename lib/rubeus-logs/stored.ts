@@ -1,4 +1,5 @@
-import type { RubeusLogDetail, RubeusLogRow } from "@/lib/rubeus-logs/types"
+import { appLocalToInstant } from "@/lib/app-time"
+import type { RubeusLogRow } from "@/lib/rubeus-logs/types"
 
 /** How a searched log relates to what is stored for the client. */
 export type StoredLogStatus = "new" | "same" | "changed"
@@ -19,7 +20,8 @@ export interface StoredLogFilter {
   to?: string
 }
 
-export type StoredLog = { row: RubeusLogRow; detail: RubeusLogDetail | null; syncedAt: string }
+/** `hasDetail`: the content is encrypted and loaded one log at a time. */
+export type StoredLog = { row: RubeusLogRow; hasDetail: boolean; syncedAt: string }
 
 /** Stable JSON of a log row (key order independent) — two rows are "the same" when these match. */
 export function canonicalRow(row: RubeusLogRow): string {
@@ -27,9 +29,11 @@ export function canonicalRow(row: RubeusLogRow): string {
   return JSON.stringify(keys.map((k) => [k, row[k] ?? null]))
 }
 
-/** Rubeus dates come as "yyyy-MM-dd HH:mm:ss" (or ISO). */
+/** Rubeus dates come as local time "yyyy-MM-dd HH:mm:ss" (the app's zone), or ISO with a zone. */
 export function parseRubeusDate(value: string | null | undefined): Date | null {
   if (!value) return null
-  const d = new Date(value.includes("T") ? value : value.replace(" ", "T"))
+  const local = appLocalToInstant(value)
+  if (local) return local
+  const d = new Date(value)
   return Number.isNaN(d.getTime()) ? null : d
 }

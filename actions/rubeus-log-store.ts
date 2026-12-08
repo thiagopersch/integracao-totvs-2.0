@@ -1,6 +1,7 @@
 "use server"
 
 import { z } from "zod"
+import { after } from "next/server"
 import { requirePermission } from "@/lib/rbac"
 import type { StoredLog, StoredLogFilter, StoredLogStatus } from "@/lib/rubeus-logs/stored"
 import type { RubeusLogDetail, RubeusLogRow } from "@/lib/rubeus-logs/types"
@@ -67,10 +68,22 @@ export async function saveStoredLogDetail(input: { clientId: string; detail: Rub
   try {
     const { organizationId } = await guard(input.clientId)
     if (!Number.isInteger(input.detail?.id)) return { success: false }
-    await rubeusLogStoreService.saveDetail(organizationId, input.clientId, input.detail)
+    // After the response: a file payload is downloaded here, and actions are serialized on the client.
+    after(() => rubeusLogStoreService.saveDetail(organizationId, input.clientId, input.detail).catch(() => undefined))
     return { success: true }
   } catch {
     return { success: false }
+  }
+}
+
+/** Saved details (decrypted) of up to 200 logs: the dialog asks for one, the export in batches. */
+export async function getStoredLogDetails(input: { clientId: string; ids: number[] }): Promise<{ success: true; details: RubeusLogDetail[] } | Fail> {
+  try {
+    const { organizationId } = await guard(input.clientId)
+    const ids = z.array(z.number().int()).max(200).parse(input.ids)
+    return { success: true, details: await rubeusLogStoreService.getDetails(organizationId, input.clientId, ids) }
+  } catch (error) {
+    return fail(error)
   }
 }
 

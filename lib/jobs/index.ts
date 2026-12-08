@@ -23,6 +23,8 @@ const PARALLELISM: Record<JobType, number> = {
   "backup.filter": 3,
   "demand-report.run": 2,
   "sheet-sync.run": 2,
+  // One client at a time: gentle on Rubeus.
+  "rubeus.sync-client": 1,
   "notification.email": 5,
 };
 

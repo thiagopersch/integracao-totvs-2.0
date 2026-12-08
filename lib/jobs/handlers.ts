@@ -51,6 +51,13 @@ export const JOB_HANDLERS: { [K in JobType]: Handler<K> } = {
     }
   },
 
+  async "rubeus.sync-client"(payload) {
+    const { rubeusRoutineService } = await import("@/services/rubeus-routine.service");
+    const result = await rubeusRoutineService.processItem(payload.runId, payload.itemId);
+    revalidateTags(["rubeus-routine"]);
+    return result;
+  },
+
   async "demand-report.run"(payload, ctx) {
     const { demandReportService } = await import("@/services/demand-report.service");
     return demandReportService.run(payload.scheduleId, ctx.organizationId, { manual: false });
