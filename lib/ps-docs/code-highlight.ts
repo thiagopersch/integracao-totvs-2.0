@@ -132,7 +132,7 @@ export function codeBlockHtml(code: string, lang: CodeLang): string {
       return `<span style="${style}">${escHtml(t.text)}</span>`;
     })
     .join("");
-  return `<pre style="font-family:var(--font-jetbrains-mono),'${CODE_FONT}','Courier New',monospace;font-weight:700;font-size:9.5pt;line-height:1.45;background:${CODE_BACKGROUND};color:${CODE_PLAIN_COLOR};border:1px solid ${CODE_BORDER};border-radius:4px;padding:10px 12px;margin:6px 0 10px 0;white-space:pre;overflow:auto;"><code style="font-family:inherit;font-weight:700;">${spans}</code></pre>`;
+  return `<pre data-lang="${lang}" style="font-family:var(--font-jetbrains-mono),'${CODE_FONT}','Courier New',monospace;font-weight:700;font-size:9.5pt;line-height:1.45;background:${CODE_BACKGROUND};color:${CODE_PLAIN_COLOR};border:1px solid ${CODE_BORDER};border-radius:4px;padding:10px 12px;margin:6px 0 10px 0;white-space:pre;overflow:auto;"><code style="font-family:inherit;font-weight:700;">${spans}</code></pre>`;
 }
 
 /** Markdown fence tag for a language. */

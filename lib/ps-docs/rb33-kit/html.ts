@@ -1,4 +1,5 @@
 import { codeBlockHtml, type CodeLang } from "../code-highlight"
+import { cleanCode } from "../docs-code-block"
 import type { CodeStyle, StyleConfig } from "../types"
 import { RB33_COLOR, RB33_MONO, RB33_PX, pt } from "./tokens"
 
@@ -135,6 +136,7 @@ export const rb33Notes = (c: Rb33Ctx, title: string) =>
     : ""
 
 /** "claro" is the RB-33 block; "escuro" is the syntax-highlighted one. */
-export function rb33Code(c: Rb33Ctx, code: string, lang: CodeLang): string {
-  return c.codeStyle === "escuro" ? codeBlockHtml(code, lang) : `<code${c.a("code")}>${esc(code)}</code>`
+export function rb33Code(c: Rb33Ctx, source: string, lang: CodeLang): string {
+  const code = cleanCode(source)
+  return c.codeStyle === "escuro" ? codeBlockHtml(code, lang) : `<code data-lang="${lang}"${c.a("code")}>${esc(code)}</code>`
 }

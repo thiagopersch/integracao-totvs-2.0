@@ -1,7 +1,7 @@
 "use client"
 
+import { DocPreviewHtml } from "@/components/ps-docs/doc-preview-html"
 import { copyForGoogleDocs } from "@/lib/ps-docs/copy-for-docs"
-import DOMPurify from "dompurify"
 import { useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -69,7 +69,7 @@ export function PortalOverviewPreview({ overview, style, options = DEFAULT_DOC_O
       </div>
       <Card className={style.followAppTheme ? undefined : "doc-preview-light"} hidden={!open}>
         <CardContent className="pt-6">
-          <div className="max-w-none" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(html) }} />
+          <DocPreviewHtml html={html} />
         </CardContent>
       </Card>
     </div>

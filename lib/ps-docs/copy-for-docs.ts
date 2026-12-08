@@ -48,6 +48,8 @@ const styleOf = (attrs: string) => /style="([^"]*)"/.exec(attrs)?.[1] ?? "";
 const breaks = (html: string) => mapText(html, (t) => t.replace(/\n/g, "<br>"));
 const keepIndent = (html: string) => mapText(html, (t) => t.replace(/ {2}/g, "  ").replace(/\t/g, "    ").replace(/\n/g, "<br>"));
 
+const DOCS_MONO = "font-family:'Roboto Mono';";
+
 const box = (cellStyle: string, content: string) =>
   `<table style="border-collapse:collapse;width:100%;margin:4pt 0 8pt;"><tbody><tr><td style="${cellStyle}">${content}</td></tr></tbody></table>`;
 
@@ -65,8 +67,9 @@ export function toDocsHtml(source: string): string {
     html,
     (tag, attrs) => tag === "pre" || (tag === "code" && styleOf(attrs).startsWith("display:block")),
     ({ tag, attrs, inner }) => {
-      const style = styleOf(attrs);
-      const body = keepIndent(tag === "pre" ? inner.replace(/<\/?code[^>]*>/g, "") : inner);
+      // `white-space` goes: kept next to the `<br>`s, Docs pastes every line twice.
+      const style = styleOf(attrs).replace(/white-space:[^;]*;/g, "").replace(/font-family:[^;]*;/, DOCS_MONO);
+      const body = keepIndent(tag === "pre" ? inner.replace(/<\/?code[^>]*>/g, "") : inner).replace(/<span style="/g, `<span style="${DOCS_MONO}`);
       return box(`${style.replace(/display:block;|margin:[^;]*;/g, "")}border:1px solid ${/border:1px solid (#\w+)/.exec(style)?.[1] ?? "#e1e3e2"};`, `<span style="${style.replace(/(display|margin|padding|border[a-z-]*|background):[^;]*;/g, "")}">${body}</span>`);
     }
   );

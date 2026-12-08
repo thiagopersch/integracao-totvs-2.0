@@ -1,6 +1,6 @@
 "use client"
 
-import DOMPurify from "dompurify"
+import { DocPreviewHtml } from "@/components/ps-docs/doc-preview-html"
 import { useMemo } from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { renderLogicTrailHtml } from "@/lib/ps-docs/logic-trail-html"
@@ -17,7 +17,7 @@ export function LogicTrailPreview({ model, style = DEFAULT_STYLE }: LogicTrailPr
   return (
     <Card className={style.followAppTheme ? undefined : "doc-preview-light"}>
       <CardContent className="pt-6">
-        <div className="max-w-none" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(html) }} />
+        <DocPreviewHtml html={html} />
       </CardContent>
     </Card>
   )

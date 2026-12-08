@@ -26,6 +26,15 @@ describe("toDocsHtml", () => {
     }
   })
 
+  it("pastes one line per source line, even with CRLF scripts", () => {
+    for (const code of [rb33Code(c, "\r\na()\r\nb()\r\n", "javascript"), rb33Code(rb33Ctx("inline", DEFAULT_STYLE, "escuro"), "\r\na()\r\nb()\r\n", "javascript")]) {
+      const out = toDocsHtml(code)
+      expect(out.match(/<br>/g)).toHaveLength(1)
+      expect(out).not.toMatch(/\r|white-space|Consolas/)
+      expect(out).toContain("font-family:'Roboto Mono';")
+    }
+  })
+
   it("boxes the hidden group, nested divs included", () => {
     const out = toDocsHtml(`<div${c.a("hiddenGroup")}><div${c.a("hiddenTitle")}>T</div></div><p>depois</p>`)
     expect(out).toMatch(/^<table.*>T<\/div><\/td><\/tr><\/tbody><\/table><p>depois<\/p>$/)
