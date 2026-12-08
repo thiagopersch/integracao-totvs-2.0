@@ -22,15 +22,20 @@ export function DocPreviewHtml({ html }: { html: string }) {
         button.className = "cursor-pointer rounded-md border px-2 py-1 text-xs hover:bg-muted"
         button.onclick = () => onClick(button)
         bar.append(button)
+        return button
       }
       // The blocks carry an inline `display`, so the `hidden` attribute would not hide them.
       const display = block.style.display
-      add("Minimizar", (button) => {
-        const collapsed = block.style.display !== "none"
+      const setCollapsed = (button: HTMLButtonElement, collapsed: boolean) => {
         block.style.display = collapsed ? "none" : display
         button.textContent = collapsed ? "Mostrar script" : "Minimizar"
         button.setAttribute("aria-expanded", String(!collapsed))
-      })
+      }
+      // Scripts start collapsed.
+      setCollapsed(
+        add("", (button) => setCollapsed(button, block.style.display !== "none")),
+        true
+      )
       add("Copiar como bloco de código", () => {
         if (copyAsDocsCodeBlock(block.textContent ?? "")) toast.success("Copiado — cole no Google Docs")
         else toast.error("Não foi possível copiar para a área de transferência")
