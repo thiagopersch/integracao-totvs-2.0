@@ -37,7 +37,7 @@ export async function testTbcConnection(formData: FormData) {
     assertPlainSecret(password);
 
     const dataserverType = await soapEndpointService.getActiveTypeByKey("dataserver");
-    await soapService.authenticate(
+    await soapService.testConnection(
       { link, user, password, notRequiredLicense },
       dataserverType.suffix as WsName,
       organizationId,
@@ -55,7 +55,7 @@ export async function testTbcConnectionById(id: string) {
     const { organizationId, allowedClientIds, userId } = await requirePermission("tbcs", "read");
     const credentials = await tbcService.getCredentialsForRequest(id, organizationId, allowedClientIds);
     const dataserverType = await soapEndpointService.getActiveTypeByKey("dataserver");
-    await soapService.authenticate(credentials, dataserverType.suffix as WsName, organizationId, userId);
+    await soapService.testConnection(credentials, dataserverType.suffix as WsName, organizationId, userId);
     return { success: true };
   } catch (error) {
     return { success: false, error: (error as Error).message };

@@ -420,7 +420,7 @@ export function DataTable<TData, TValue>({
   const [quickFilter, setQuickFilter] = useState("")
   const manual = !!pageCount
   const serverSort = manual && !!onSortChange
-  // Detail rows are interleaved by hand, so an expandable table sorts/paginates its rows itself.
+  // Detail rows are interleaved by hand, so a client-data expandable table sorts/paginates its rows itself.
   const selfManaged = !manual && !!expandable
   const selectable = !!(bulkDelete || bulkActions)
 
@@ -480,7 +480,13 @@ export function DataTable<TData, TValue>({
   const byId = useMemo(() => new Map(baseRows.map((r) => [r.__id, r])), [baseRows])
 
   const rows = useMemo<GridRow<TData>[]>(() => {
-    if (!selfManaged || !expandable) return baseRows
+    if (!expandable) return baseRows
+    const withDetails = (list: GridRow<TData>[]) =>
+      list.flatMap((r) =>
+        expandable.isExpanded(r.__original) ? [r, { ...r, __id: r.__id + DETAIL_SUFFIX, __detail: true }] : [r]
+      )
+    // Server-paginated tables already receive the sorted page.
+    if (!selfManaged) return withDetails(baseRows)
     let list = baseRows
     const s = clientSort[0]
     const getter = s ? getters.get(s.field) : undefined
@@ -490,9 +496,7 @@ export function DataTable<TData, TValue>({
     }
     const start = clientPagination.page * clientPagination.pageSize
     const pageRows = list.slice(start, start + clientPagination.pageSize)
-    return pageRows.flatMap((r) =>
-      expandable.isExpanded(r.__original) ? [r, { ...r, __id: r.__id + DETAIL_SUFFIX, __detail: true }] : [r]
-    )
+    return withDetails(pageRows)
   }, [selfManaged, expandable, baseRows, clientSort, getters, clientPagination])
 
   // ── Columns ─────────────────────────────────────────────────────────────────

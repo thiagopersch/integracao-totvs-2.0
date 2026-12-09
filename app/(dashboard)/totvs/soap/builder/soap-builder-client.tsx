@@ -48,7 +48,7 @@ import {
 import { toast } from "@/lib/toast"
 import { isHttpError, postJson } from "@/lib/http"
 import { xmlToJson, jsonToXml, safeFormatXmlDeep } from "@/utils/xml"
-import { buildSoapEnvelope, escapeXml, METHOD_OPERATION } from "@/utils/soap-envelope"
+import { buildSoapEnvelope, escapeXml, METHOD_OPERATION, soapUrl, soapUrlPort } from "@/utils/soap-envelope"
 import {
   buildSaveRecordXml,
   parseDataServerRootName,
@@ -264,19 +264,9 @@ export function SoapBuilderClient({
   const selectedProcessCode = processes.find((p) => p.id === selectedProcessId)?.code ?? ""
   const fullUrl = (() => {
     if (!selectedTbc || !selectedType) return ""
-    const base = selectedTbc.link.replace(/\/+$/, "")
-    const prefix = selectedTbc.notRequiredLicense ? "EduLicense" : ""
     const wsFolder = selectedType.suffix
-    // Mirrors services/soap.service.ts's servicePortInterface: AutenticaAcesso always lives on
-    // IwsBase, CheckServiceActivity always lives on IRMSServer (confirmed live even for
-    // wsConsultaSQL: IwsConsultaSQL answers CheckServiceActivity with an empty 202, not `true`).
-    const port =
-      selectedMethod === "AUTENTICAACESSO"
-        ? "IwsBase"
-        : selectedMethod === "CHECKSERVICEACTIVITY"
-          ? "IRMSServer"
-          : `Iws${wsFolder.slice(2)}`
-    return `${base}/${prefix}${wsFolder}/${port}`
+    // Same rules as soapService.dispatch.
+    return soapUrl(selectedTbc, wsFolder, soapUrlPort(wsFolder, selectedMethod ?? ""))
   })()
 
   const isReadViewMethod =

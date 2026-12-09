@@ -4,15 +4,15 @@ import { redis } from "@/lib/redis";
 /**
  * Remembers, for a short time, that a TBC accepted AutenticaAcesso + CheckServiceActivity for a
  * given web service — so a SOAP execution makes 1 HTTP call instead of 3 (and writes 1 log instead
- * of 3). The key hashes the link, user, stored (encrypted) password and ws name: changing any of
+ * of 3). The key hashes the link, user, stored (encrypted) password, ws name and license flag: changing any of
  * them — e.g. a new password — misses the cache and authenticates again. Shared through Redis when
  * configured, per-process otherwise. "Testar conexão" never reads it.
  */
 const TTL_SECONDS = Number(process.env.SOAP_AUTH_CACHE_TTL_SECONDS ?? 300);
 const memory = new Map<string, number>();
 
-export function soapAuthCacheKey(tbc: { link: string; user: string; password: string }, wsName: string): string {
-  const digest = createHash("sha256").update(`${tbc.link}\u0000${tbc.user}\u0000${tbc.password}\u0000${wsName}`).digest("hex");
+export function soapAuthCacheKey(tbc: { link: string; user: string; password: string; notRequiredLicense: boolean }, wsName: string): string {
+  const digest = createHash("sha256").update(`${tbc.link}\u0000${tbc.user}\u0000${tbc.password}\u0000${wsName}\u0000${tbc.notRequiredLicense}`).digest("hex");
   return `soap-auth:${digest}`;
 }
 

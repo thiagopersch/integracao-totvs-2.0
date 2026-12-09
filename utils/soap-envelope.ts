@@ -95,3 +95,27 @@ export function buildSoapEnvelope(xml: string, context?: SoapContext): string {
   </soap:Body>
 </soap:Envelope>`;
 }
+
+/** The service-specific port of a ws folder: wsDataServer -> IwsDataServer. */
+export function soapServicePort(wsName: string): string {
+  return `Iws${wsName.slice(2)}`;
+}
+
+/**
+ * Port in the URL. AutenticaAcesso lives on IwsBase; everything else, CheckServiceActivity
+ * included, on the service port (the MEX WSDL publishes no IRMSServer address).
+ */
+export function soapUrlPort(wsName: string, method: string): string {
+  return method === "AUTENTICAACESSO" ? "IwsBase" : soapServicePort(wsName);
+}
+
+/** `{link}/{EduLicense when the TBC must not consume a license}{wsName}/{path}` */
+export function soapUrl(tbc: { link: string; notRequiredLicense: boolean }, wsName: string, path: string): string {
+  return `${tbc.link.replace(/\/+$/, "")}/${tbc.notRequiredLicense ? "EduLicense" : ""}${wsName}/${path}`;
+}
+
+/** CheckServiceActivity is inherited from IRMSServer: that name goes in the SOAPAction, not in the URL. */
+export function soapAction(wsName: string, method: SoapMethod): string {
+  const contract = method === "CHECKSERVICEACTIVITY" ? "IRMSServer" : soapUrlPort(wsName, method);
+  return `http://www.totvs.com/${contract}/${METHOD_OPERATION[method] ?? method}`;
+}

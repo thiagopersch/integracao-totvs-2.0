@@ -5,7 +5,7 @@ import axios from "axios";
 import { XMLParser } from "fast-xml-parser";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
-import { buildSoapEnvelope, METHOD_OPERATION, type SoapContext } from "@/utils/soap-envelope";
+import { buildSoapEnvelope, METHOD_OPERATION, soapAction as resolveSoapAction, soapUrl, soapUrlPort, type SoapContext } from "@/utils/soap-envelope";
 import { notificationService } from "@/services/notification.service";
 import { buildSoapCallFailedNotification } from "@/lib/notification-types";
 import { classifyError, isPermissionDeniedMessage, type ErrorKind } from "@/lib/error-kind";
@@ -54,43 +54,22 @@ const xmlParser = new XMLParser({
   trimValues: true,
 });
 
-/**
- * Every real TOTVS RM webservice exposes the same 3 "ports" at
- * {baseUrl}/{EduLicense?}{wsName}/{PortInterface} (confirmed live via each service's MEX WSDL, and
- * re-confirmed live for wsConsultaSQL specifically: CheckServiceActivity returns HTTP 202 with an
- * empty body on IwsConsultaSQL, but a real `true` on IRMSServer): CheckServiceActivity always
- * lives on IRMSServer, AutenticaAcesso always lives on IwsBase, and every business method lives on
- * the service-specific port `Iws{PascalCase(wsName without "ws")}` (e.g. wsDataServer ->
- * IwsDataServer, wsConsultaSQL -> IwsConsultaSQL). SOAPAction is always
- * `http://www.totvs.com/{PortInterface}/{Operation}` — NOT the flat
- * `http://www.totvs.com/{Operation}` this file used before.
- */
-const SHARED_PORT: Partial<Record<SoapMethod, "IwsBase" | "IRMSServer">> = {
-  AUTENTICAACESSO: "IwsBase",
-  CHECKSERVICEACTIVITY: "IRMSServer",
-};
-
-function servicePortInterface(wsName: WsName, method: SoapMethod): string {
-  return SHARED_PORT[method] ?? `Iws${wsName.slice(2)}`;
-}
+/** Methods that change data or start work in the RM: a retry after a timeout/5xx could run them twice. */
+const NON_IDEMPOTENT = new Set<SoapMethod>([
+  "SAVERECORD",
+  "DELETERECORD",
+  "DELETERECORDBYKEY",
+  "EXECUTEPROCESS",
+  "EXECUTEWITHXMLPARAMS",
+  "EXECUTEWITHXMLPARAMSASYNC",
+  "EXECUTE",
+  "GENERATEREPORT",
+  "GENERATEREPORTASYNCHRONOUS",
+]);
 
 /** Wraps XML that is itself passed as the *content* of a SOAP parameter (e.g. SaveRecord's XML field), per TOTVS's requirement. */
 export function cdata(xml: string): string {
   return `<![CDATA[${xml}]]>`;
-}
-
-/** `{baseLink}/{EduLicense prefix when notRequiredLicense}{wsName}/{PortInterface}` — verified live against a real TBC. */
-function resolveUrl(tbc: TbcCredentials, wsName: WsName, method: SoapMethod): string {
-  const base = tbc.link.replace(/\/+$/, "");
-  const prefix = tbc.notRequiredLicense ? "EduLicense" : "";
-  const port = servicePortInterface(wsName, method);
-  return `${base}/${prefix}${wsName}/${port}`;
-}
-
-function resolveSoapAction(wsName: WsName, method: SoapMethod): string {
-  const port = servicePortInterface(wsName, method);
-  const operation = METHOD_OPERATION[method] ?? method;
-  return `http://www.totvs.com/${port}/${operation}`;
 }
 
 /**
@@ -177,6 +156,42 @@ export const soapService = {
     }
   },
 
+  /** "Testar conexão": 1º the service WSDL is published, 2º AutenticaAcesso, 3º CheckServiceActivity. */
+  async testConnection(
+    tbc: TbcCredentials,
+    wsName: WsName,
+    organizationId: string,
+    userId?: string,
+    options: { followRedirects?: boolean } = {}
+  ): Promise<void> {
+    await this.checkWsdl(tbc, wsName, organizationId, options);
+    await this.authenticate(tbc, wsName, organizationId, userId, options);
+  },
+
+  /** GET {ws}/MEX?wsdl, without credentials: tells a wrong link/unpublished service apart from a wrong password. */
+  async checkWsdl(tbc: TbcCredentials, wsName: WsName, organizationId: string, options: { followRedirects?: boolean } = {}): Promise<void> {
+    const linkProblem = tbcLinkProblem(tbc.link);
+    if (linkProblem) throw new Error(linkProblem);
+    const config = await getIntegrationConfig(organizationId, "SOAP");
+    const url = soapUrl(tbc, wsName, "MEX?wsdl");
+    const step = `WSDL ${url.slice(tbc.link.replace(/\/+$/, "").length)}`;
+    let body: string;
+    try {
+      const response = await axios.get(url, {
+        timeout: config.timeoutMs,
+        responseType: "text",
+        ...(options.followRedirects === false ? { maxRedirects: 0 } : {}),
+      });
+      body = String(response.data);
+    } catch (error) {
+      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      throw new Error(`${step}: ${status ? `HTTP ${status}` : (error as Error).message}. Verifique o link do TBC.`);
+    }
+    if (!body.includes("definitions")) {
+      throw new Error(`${step}: o endereço respondeu, mas não é um serviço do TOTVS. Verifique o link do TBC.`);
+    }
+  },
+
   /** 1º AutenticaAcesso, 2º CheckServiceActivity — required before any other TOTVS call. */
   async authenticate(
     tbc: TbcCredentials,
@@ -185,23 +200,23 @@ export const soapService = {
     userId?: string,
     options: { followRedirects?: boolean } = {}
   ): Promise<void> {
-    const authRes = await this.dispatch(
-      { tbc, wsName, method: "AUTENTICAACESSO", xml: "<AutenticaAcesso />", followRedirects: options.followRedirects },
-      organizationId,
-      userId
-    );
+    // Says which step and path failed; the error object (and its class) is kept.
+    const step = (method: SoapMethod, xml: string) =>
+      this.dispatch({ tbc, wsName, method, xml, followRedirects: options.followRedirects }, organizationId, userId).catch((error: Error) => {
+        const label = method === "AUTENTICAACESSO" ? "Autenticação" : "Verificação do serviço";
+        error.message = `${label} (${wsName}/${soapUrlPort(wsName, method)}): ${error.message}`;
+        throw error;
+      });
+
+    const authRes = await step("AUTENTICAACESSO", "<AutenticaAcesso />");
     // AutenticaAcessoResult / CheckServiceActivityResult are plain scalars (not XML-in-string
     // like GetSchema/ReadRecord's *Result), so read the extracted text directly rather than jsonResponse.
     const authResult = authRes.xmlResponse.trim();
-    if (!authResult || authResult === "0") {
+    if (!authResult || authResult === "0" || authResult.toLowerCase() === "false") {
       throw new Error(`Falha na autenticação no TBC (${wsName}): verifique usuário e senha cadastrados.`);
     }
 
-    const activityRes = await this.dispatch(
-      { tbc, wsName, method: "CHECKSERVICEACTIVITY", xml: "<CheckServiceActivity />", followRedirects: options.followRedirects },
-      organizationId,
-      userId
-    );
+    const activityRes = await step("CHECKSERVICEACTIVITY", "<CheckServiceActivity />");
     const active = activityRes.xmlResponse.trim().toLowerCase();
     if (active !== "true" && active !== "1") {
       throw new Error(`Serviço TOTVS (${wsName}) inativo ou indisponível para o TBC informado.`);
@@ -215,7 +230,7 @@ export const soapService = {
     // builder's field) is honoured but clamped to the platform bounds.
     const config = await getIntegrationConfig(organizationId, "SOAP");
     const timeout = clampTimeout(request.timeout, config.timeoutMs);
-    const maxRetries = config.maxRetries;
+    const maxRetries = NON_IDEMPOTENT.has(request.method) ? 1 : config.maxRetries;
     const retryDelay = config.retryDelayMs;
 
     const envelope = buildSoapEnvelope(request.xml, request.context);
@@ -223,7 +238,7 @@ export const soapService = {
     // Also protects links saved before the schema started rejecting cloud-metadata / link-local hosts.
     const linkProblem = tbcLinkProblem(request.tbc.link);
     if (linkProblem) throw new Error(linkProblem);
-    const url = resolveUrl(request.tbc, request.wsName, request.method);
+    let url = soapUrl(request.tbc, request.wsName, soapUrlPort(request.wsName, request.method));
     // Single choke point where a TBC password leaves the server: stored passwords are encrypted at
     // rest (lib/secret-box) and only decrypted here, in memory, to build the RM's Basic auth header.
     // Legacy plain-text values (and passwords typed in the "testar conexão" form) pass through as-is.
@@ -234,22 +249,37 @@ export const soapService = {
     // Raw response of the failed attempt (e.g. the SOAP Fault), kept for the log's xmlResponse.
     let lastResponseXml: string | null = null;
 
+    const post = () =>
+      axios.post(url, envelope, {
+        headers: {
+          "Content-Type": "text/xml; charset=utf-8",
+          SOAPAction: soapAction,
+          Authorization: authHeader,
+        },
+        timeout,
+        responseType: "text",
+        ...(request.followRedirects === false ? { maxRedirects: 0 } : {}),
+      });
+    // Some RM hosts answer CheckServiceActivity only on the /IRMSServer address: when the service
+    // port has nothing (404 or empty body), that one is tried before reporting a failure.
+    const send = async () => {
+      if (request.method !== "CHECKSERVICEACTIVITY") return post();
+      try {
+        const response = await post();
+        if (String(response.data ?? "").trim()) return response;
+      } catch (error) {
+        if (!(axios.isAxiosError(error) && error.response?.status === 404)) throw error;
+      }
+      url = soapUrl(request.tbc, request.wsName, "IRMSServer");
+      return post();
+    };
+
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
         const response = await withSpan(
           `soap ${request.method}`,
           { "integration": "SOAP", "soap.method": request.method, "soap.ws": request.wsName, "tbc.id": request.tbc.id ?? "", attempt },
-          () =>
-            axios.post(url, envelope, {
-              headers: {
-                "Content-Type": "text/xml; charset=utf-8",
-                SOAPAction: soapAction,
-                Authorization: authHeader,
-              },
-              timeout,
-              responseType: "text",
-              ...(request.followRedirects === false ? { maxRedirects: 0 } : {}),
-            })
+          send
         );
 
         const duration = Date.now() - startTime;
@@ -278,7 +308,16 @@ export const soapService = {
           duration,
           status: response.status,
         };
-      } catch (error) {
+      } catch (caught) {
+        let error = caught;
+        // TOTVS (WCF) sends a SOAP Fault with HTTP 500: a business answer, not a transport failure.
+        if (axios.isAxiosError(caught) && caught.response?.status === 500 && typeof caught.response.data === "string") {
+          const faultMessage = extractFaultMessage(caught.response.data);
+          if (faultMessage) {
+            lastResponseXml = caught.response.data;
+            error = new SoapFaultError(faultMessage);
+          }
+        }
         lastError = error as Error;
 
         if (error instanceof SoapFaultError) {
