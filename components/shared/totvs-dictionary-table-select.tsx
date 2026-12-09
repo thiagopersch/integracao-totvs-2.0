@@ -17,10 +17,21 @@ interface TotvsDictionaryTableSelectProps {
   placeholder?: string
   disabled?: boolean
   "aria-invalid"?: boolean
+  /** Server search that feeds the options; defaults to the data dictionary's tables. */
+  searchTables?: (search: string) => Promise<{ tables: TableOption[] }>
 }
 
 /** Table-name picker backed by the dictionary itself (server search, debounced). */
-export function TotvsDictionaryTableSelect({ id, value, onChange, freeSolo, placeholder = "Ex: SCURSO", disabled, ...props }: TotvsDictionaryTableSelectProps) {
+export function TotvsDictionaryTableSelect({
+  id,
+  value,
+  onChange,
+  freeSolo,
+  placeholder = "Ex: SCURSO",
+  disabled,
+  searchTables = searchDictionaryTables,
+  ...props
+}: TotvsDictionaryTableSelectProps) {
   const floating = useFloatingLabel(id)
   const [input, setInput] = React.useState(value)
   const [options, setOptions] = React.useState<TableOption[]>([])
@@ -37,7 +48,7 @@ export function TotvsDictionaryTableSelect({ id, value, onChange, freeSolo, plac
     let cancelled = false
     const timer = setTimeout(async () => {
       setLoading(true)
-      const res = await searchDictionaryTables(input)
+      const res = await searchTables(input)
       if (!cancelled) {
         setOptions(res.tables)
         setLoading(false)
@@ -47,7 +58,7 @@ export function TotvsDictionaryTableSelect({ id, value, onChange, freeSolo, plac
       cancelled = true
       clearTimeout(timer)
     }
-  }, [input])
+  }, [input, searchTables])
 
   return (
     <Autocomplete<TableOption | string, false, false, boolean>
@@ -77,7 +88,11 @@ export function TotvsDictionaryTableSelect({ id, value, onChange, freeSolo, plac
       renderOption={({ key, ...optionProps }, option) => {
         const o = typeof option === "string" ? { table: option, description: null } : option
         return (
-          <li key={key} {...optionProps} className={`${optionProps.className ?? ""} flex flex-col !items-start text-sm`}>
+          <li
+            key={key}
+            {...optionProps}
+            className={`${optionProps.className ?? ""} flex flex-col !items-start text-sm`}
+          >
             <span className="font-mono">{o.table}</span>
             {o.description && <span className="text-xs text-muted-foreground">{o.description}</span>}
           </li>

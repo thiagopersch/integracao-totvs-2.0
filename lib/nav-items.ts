@@ -1,25 +1,25 @@
-import { hasPermission } from "@/lib/permissions";
+import { hasPermission } from "@/lib/permissions"
 
 export type NavLeaf = {
-  href: string;
-  label: string;
-  icon: string;
-  resource: string | null;
-  action?: string;
-  superAdminOnly?: boolean;
+  href: string
+  label: string
+  icon: string
+  resource: string | null
+  action?: string
+  superAdminOnly?: boolean
   /** Route still gated by proxy.ts but not listed in the sidebar (reached from another screen). */
-  hidden?: boolean;
-};
+  hidden?: boolean
+}
 
 export type NavGroup = {
-  label: string;
-  icon: string;
-  items: NavLeaf[];
+  label: string
+  icon: string
+  items: NavLeaf[]
   /** Sidebar section heading this group is listed under (e.g. "TOTVS RM"); omitted = no heading. */
-  section?: string;
+  section?: string
   /** Render as a collapsible group even with a single item (default: single-item groups render as a flat link). */
-  forceCollapsible?: boolean;
-};
+  forceCollapsible?: boolean
+}
 
 /**
  * Sidebar structure: sections (headings) → groups (collapses) → routes. Each section owns a URL
@@ -52,7 +52,9 @@ export const navGroups: NavGroup[] = [
     label: "Contratos",
     icon: "FileSignature",
     // Opened from Cadastros › Clientes (row actions › Contratos), no longer a sidebar entry.
-    items: [{ href: "/operations/contracts", label: "Contratos", icon: "FileSignature", resource: "contracts", hidden: true }],
+    items: [
+      { href: "/operations/contracts", label: "Contratos", icon: "FileSignature", resource: "contracts", hidden: true },
+    ],
   },
   {
     section: "Operação",
@@ -66,9 +68,27 @@ export const navGroups: NavGroup[] = [
     icon: "FolderKanban",
     forceCollapsible: true,
     items: [
-      { href: "/operations/projects", label: "Gestão de Projetos", icon: "SquareKanban", resource: "projects", action: "read" },
-      { href: "/operations/projects/properties", label: "Propriedades", icon: "SlidersHorizontal", resource: "project_custom_fields", action: "read" },
-      { href: "/operations/projects/mapper", label: "Mapeador", icon: "Map", resource: "mapeador_projetos", action: "read" },
+      {
+        href: "/operations/projects",
+        label: "Gestão de Projetos",
+        icon: "SquareKanban",
+        resource: "projects",
+        action: "read",
+      },
+      {
+        href: "/operations/projects/properties",
+        label: "Propriedades",
+        icon: "SlidersHorizontal",
+        resource: "project_custom_fields",
+        action: "read",
+      },
+      {
+        href: "/operations/projects/mapper",
+        label: "Mapeador",
+        icon: "Map",
+        resource: "mapeador_projetos",
+        action: "read",
+      },
     ],
   },
 
@@ -108,7 +128,13 @@ export const navGroups: NavGroup[] = [
     items: [
       { href: "/totvs/tbcs", label: "TBCs", icon: "Server", resource: "tbcs" },
       { href: "/totvs/backups", label: "Backups de sentenças", icon: "Filter", resource: "filters" },
-      { href: "/totvs/reports", label: "Relatórios TBC", icon: "FileBarChart", resource: "tbc_reports", action: "execute" },
+      {
+        href: "/totvs/reports",
+        label: "Relatórios TBC",
+        icon: "FileBarChart",
+        resource: "tbc_reports",
+        action: "execute",
+      },
     ],
   },
   {
@@ -129,6 +155,7 @@ export const navGroups: NavGroup[] = [
       { href: "/totvs/processes", label: "Processos", icon: "Workflow", resource: "processes" },
       { href: "/totvs/systems", label: "Sistemas TOTVS", icon: "Layers", resource: "sistemas" },
       { href: "/totvs/dictionary", label: "Dicionário de dados", icon: "BookOpen", resource: "totvs_dictionary" },
+      { href: "/totvs/table-links", label: "Relacionamentos de tabelas", icon: "Link2", resource: "totvs_table_links" },
     ],
   },
   {
@@ -137,7 +164,12 @@ export const navGroups: NavGroup[] = [
     icon: "Library",
     items: [
       { href: "/totvs/data-sources", label: "Fontes de dados", icon: "Library", resource: "data_sources" },
-      { href: "/totvs/data-source-categories", label: "Categorias", icon: "FolderTree", resource: "data_source_categories" },
+      {
+        href: "/totvs/data-source-categories",
+        label: "Categorias",
+        icon: "FolderTree",
+        resource: "data_source_categories",
+      },
     ],
   },
   {
@@ -147,8 +179,20 @@ export const navGroups: NavGroup[] = [
     items: [
       { href: "/totvs/soap/builder", label: "Construtor SOAP", icon: "Radio", resource: "soap", action: "execute" },
       { href: "/totvs/soap/favorites", label: "Favoritos", icon: "Star", resource: "soap_favorites", action: "read" },
-      { href: "/totvs/soap/templates", label: "Templates SOAP", icon: "FileCode", resource: "soap_templates", action: "read" },
-      { href: "/totvs/soap/endpoints", label: "Endpoints", icon: "Settings", resource: "soap_endpoints", action: "manage" },
+      {
+        href: "/totvs/soap/templates",
+        label: "Templates SOAP",
+        icon: "FileCode",
+        resource: "soap_templates",
+        action: "read",
+      },
+      {
+        href: "/totvs/soap/endpoints",
+        label: "Endpoints",
+        icon: "Settings",
+        resource: "soap_endpoints",
+        action: "manage",
+      },
     ],
   },
 
@@ -160,14 +204,62 @@ export const navGroups: NavGroup[] = [
     forceCollapsible: true,
     items: [
       { href: "/rubeus/docs", label: "Gerar documentação", icon: "FileText", resource: "ps_docs", action: "execute" },
-      { href: "/rubeus/sql-docs", label: "Documentar consultas", icon: "Database", resource: "sql_docs", action: "execute" },
-      { href: "/rubeus/logic-docs", label: "Trilhas de lógica", icon: "GitBranch", resource: "ps_logic_docs", action: "execute" },
-      { href: "/rubeus/compare", label: "Comparar processos", icon: "GitCompare", resource: "ps_compare", action: "execute" },
-      { href: "/rubeus/field-search", label: "Buscar elementos", icon: "SearchCode", resource: "ps_field_search", action: "execute" },
-      { href: "/rubeus/log-analysis", label: "Análise de logs", icon: "ScrollText", resource: "ps_log_analysis", action: "execute" },
-      { href: "/rubeus/routine", label: "Rotina de erros", icon: "CalendarClock", resource: "rubeus_routine", action: "read" },
-      { href: "/rubeus/form-tests", label: "Testes automatizados", icon: "FlaskConical", resource: "ps_ficha_test", action: "execute" },
-      { href: "/rubeus/accounts", label: "Contas Rubeus", icon: "KeyRound", resource: "rubeus_credentials", action: "read" },
+      {
+        href: "/rubeus/sql-docs",
+        label: "Documentar consultas",
+        icon: "Database",
+        resource: "sql_docs",
+        action: "execute",
+      },
+      {
+        href: "/rubeus/logic-docs",
+        label: "Trilhas de lógica",
+        icon: "GitBranch",
+        resource: "ps_logic_docs",
+        action: "execute",
+      },
+      {
+        href: "/rubeus/compare",
+        label: "Comparar processos",
+        icon: "GitCompare",
+        resource: "ps_compare",
+        action: "execute",
+      },
+      {
+        href: "/rubeus/field-search",
+        label: "Buscar elementos",
+        icon: "SearchCode",
+        resource: "ps_field_search",
+        action: "execute",
+      },
+      {
+        href: "/rubeus/log-analysis",
+        label: "Análise de logs",
+        icon: "ScrollText",
+        resource: "ps_log_analysis",
+        action: "execute",
+      },
+      {
+        href: "/rubeus/routine",
+        label: "Rotina de erros",
+        icon: "CalendarClock",
+        resource: "rubeus_routine",
+        action: "read",
+      },
+      {
+        href: "/rubeus/form-tests",
+        label: "Testes automatizados",
+        icon: "FlaskConical",
+        resource: "ps_ficha_test",
+        action: "execute",
+      },
+      {
+        href: "/rubeus/accounts",
+        label: "Contas Rubeus",
+        icon: "KeyRound",
+        resource: "rubeus_credentials",
+        action: "read",
+      },
     ],
   },
 
@@ -188,9 +280,27 @@ export const navGroups: NavGroup[] = [
     label: "Automações",
     icon: "CalendarClock",
     items: [
-      { href: "/integrations/report-schedules", label: "Envio de relatórios", icon: "CalendarClock", resource: "report_schedules", action: "read" },
-      { href: "/integrations/sheet-syncs", label: "Planilhas Google", icon: "FileSpreadsheet", resource: "sheet_syncs", action: "read" },
-      { href: "/integrations/share-links", label: "Links compartilhados", icon: "Link2", resource: "share_links", action: "read" },
+      {
+        href: "/integrations/report-schedules",
+        label: "Envio de relatórios",
+        icon: "CalendarClock",
+        resource: "report_schedules",
+        action: "read",
+      },
+      {
+        href: "/integrations/sheet-syncs",
+        label: "Planilhas Google",
+        icon: "FileSpreadsheet",
+        resource: "sheet_syncs",
+        action: "read",
+      },
+      {
+        href: "/integrations/share-links",
+        label: "Links compartilhados",
+        icon: "Link2",
+        resource: "share_links",
+        action: "read",
+      },
     ],
   },
   {
@@ -198,9 +308,27 @@ export const navGroups: NavGroup[] = [
     label: "Comunicação",
     icon: "MessageSquareText",
     items: [
-      { href: "/integrations/email", label: "E-mail (SMTP)", icon: "Mail", resource: "email_settings", action: "manage" },
-      { href: "/integrations/google-agenda", label: "Google Agenda", icon: "CalendarCog", resource: "google_agenda_settings", action: "manage" },
-      { href: "/integrations/message-templates", label: "Templates de mensagem", icon: "MessageSquareText", resource: "message_templates", action: "read" },
+      {
+        href: "/integrations/email",
+        label: "E-mail (SMTP)",
+        icon: "Mail",
+        resource: "email_settings",
+        action: "manage",
+      },
+      {
+        href: "/integrations/google-agenda",
+        label: "Google Agenda",
+        icon: "CalendarCog",
+        resource: "google_agenda_settings",
+        action: "manage",
+      },
+      {
+        href: "/integrations/message-templates",
+        label: "Templates de mensagem",
+        icon: "MessageSquareText",
+        resource: "message_templates",
+        action: "read",
+      },
     ],
   },
 
@@ -219,7 +347,13 @@ export const navGroups: NavGroup[] = [
     label: "Sistema",
     icon: "Settings",
     items: [
-      { href: "/admin/activity", label: "Rastreamento de atividades", icon: "Activity", resource: "activity_logs", action: "read" },
+      {
+        href: "/admin/activity",
+        label: "Rastreamento de atividades",
+        icon: "Activity",
+        resource: "activity_logs",
+        action: "read",
+      },
       { href: "/admin/settings", label: "Configurações", icon: "Settings", resource: "settings", action: "manage" },
     ],
   },
@@ -231,17 +365,17 @@ export const navGroups: NavGroup[] = [
       { href: "/profile", label: "Perfil", icon: "UserCircle", resource: null },
     ],
   },
-];
+]
 
 export function flattenNavItems(): NavLeaf[] {
-  return navGroups.flatMap((g) => g.items);
+  return navGroups.flatMap((g) => g.items)
 }
 
 export function findNavItemByPathname(pathname: string): NavLeaf | undefined {
-  const items = flattenNavItems();
-  const exact = items.find((i) => i.href === pathname);
-  if (exact) return exact;
-  return items.filter((i) => pathname.startsWith(i.href + "/")).sort((a, b) => b.href.length - a.href.length)[0];
+  const items = flattenNavItems()
+  const exact = items.find((i) => i.href === pathname)
+  if (exact) return exact
+  return items.filter((i) => pathname.startsWith(i.href + "/")).sort((a, b) => b.href.length - a.href.length)[0]
 }
 
 /** Where to send someone denied a page. Must always be a route this permission set can open —
@@ -249,8 +383,8 @@ export function findNavItemByPathname(pathname: string): NavLeaf | undefined {
 export function getFirstAllowedRoute(permissions: string[]): string {
   const allowed = flattenNavItems().find(
     (item) => !item.hidden && item.resource && hasPermission(permissions, item.resource, item.action || "read")
-  );
-  return allowed?.href ?? "/profile";
+  )
+  return allowed?.href ?? "/profile"
 }
 
 /** Sidebar groups the user may see ("Conta" lives in the avatar menu). Runs on the server layout. */
@@ -259,7 +393,9 @@ export function visibleNavGroups(permissions: string[]): NavGroup[] {
     .filter((g) => g.label !== "Conta")
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => !item.hidden && (!item.resource || hasPermission(permissions, item.resource, item.action ?? "read"))),
+      items: group.items.filter(
+        (item) => !item.hidden && (!item.resource || hasPermission(permissions, item.resource, item.action ?? "read"))
+      ),
     }))
-    .filter((group) => group.items.length > 0);
+    .filter((group) => group.items.length > 0)
 }

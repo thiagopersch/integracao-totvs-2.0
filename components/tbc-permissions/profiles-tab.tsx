@@ -8,6 +8,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Skeleton } from "@/components/ui/skeleton"
+import { sentenceCodeProblem } from "@/lib/tbc-permission/sentence-code"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { DataTable } from "@/components/shared/data-table"
 import { downloadCsv } from "@/components/tbc-permissions/csv"
@@ -56,6 +58,7 @@ interface ProfilesTabProps {
 export function ProfilesTab({ tbc, model }: ProfilesTabProps) {
   const [links, setLinks] = useState<LinksState>({ status: "idle" })
   const [sentenceOpen, setSentenceOpen] = useState(false)
+  const [sentenceCode, setSentenceCode] = useState("")
   const [uploaded, setUploaded] = useState<UploadedProfile[]>([])
   const [uploading, setUploading] = useState(false)
   // reference profile key → index in `uploaded` (auto-matched, overridable in the select).
@@ -76,8 +79,14 @@ export function ProfilesTab({ tbc, model }: ProfilesTabProps) {
   )
 
   async function loadLinks() {
+    // The consulta's code is chosen per client (dialog); without it there is nothing to call in RM.
+    if (sentenceCodeProblem(sentenceCode)) {
+      toast.warning('Defina o código da consulta em "Como configurar" antes de consultar os perfis.')
+      setSentenceOpen(true)
+      return
+    }
     setLinks({ status: "loading" })
-    const res = await fetchTbcUserProfiles({ tbcId: tbc.id })
+    const res = await fetchTbcUserProfiles({ tbcId: tbc.id, codSentenca: sentenceCode })
     if (res.success) setLinks({ status: "loaded", links: res.links })
     else setLinks({ status: "error", error: res.error, sentenceMissing: res.sentenceMissing })
   }
@@ -117,9 +126,21 @@ export function ProfilesTab({ tbc, model }: ProfilesTabProps) {
       if (!diff || index === undefined) {
         return [[model.label, ref.label, ref.codSistema, "", "", "", "Relatório não enviado"]]
       }
-      return diff.rows.map((r) => [model.label, ref.label, ref.codSistema, uploaded[index].codPerfil, r.code, r.label, DIFF_LABELS[r.status]])
+      return diff.rows.map((r) => [
+        model.label,
+        ref.label,
+        ref.codSistema,
+        uploaded[index].codPerfil,
+        r.code,
+        r.label,
+        DIFF_LABELS[r.status],
+      ])
     })
-    downloadCsv(["Modelo", "Perfil de referência", "Sistema", "Perfil do cliente", "Código", "Menu", "Status"], rows, `permissoes-${model.key}-${tbc.name}`)
+    downloadCsv(
+      ["Modelo", "Perfil de referência", "Sistema", "Perfil do cliente", "Código", "Menu", "Status"],
+      rows,
+      `permissoes-${model.key}-${tbc.name}`
+    )
   }
 
   return (
@@ -128,7 +149,9 @@ export function ProfilesTab({ tbc, model }: ProfilesTabProps) {
         <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
           <div>
             <h2 className="font-semibold">Perfis do usuário {tbc.user}</h2>
-            <p className="text-xs text-muted-foreground">Consulta SQL no RM do cliente: a quais perfis o usuário do TBC está vinculado em cada sistema.</p>
+            <p className="text-xs text-muted-foreground">
+              Consulta SQL no RM do cliente: a quais perfis o usuário do TBC está vinculado em cada sistema.
+            </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="ghost" size="sm" onClick={() => setSentenceOpen(true)}>
@@ -136,7 +159,11 @@ export function ProfilesTab({ tbc, model }: ProfilesTabProps) {
               Como configurar
             </Button>
             <Button size="sm" onClick={loadLinks} disabled={links.status === "loading"}>
-              {links.status === "loading" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Users className="mr-2 h-4 w-4" />}
+              {links.status === "loading" ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Users className="mr-2 h-4 w-4" />
+              )}
               Consultar perfis
             </Button>
           </div>
@@ -144,7 +171,9 @@ export function ProfilesTab({ tbc, model }: ProfilesTabProps) {
         {links.status === "error" && (
           <Alert variant="destructive" className="border-destructive/50 bg-destructive/10">
             <AlertTriangle />
-            <AlertTitle>{links.sentenceMissing ? "Consulta SQL não cadastrada no RM" : "Falha ao consultar os perfis"}</AlertTitle>
+            <AlertTitle>
+              {links.sentenceMissing ? "Consulta SQL não cadastrada no RM" : "Falha ao consultar os perfis"}
+            </AlertTitle>
             <AlertDescription>
               <p>{links.sentenceMissing ? "Cadastre a consulta no RM do cliente e tente de novo." : links.error}</p>
               <Button variant="link" className="h-auto p-0" onClick={() => setSentenceOpen(true)}>
@@ -152,6 +181,13 @@ export function ProfilesTab({ tbc, model }: ProfilesTabProps) {
               </Button>
             </AlertDescription>
           </Alert>
+        )}
+        {links.status === "loading" && (
+          <div className="grid gap-2 md:grid-cols-3" aria-busy="true" aria-label="Consultando perfis">
+            {systems.map((sys) => (
+              <Skeleton key={sys} className="h-24 w-full" />
+            ))}
+          </div>
         )}
         {links.status === "loaded" && (
           <div className="grid gap-2 md:grid-cols-3">
@@ -167,7 +203,8 @@ export function ProfilesTab({ tbc, model }: ProfilesTabProps) {
           <div>
             <h2 className="font-semibold">Menus liberados × modelo {model.label}</h2>
             <p className="text-xs text-muted-foreground">
-              Envie o &quot;Relatório de permissões dos perfis&quot; gerado no RM do cliente (um PDF por perfil ou vários perfis no mesmo PDF).
+              Envie o &quot;Relatório de permissões dos perfis&quot; gerado no RM do cliente (um PDF por perfil ou
+              vários perfis no mesmo PDF).
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -227,7 +264,13 @@ export function ProfilesTab({ tbc, model }: ProfilesTabProps) {
         </Tabs>
       </section>
 
-      <PermissionSentenceDialog open={sentenceOpen} onOpenChange={setSentenceOpen} />
+      <PermissionSentenceDialog
+        open={sentenceOpen}
+        onOpenChange={setSentenceOpen}
+        tbcId={tbc.id}
+        code={sentenceCode}
+        onCodeChange={setSentenceCode}
+      />
     </div>
   )
 }
@@ -293,7 +336,9 @@ function ReferenceProfilePanel({ reference, uploaded, selected, onSelect, links 
   const notLinked =
     actual &&
     links &&
-    !links.some((l) => l.codSistema === reference.codSistema && l.codPerfil?.toLowerCase() === actual.codPerfil.toLowerCase())
+    !links.some(
+      (l) => l.codSistema === reference.codSistema && l.codPerfil?.toLowerCase() === actual.codPerfil.toLowerCase()
+    )
 
   const rows = useMemo(() => {
     if (!diff) return []
@@ -316,7 +361,10 @@ function ReferenceProfilePanel({ reference, uploaded, selected, onSelect, links 
       accessorKey: "code",
       header: "Código",
       cell: ({ row }) => (
-        <span className="font-mono text-xs" style={{ paddingLeft: `${(row.original.code.split(".").length - 1) * 0.75}rem` }}>
+        <span
+          className="font-mono text-xs"
+          style={{ paddingLeft: `${(row.original.code.split(".").length - 1) * 0.75}rem` }}
+        >
           {row.original.code}
         </span>
       ),
@@ -334,12 +382,17 @@ function ReferenceProfilePanel({ reference, uploaded, selected, onSelect, links 
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="text-sm">
           <p>
-            <span className="text-muted-foreground">Sistema:</span> {RM_SYSTEM_NAMES[reference.codSistema] ?? reference.codSistema} ·{" "}
-            <span className="text-muted-foreground">Modelo:</span> {reference.accesses.length} menus ({reference.source})
+            <span className="text-muted-foreground">Sistema:</span>{" "}
+            {RM_SYSTEM_NAMES[reference.codSistema] ?? reference.codSistema} ·{" "}
+            <span className="text-muted-foreground">Modelo:</span> {reference.accesses.length} menus ({reference.source}
+            )
           </p>
         </div>
         <Select
-          items={[{ value: NONE, label: "Nenhum relatório" }, ...options.map(({ p, index }) => ({ value: String(index), label: `${p.codPerfil} — ${p.nomePerfil}` }))]}
+          items={[
+            { value: NONE, label: "Nenhum relatório" },
+            ...options.map(({ p, index }) => ({ value: String(index), label: `${p.codPerfil} — ${p.nomePerfil}` })),
+          ]}
           value={selected === undefined ? NONE : String(selected)}
           onValueChange={(v) => onSelect(!v || v === NONE ? undefined : Number(v))}
         >
@@ -370,7 +423,8 @@ function ReferenceProfilePanel({ reference, uploaded, selected, onSelect, links 
               <AlertTriangle />
               <AlertTitle>Perfil não vinculado ao usuário do TBC</AlertTitle>
               <AlertDescription>
-                O relatório é do perfil &quot;{actual!.codPerfil}&quot;, mas o usuário do TBC não está vinculado a ele neste sistema.
+                O relatório é do perfil &quot;{actual!.codPerfil}&quot;, mas o usuário do TBC não está vinculado a ele
+                neste sistema.
               </AlertDescription>
             </Alert>
           )}

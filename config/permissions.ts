@@ -1,22 +1,28 @@
 export type PermissionDef = {
-  resource: string;
-  action: string;
-  name: string;
-  description: string;
-  module: string;
-};
+  resource: string
+  action: string
+  name: string
+  description: string
+  module: string
+}
 
-const resourceLabels: Record<string, string> = {};
+const resourceLabels: Record<string, string> = {}
 
 const crud = (resource: string, label: string, module: string): PermissionDef[] => {
-  resourceLabels[resource] = label;
+  resourceLabels[resource] = label
   return [
-    { resource, action: "read", name: `Visualizar ${label}`, description: `Visualizar lista de ${label.toLowerCase()}`, module },
+    {
+      resource,
+      action: "read",
+      name: `Visualizar ${label}`,
+      description: `Visualizar lista de ${label.toLowerCase()}`,
+      module,
+    },
     { resource, action: "create", name: `Criar ${label}`, description: `Criar novos ${label.toLowerCase()}`, module },
     { resource, action: "update", name: `Editar ${label}`, description: `Editar ${label.toLowerCase()}`, module },
     { resource, action: "delete", name: `Excluir ${label}`, description: `Excluir ${label.toLowerCase()}`, module },
-  ];
-};
+  ]
+}
 
 export const PERMISSIONS: PermissionDef[] = [
   ...crud("users", "Usuários", "users"),
@@ -24,14 +30,28 @@ export const PERMISSIONS: PermissionDef[] = [
   ...crud("dataservers", "Dataservers", "totvs"),
   ...crud("processes", "Processos", "totvs"),
   ...crud("clients", "Clientes", "totvs"),
-  { resource: "client_dashboard", action: "view", name: "Visualizar Dashboard do Cliente", description: "Abrir o dashboard de um cliente a partir do cadastro (cada seção ainda exige a permissão do próprio dado)", module: "totvs" },
+  {
+    resource: "client_dashboard",
+    action: "view",
+    name: "Visualizar Dashboard do Cliente",
+    description:
+      "Abrir o dashboard de um cliente a partir do cadastro (cada seção ainda exige a permissão do próprio dado)",
+    module: "totvs",
+  },
   ...crud("tbcs", "TBCs", "totvs"),
   ...crud("filters", "Filtros para backup", "totvs"),
   ...crud("backups", "Backups", "totvs"),
-  { resource: "backups", action: "restore", name: "Restaurar Backup", description: "Restaurar sentenças de backup para o TBC de destino no TOTVS RM", module: "totvs" },
+  {
+    resource: "backups",
+    action: "restore",
+    name: "Restaurar Backup",
+    description: "Restaurar sentenças de backup para o TBC de destino no TOTVS RM",
+    module: "totvs",
+  },
   ...crud("sentence_categories", "Categorias de Sentença", "totvs"),
   ...crud("sentences", "Sentenças Padrões", "totvs"),
   ...crud("totvs_dictionary", "Dicionário de dados TOTVS", "totvs"),
+  ...crud("totvs_table_links", "Relacionamentos de tabelas RM", "totvs"),
   ...crud("data_source_categories", "Categorias de Fonte de dados", "totvs"),
   ...crud("data_sources", "Fontes de dados", "totvs"),
   ...crud("sistemas", "Sistemas TOTVS", "totvs"),
@@ -82,17 +102,83 @@ export const PERMISSIONS: PermissionDef[] = [
     module: "integrations",
   },
   { resource: "soap", action: "execute", name: "Executar SOAP", description: "Executar chamadas SOAP", module: "soap" },
-  { resource: "soap", action: "history", name: "Visualizar Histórico", description: "Visualizar histórico SOAP", module: "soap" },
-  { resource: "soap_favorites", action: "read", name: "Visualizar Favoritos SOAP", description: "Abrir a página de favoritos SOAP e remover os próprios favoritos", module: "soap" },
-  { resource: "soap_templates", action: "read", name: "Visualizar Templates SOAP", description: "Abrir a página de templates SOAP e excluir templates", module: "soap" },
-  { resource: "soap_endpoints", action: "manage", name: "Gerenciar Endpoints SOAP", description: "Cadastrar, editar, ativar e excluir tipos de endpoint e métodos SOAP", module: "soap" },
-  { resource: "tbc_permissions", action: "read", name: "Validar Permissões do TBC", description: "Abrir a validação de permissões de perfis e dataservers de um TBC", module: "totvs" },
-  { resource: "tbc_checklist", action: "read", name: "Visualizar Checklist do TBC", description: "Abrir e executar o checklist de um TBC (editar os modelos exige Editar TBCs)", module: "totvs" },
-  { resource: "ps_logic_docs", action: "execute", name: "Gerar Trilhas de Lógica", description: "Gerar a documentação de lógica de um processo seletivo", module: "integrations" },
-  { resource: "tpi", action: "execute", name: "Usar TPI TOTVS", description: "Testar o login e o PIX da integração TPI", module: "integrations" },
-  { resource: "cielo", action: "execute", name: "Usar Cielo", description: "Testar pagamentos da integração Cielo", module: "integrations" },
-  { resource: "ai_settings", action: "manage", name: "Configurar Assistente IA", description: "Alterar e testar as configurações do assistente de IA", module: "integrations" },
-  { resource: "email_settings", action: "manage", name: "Configurar E-mail (SMTP)", description: "Alterar as configurações de envio de e-mail", module: "integrations" },
+  {
+    resource: "soap",
+    action: "history",
+    name: "Visualizar Histórico",
+    description: "Visualizar histórico SOAP",
+    module: "soap",
+  },
+  {
+    resource: "soap_favorites",
+    action: "read",
+    name: "Visualizar Favoritos SOAP",
+    description: "Abrir a página de favoritos SOAP e remover os próprios favoritos",
+    module: "soap",
+  },
+  {
+    resource: "soap_templates",
+    action: "read",
+    name: "Visualizar Templates SOAP",
+    description: "Abrir a página de templates SOAP e excluir templates",
+    module: "soap",
+  },
+  {
+    resource: "soap_endpoints",
+    action: "manage",
+    name: "Gerenciar Endpoints SOAP",
+    description: "Cadastrar, editar, ativar e excluir tipos de endpoint e métodos SOAP",
+    module: "soap",
+  },
+  {
+    resource: "tbc_permissions",
+    action: "read",
+    name: "Validar Permissões do TBC",
+    description: "Abrir a validação de permissões de perfis e dataservers de um TBC",
+    module: "totvs",
+  },
+  {
+    resource: "tbc_checklist",
+    action: "read",
+    name: "Visualizar Checklist do TBC",
+    description: "Abrir e executar o checklist de um TBC (editar os modelos exige Editar TBCs)",
+    module: "totvs",
+  },
+  {
+    resource: "ps_logic_docs",
+    action: "execute",
+    name: "Gerar Trilhas de Lógica",
+    description: "Gerar a documentação de lógica de um processo seletivo",
+    module: "integrations",
+  },
+  {
+    resource: "tpi",
+    action: "execute",
+    name: "Usar TPI TOTVS",
+    description: "Testar o login e o PIX da integração TPI",
+    module: "integrations",
+  },
+  {
+    resource: "cielo",
+    action: "execute",
+    name: "Usar Cielo",
+    description: "Testar pagamentos da integração Cielo",
+    module: "integrations",
+  },
+  {
+    resource: "ai_settings",
+    action: "manage",
+    name: "Configurar Assistente IA",
+    description: "Alterar e testar as configurações do assistente de IA",
+    module: "integrations",
+  },
+  {
+    resource: "email_settings",
+    action: "manage",
+    name: "Configurar E-mail (SMTP)",
+    description: "Alterar as configurações de envio de e-mail",
+    module: "integrations",
+  },
   {
     resource: "integrations",
     action: "execute",
@@ -125,39 +211,91 @@ export const PERMISSIONS: PermissionDef[] = [
     resource: "ps_field_search",
     action: "execute",
     name: "Buscar Campos em Processos Seletivos",
-    description: "Localizar onde um campo/componente é usado (etapa, passo, feedback, página, pop-up) num processo seletivo ou portal",
+    description:
+      "Localizar onde um campo/componente é usado (etapa, passo, feedback, página, pop-up) num processo seletivo ou portal",
     module: "integrations",
   },
   {
     resource: "ps_compare",
     action: "execute",
     name: "Comparar Processos Seletivos",
-    description: "Comparar a estrutura de dois processos seletivos (etapas, passos, componentes e campos) e gerar um checklist de ajustes",
+    description:
+      "Comparar a estrutura de dois processos seletivos (etapas, passos, componentes e campos) e gerar um checklist de ajustes",
     module: "integrations",
   },
   {
     resource: "ps_log_analysis",
     action: "execute",
     name: "Análise de Logs do Portal",
-    description: "Buscar e analisar os logs de integração de um portal Rubeus (erros e informações), com detalhes e exportação",
+    description:
+      "Buscar e analisar os logs de integração de um portal Rubeus (erros e informações), com detalhes e exportação",
     module: "integrations",
   },
-  { resource: "rubeus_routine", action: "read", name: "Visualizar Rotina de Erros Rubeus", description: "Ver a configuração e o histórico da busca diária de erros na Rubeus", module: "integrations" },
-  { resource: "rubeus_routine", action: "update", name: "Configurar Rotina de Erros Rubeus", description: "Ligar, desligar, definir horário, limites e quais clientes participam da busca diária", module: "integrations" },
-  { resource: "rubeus_routine", action: "execute", name: "Executar Rotina de Erros Rubeus", description: "Rodar a busca de erros na hora, para um cliente ou para todos", module: "integrations" },
+  {
+    resource: "rubeus_routine",
+    action: "read",
+    name: "Visualizar Rotina de Erros Rubeus",
+    description: "Ver a configuração e o histórico da busca diária de erros na Rubeus",
+    module: "integrations",
+  },
+  {
+    resource: "rubeus_routine",
+    action: "update",
+    name: "Configurar Rotina de Erros Rubeus",
+    description: "Ligar, desligar, definir horário, limites e quais clientes participam da busca diária",
+    module: "integrations",
+  },
+  {
+    resource: "rubeus_routine",
+    action: "execute",
+    name: "Executar Rotina de Erros Rubeus",
+    description: "Rodar a busca de erros na hora, para um cliente ou para todos",
+    module: "integrations",
+  },
   {
     resource: "ps_ficha_test",
     action: "execute",
     name: "Testar Configuração de Processo Seletivo",
-    description: "Executar bateria de testes automáticos na ficha de um processo seletivo (Token PS + ID PS + link da página)",
+    description:
+      "Executar bateria de testes automáticos na ficha de um processo seletivo (Token PS + ID PS + link da página)",
     module: "integrations",
   },
   ...crud("agenda", "Agenda", "agenda"),
-  { resource: "google_agenda_settings", action: "manage", name: "Configurar Google Agenda", description: "Cadastrar o cliente OAuth e os domínios permitidos da integração com o Google Agenda", module: "integrations" },
-  { resource: "dashboard", action: "view", name: "Visualizar Dashboard", description: "Visualizar dashboard", module: "dashboard" },
-  { resource: "settings", action: "manage", name: "Gerenciar Configurações", description: "Gerenciar configurações do sistema", module: "settings" },
-  { resource: "notifications", action: "read", name: "Visualizar Notificações", description: "Visualizar próprias notificações", module: "notifications" },
-  { resource: "reports", action: "read", name: "Visualizar Relatórios", description: "Visualizar e exportar relatórios", module: "demands" },
+  {
+    resource: "google_agenda_settings",
+    action: "manage",
+    name: "Configurar Google Agenda",
+    description: "Cadastrar o cliente OAuth e os domínios permitidos da integração com o Google Agenda",
+    module: "integrations",
+  },
+  {
+    resource: "dashboard",
+    action: "view",
+    name: "Visualizar Dashboard",
+    description: "Visualizar dashboard",
+    module: "dashboard",
+  },
+  {
+    resource: "settings",
+    action: "manage",
+    name: "Gerenciar Configurações",
+    description: "Gerenciar configurações do sistema",
+    module: "settings",
+  },
+  {
+    resource: "notifications",
+    action: "read",
+    name: "Visualizar Notificações",
+    description: "Visualizar próprias notificações",
+    module: "notifications",
+  },
+  {
+    resource: "reports",
+    action: "read",
+    name: "Visualizar Relatórios",
+    description: "Visualizar e exportar relatórios",
+    module: "demands",
+  },
   {
     resource: "deletion_logs",
     action: "read",
@@ -172,7 +310,7 @@ export const PERMISSIONS: PermissionDef[] = [
     description: "Visualizar log unificado de CRUD, SOAP, e-mails e integrações externas",
     module: "settings",
   },
-];
+]
 
 Object.assign(resourceLabels, {
   backups: "Backups",
@@ -204,40 +342,99 @@ Object.assign(resourceLabels, {
   reports: "Relatórios",
   deletion_logs: "Logs de Exclusão",
   activity_logs: "Rastreamento de Atividades",
-});
+})
 
-export const RESOURCE_LABELS: Record<string, string> = resourceLabels;
+export const RESOURCE_LABELS: Record<string, string> = resourceLabels
 
 function toKey(p: Pick<PermissionDef, "resource" | "action">): string {
-  return `${p.resource}:${p.action}`;
+  return `${p.resource}:${p.action}`
 }
 
 /** Name of the system `Role` behind each user profile (`users.role`). Permissions are only ever read
  *  from `user_roles`, so every user needs the link to its profile's role. */
-export const SYSTEM_ROLE_NAMES = { ADMIN: "admin", MANAGER: "manager", USER: "user" } as const;
+export const SYSTEM_ROLE_NAMES = { ADMIN: "admin", MANAGER: "manager", USER: "user" } as const
 
 export const DEFAULT_ROLE_PERMISSIONS: Record<"ADMIN" | "MANAGER" | "USER", string[]> = {
   ADMIN: PERMISSIONS.map(toKey),
   MANAGER: PERMISSIONS.filter((p) =>
-    ["clients", "tbcs", "filters", "backups", "sentence_categories", "sentences", "sistemas", "totvs_dictionary", "data_source_categories", "data_sources"].includes(p.resource)
+    [
+      "clients",
+      "tbcs",
+      "filters",
+      "backups",
+      "sentence_categories",
+      "sentences",
+      "sistemas",
+      "totvs_dictionary",
+      "totvs_table_links",
+      "data_source_categories",
+      "data_sources",
+    ].includes(p.resource)
       ? p.action !== "delete"
       : ["dataservers", "processes"].includes(p.resource)
         ? p.action === "read"
-        : ["soap", "integrations", "tbc_reports", "ps_docs", "ps_ficha_test", "ps_field_search", "ps_log_analysis", "ps_compare", "sql_docs", "soap_favorites", "soap_templates", "tbc_permissions", "tbc_checklist", "ps_logic_docs", "tpi", "cielo", "ai_settings", "email_settings", "dashboard", "client_dashboard", "rubeus_routine", "notifications", "reports", "deletion_logs", "activity_logs", "agenda"].includes(p.resource)
+        : [
+              "soap",
+              "integrations",
+              "tbc_reports",
+              "ps_docs",
+              "ps_ficha_test",
+              "ps_field_search",
+              "ps_log_analysis",
+              "ps_compare",
+              "sql_docs",
+              "soap_favorites",
+              "soap_templates",
+              "tbc_permissions",
+              "tbc_checklist",
+              "ps_logic_docs",
+              "tpi",
+              "cielo",
+              "ai_settings",
+              "email_settings",
+              "dashboard",
+              "client_dashboard",
+              "rubeus_routine",
+              "notifications",
+              "reports",
+              "deletion_logs",
+              "activity_logs",
+              "agenda",
+            ].includes(p.resource)
           ? true
-          : ["analysts", "contracts", "expenses", "requesters", "departments", "demand_types", "tags", "demands", "mapeador_projetos", "mapeador_temas", "message_templates", "report_schedules", "sheet_syncs", "share_links", "rubeus_credentials", "projects", "project_tasks", "project_custom_fields"].includes(p.resource)
+          : [
+                "analysts",
+                "contracts",
+                "expenses",
+                "requesters",
+                "departments",
+                "demand_types",
+                "tags",
+                "demands",
+                "mapeador_projetos",
+                "mapeador_temas",
+                "message_templates",
+                "report_schedules",
+                "sheet_syncs",
+                "share_links",
+                "rubeus_credentials",
+                "projects",
+                "project_tasks",
+                "project_custom_fields",
+              ].includes(p.resource)
             ? p.action !== "delete"
             : false
   ).map(toKey),
-  USER: PERMISSIONS.filter((p) =>
-    // Share links, saved Rubeus accounts and the daily routine are managed by the team, not listed to every user.
-    (p.action === "read" && !["share_links", "rubeus_credentials", "rubeus_routine"].includes(p.resource)) ||
-    (p.resource === "soap" && (p.action === "execute" || p.action === "history")) ||
-    (p.resource === "dashboard" && p.action === "view") ||
-    (p.resource === "notifications" && p.action === "read") ||
-    (p.resource === "demands" && p.action !== "delete") ||
-    (p.resource === "project_tasks" && p.action !== "delete") ||
-    // Their own Google calendar: what they may do is decided by Google.
-    p.resource === "agenda"
+  USER: PERMISSIONS.filter(
+    (p) =>
+      // Share links, saved Rubeus accounts and the daily routine are managed by the team, not listed to every user.
+      (p.action === "read" && !["share_links", "rubeus_credentials", "rubeus_routine"].includes(p.resource)) ||
+      (p.resource === "soap" && (p.action === "execute" || p.action === "history")) ||
+      (p.resource === "dashboard" && p.action === "view") ||
+      (p.resource === "notifications" && p.action === "read") ||
+      (p.resource === "demands" && p.action !== "delete") ||
+      (p.resource === "project_tasks" && p.action !== "delete") ||
+      // Their own Google calendar: what they may do is decided by Google.
+      p.resource === "agenda"
   ).map(toKey),
-};
+}

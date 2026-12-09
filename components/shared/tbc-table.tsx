@@ -48,7 +48,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import type { Client } from "@/generated/prisma/client"
 import type { ColumnDef } from "@tanstack/react-table"
 import { KeyRound, ListChecks, Loader2, Plus, ShieldCheck } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react"
 import { Controller, useForm, type Resolver } from "react-hook-form"
 import { toast } from "@/lib/toast"
 
@@ -97,16 +97,54 @@ export function TbcTable({ data, meta, clients, filterClients }: TbcTableProps) 
   const [validating, setValidating] = useState(false)
   const [validatingRowId, setValidatingRowId] = useState<string | null>(null)
 
+  // The row menu closes on click, so the item's own spinner is never seen: a loading toast carries the
+  // feedback until the connection test answers.
   async function handleValidateRow(tbc: TbcRow) {
     setValidatingRowId(tbc.id)
-    const result = await testTbcConnectionById(tbc.id)
-    if (result.success) {
-      toast.success(`Conexão com "${tbc.name}" validada com sucesso`)
-    } else {
-      toast.error(result.error || `Falha ao validar conexão com "${tbc.name}"`)
+    const toastId = toast.loading(`Validando conexão com "${tbc.name}"...`)
+    try {
+      const result = await testTbcConnectionById(tbc.id)
+      if (result.success) {
+        toast.success(`Conexão com "${tbc.name}" validada com sucesso`, { id: String(toastId) })
+      } else {
+        toast.error(result.error || `Falha ao validar conexão com "${tbc.name}"`, { id: String(toastId) })
+      }
+    } catch {
+      toast.error(`Falha ao validar conexão com "${tbc.name}"`, { id: String(toastId) })
+    } finally {
+      setValidatingRowId(null)
     }
-    setValidatingRowId(null)
   }
+
+  // Same for "Validar permissões": the route takes a moment to render, so a loading toast stays up until
+  // the navigation transition ends (or the table unmounts because the new page is already showing).
+  const [isNavigatingPerms, startNavigatingPerms] = useTransition()
+  const [navigatingPermsId, setNavigatingPermsId] = useState<string | null>(null)
+  const navToastId = useRef<string | number | null>(null)
+
+  const handleOpenPermissions = useCallback(
+    (tbc: TbcRow) => {
+      setNavigatingPermsId(tbc.id)
+      navToastId.current = toast.loading(`Abrindo a validação de permissões de "${tbc.name}"...`)
+      startNavigatingPerms(() => router.push(`/totvs/tbcs/${tbc.id}/permissoes`))
+    },
+    [router]
+  )
+
+  useEffect(() => {
+    if (!isNavigatingPerms && navToastId.current !== null) {
+      toast.dismiss(navToastId.current)
+      navToastId.current = null
+      setNavigatingPermsId(null)
+    }
+  }, [isNavigatingPerms])
+
+  useEffect(
+    () => () => {
+      if (navToastId.current !== null) toast.dismiss(navToastId.current)
+    },
+    []
+  )
 
   const form = useForm<CreateTbcInput>({
     mode: "onChange",
@@ -277,8 +315,15 @@ export function TbcTable({ data, meta, clients, filterClients }: TbcTableProps) 
                 </DropdownMenuItem>
               )}
               {canValidatePermissions && (
-                <DropdownMenuItem onClick={() => router.push(`/totvs/tbcs/${row.original.id}/permissoes`)}>
-                  <KeyRound className="h-4 w-4 mr-2" />
+                <DropdownMenuItem
+                  onClick={() => handleOpenPermissions(row.original)}
+                  disabled={isNavigatingPerms && navigatingPermsId === row.original.id}
+                >
+                  {isNavigatingPerms && navigatingPermsId === row.original.id ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <KeyRound className="h-4 w-4 mr-2" />
+                  )}
                   Validar permissões
                 </DropdownMenuItem>
               )}
@@ -289,7 +334,20 @@ export function TbcTable({ data, meta, clients, filterClients }: TbcTableProps) 
     }
     columns.push(actionsColumn)
     return columns
-  }, [canUpdate, canDelete, canSeeChecklist, canValidatePermissions, setEditDialog, setDeleteDialog, handleToggleStatus, validatingRowId, router])
+  }, [
+    canUpdate,
+    canDelete,
+    canSeeChecklist,
+    canValidatePermissions,
+    setEditDialog,
+    setDeleteDialog,
+    handleToggleStatus,
+    validatingRowId,
+    router,
+    isNavigatingPerms,
+    navigatingPermsId,
+    handleOpenPermissions,
+  ])
 
   const newDialog = (
     <Dialog

@@ -10,6 +10,10 @@ import { parseReadViewResult } from "@/utils/soap-schema"
 import type { WsName } from "@/lib/ws-names"
 import { parsePermissionReport, type ParsedReportProfile } from "@/lib/tbc-permission-report"
 import { PERMISSION_SENTENCE } from "@/config/tbc-permission-sentence"
+import { sentenceCodeProblem, suggestNextSentenceCode } from "@/lib/tbc-permission/sentence-code"
+import { buildProfilesSql, missingDictionaryColumns, PROFILE_SQL_TABLES } from "@/lib/tbc-permission/sql-builder"
+import { getDictionaryForTables } from "@/queries/sql-docs"
+import { getTableLinksAmong } from "@/queries/totvs-table-links"
 import type { ChecklistContext } from "@/actions/integrations/tbc-checklist"
 
 export type DataserverCheckStatus = "ok" | "denied" | "error"
@@ -43,7 +47,13 @@ export async function validateTbcDataserver(input: {
     const ds = escapeXml(input.dataserverCode)
 
     await soapService.execute(
-      { tbc: credentials, wsName, method: "GETSCHEMA", xml: `<GetSchema>\n  <DataServerName>${ds}</DataServerName>\n</GetSchema>`, context },
+      {
+        tbc: credentials,
+        wsName,
+        method: "GETSCHEMA",
+        xml: `<GetSchema>\n  <DataServerName>${ds}</DataServerName>\n</GetSchema>`,
+        context,
+      },
       organizationId,
       userId
     )
@@ -77,7 +87,7 @@ export type TbcUserProfileLink = {
 }
 
 /** RM's reply when the sentence code isn't registered — e.g. "Não foi possível encontrar a consulta
- *  SQL utilizando a seguinte chave: 0|G|RUBEUS.PERFIS.TBC" (wording varies a little between releases). */
+ *  SQL utilizando a seguinte chave: 0|S|RB.PS.IM.060" (wording varies a little between releases). */
 const SENTENCE_MISSING = /senten[çc]a|consulta/i
 const NOT_FOUND = /encontr|n[ãa]o existe|inexistente/i
 
@@ -85,12 +95,15 @@ const NOT_FOUND = /encontr|n[ãa]o existe|inexistente/i
  * Profiles the TBC user has in each system/coligada (GPERMIS + GUSRPERFIL + GPERFIL), through the
  * Consulta SQL in `PERMISSION_SENTENCE`. `sentenceMissing` = the client hasn't registered it yet.
  */
-export async function fetchTbcUserProfiles(input: { tbcId: string }) {
+export async function fetchTbcUserProfiles(input: { tbcId: string; codSentenca: string }) {
   try {
     const { organizationId, allowedClientIds, userId } = await requirePermission("tbc_permissions", "read")
+    const codeProblem = sentenceCodeProblem(input.codSentenca ?? "")
+    if (codeProblem)
+      return { success: false as const, error: codeProblem, permissionDenied: false, sentenceMissing: false }
     const credentials = await tbcService.getCredentialsForRequest(input.tbcId, organizationId, allowedClientIds)
     const wsName = (await soapEndpointService.getActiveTypeByKey("consulta")).suffix as WsName
-    const s = PERMISSION_SENTENCE
+    const s = { ...PERMISSION_SENTENCE, codSentenca: input.codSentenca }
 
     const res = await soapService.execute(
       {
@@ -120,6 +133,54 @@ export async function fetchTbcUserProfiles(input: { tbcId: string }) {
       permissionDenied: error instanceof SoapPermissionDeniedError,
       sentenceMissing: SENTENCE_MISSING.test(message) && NOT_FOUND.test(message),
     }
+  }
+}
+
+/**
+ * Suggests the code of the profiles Consulta SQL: the next number after the last RB.PS.IM.NNN consulta
+ * of the Educacional application in the client's RM (read-only ReadView on GlbConsSqlData). `suggestion`
+ * is null when there is no numbered consulta (or the read failed) — the dialog then asks for the code.
+ */
+export async function suggestPermissionSentenceCode(input: { tbcId: string }) {
+  try {
+    const { organizationId, allowedClientIds, userId } = await requirePermission("tbc_permissions", "read")
+    const credentials = await tbcService.getCredentialsForRequest(input.tbcId, organizationId, allowedClientIds)
+    const wsName = (await soapEndpointService.getActiveTypeByKey("dataserver")).suffix as WsName
+    const filtro = `GCONSSQL.APLICACAO='${PERMISSION_SENTENCE.codSistema}' AND GCONSSQL.CODSENTENCA LIKE 'RB.PS.IM.%'`
+
+    const res = await soapService.execute(
+      {
+        tbc: credentials,
+        wsName,
+        method: "READVIEW",
+        xml: `<ReadView>\n  <DataServerName>GlbConsSqlData</DataServerName>\n  <Filtro>${escapeXml(filtro)}</Filtro>\n</ReadView>`,
+        context: { user: credentials.user },
+      },
+      organizationId,
+      userId
+    )
+    const codes = parseReadViewResult(res.xmlResponse).flatMap((t) => t.rows.map((r) => r.CODSENTENCA ?? ""))
+    return { success: true as const, suggestion: suggestNextSentenceCode(codes), found: codes.length }
+  } catch (error) {
+    return { success: false as const, error: (error as Error).message, suggestion: null }
+  }
+}
+
+/**
+ * The SQL of the profiles Consulta, built from the table relationships registry and checked against
+ * the data dictionary. `missingLinks` = pairs of tables with no registered relationship (/totvs/table-links);
+ * `missingColumns` = columns the dictionary doesn't list (a warning only).
+ */
+export async function getProfilesSentence() {
+  try {
+    await requirePermission("tbc_permissions", "read")
+    const links = await getTableLinksAmong(PROFILE_SQL_TABLES)
+    const built = buildProfilesSql(links)
+    if (!built.ok) return { success: false as const, missingLinks: built.missingLinks }
+    const dictionary = await getDictionaryForTables(PROFILE_SQL_TABLES)
+    return { success: true as const, sql: built.sql, missingColumns: missingDictionaryColumns(dictionary, links) }
+  } catch (error) {
+    return { success: false as const, missingLinks: [] as string[], error: (error as Error).message }
   }
 }
 

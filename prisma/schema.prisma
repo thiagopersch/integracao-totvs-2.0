@@ -2253,6 +2253,23 @@ model TotvsDictionaryColumn {
   @@map("totvs_dictionary_columns")
 }
 
+/**
+ * TOTVS RM table relationships (GLINKSREL): master table/fields linked to child table/fields.
+ * Fields are comma-separated lists for composite links (e.g. "CODCOLIGADA,CHAPA"). Global to every
+ * organization; filled from the GLINKSREL spreadsheet through /totvs/table-links.
+ */
+model TotvsTableLink {
+  masterTable String   @map("master_table")
+  childTable  String   @map("child_table")
+  masterField String   @map("master_field")
+  childField  String   @map("child_field")
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@id([masterTable, childTable, masterField, childField])
+  @@index([childTable])
+  @@map("totvs_table_links")
+}
+
 /// Rubeus tool that produced a saved generation (history per client).
 enum RubeusTool {
   DOCS
