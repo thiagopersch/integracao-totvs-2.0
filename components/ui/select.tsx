@@ -11,6 +11,7 @@ import OutlinedInput from "@mui/material/OutlinedInput"
 import FilledInput from "@mui/material/FilledInput"
 import { CheckIcon, ChevronDownIcon } from "lucide-react"
 
+import { useAutoSelectSingle } from "@/hooks/use-auto-select-single"
 import { cn } from "@/lib/utils"
 import { popoverOrigins } from "@/components/ui/popover"
 import { useFloatingLabel } from "@/components/ui/field"
@@ -34,6 +35,8 @@ type SelectItems = ReadonlyArray<SelectItemDef | SelectGroupDef> | Record<string
 
 type SelectCtx = {
   value: string | null | undefined
+  /** Values listed in the `items` prop. */
+  itemValues: string[]
   setValue: (value: string) => void
   open: boolean
   setOpen: (open: boolean) => void
@@ -91,6 +94,7 @@ function Select({ value, defaultValue, onValueChange, items, disabled, name, ope
   const ctx = React.useMemo<SelectCtx>(
     () => ({
       value: current,
+      itemValues: [...itemLabels.keys()].filter((v) => v !== "null" && v !== ""),
       setValue: (next) => {
         if (value === undefined) setInner(next)
         onValueChange?.(next)
@@ -172,10 +176,11 @@ function SelectTrigger({
   id,
   ...props
 }: Omit<React.ComponentProps<"button">, "ref"> & { size?: "sm" | "default" }) {
-  const { setAnchorEl, value, open, setOpen, disabled: ctxDisabled } = useSelect()
+  const { setAnchorEl, value, itemValues, setValue, open, setOpen, disabled: ctxDisabled } = useSelect()
   const floating = useFloatingLabel(id)
   const isDisabled = Boolean(disabled ?? ctxDisabled)
   const isEmpty = value == null || value === ""
+  useAutoSelectSingle({ enabled: floating?.variant === "filled" && !isDisabled, value, options: itemValues, onSelect: setValue })
   const [focused, setFocused] = React.useState(false)
   const invalid = props["aria-invalid"] === true || props["aria-invalid"] === "true"
   // A visible placeholder (SelectValue placeholder) must never sit under the label: shrink it into the notch.

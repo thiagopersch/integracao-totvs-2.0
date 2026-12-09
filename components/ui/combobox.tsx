@@ -5,6 +5,7 @@ import Autocomplete from "@mui/material/Autocomplete"
 import TextField from "@mui/material/TextField"
 import { Check } from "lucide-react"
 
+import { useAutoSelectSingle } from "@/hooks/use-auto-select-single"
 import { cn } from "@/lib/utils"
 import { floatingTextFieldProps, useFloatingLabel } from "@/components/ui/field"
 import { OverflowTooltip } from "@/components/ui/overflow-tooltip"
@@ -63,6 +64,14 @@ export function Combobox({
   const virtualize = options.length > VIRTUALIZE_OPTIONS_AT
   const floating = useFloatingLabel(id)
   const [open, setOpen] = React.useState(false)
+  // Whoever clears the field with "X" wants it empty: stop filling it.
+  const [cleared, setCleared] = React.useState(false)
+  useAutoSelectSingle({
+    enabled: floating?.variant === "filled" && !disabled && !cleared,
+    value,
+    options: options.map((item) => item.value),
+    onSelect: onValueChange,
+  })
   const inputRef = React.useRef<HTMLInputElement | null>(null)
   // The badge replaces the input text only while closed; opening the list brings the text back for searching.
   const valueNode = renderValue && selected && !open ? renderValue(selected) : null
@@ -77,7 +86,10 @@ export function Combobox({
       open={open}
       onOpen={() => setOpen(true)}
       onClose={() => setOpen(false)}
-      onChange={(_event, next) => onValueChange(next?.value ?? "")}
+      onChange={(_event, next) => {
+        setCleared(!next)
+        onValueChange(next?.value ?? "")
+      }}
       getOptionLabel={(option) => option.label}
       isOptionEqualToValue={(a, b) => a.value === b.value}
       noOptionsText={emptyText}
