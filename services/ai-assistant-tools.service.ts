@@ -1,5 +1,6 @@
 import type { AiAgentTools, AiClientConfig, AiToolDefinition } from "@/lib/ai/types"
 import type { ReferencedSource } from "@/lib/data-sources/prompt"
+import { buildInstructionSet, type InstructionSet } from "@/lib/ai/instructions"
 import { hasPermission } from "@/lib/permissions"
 import { prisma } from "@/lib/prisma"
 import type { Prisma } from "@/generated/prisma/client"
@@ -54,13 +55,15 @@ function tool(name: string, description: string, properties: Record<string, unkn
 
 const optional = (description: string) => ({ type: ["string", "null"], description })
 
-function definitions(scope: AssistantScope): AiToolDefinition[] {
+/** Parameters are what `run` reads; every description is an editable block (`tool.<name>`). */
+function definitions(scope: AssistantScope, instructions: InstructionSet): AiToolDefinition[] {
+  const describe = (name: string) => instructions.text(`tool.${name}`)
   const can = (resource: string) => hasPermission(scope.permissions, resource, "read")
   const searchable = Object.keys(SEARCHABLE).filter((e) => can(SEARCHABLE[e]))
   return [
     tool(
       "search_docs",
-      "Busca na documentação cadastrada pela organização (Fontes de dados). Use para dúvidas de como fazer, configuração, sintaxe, tabelas e regras.",
+      describe("search_docs"),
       {
         query: {
           type: "string",
@@ -71,7 +74,7 @@ function definitions(scope: AssistantScope): AiToolDefinition[] {
     ),
     ...(searchable.length
       ? [
-          tool("search_records", "Localiza cadastros pelo nome e devolve os ids.", {
+          tool("search_records", describe("search_records"), {
             entity: { type: "string", enum: searchable },
             term: optional("Parte do nome; null lista os primeiros."),
           }),
@@ -81,7 +84,7 @@ function definitions(scope: AssistantScope): AiToolDefinition[] {
       ? [
           tool(
             "query_demands",
-            "Consulta demandas (apontamentos de horas): quantidade, horas somadas, por cliente e status, e as mais recentes.",
+            describe("query_demands"),
             {
               clientId: optional("id do cliente; null = todos os permitidos"),
               analystId: optional("id do analista"),
@@ -95,7 +98,7 @@ function definitions(scope: AssistantScope): AiToolDefinition[] {
       : []),
     ...(can("contracts")
       ? [
-          tool("client_contracts", "Horas contratadas e consumidas por mês de um cliente.", {
+          tool("client_contracts", describe("client_contracts"), {
             clientId: { type: "string" },
             year: { type: ["integer", "null"], description: "null = ano atual" },
           }),
@@ -105,7 +108,7 @@ function definitions(scope: AssistantScope): AiToolDefinition[] {
       ? [
           tool(
             "client_projects",
-            "Situação dos projetos de um cliente: status, andamento, horas, tarefas atrasadas e riscos.",
+            describe("client_projects"),
             { clientId: { type: "string" } }
           ),
         ]
@@ -281,10 +284,12 @@ export function createAssistantTools(
   scope: AssistantScope,
   onStatus?: (label: string) => void,
   /** Enables the web search of sources that refuse downloads (billed on the organization's key). */
-  ai?: AiClientConfig
+  ai?: AiClientConfig,
+  /** Editable tool descriptions; the defaults of the code when omitted. */
+  instructions: InstructionSet = buildInstructionSet([])
 ) {
   const sources = new Map<string, ReferencedSource>()
-  const tools = definitions(scope)
+  const tools = definitions(scope, instructions)
   const agent: AiAgentTools = {
     tools,
     async execute(name, input) {

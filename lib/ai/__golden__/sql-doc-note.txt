@@ -1,0 +1,1 @@
+Junto com a consulta vão trechos de documentação de referência e o dicionário TOTVS. Combine os dois: para nomes e descrições de tabelas e colunas, prefira o dicionário; use a documentação para entender funções, valores codificados e regras de negócio. Só use a documentação quando ela for pertinente à consulta e não invente o que nenhum dos dois diz.

@@ -82,6 +82,14 @@ enum AiProvider {
   GEMINI
 }
 
+/// Which AI feature an instruction block feeds. GENERAL goes to every feature.
+enum AiInstructionUsage {
+  GENERAL
+  ASSISTANT
+  SQL_DOCS
+  WEB_SEARCH
+}
+
 enum ContractStatus {
   ACTIVE
   SUSPENDED
@@ -178,6 +186,7 @@ model Organization {
   emailSettings          EmailSettings?
   aiSettings             AiSettings?
   aiConversations        AiConversation[]
+  aiInstructions         AiInstruction[]
   demandReportSchedules  DemandReportSchedule[]
   googleSettings         GoogleSettings?
   demandSheetSyncs       DemandSheetSync[]
@@ -1598,6 +1607,29 @@ model AiSettings {
   organization Organization @relation(fields: [organizationId], references: [id])
 
   @@map("ai_settings")
+}
+
+/// Editable instruction blocks of the AI features (/admin/settings?tab=ia). Rows with a `key` are the
+/// system blocks (lib/ai/instruction-registry.ts holds their default text; a missing row means the
+/// default); rows without a key are custom instructions added by the organization.
+model AiInstruction {
+  id             String             @id @default(uuid())
+  organizationId String             @map("organization_id")
+  key            String?
+  title          String
+  content        String             @db.Text
+  usage          AiInstructionUsage
+  position       Int                @default(0)
+  status         Boolean            @default(true)
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+  deletedAt      DateTime?          @map("deleted_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, key])
+  @@index([organizationId, usage, status])
+  @@map("ai_instructions")
 }
 
 /// Assistente IA chats, kept so a user can search and resume them. Private to the user who had them.

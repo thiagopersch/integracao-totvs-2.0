@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Loader2, PlugZap, Sparkles } from "lucide-react"
 import { toast } from "@/lib/toast"
@@ -12,7 +13,6 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { PasswordInput } from "@/components/ui/password-input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Textarea } from "@/components/ui/textarea"
 import { saveAiSettings, testAiSettings } from "@/actions/integrations/ai-settings"
 import {
   AI_DEFAULT_MODEL,
@@ -30,7 +30,6 @@ interface AiSettingsClientProps {
     provider: AiProviderId
     model: string
     enabled: boolean
-    instructions: string | null
     timeoutSeconds: number
     hasApiKey: boolean
   } | null
@@ -44,7 +43,6 @@ export function AiSettingsClient({ initialSettings }: AiSettingsClientProps) {
   const [model, setModel] = useState(initialSettings?.model ?? AI_DEFAULT_MODEL.ANTHROPIC)
   const [apiKey, setApiKey] = useState("")
   const [enabled, setEnabled] = useState(initialSettings?.enabled ?? true)
-  const [instructions, setInstructions] = useState(initialSettings?.instructions ?? "")
   const [timeoutSeconds, setTimeoutSeconds] = useState(String(initialSettings?.timeoutSeconds ?? AI_TIMEOUT_DEFAULT_SECONDS))
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
@@ -59,7 +57,7 @@ export function AiSettingsClient({ initialSettings }: AiSettingsClientProps) {
   async function handleSave(e: React.FormEvent) {
     e.preventDefault()
     setSaving(true)
-    const result = await saveAiSettings({ provider, model, apiKey, enabled, instructions, timeoutSeconds })
+    const result = await saveAiSettings({ provider, model, apiKey, enabled, timeoutSeconds })
     setSaving(false)
     if (result.success) {
       toast.success("Configuração de IA salva")
@@ -153,19 +151,13 @@ export function AiSettingsClient({ initialSettings }: AiSettingsClientProps) {
               </FieldDescription>
             </Field>
 
-            <Field>
-              <FieldLabel htmlFor="ai-instructions">Instruções adicionais (opcional)</FieldLabel>
-              <Textarea
-                id="ai-instructions"
-                rows={5}
-                value={instructions}
-                onChange={(e) => setInstructions(e.target.value)}
-                placeholder={
-                  "Ex.: Quando não informado, use o tipo de demanda \"Suporte\" e o status \"Concluída\".\nO setor padrão do cliente X é \"Secretaria\"."
-                }
-              />
-              <FieldDescription>Regras e valores padrão que a IA deve seguir ao montar os cadastros.</FieldDescription>
-            </Field>
+            <p className="text-sm text-muted-foreground">
+              As instruções do assistente (persona, regras e exemplos) agora são editadas em{" "}
+              <Link href="/admin/settings?tab=ia" className="underline underline-offset-4">
+                Configurações &gt; IA
+              </Link>
+              .
+            </p>
 
             <div className="flex items-center gap-2">
               <Checkbox id="ai-enabled" checked={enabled} onCheckedChange={(v) => setEnabled(v === true)} />

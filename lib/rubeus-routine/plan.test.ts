@@ -55,6 +55,20 @@ describe("error grouping", () => {
     expect(errorFingerprint(a)).not.toBe(errorFingerprint({ ...a, categories_id: "4" }))
   })
 
+  it("keeps the TOTVS Query code in the title and tells different codes apart", () => {
+    const a = row(1, "1-S-RB.PS.IM.01", { categories_title: "TOTVS Query" })
+    const b = row(2, "S-1-RB.PS.IM.01", { categories_title: "TOTVS Query" })
+    const c = row(3, "1-S-RB.PS.IM.02", { categories_title: "TOTVS Query" })
+    expect(errorTitle(a)).toBe("1-S-RB.PS.IM.01")
+    expect(errorTitle(b)).toBe("S-1-RB.PS.IM.01")
+    expect(errorFingerprint(a)).not.toBe(errorFingerprint(c))
+    expect(errorFingerprint(a)).not.toBe(errorFingerprint(b))
+    const withPerson = (name: string, n: number) =>
+      row(n, `Falha em RB.PS.IM.01 para ${name}, pedido ${n}`, { person_name: name })
+    expect(errorFingerprint(withPerson("Maria Silva", 10))).toBe(errorFingerprint(withPerson("João Souza", 99)))
+    expect(errorTitle(withPerson("Maria Silva", 10))).toBe("Falha em RB.PS.IM.01 para {pessoa}, pedido {n}")
+  })
+
   it("reads Rubeus local dates in the app time zone", () => {
     expect(parseRubeusDate("2026-12-08 08:00:00")?.toISOString()).toBe("2026-12-08T11:00:00.000Z")
   })

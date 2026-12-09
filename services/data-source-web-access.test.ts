@@ -14,7 +14,10 @@ vi.mock("@/lib/url-safety.server", () => ({ safeHttpGet: mocks.get }))
 vi.mock("@/lib/prisma", () => ({ prisma: { dataSource: { findFirst: mocks.findFirst, update: mocks.update } } }))
 vi.mock("@/services/data-source-content.service", () => ({ storeDataSourcePages: mocks.store }))
 vi.mock("@/queries/data-source-knowledge", () => ({ getKnowledgePages: mocks.pages, getWebSearchHosts: mocks.hosts }))
-vi.mock("@/lib/ai/web-search", () => ({ searchWeb: mocks.search }))
+vi.mock("@/lib/ai/web-search", () => ({ searchWeb: mocks.search, NOT_FOUND: "NADA_ENCONTRADO" }))
+vi.mock("@/queries/ai-instructions", async () => ({
+  getInstructionSet: async () => (await import("@/lib/ai/instructions")).buildInstructionSet([]),
+}))
 
 const { dataSourceSyncService } = await import("./data-source-sync.service")
 const { dataSourceKnowledgeService } = await import("./data-source-knowledge.service")

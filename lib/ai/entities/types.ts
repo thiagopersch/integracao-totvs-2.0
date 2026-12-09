@@ -73,8 +73,6 @@ export interface AiEntityDef {
   fields: AiFieldDef[];
   /** Values the model omitted. */
   defaults?: Record<string, string>;
-  /** Entity-specific instructions appended to the system prompt. */
-  rules?: string;
   schema: z.ZodType;
   /** Card values (all strings) → the input the entity's create action validates with `schema`. */
   toInput(values: Record<string, string>): Record<string, unknown>;

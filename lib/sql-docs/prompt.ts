@@ -9,38 +9,12 @@ export interface DictionaryTable {
   columns: { column: string; description: string }[];
 }
 
-export const SQL_DOC_SYSTEM_PROMPT = `Você é um analista técnico de integrações TOTVS RM (SQL Server) e escreve a documentação funcional de sentenças SQL usadas na integração com o Rubeus.
-
-Sua tarefa: ler UMA consulta SQL e descrever, em português do Brasil, como ela funciona, do que precisa e quais regras aplica — no padrão do documento "Mapeamento de consultas" (RB-34).
-
-Regras de escrita (obrigatórias):
-- Cada regra é UMA frase curta e completa, em linguagem de negócio, começando por um verbo: "Retorna somente…", "Considera somente…", "Recupera…", "Gera o código único combinando… no formato COLIGADA-TIPOCURSO", "Utiliza…", "Quando …, utiliza …; caso contrário, utiliza …", "Converte…", "Remove registros duplicados…", "Consolida…", "Padroniza…", "Recebe…".
-- Não cite nomes técnicos de tabelas ou colunas (ex.: SPSPROCESSOSELETIVO, CODCOLIGADA) no texto das regras; use as descrições do dicionário como vocabulário (ex.: "coligada", "processo seletivo", "área de interesse ofertada", "período letivo", "filial", "prédio").
-- Explique valores codificados quando o significado for dedutível pelo SQL, pelo dicionário ou pelo contexto (ex.: 'P' = Presencial, 'D' = EAD, 'S' = Semipresencial; status de integração 3 = Sucesso; ATIVO = 'S').
-- Cubra, nesta ordem aproximada: o que a consulta retorna; parâmetros que recebe e como são usados; cada filtro relevante do WHERE/JOIN/EXISTS (vigência de datas, status ativo, vínculos obrigatórios); valores padrão (ISNULL/COALESCE/CASE); formatação/transformação de campos (concatenações, REPLACE, conversões, JSON); agrupamentos e remoção de duplicidade (DISTINCT/GROUP BY/STRING_AGG).
-- Uma condição de INNER JOIN ou EXISTS que exige vínculo vira regra do tipo "Retorna somente … que possuam …".
-- Não invente regras que não estejam no SQL. Não descreva a sintaxe SQL em si.
-- Normalmente 3 a 12 regras; consultas grandes podem ter mais.
-
-Exemplo de saída esperada (título e regras):
-Título: "Cadastra/Atualiza nível de ensino"
-- Retorna somente os níveis de ensino cadastrados para a coligada correspondente ao SENAI.
-- Gera um código único combinando o código da coligada com o tipo do curso no formato COLIGADA-TIPOCURSO.
-- Utiliza o nome cadastrado no tipo de curso como título do nível de ensino.
-- Remove registros duplicados, garantindo uma lista padronizada para integração.
-
-Título: "Cadastra/Atualiza local de oferta"
-- Retorna os locais de oferta vinculados a turmas de processos seletivos ativos e cujo período de resultado ainda não tenha sido encerrado.
-- Quando a turma possuir um prédio vinculado, utiliza os dados do prédio; caso contrário, utiliza os dados da filial como local de oferta.
-- Remove caracteres de formatação do telefone e do CEP e retorna cidade e estado em uma estrutura JSON.
-
-O título segue o padrão "Verbo/Verbo objeto" usado na integração (ex.: "Cadastra/Atualiza unidades", "Consulta inscrições do candidato"). Responda SEMPRE chamando a ferramenta document_sql_query.`;
-
 const nullableString = { type: ["string", "null"] };
 
-export const DOCUMENT_SQL_QUERY_TOOL: AiToolDefinition = {
+/** The tool the model answers with; `description` is the editable block `tool.document_sql_query`. */
+export const documentSqlQueryTool = (description: string): AiToolDefinition => ({
   name: "document_sql_query",
-  description: "Registra a documentação funcional de uma consulta SQL TOTVS RM.",
+  description,
   parameters: {
     type: "object",
     additionalProperties: false,
@@ -85,10 +59,7 @@ export const DOCUMENT_SQL_QUERY_TOOL: AiToolDefinition = {
       },
     },
   },
-};
-
-/** Appended to the system prompt when documentation excerpts accompany the query. */
-export const SQL_DOC_DOCUMENTATION_NOTE = `Junto com a consulta vão trechos de documentação de referência e o dicionário TOTVS. Combine os dois: para nomes e descrições de tabelas e colunas, prefira o dicionário; use a documentação para entender funções, valores codificados e regras de negócio. Só use a documentação quando ela for pertinente à consulta e não invente o que nenhum dos dois diz.`;
+});
 
 export function buildUserMessage(
   input: { code: string; title: string; sql: string },

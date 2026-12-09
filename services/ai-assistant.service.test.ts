@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { AiCatalogs, AiEntityKey } from "@/lib/ai/entities"
+import { buildInstructionSet } from "@/lib/ai/instructions"
 import { buildSystemPrompt, toProposals } from "./ai-assistant.service"
 
 const catalogs: AiCatalogs = {
@@ -98,7 +99,7 @@ describe("buildSystemPrompt", () => {
       catalogs: { clients: catalogs.clients, contracts: [], users: [] },
       defaultAnalystId: null,
       demandDefaults: "",
-      instructions: "Sempre em maiúsculas",
+      instructions: buildInstructionSet([{ key: null, title: "Estilo", content: "Sempre em maiúsculas", usage: "ASSISTANT", position: 1, status: true }]),
       now: new Date("2026-10-16T12:00:00Z"),
     })
     expect(prompt).toContain("(entity: project)")

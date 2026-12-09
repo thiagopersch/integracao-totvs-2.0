@@ -22,6 +22,7 @@ export const ENTITY_LABELS: Record<string, string> = {
   Backup: "Backups",
   BackupRun: "Execuções de Backup",
   SentenceCategory: "Categorias de Sentença",
+  AiInstruction: "Instruções da IA",
   LegalDocument: "Textos legais",
   Sentence: "Sentenças",
   DataSourceCategory: "Categorias de Fonte de dados",

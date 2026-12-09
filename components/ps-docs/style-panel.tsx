@@ -75,7 +75,7 @@ export function StylePanel({ style, onChange }: StylePanelProps) {
               {COLORS.map(({ key, label }) => (
                 <Field key={key}>
                   <FieldLabel htmlFor={key}>{label}</FieldLabel>
-                  <Input id={key} type="color" className="h-9 p-1" value={style[key]} onChange={(e) => update(key, e.target.value)} />
+                  <Input id={key} type="color" value={style[key]} onChange={(e) => update(key, e.target.value)} />
                 </Field>
               ))}
             </div>
@@ -86,14 +86,21 @@ export function StylePanel({ style, onChange }: StylePanelProps) {
           <div className="flex items-center justify-between gap-4">
             <div className="space-y-0.5">
               <FieldLabel htmlFor="followAppTheme">Usar o mesmo tema do app no preview da documentação</FieldLabel>
-              <p className="text-xs text-muted-foreground">Desligado: o preview é sempre claro, independente do tema do app.</p>
+              <p className="text-xs text-muted-foreground">
+                Desligado: o preview é sempre claro, independente do tema do app.
+              </p>
             </div>
-            <Switch id="followAppTheme" checked={!!style.followAppTheme} onCheckedChange={(v) => update("followAppTheme", v)} />
+            <Switch
+              id="followAppTheme"
+              checked={!!style.followAppTheme}
+              onCheckedChange={(v) => update("followAppTheme", v)}
+            />
           </div>
         </Section>
 
         <p className="text-xs text-muted-foreground">
-          Prévia, .html, .docx e cópia para o Google Docs seguem o padrão RB-33; fontes e cores são ajustáveis. O Markdown não tem estilo.
+          Prévia, .html, .docx e cópia para o Google Docs seguem o padrão RB-33; fontes e cores são ajustáveis. O
+          Markdown não tem estilo.
         </p>
       </CardContent>
     </Card>

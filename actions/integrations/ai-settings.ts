@@ -12,12 +12,6 @@ const aiSettingsSchema = z.object({
   model: z.string().trim().min(1, "Informe o modelo").max(100),
   apiKey: z.string().trim().max(500).optional(),
   enabled: z.boolean(),
-  instructions: z
-    .string()
-    .trim()
-    .max(4000, "Instruções devem ter no máximo 4000 caracteres")
-    .nullable()
-    .transform((v) => v || null),
   timeoutSeconds: z.coerce
     .number({ message: "Informe o tempo limite" })
     .int("Tempo limite deve ser um número inteiro de segundos")
@@ -34,7 +28,6 @@ export async function getAiSettings() {
     provider: settings.provider,
     model: settings.model,
     enabled: settings.enabled,
-    instructions: settings.instructions,
     timeoutSeconds: settings.timeoutSeconds,
     hasApiKey: !!settings.apiKey,
   };

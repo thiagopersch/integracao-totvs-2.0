@@ -13,7 +13,8 @@ import { useFloatingLabel, type FloatingLabel } from "@/components/ui/field"
 
 // Classes that style the text itself (padding, font, alignment…) go on the native <input>/<textarea>;
 // the rest (width, height, margin, border, background…) on the MUI root.
-const INNER = /^(?:[a-z-]+:)*(?:p[lrxytb]?-|text-(?:left|right|center|xs|sm|base|lg|\[)|font-|tracking-|tabular-nums|uppercase|lowercase|placeholder:|resize|min-h-|max-h-|leading-|field-sizing|caret-|selection:|file:|truncate|indent-)/
+const INNER =
+  /^(?:[a-z-]+:)*(?:p[lrxytb]?-|text-(?:left|right|center|xs|sm|base|lg|\[)|font-|tracking-|tabular-nums|uppercase|lowercase|placeholder:|resize|min-h-|max-h-|leading-|field-sizing|caret-|selection:|file:|truncate|indent-)/
 // With a floating label the root is a FormControl: sizes stay on the input box, the rest on the FormControl.
 const BOX = /^(?:[a-z-]+:)*(?:h-|min-h-|max-h-|rounded|bg-|border)/
 
@@ -34,6 +35,17 @@ function splitBoxClasses(className: string) {
 /** Native input types whose browser UI always shows something (mask, picker), so the label can't sit inside. */
 const ALWAYS_SHRINK = new Set(["date", "time", "datetime-local", "month", "week", "color", "file", "range"])
 
+const COLOR_IGNORED_INNER = /^(?:[a-z-]+:)*p[lrxytb]?-/
+const COLOR_IGNORED_OUTER = /^(?:[a-z-]+:)*(?:h|min-h|max-h)-/
+
+/** Native swatch of `type="color"`: fills the area under the label, thin border, rounded. */
+const COLOR_SWATCH_SX = {
+  cursor: "pointer",
+  "&::-webkit-color-swatch-wrapper": { p: 0 },
+  "&::-webkit-color-swatch": { border: "1px solid", borderColor: "divider", borderRadius: 1 },
+  "&::-moz-color-swatch": { border: "1px solid", borderColor: "divider", borderRadius: 4 },
+} as const
+
 const hasValue = (v: unknown) => v != null && String(v) !== ""
 
 type ValueEl = HTMLInputElement | HTMLTextAreaElement
@@ -46,29 +58,32 @@ type ValueEl = HTMLInputElement | HTMLTextAreaElement
 function useFilled(value: unknown, defaultValue: unknown) {
   const [filled, setFilled] = React.useState(() => hasValue(value ?? defaultValue))
   const controlled = value !== undefined
-  const trackRef = React.useCallback((el: ValueEl | null) => {
-    // Controlled fields already know their value; React writes `el.value` on every change there.
-    if (!el || controlled) return
-    setFilled(el.value !== "")
-    if ((el as ValueEl & { __filledTracked?: boolean }).__filledTracked) return
-    const own = Object.getOwnPropertyDescriptor(el, "value")
-    const proto = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")
-    const desc = own ?? proto
-    if (!desc?.get || !desc.set) return
-    const { get, set } = desc
-    Object.defineProperty(el, "value", {
-      configurable: true,
-      enumerable: desc.enumerable,
-      get() {
-        return get.call(this)
-      },
-      set(next: string) {
-        set.call(this, next)
-        setFilled(next != null && String(next) !== "")
-      },
-    })
-    ;(el as ValueEl & { __filledTracked?: boolean }).__filledTracked = true
-  }, [controlled])
+  const trackRef = React.useCallback(
+    (el: ValueEl | null) => {
+      // Controlled fields already know their value; React writes `el.value` on every change there.
+      if (!el || controlled) return
+      setFilled(el.value !== "")
+      if ((el as ValueEl & { __filledTracked?: boolean }).__filledTracked) return
+      const own = Object.getOwnPropertyDescriptor(el, "value")
+      const proto = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")
+      const desc = own ?? proto
+      if (!desc?.get || !desc.set) return
+      const { get, set } = desc
+      Object.defineProperty(el, "value", {
+        configurable: true,
+        enumerable: desc.enumerable,
+        get() {
+          return get.call(this)
+        },
+        set(next: string) {
+          set.call(this, next)
+          setFilled(next != null && String(next) !== "")
+        },
+      })
+      ;(el as ValueEl & { __filledTracked?: boolean }).__filledTracked = true
+    },
+    [controlled]
+  )
   return { filled: controlled ? hasValue(value) : filled, setFilled, trackRef }
 }
 
@@ -103,7 +118,22 @@ function FloatingInput({
     multiline?: boolean
     rows?: number
   }) {
-  const { inner, outer } = splitInputClasses(className)
+  const isColor = type === "color"
+  const split = splitInputClasses(className)
+  // Color pickers: the swatch must sit below the floating label, so the height and padding passed by
+  // callers (`h-9 p-1`…) are ignored — they would squeeze the field and put the swatch under the label.
+  const inner = isColor
+    ? split.inner
+        .split(/\s+/)
+        .filter((t) => t && !COLOR_IGNORED_INNER.test(t))
+        .join(" ")
+    : split.inner
+  const outer = isColor
+    ? split.outer
+        .split(/\s+/)
+        .filter((t) => t && !COLOR_IGNORED_OUTER.test(t))
+        .join(" ")
+    : split.outer
   const { box, rest } = splitBoxClasses(outer)
   const invalid = props["aria-invalid"] === true || props["aria-invalid"] === "true"
   const [focused, setFocused] = React.useState(false)
@@ -111,8 +141,14 @@ function FloatingInput({
   const id = props.id ?? floating.id
   // With a placeholder the label goes to the notch so the hint stays visible and never overlaps it.
   const shrink =
-    floating.static || focused || filled || Boolean(props.placeholder) || Boolean(startAdornment) || ALWAYS_SHRINK.has(type ?? "")
-  const { onFocus, onBlur, onChange, onAnimationStart, ...native } = props as NativeInputProps & React.ComponentProps<"textarea">
+    floating.static ||
+    focused ||
+    filled ||
+    Boolean(props.placeholder) ||
+    Boolean(startAdornment) ||
+    ALWAYS_SHRINK.has(type ?? "")
+  const { onFocus, onBlur, onChange, onAnimationStart, ...native } = props as NativeInputProps &
+    React.ComponentProps<"textarea">
 
   const setRef = React.useCallback(
     (el: ValueEl | null) => {
@@ -149,7 +185,18 @@ function FloatingInput({
         inputRef={setRef}
         startAdornment={startAdornment ? <InputAdornment position="start">{startAdornment}</InputAdornment> : undefined}
         endAdornment={endAdornment ? <InputAdornment position="end">{endAdornment}</InputAdornment> : undefined}
-        className={cn(multiline ? "text-sm" : isFilled ? "h-12 text-sm" : "h-10 text-sm", box)}
+        className={cn(
+          multiline
+            ? "text-sm"
+            : isColor
+              ? isFilled
+                ? "h-14 text-sm"
+                : "h-12 text-sm"
+              : isFilled
+                ? "h-12 text-sm"
+                : "h-10 text-sm",
+          box
+        )}
         inputProps={
           {
             ...native,
@@ -181,13 +228,23 @@ function FloatingInput({
           } as React.InputHTMLAttributes<HTMLInputElement>
         }
         sx={
-          isFilled
-            ? multiline
-              ? { p: 0, alignItems: "stretch", [inputSel]: { pt: 2.75, pb: 1, px: 1.5 } }
-              : { [inputSel]: { height: "100%", boxSizing: "border-box", pt: "21px", pb: "4px", px: 1.5 } }
-            : multiline
-              ? { p: 0, alignItems: "stretch", [inputSel]: { px: 1.75 } }
-              : { [inputSel]: { height: "100%", boxSizing: "border-box", py: 0 } }
+          isColor
+            ? {
+                [inputSel]: {
+                  height: "100%",
+                  boxSizing: "border-box",
+                  ...(isFilled ? { pt: "24px", pb: "6px" } : { py: "6px" }),
+                  px: 1.5,
+                  ...COLOR_SWATCH_SX,
+                },
+              }
+            : isFilled
+              ? multiline
+                ? { p: 0, alignItems: "stretch", [inputSel]: { pt: 2.75, pb: 1, px: 1.5 } }
+                : { [inputSel]: { height: "100%", boxSizing: "border-box", pt: "21px", pb: "4px", px: 1.5 } }
+              : multiline
+                ? { p: 0, alignItems: "stretch", [inputSel]: { px: 1.75 } }
+                : { [inputSel]: { height: "100%", boxSizing: "border-box", py: 0 } }
         }
       />
     </FormControl>
@@ -195,7 +252,16 @@ function FloatingInput({
 }
 
 /** Outlined input without a label (outside a <Field>, toolbars, table filters…). */
-function PlainInput({ className, type, ref, style, disabled, startAdornment, endAdornment, ...props }: NativeInputProps & ExtraProps) {
+function PlainInput({
+  className,
+  type,
+  ref,
+  style,
+  disabled,
+  startAdornment,
+  endAdornment,
+  ...props
+}: NativeInputProps & ExtraProps) {
   const { inner, outer } = splitInputClasses(className)
   const invalid = props["aria-invalid"] === true || props["aria-invalid"] === "true"
   return (
@@ -209,7 +275,12 @@ function PlainInput({ className, type, ref, style, disabled, startAdornment, end
       endAdornment={endAdornment ? <InputAdornment position="end">{endAdornment}</InputAdornment> : undefined}
       className={cn("h-9 w-full min-w-0 text-sm", outer)}
       style={style}
-      inputProps={{ ...props, className: cn("px-3 py-1 placeholder:text-muted-foreground", inner) } as React.InputHTMLAttributes<HTMLInputElement>}
+      inputProps={
+        {
+          ...props,
+          className: cn("px-3 py-1 placeholder:text-muted-foreground", inner),
+        } as React.InputHTMLAttributes<HTMLInputElement>
+      }
       sx={{ "& .MuiOutlinedInput-input": { height: "100%", boxSizing: "border-box" } }}
     />
   )
@@ -244,7 +315,12 @@ function BareInput({ className, type, ref, style, disabled, ...props }: NativeIn
       disabled={disabled}
       className={cn("h-full w-full min-w-0 flex-1 text-sm", outer)}
       style={style}
-      inputProps={{ ...props, className: cn("px-3 py-1 placeholder:text-muted-foreground", inner) } as React.InputHTMLAttributes<HTMLInputElement>}
+      inputProps={
+        {
+          ...props,
+          className: cn("px-3 py-1 placeholder:text-muted-foreground", inner),
+        } as React.InputHTMLAttributes<HTMLInputElement>
+      }
       sx={{ "& .MuiInputBase-input": { height: "100%", boxSizing: "border-box" } }}
     />
   )

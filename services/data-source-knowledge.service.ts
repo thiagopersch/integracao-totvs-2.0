@@ -1,7 +1,8 @@
 import { getKnowledgePages, getWebSearchHosts } from "@/queries/data-source-knowledge";
 import { retrieveSnippets } from "@/lib/data-sources/retrieve";
 import { buildDocumentationBlock, referencedSources, type ReferencedSource } from "@/lib/data-sources/prompt";
-import { searchWeb, type WebSearchResult } from "@/lib/ai/web-search";
+import { NOT_FOUND, searchWeb, type WebSearchResult } from "@/lib/ai/web-search";
+import { getInstructionSet } from "@/queries/ai-instructions";
 import type { AiClientConfig } from "@/lib/ai/types";
 
 export interface DocumentationContext {
@@ -29,7 +30,10 @@ async function storedSnippets(organizationId: string, queryText: string) {
 
 async function fromWeb(organizationId: string, query: string, web: WebAccess): Promise<WebSearchResult & { warning?: string }> {
   try {
-    return await searchWeb(web.config, query, await getWebSearchHosts(organizationId));
+    // The search prompt is the organization's (AI tab); the {{notFound}} word is what toResult() recognizes.
+    const instructions = await getInstructionSet(organizationId);
+    const prompt = [instructions.text("web_search.system", { notFound: NOT_FOUND }), instructions.custom("WEB_SEARCH")].filter(Boolean).join("\n\n");
+    return await searchWeb(web.config, query, await getWebSearchHosts(organizationId), prompt || undefined);
   } catch (error) {
     console.error("[data-sources] web search failed:", (error as Error).message);
     return { text: "", sources: [], warning: "A busca na web dos sites cadastrados está indisponível no momento." };

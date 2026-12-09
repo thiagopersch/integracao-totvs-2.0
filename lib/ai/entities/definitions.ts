@@ -79,13 +79,6 @@ const demand: AiEntityDef = {
     { key: "description", label: "Descrição", kind: "textarea", required: true, wide: true, hint: "detalhamento; se nada mais for dito, repita o título" },
     { key: "notes", label: "Observações", kind: "textarea", wide: true },
   ],
-  rules: [
-    "Demanda = apontamento de horas de atendimento a um cliente.",
-    "\"3 demandas\" = 3 registros; \"de segunda a sexta\" = um registro por dia útil; repita horários quando o usuário der um só.",
-    "Horas sem horário (\"2 horas\"): se houver início, calcule o fim; senão pergunte.",
-    "Solicitante, setor e tipo não informados: use os do último lançamento do cliente (ÚLTIMOS LANÇAMENTOS) quando houver; senão pergunte.",
-    "status padrão COMPLETED (trabalho já realizado) e prioridade MEDIUM, salvo indicação.",
-  ].join(" "),
   schema: createDemandSchema,
   toInput: (v) => ({
     name: v.name,
@@ -301,7 +294,6 @@ const project: AiEntityDef = {
     { key: "description", label: "Descrição", kind: "textarea", wide: true },
     { key: "objective", label: "Objetivo", kind: "textarea", wide: true },
   ],
-  rules: "O projeto é criado com as etapas e visualizações padrão; o código é gerado automaticamente.",
   schema: projectSchema,
   toInput: (v) => ({
     name: v.name,
@@ -377,8 +369,6 @@ const customField: AiEntityDef = {
     },
     { key: "helpText", label: "Texto de ajuda", kind: "text", wide: true },
   ],
-  rules:
-    "Propriedade = campo personalizado de projetos (PROJECT) ou tarefas (TASK). Se o usuário não disser o tipo, ou pedir uma seleção sem dizer as opções, pergunte antes de propor.",
   schema: customFieldDefinitionSchema,
   toInput: (v) => ({
     entity: v.entity,

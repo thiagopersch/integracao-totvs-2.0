@@ -8,7 +8,6 @@ export interface AiSettingsInput {
   /** Omit/empty to keep the stored key (same convention as the SMTP password). */
   apiKey?: string;
   enabled: boolean;
-  instructions: string | null;
   timeoutSeconds: number;
 }
 
@@ -18,7 +17,7 @@ export const aiSettingsService = {
   },
 
   /** Decrypted config for a call, or null when the assistant isn't configured/enabled. */
-  async getClientConfig(organizationId: string): Promise<(AiClientConfig & { instructions: string | null }) | null> {
+  async getClientConfig(organizationId: string): Promise<AiClientConfig | null> {
     const settings = await this.get(organizationId);
     if (!settings || !settings.enabled) return null;
     let apiKey: string;
@@ -34,7 +33,6 @@ export const aiSettingsService = {
       provider: settings.provider,
       model: settings.model,
       apiKey,
-      instructions: settings.instructions,
       // Past the route's maxDuration the platform would cut the request before our own message.
       timeoutSeconds: Math.min(Math.max(settings.timeoutSeconds, AI_TIMEOUT_MIN_SECONDS), AI_TIMEOUT_MAX_SECONDS),
     };
@@ -50,7 +48,6 @@ export const aiSettingsService = {
       provider: input.provider,
       model: input.model,
       enabled: input.enabled,
-      instructions: input.instructions,
       timeoutSeconds: input.timeoutSeconds,
     };
     return prisma.aiSettings.upsert({

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
 
-export type SettingsTab = "integrations" | "legal"
+export type SettingsTab = "integrations" | "legal" | "ia"
 
 /** Only the active tab is rendered by the server, so switching navigates. */
 export function SettingsTabs({ active, children }: { active: SettingsTab; children: React.ReactNode }) {
@@ -17,6 +17,7 @@ export function SettingsTabs({ active, children }: { active: SettingsTab; childr
       <TabsList>
         <TabsTrigger value="integrations">Integrações</TabsTrigger>
         <TabsTrigger value="legal">Textos legais</TabsTrigger>
+        <TabsTrigger value="ia">IA</TabsTrigger>
       </TabsList>
       <TabsContent value={active} className="pt-4">
         {pending ? <TableSkeleton /> : children}
