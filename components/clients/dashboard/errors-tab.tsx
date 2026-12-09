@@ -21,13 +21,14 @@ import { ColorBadge } from "@/components/shared/color-badge"
 import { DataTable } from "@/components/shared/data-table"
 import { DataTableFilterPanel } from "@/components/shared/data-table-filter-panel"
 import { StatCardsSkeleton } from "@/components/shared/skeletons"
+import { TruncatedText } from "@/components/shared/truncated-text"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
-import { formatLogDate } from "@/lib/rubeus-logs/format"
+import { dash, durationSeconds, formatDurationSeconds, formatLogDate } from "@/lib/rubeus-logs/format"
 import type { RubeusLogRow } from "@/lib/rubeus-logs/types"
 import { toast } from "@/lib/toast"
 import { formatDate } from "@/utils/format"
@@ -167,12 +168,25 @@ function GroupDialog({
   const columns = useMemo<ColumnDef<Occurrence>[]>(
     () => [
       { accessorKey: "created_at", header: "Quando", cell: ({ row }) => formatLogDate(row.original.created_at) },
+      {
+        accessorKey: "description",
+        header: "Descrição",
+        meta: { minWidth: 200, exportValue: (r) => dash(r.description) },
+        cell: ({ row }) => <TruncatedText text={dash(row.original.description)} className="max-w-[360px]" />,
+      },
       { accessorKey: "person_name", header: "Candidato", cell: ({ row }) => row.original.person_name ?? "-" },
       { accessorKey: "portal_title", header: "Portal", cell: ({ row }) => row.original.portal_title ?? "-" },
       {
         accessorKey: "selective_process_title",
         header: "Processo",
         cell: ({ row }) => row.original.selective_process_title ?? "-",
+      },
+      {
+        id: "duracao",
+        accessorFn: (r) => durationSeconds(r.duration) ?? -1,
+        header: "Duração",
+        meta: { width: 120, align: "right", exportValue: (r) => durationSeconds(r.duration) ?? "-" },
+        cell: ({ row }) => formatDurationSeconds(row.original.duration),
       },
       {
         accessorKey: "hasDetail",
