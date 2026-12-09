@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { RotateCcw, Save, Settings } from "lucide-react"
+import { RotateCcw, Save } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -19,13 +19,11 @@ const seconds = (ms: number) => String(Math.round(ms / 100) / 10)
 
 export function IntegrationSettingsClient({ rows }: { rows: IntegrationSettingsRow[] }) {
   return (
-    <div className="space-y-4 p-4 md:p-6">
+    <div className="space-y-4">
       <div>
-        <h1 className="flex items-center gap-2 text-xl md:text-2xl font-bold">
-          <Settings className="h-5 w-5" /> Configurações de integrações
-        </h1>
         <p className="text-sm text-muted-foreground">
-          Tempo limite (e novas tentativas, no TOTVS RM) de cada integração externa desta organização. O tempo da IA fica em{" "}
+          Tempo limite (e novas tentativas, no TOTVS RM) de cada integração externa desta organização. O tempo da IA
+          fica em{" "}
           <Link href="/integrations/ai" className="underline">
             Assistente IA
           </Link>
@@ -54,7 +52,12 @@ function IntegrationCard({ row }: { row: IntegrationSettingsRow }) {
   function save(e: React.FormEvent) {
     e.preventDefault()
     startTransition(async () => {
-      const result = await saveIntegrationSettings({ integration: row.integration, timeoutSeconds, maxRetries, retryDelaySeconds })
+      const result = await saveIntegrationSettings({
+        integration: row.integration,
+        timeoutSeconds,
+        maxRetries,
+        retryDelaySeconds,
+      })
       if (result.success) {
         toast.success(`${info.label}: configuração salva`)
         router.refresh()
@@ -84,7 +87,9 @@ function IntegrationCard({ row }: { row: IntegrationSettingsRow }) {
               <h2 className="font-semibold">{info.label}</h2>
               <p className="text-sm text-muted-foreground">{info.description}</p>
             </div>
-            <Badge variant={row.customized ? "default" : "secondary"}>{row.customized ? "Personalizado" : "Padrão"}</Badge>
+            <Badge variant={row.customized ? "default" : "secondary"}>
+              {row.customized ? "Personalizado" : "Padrão"}
+            </Badge>
           </div>
           <div className="grid gap-3 md:grid-cols-3">
             <Field>
@@ -131,7 +136,8 @@ function IntegrationCard({ row }: { row: IntegrationSettingsRow }) {
             )}
           </div>
           <p className="text-xs text-muted-foreground">
-            Padrão: {seconds(row.defaults.timeoutMs)} s{retryable ? `, ${row.defaults.maxRetries} tentativas a cada ${seconds(row.defaults.retryDelayMs)} s` : ""}.
+            Padrão: {seconds(row.defaults.timeoutMs)} s
+            {retryable ? `, ${row.defaults.maxRetries} tentativas a cada ${seconds(row.defaults.retryDelayMs)} s` : ""}.
           </p>
           <ActionBar align="end">
             {row.customized && (

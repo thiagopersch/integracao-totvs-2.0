@@ -206,6 +206,7 @@ model Organization {
   rubeusErrorGroups         RubeusErrorGroup[]
   clientErrorAlerts         ClientErrorAlert[]
   clientNotes               ClientNote[]
+  legalDocuments            LegalDocument[]
 
   @@map("organizations")
 }
@@ -2636,4 +2637,22 @@ model ClientNote {
 
   @@index([clientId, occurredAt])
   @@map("client_notes")
+}
+
+/// Public legal texts (Markdown). The public pages show the oldest organization's.
+model LegalDocument {
+  id             String    @id @default(uuid())
+  organizationId String    @map("organization_id")
+  slug           String
+  title          String
+  content        String    @db.Text
+  status         Boolean   @default(true)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, slug])
+  @@map("legal_documents")
 }

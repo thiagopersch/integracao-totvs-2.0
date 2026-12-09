@@ -14,7 +14,14 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useHasPermission } from "@/hooks/use-permissions"
 import { formatDay, toDay, toTime, toWall, wallToDate } from "@/lib/agenda/dates"
 import { RESPONSE_LABELS, type AgendaCalendar, type AgendaEvent, type AgendaEventForm } from "@/lib/agenda/events"
-import { AGENDA_VIEWS, isAgendaView, shiftAnchor, viewDays, type AgendaView } from "@/lib/agenda/layout"
+import {
+  AGENDA_VIEWS,
+  isAgendaView,
+  shiftAnchor,
+  viewDays,
+  type AgendaView,
+  type DragRange,
+} from "@/lib/agenda/layout"
 import { NO_RECURRENCE } from "@/lib/agenda/recurrence"
 import { cn } from "@/lib/utils"
 import { toast } from "@/lib/toast"
@@ -206,12 +213,7 @@ function AgendaView({ status, canConfigure, connectError, savedView }: Props & {
   const create = (form: AgendaEventForm) => primary && setTarget({ calendarId: primary.id, form })
   const onCreate =
     canCreate && primary
-      ? (day: string, minutes?: number) => {
-          if (view === "month") return create(newForm(day, 9 * 60))
-          create(
-            minutes === undefined ? newForm(day, 0, { allDay: true, start: day, end: day }) : newForm(day, minutes)
-          )
-        }
+      ? (range: DragRange) => create(newForm(range.start.slice(0, 10), 0, range))
       : undefined
 
   const activeFilters =
@@ -219,7 +221,15 @@ function AgendaView({ status, canConfigure, connectError, savedView }: Props & {
     Number(filters.response !== "all") +
     Number(filters.colleagues.length > 0) +
     Number(!!filters.search)
-  const gridProps = { days, events: shown, colorOf, onOpen: setOpen, onCreate }
+  const gridProps = {
+    days,
+    events: shown,
+    colorOf,
+    onOpen: setOpen,
+    onCreate,
+    draft: target && !target.editing ? target.form : null,
+    draftColor: colorOf(target?.calendarId ?? primary?.id ?? ""),
+  }
   const needsReauth =
     calendars.error?.code === "REAUTH" || events.error?.code === "REAUTH" || calendars.error?.code === "NOT_CONNECTED"
   const error = calendars.error ?? events.error

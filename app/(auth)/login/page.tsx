@@ -95,6 +95,15 @@ export default function LoginPage() {
               Entrar
             </Button>
           </form>
+          <p className="mt-4 text-center text-xs text-muted-foreground">
+            <a href="/privacidade" className="hover:underline">
+              Política de Privacidade
+            </a>
+            {" · "}
+            <a href="/termos" className="hover:underline">
+              Termos de Serviço
+            </a>
+          </p>
         </CardContent>
       </Card>
     </div>

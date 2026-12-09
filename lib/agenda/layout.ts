@@ -102,3 +102,49 @@ export function placeDay(events: AgendaEvent[], day: string, minMinutes = 20): P
   close()
   return items
 }
+
+/** A period picked on a grid, in the shape of `AgendaEventForm`. */
+export type DragRange = { allDay: boolean; start: string; end: string }
+
+/** A point of a grid. Without `minutes` it is a whole day (all-day row and month view). */
+export type DragSlot = { day: string; minutes?: number }
+
+export const DRAG_STEP = 15
+
+/** Wall time `minutes` after the start of `day`; 1440 or more rolls over to the next days. */
+const wallAt = (day: string, minutes: number) => {
+  const pad = (value: number) => String(value).padStart(2, "0")
+  return `${addDays(day, Math.floor(minutes / 1440))}T${pad(Math.floor((minutes % 1440) / 60))}:${pad(minutes % 60)}`
+}
+
+/** What dragging from `anchor` to `current` selects, in either direction. Both ends are included. */
+export function dragRange(anchor: DragSlot, current: DragSlot): DragRange {
+  if (anchor.minutes === undefined) {
+    const [start, end] = [anchor.day, current.day].sort()
+    return { allDay: true, start, end }
+  }
+  const snap = (slot: DragSlot) =>
+    wallAt(slot.day, Math.floor(Math.min(1439, Math.max(0, slot.minutes ?? 0)) / DRAG_STEP) * DRAG_STEP)
+  const [start, last] = [snap(anchor), snap(current)].sort()
+  const [day, time] = last.split("T")
+  const [hours, minutes] = time.split(":").map(Number)
+  return { allDay: false, start, end: wallAt(day, hours * 60 + minutes + DRAG_STEP) }
+}
+
+/** A plain click on a time: one hour from that half hour. */
+export function clickRange(day: string, minutes: number): DragRange {
+  const start = Math.min(1410, Math.max(0, Math.floor(minutes / 30) * 30))
+  return { allDay: false, start: wallAt(day, start), end: wallAt(day, start + 60) }
+}
+
+export const rangeTouches = (range: DragRange, day: string) =>
+  range.start.slice(0, 10) <= day && day <= range.end.slice(0, 10)
+
+/** Where a timed range sits in one day column, in minutes. */
+export function draftSegment(range: DragRange, day: string): { top: number; bottom: number } | null {
+  if (range.allDay || !rangeTouches(range, day)) return null
+  const minutesOf = (wall: string) => Number(wall.slice(11, 13)) * 60 + Number(wall.slice(14, 16))
+  const top = range.start.startsWith(day) ? minutesOf(range.start) : 0
+  const bottom = range.end.startsWith(day) ? minutesOf(range.end) : 1440
+  return bottom > top ? { top, bottom } : null
+}

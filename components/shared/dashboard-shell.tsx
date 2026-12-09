@@ -8,6 +8,7 @@ import Drawer from "@mui/material/Drawer"
 import IconButton from "@mui/material/IconButton"
 import Toolbar from "@mui/material/Toolbar"
 import Tooltip from "@mui/material/Tooltip"
+import Typography from "@mui/material/Typography"
 import { LogOut, Menu as MenuIcon, Moon, Sun, User } from "lucide-react"
 import { logoutAction } from "@/actions/auth/login"
 import { AiAssistantBubble } from "@/components/ai-assistant/ai-assistant-bubble"
@@ -23,7 +24,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { useAppTheme } from "@/hooks/use-app-theme"
-import type { NavGroup } from "@/lib/nav-items"
+import { findNavItemByPathname, type NavGroup } from "@/lib/nav-items"
 import { toast } from "@/lib/toast"
 
 export const SIDEBAR_COOKIE = "sidebar-collapsed"
@@ -110,7 +111,10 @@ export function DashboardShell({
             <IconButton aria-label={collapsed ? "Expandir menu" : "Recolher menu"} onClick={toggleCollapsed} sx={{ display: { xs: "none", md: "inline-flex" } }}>
               <MenuIcon className="size-5" />
             </IconButton>
-            <Box sx={{ flex: 1 }} />
+            {/* A span, not a heading: each page keeps its own <h1>. */}
+            <Typography component="span" noWrap className="font-heading" sx={{ flex: 1, minWidth: 0, fontSize: { xs: "1rem", md: "1.125rem" }, fontWeight: 700 }}>
+              {findNavItemByPathname(pathname)?.label}
+            </Typography>
             <Tooltip title={resolvedTheme === "dark" ? "Tema claro" : "Tema escuro"}>
               <IconButton aria-label="Alternar tema" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
                 {resolvedTheme === "dark" ? <Sun className="size-5" /> : <Moon className="size-5" />}

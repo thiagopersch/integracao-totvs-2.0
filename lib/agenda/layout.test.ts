@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { AgendaEvent } from "@/lib/agenda/events"
-import { eventDays, placeDay, shiftAnchor, viewDays } from "@/lib/agenda/layout"
+import { eventDays, placeDay, shiftAnchor, viewDays, clickRange, draftSegment, dragRange } from "@/lib/agenda/layout"
 
 const event = (id: string, start: string, end: string, allDay = false) => ({ id, start, end, allDay }) as AgendaEvent
 const at = (time: string) => `2026-03-02T${time}:00-03:00`
@@ -39,5 +39,38 @@ describe("agenda layout", () => {
       ["c", 1, 2],
       ["d", 0, 1],
     ])
+  })
+})
+
+describe("drag selection", () => {
+  const day = "2026-12-12"
+
+  it("selects both ends, snapped to 15 minutes, in either direction", () => {
+    const expected = { allDay: false, start: `${day}T08:00`, end: `${day}T12:45` }
+    expect(dragRange({ day, minutes: 487 }, { day, minutes: 751 })).toEqual(expected)
+    expect(dragRange({ day, minutes: 751 }, { day, minutes: 487 })).toEqual(expected)
+  })
+
+  it("runs continuously from one day to another", () => {
+    const range = dragRange({ day: "2026-12-13", minutes: 600 }, { day, minutes: 1320 })
+    expect(range).toEqual({ allDay: false, start: `${day}T22:00`, end: "2026-12-13T10:15" })
+    expect(draftSegment(range, day)).toEqual({ top: 1320, bottom: 1440 })
+    expect(draftSegment(range, "2026-12-13")).toEqual({ top: 0, bottom: 615 })
+    expect(draftSegment(range, "2026-12-14")).toBeNull()
+  })
+
+  it("ends at midnight without painting the next day", () => {
+    const range = dragRange({ day, minutes: 1400 }, { day, minutes: 1439 })
+    expect(range.end).toBe("2026-12-13T00:00")
+    expect(draftSegment(range, "2026-12-13")).toBeNull()
+  })
+
+  it("selects whole days", () => {
+    expect(dragRange({ day: "2026-12-14" }, { day })).toEqual({ allDay: true, start: day, end: "2026-12-14" })
+  })
+
+  it("turns a click into one hour from the half hour", () => {
+    expect(clickRange(day, 500)).toEqual({ allDay: false, start: `${day}T08:00`, end: `${day}T09:00` })
+    expect(clickRange(day, 1439).end).toBe("2026-12-13T00:30")
   })
 })

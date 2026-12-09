@@ -5,8 +5,18 @@ import { Video } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatDay, minutesOfDay, toDay } from "@/lib/agenda/dates"
 import type { AgendaEvent } from "@/lib/agenda/events"
-import { compareEvents, occursOn, placeDay } from "@/lib/agenda/layout"
+import {
+  clickRange,
+  compareEvents,
+  dragRange,
+  draftSegment,
+  occursOn,
+  placeDay,
+  rangeTouches,
+  type DragRange,
+} from "@/lib/agenda/layout"
 import { eventTitle, timeRange } from "./event-labels"
+import { useDragSelect } from "./use-drag-select"
 
 const HOUR_PX = 48
 const FIRST_VISIBLE_HOUR = 7
@@ -17,9 +27,18 @@ export type GridProps = {
   events: AgendaEvent[]
   colorOf: (calendarId: string) => string
   onOpen: (event: AgendaEvent) => void
-  /** `minutes` is absent for an all-day slot. Undefined when the user can't create. */
-  onCreate?: (day: string, minutes?: number) => void
+  /** Undefined when the user can't create. */
+  onCreate?: (range: DragRange) => void
+  /** Period of the event being created, kept on screen behind its form. */
+  draft?: DragRange | null
+  draftColor: string
 }
+
+/** The shadow of the event about to be created. */
+export const draftStyle = (color: string): React.CSSProperties => ({
+  backgroundColor: `color-mix(in srgb, ${color} 60%, var(--card))`,
+  borderColor: color,
+})
 
 /** Calendar color as a tint and a bar, so the text keeps the theme's contrast. Unanswered: dashed. */
 export const eventStyle = (color: string, event: AgendaEvent): React.CSSProperties => {
@@ -38,7 +57,9 @@ export const eventClass = (event: AgendaEvent) =>
     event.myResponse === "declined" && "line-through opacity-60"
   )
 
-export function AgendaTimeGrid({ days, events, colorOf, onOpen, onCreate }: GridProps) {
+export function AgendaTimeGrid({ days, events, colorOf, onOpen, onCreate, draft, draftColor }: GridProps) {
+  const drag = useDragSelect(onCreate)
+  const shadow = drag.selection ?? draft
   const scrollToMorning = useCallback((node: HTMLDivElement | null) => {
     if (node) node.scrollTop = FIRST_VISIBLE_HOUR * HOUR_PX
   }, [])
@@ -49,10 +70,10 @@ export function AgendaTimeGrid({ days, events, colorOf, onOpen, onCreate }: Grid
   const allDay = events.filter((event) => event.allDay)
 
   return (
-    <div className="overflow-x-auto rounded-xl border bg-card">
+    <div data-drag-root className="overflow-x-auto rounded-xl border bg-card select-none [-webkit-touch-callout:none]">
       <div className="min-w-fit">
-        <div ref={scrollToMorning} className="max-h-[65vh] overflow-y-auto">
-          <div className="sticky top-0 z-20 border-b bg-card">
+        <div ref={scrollToMorning} data-drag-scroll className="max-h-[65vh] overflow-y-auto">
+          <div data-drag-header className="sticky top-0 z-20 border-b bg-card">
             <div className="grid" style={columns}>
               <div />
               {days.map((day) => (
@@ -69,9 +90,21 @@ export function AgendaTimeGrid({ days, events, colorOf, onOpen, onCreate }: Grid
               {days.map((day) => (
                 <div
                   key={day}
-                  onClick={onCreate && (() => onCreate(day))}
+                  data-slot="day"
+                  data-day={day}
+                  onPointerDown={drag.onPointerDown}
+                  onClick={onCreate && (() => !drag.consumeClick() && onCreate(dragRange({ day }, { day })))}
                   className="flex max-h-24 min-h-7 min-w-0 flex-col gap-0.5 overflow-y-auto border-l p-0.5"
                 >
+                  {shadow?.allDay && rangeTouches(shadow, day) && (
+                    <div
+                      data-draft
+                      className="shrink-0 truncate rounded-md border-l-[3px] px-1 py-0.5 text-xs font-medium"
+                      style={draftStyle(draftColor)}
+                    >
+                      (Sem título)
+                    </div>
+                  )}
                   {allDay
                     .filter((event) => occursOn(event, day))
                     .sort(compareEvents)
@@ -109,12 +142,15 @@ export function AgendaTimeGrid({ days, events, colorOf, onOpen, onCreate }: Grid
             {days.map((day) => (
               <div
                 key={day}
+                data-slot="timed"
                 data-day={day}
+                onPointerDown={drag.onPointerDown}
                 onClick={
                   onCreate &&
                   ((e) => {
+                    if (drag.consumeClick()) return
                     const y = e.clientY - e.currentTarget.getBoundingClientRect().top
-                    onCreate(day, Math.min(1410, Math.floor((y / HOUR_PX) * 2) * 30))
+                    onCreate(clickRange(day, (y / HOUR_PX) * 60))
                   })
                 }
                 className="relative border-l"
@@ -155,11 +191,32 @@ export function AgendaTimeGrid({ days, events, colorOf, onOpen, onCreate }: Grid
                     {bottom - top >= 45 && <span className="truncate text-muted-foreground">{timeRange(event)}</span>}
                   </button>
                 ))}
+                <DraftBlock range={shadow} day={day} color={draftColor} />
               </div>
             ))}
           </div>
         </div>
       </div>
+    </div>
+  )
+}
+
+function DraftBlock({ range, day, color }: { range?: DragRange | null; day: string; color: string }) {
+  const segment = range && draftSegment(range, day)
+  if (!range || !segment) return null
+  const time = `${range.start.slice(11)} – ${range.end.slice(11)}`
+  return (
+    <div
+      data-draft
+      className="pointer-events-none absolute left-0 right-0.5 z-10 overflow-hidden rounded-md border-l-[3px] px-1 py-0.5 text-xs leading-tight text-foreground shadow-lg"
+      style={{
+        ...draftStyle(color),
+        top: (segment.top / 60) * HOUR_PX,
+        height: Math.max(((segment.bottom - segment.top) / 60) * HOUR_PX - 1, 12),
+      }}
+    >
+      <div className="truncate font-medium">(Sem título)</div>
+      {segment.bottom - segment.top >= 30 && <div className="truncate">{time}</div>}
     </div>
   )
 }

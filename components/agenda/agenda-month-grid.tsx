@@ -2,9 +2,10 @@
 
 import { cn } from "@/lib/utils"
 import { formatDay, toDay, toTime } from "@/lib/agenda/dates"
-import { compareEvents, occursOn } from "@/lib/agenda/layout"
-import { eventClass, eventStyle, type GridProps } from "./agenda-time-grid"
+import { clickRange, compareEvents, occursOn, rangeTouches } from "@/lib/agenda/layout"
+import { draftStyle, eventClass, eventStyle, type GridProps } from "./agenda-time-grid"
 import { eventTitle } from "./event-labels"
+import { useDragSelect } from "./use-drag-select"
 
 const MAX_PER_CELL = 3
 
@@ -15,11 +16,15 @@ export function AgendaMonthGrid({
   colorOf,
   onOpen,
   onCreate,
+  draft,
+  draftColor,
   onShowDay,
 }: GridProps & { month: string; onShowDay: (day: string) => void }) {
   const today = toDay(new Date())
+  const drag = useDragSelect(onCreate)
+  const shadow = drag.selection ?? draft
   return (
-    <div className="overflow-hidden rounded-xl border bg-card">
+    <div data-drag-root className="overflow-hidden rounded-xl border bg-card select-none [-webkit-touch-callout:none]">
       <div className="grid grid-cols-7 border-b">
         {days.slice(0, 7).map((day) => (
           <div key={day} className="py-1 text-center text-xs uppercase text-muted-foreground">
@@ -33,8 +38,10 @@ export function AgendaMonthGrid({
           return (
             <div
               key={day}
+              data-slot="day"
               data-day={day}
-              onClick={onCreate && (() => onCreate(day))}
+              onPointerDown={drag.onPointerDown}
+              onClick={onCreate && (() => !drag.consumeClick() && onCreate(clickRange(day, 9 * 60)))}
               className={cn(
                 "flex min-h-16 min-w-0 flex-col gap-0.5 border-b border-l p-1 md:min-h-28",
                 !day.startsWith(month) && "bg-muted/40"
@@ -54,6 +61,15 @@ export function AgendaMonthGrid({
               >
                 {formatDay(day, { day: "numeric" })}
               </button>
+              {shadow && rangeTouches(shadow, day) && (
+                <div
+                  data-draft
+                  className="truncate rounded-md border-l-[3px] px-1 py-0.5 text-xs font-medium max-md:h-2 max-md:p-0"
+                  style={draftStyle(draftColor)}
+                >
+                  <span className="max-md:hidden">(Sem título)</span>
+                </div>
+              )}
               {/* Phones only have room for dots: tapping the cell's number opens the day. */}
               <div className="flex flex-wrap justify-center gap-0.5 md:hidden" aria-hidden>
                 {items.slice(0, 4).map((event) => (

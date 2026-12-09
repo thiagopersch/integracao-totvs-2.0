@@ -1,19 +1,36 @@
 import { Suspense } from "react"
 import { getIntegrationSettings } from "@/actions/integrations/integration-settings"
-import { TableSkeleton } from "@/components/shared/table-skeleton"
+import { LegalDocumentTable } from "@/components/shared/legal-document-table"
 import { MigrationPendingNotice } from "@/components/shared/migration-pending-notice"
+import { PageHeader } from "@/components/shared/page-header"
+import { TableSkeleton } from "@/components/shared/table-skeleton"
 import { isMissingTableError, logMigrationPending } from "@/lib/prisma-errors"
+import { requirePermission } from "@/lib/rbac"
+import { listLegalDocuments } from "@/queries/legal-documents"
+import { legalDocumentService } from "@/services/legal-document.service"
 import { IntegrationSettingsClient } from "./integration-settings-client"
+import { SettingsTabs } from "./settings-tabs"
 
-export default function IntegrationSettingsPage() {
+type Params = Record<string, string>
+
+export default function SettingsPage({ searchParams }: { searchParams: Promise<Params> }) {
   return (
-    <Suspense fallback={<TableSkeleton className="m-6" />}>
-      <IntegrationSettingsContent />
-    </Suspense>
+    <div className="p-4 md:p-6">
+      <PageHeader title="Configurações" description="Integrações e textos públicos do sistema" />
+      <Suspense fallback={<TableSkeleton />}>
+        <SettingsContent searchParams={searchParams} />
+      </Suspense>
+    </div>
   )
 }
 
-async function IntegrationSettingsContent() {
+async function SettingsContent({ searchParams }: { searchParams: Promise<Params> }) {
+  const params = await searchParams
+  const tab = params.tab === "legal" ? "legal" : "integrations"
+  return <SettingsTabs active={tab}>{tab === "legal" ? <LegalTexts params={params} /> : <Integrations />}</SettingsTabs>
+}
+
+async function Integrations() {
   let rows: Awaited<ReturnType<typeof getIntegrationSettings>>
   try {
     rows = await getIntegrationSettings()
@@ -23,4 +40,37 @@ async function IntegrationSettingsContent() {
     return <MigrationPendingNotice feature="As configurações de integrações" />
   }
   return <IntegrationSettingsClient rows={rows} />
+}
+
+async function LegalTexts({ params }: { params: Params }) {
+  const { organizationId } = await requirePermission("settings", "manage")
+  let result: Awaited<ReturnType<typeof listLegalDocuments>>
+  try {
+    await legalDocumentService.ensurePinned(organizationId)
+    const [field, direction] = (params.sort ?? "").split(":")
+    result = await listLegalDocuments(
+      {
+        page: Number(params.page) || 1,
+        pageSize: Number(params.pageSize) || 10,
+        search: params.search,
+        sort: field
+          ? { field, direction: direction === "desc" ? "desc" : "asc" }
+          : { field: "title", direction: "asc" },
+        filters: params.status ? { status: params.status } : undefined,
+      },
+      organizationId
+    )
+  } catch (error) {
+    if (!isMissingTableError(error)) throw error
+    logMigrationPending("Textos legais", error)
+    return <MigrationPendingNotice feature="Os textos legais" />
+  }
+  return (
+    <>
+      <p className="mb-3 text-sm text-muted-foreground">
+        Formatados em Markdown. As páginas públicas mostram os textos da primeira organização cadastrada no sistema.
+      </p>
+      <LegalDocumentTable data={result.data} meta={result.meta} />
+    </>
+  )
 }

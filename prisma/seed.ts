@@ -53,6 +53,7 @@ async function main() {
   await prisma.mapeadorTemplateProjeto.deleteMany()
   await prisma.user.deleteMany()
   await prisma.emailSettings.deleteMany()
+  await prisma.legalDocument.deleteMany()
   await prisma.organization.deleteMany()
 
   const organization = await prisma.organization.create({
