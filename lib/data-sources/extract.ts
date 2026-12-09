@@ -2,6 +2,13 @@ import { load, type Cheerio } from "cheerio";
 
 type AnyNode = import("domhandler").AnyNode;
 
+/** One page of a data source's stored snapshot. */
+export interface DocPage {
+  url: string;
+  title: string;
+  text: string;
+}
+
 export interface ExtractedPage {
   title: string;
   text: string;

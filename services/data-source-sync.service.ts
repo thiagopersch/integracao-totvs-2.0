@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { fetchDocPage } from "@/lib/data-sources/fetch-docs";
+import { BlockedDownloadError, fetchDocPage } from "@/lib/data-sources/fetch-docs";
 import { extractPage } from "@/lib/data-sources/extract";
 import { pickChildLinks } from "@/lib/data-sources/children";
 import { storeDataSourcePages } from "@/services/data-source-content.service";
@@ -13,21 +13,20 @@ export interface SyncResult {
   pageCount: number;
   warnings: string[];
   error?: string;
+  /** The site refuses downloads, so the assistant will search it on the web. */
+  web?: boolean;
 }
 
 /**
  * Downloads a data source's page (and, when enabled, its child pages — one level, same origin and
  * path prefix) and stores the extracted text as the snapshot the AI draws on. The root page must
- * succeed; a failing child only adds a warning. Pages that disappeared are removed.
+ * succeed; a failing child only adds a warning. Pages that disappeared are removed. A site that
+ * refuses the root page is marked `WEB` (searched at question time), keeping any stored text.
  */
 export const dataSourceSyncService = {
   async sync(organizationId: string, id: string): Promise<SyncResult> {
     const source = await prisma.dataSource.findFirst({ where: { id, organizationId, deletedAt: null } });
     if (!source) return { success: false, pageCount: 0, warnings: [], error: "Fonte de dados não encontrada" };
-    if (source.origin === "MANUAL") {
-      return { success: false, pageCount: 0, warnings: [], error: "Esta fonte usa conteúdo manual. Edite-a para atualizar o conteúdo." };
-    }
-
     const warnings: string[] = [];
     try {
       const rootHtml = await fetchDocPage(source.link);
@@ -51,6 +50,13 @@ export const dataSourceSyncService = {
       await storeDataSourcePages(id, pages);
       return { success: true, pageCount: pages.length, warnings };
     } catch (error) {
+      if (error instanceof BlockedDownloadError) {
+        await prisma.dataSource.update({
+          where: { id },
+          data: { origin: "LINK", syncStatus: "WEB", syncError: null, syncedAt: new Date() },
+        });
+        return { success: true, web: true, pageCount: source.pageCount, warnings };
+      }
       const message = (error as Error).message || "Falha ao sincronizar";
       await prisma.dataSource.update({ where: { id }, data: { syncStatus: "ERROR", syncError: message.slice(0, 500) } });
       return { success: false, pageCount: 0, warnings, error: message };

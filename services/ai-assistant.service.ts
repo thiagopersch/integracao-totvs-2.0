@@ -321,7 +321,7 @@ export const aiAssistantService = {
       allowedClientIds: input.allowedClientIds,
       analystScope: input.analystScope,
     };
-    const search = createAssistantTools(scope, input.onStatus);
+    const search = createAssistantTools(scope, input.onStatus, config);
     const result = await runAiToolCall(config, system, messages, proposeRecordsTool(input.entities), input.onDelta, search.agent);
     const raw = (result.toolInput ?? {}) as { reply?: unknown; questions?: unknown };
     const proposals = toProposals(result.toolInput, input);

@@ -1,4 +1,4 @@
-import type { AiAgentTools, AiToolDefinition } from "@/lib/ai/types"
+import type { AiAgentTools, AiClientConfig, AiToolDefinition } from "@/lib/ai/types"
 import type { ReferencedSource } from "@/lib/data-sources/prompt"
 import { hasPermission } from "@/lib/permissions"
 import { prisma } from "@/lib/prisma"
@@ -219,12 +219,18 @@ async function run(
   scope: AssistantScope,
   name: string,
   input: Record<string, unknown>,
-  sources: Map<string, ReferencedSource>
+  sources: Map<string, ReferencedSource>,
+  ai?: AiClientConfig
 ) {
   if (name === "search_docs") {
-    const found = await dataSourceKnowledgeService.retrieve(scope.organizationId, text(input.query))
+    const found = await dataSourceKnowledgeService.retrieve(
+      scope.organizationId,
+      text(input.query),
+      ai && { config: ai }
+    )
     for (const source of found.sources) sources.set(source.link, source)
-    return found.block || "Nada encontrado na documentação cadastrada para essa busca."
+    const answer = found.block || "Nada encontrado na documentação cadastrada para essa busca."
+    return found.warning ? `${answer}\n${found.warning}` : answer
   }
   if (name === "search_records") {
     const entity = text(input.entity) as LookupEntity
@@ -271,7 +277,12 @@ const STATUS_LABELS: Record<string, string> = {
   client_projects: "Consultando projetos...",
 }
 
-export function createAssistantTools(scope: AssistantScope, onStatus?: (label: string) => void) {
+export function createAssistantTools(
+  scope: AssistantScope,
+  onStatus?: (label: string) => void,
+  /** Enables the web search of sources that refuse downloads (billed on the organization's key). */
+  ai?: AiClientConfig
+) {
   const sources = new Map<string, ReferencedSource>()
   const tools = definitions(scope)
   const agent: AiAgentTools = {
@@ -285,7 +296,7 @@ export function createAssistantTools(scope: AssistantScope, onStatus?: (label: s
       }
       onStatus?.(STATUS_LABELS[name])
       try {
-        const result = await run(scope, name, args, sources)
+        const result = await run(scope, name, args, sources, ai)
         return result.length > MAX_RESULT_CHARS && name !== "search_docs"
           ? `${result.slice(0, MAX_RESULT_CHARS)}… (cortado)`
           : result

@@ -44,11 +44,12 @@ export async function assertPublicHttpUrl(raw: string): Promise<URL> {
  * GET that follows redirects by hand, re-validating every hop with `assertPublicHttpUrl`
  * (axios would follow a redirect into the internal network on its own).
  */
-export async function safeHttpGet(raw: string, options: { timeout: number }): Promise<AxiosResponse> {
+export async function safeHttpGet(raw: string, options: { timeout: number; headers?: Record<string, string> }): Promise<AxiosResponse> {
   let current = (await assertPublicHttpUrl(raw)).toString();
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const response = await axios.get(current, {
       timeout: options.timeout,
+      headers: options.headers,
       maxRedirects: 0,
       validateStatus: () => true,
       responseType: "text",

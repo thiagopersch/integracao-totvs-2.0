@@ -19,7 +19,6 @@ export const createDataSourceSchema = z.object({
   categoryId: z.string().min(1, "Categoria é obrigatória"),
   title: z.string().trim().min(2, "Título deve ter no mínimo 2 caracteres").max(255, "Máximo de 255 caracteres"),
   link: dataSourceLinkSchema,
-  origin: z.enum(["LINK", "MANUAL"]).default("LINK"),
   includeChildren: z.boolean().default(true),
   status: z.boolean().default(true),
 });

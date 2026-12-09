@@ -25,9 +25,12 @@ export const sqlDocsService = {
     const extraction = extractSql(input.sql);
     const dictionary = sliceDictionary(await getDictionaryForTables(extraction.tables.map((t) => t.name)), extraction.identifiers);
     // Reference documentation (data sources) relevant to this query: tables, columns, title and the start of the SQL.
+    const tables = extraction.tables.map((t) => t.name);
     const documentation = await dataSourceKnowledgeService.retrieve(
       organizationId,
-      [input.title, ...extraction.tables.map((t) => t.name), ...[...extraction.identifiers].slice(0, 80), input.sql.slice(0, 800)].join(" ")
+      [input.title, ...tables, ...[...extraction.identifiers].slice(0, 80), input.sql.slice(0, 800)].join(" "),
+      // The web search only gets the subject and table names, never the SQL text.
+      { config, query: `Documentação TOTVS sobre "${input.title}". Tabelas: ${tables.join(", ")}` }
     );
     const base = documentation.block ? `${SQL_DOC_SYSTEM_PROMPT}\n\n${DOCUMENTATION_GUIDANCE}\n${SQL_DOC_DOCUMENTATION_NOTE}` : SQL_DOC_SYSTEM_PROMPT;
     const system = config.instructions?.trim() ? `${base}\n\nInstruções adicionais da organização:\n${config.instructions.trim()}` : base;

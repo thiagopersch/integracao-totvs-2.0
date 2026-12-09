@@ -13,13 +13,17 @@ function escapeBlock(text: string): string {
   return text.replace(/<\/?documentacao_referencia>/gi, "");
 }
 
-/** Formats the retrieved snippets as the delimited block sent to the model ("" when there are none). */
-export function buildDocumentationBlock(snippets: KnowledgeSnippet[]): string {
-  if (snippets.length === 0) return "";
-  const body = snippets
-    .map((s, i) => `[${i + 1}] Fonte: ${s.sourceTitle} (${s.category}) — ${s.pageTitle}\nLink: ${s.url}\n${escapeBlock(s.text)}`)
-    .join("\n\n---\n\n");
-  return `<documentacao_referencia>\n${body}\n</documentacao_referencia>`;
+/** Formats the retrieved snippets, and the web search summary when there is one, as the delimited
+ *  block sent to the model ("" when there is neither). */
+export function buildDocumentationBlock(snippets: KnowledgeSnippet[], web?: { text: string; sources: ReferencedSource[] }): string {
+  const parts = snippets.map(
+    (s, i) => `[${i + 1}] Fonte: ${s.sourceTitle} (${s.category}) — ${s.pageTitle}\nLink: ${s.url}\n${escapeBlock(s.text)}`
+  );
+  if (web?.text) {
+    const links = web.sources.map((s) => `Link: ${s.link}`).join("\n");
+    parts.push(`[${parts.length + 1}] Fonte: busca na web nos sites cadastrados\n${escapeBlock(links)}\n${escapeBlock(web.text)}`);
+  }
+  return parts.length ? `<documentacao_referencia>\n${parts.join("\n\n---\n\n")}\n</documentacao_referencia>` : "";
 }
 
 /** Distinct pages the answer may have used, for display next to the result. */

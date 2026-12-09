@@ -675,6 +675,8 @@ enum DataSourceSyncStatus {
   PENDING
   OK
   ERROR
+  /// The site refuses downloads: the assistant searches it on the web at question time.
+  WEB
 }
 
 /// Where a data source's content comes from: downloaded from `link`, or pasted/uploaded by the user.

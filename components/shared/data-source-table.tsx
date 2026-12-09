@@ -14,7 +14,6 @@ import { TruncatedText } from "@/components/shared/truncated-text"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Field, FieldLabel, FieldError } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
@@ -32,7 +31,6 @@ import {
   setDataSourceStatus,
 } from "@/actions/admin/data-sources"
 import { createDataSourceSchema, updateDataSourceSchema, type CreateDataSourceInput } from "@/schemas/data-source.schema"
-import { MANUAL_FILE_EXTENSIONS, MAX_MANUAL_BYTES } from "@/lib/data-sources/manual-limits"
 import { toast } from "@/lib/toast"
 import { useCrudTable } from "@/hooks/use-crud-table"
 import { useHasPermission } from "@/hooks/use-permissions"
@@ -50,13 +48,9 @@ interface DataSourceTableProps {
 
 const SORTABLE_COLUMNS = ["categoryName", "title", "link", "syncStatus", "status"]
 
-const ORIGIN_OPTIONS = [
-  { value: "LINK", label: "Baixar do link" },
-  { value: "MANUAL", label: "Colar ou enviar arquivo" },
-]
-
 const SYNC_LABELS: Record<string, { label: string; variant: "success" | "destructive" | "secondary" }> = {
   OK: { label: "Sincronizada", variant: "success" },
+  WEB: { label: "Consulta pela web", variant: "success" },
   ERROR: { label: "Erro", variant: "destructive" },
   PENDING: { label: "Pendente", variant: "secondary" },
 }
@@ -93,9 +87,6 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
   const canDelete = useHasPermission("data_sources", "delete")
   const [loading, setLoading] = useState(false)
   const [syncing, setSyncing] = useState<Set<string>>(new Set())
-  // Hand-provided content lives outside the form: it is only sent, never loaded back.
-  const [manualText, setManualText] = useState("")
-  const [manualFiles, setManualFiles] = useState<File[]>([])
   const [categoryFilter, setCategoryFilter] = useState(searchParams.get("categoryId") || "")
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "")
   const [syncFilter, setSyncFilter] = useState(searchParams.get("syncStatus") || "")
@@ -108,22 +99,13 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
           categoryId: editDialog.entity.categoryId,
           title: editDialog.entity.title,
           link: editDialog.entity.link,
-          origin: editDialog.entity.origin,
           includeChildren: editDialog.entity.includeChildren,
           status: editDialog.entity.status,
         }
-      : { categoryId: "", title: "", link: "", origin: "LINK", includeChildren: true, status: true },
+      : { categoryId: "", title: "", link: "", includeChildren: true, status: true },
   })
 
   const selectedCategoryId = useWatch({ control: form.control, name: "categoryId" })
-  const selectedOrigin = useWatch({ control: form.control, name: "origin" })
-  const isManual = selectedOrigin === "MANUAL"
-
-  function resetForm() {
-    form.reset()
-    setManualText("")
-    setManualFiles([])
-  }
 
   // Re-downloads the documentation. Only the affected row shows a loading state.
   const syncSource = useCallback(
@@ -131,8 +113,10 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
       setSyncing((prev) => new Set(prev).add(id))
       try {
         const response = await fetch(`/api/data-sources/${id}/sync`, { method: "POST" })
-        const result = (await response.json().catch(() => null)) as { success?: boolean; pageCount?: number; warnings?: string[]; error?: string } | null
-        if (result?.success) {
+        const result = (await response.json().catch(() => null)) as { success?: boolean; web?: boolean; pageCount?: number; warnings?: string[]; error?: string } | null
+        if (result?.success && result.web) {
+          toast.success("O site não permite download: o assistente vai consultá-lo pela web")
+        } else if (result?.success) {
           const extra = result.warnings?.length ? ` (${result.warnings.length} página(s) filha(s) com falha)` : ""
           toast.success(`Documentação sincronizada: ${result.pageCount} página(s)${extra}`)
         } else {
@@ -157,14 +141,6 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
     Object.entries(values).forEach(([key, value]) => {
       if (value !== undefined) formData.append(key, String(value))
     })
-    if (values.origin === "MANUAL") {
-      const bytes = manualFiles.reduce((sum, file) => sum + file.size, new TextEncoder().encode(manualText).length)
-      // Checked here too: a bigger request is refused by the host before reaching the app.
-      if (bytes > MAX_MANUAL_BYTES) return void toast.error("O conteúdo passa do limite de 4 MB")
-      formData.append("manualText", manualText)
-      manualFiles.forEach((file) => formData.append("files", file))
-    }
-
     setLoading(true)
     try {
       const result = editDialog.entity
@@ -173,7 +149,7 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
 
       if (result.success) {
         toast.success(editDialog.entity ? "Fonte de dados atualizada" : "Fonte de dados criada")
-        resetForm()
+        form.reset()
         setEditDialog({ open: false })
         refresh()
         // A new or changed link leaves the snapshot stale (server marks it PENDING): download it now.
@@ -190,7 +166,7 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
   }
 
   function handleCancel() {
-    resetForm()
+    form.reset()
     setEditDialog({ open: false })
   }
 
@@ -231,12 +207,11 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
         cell: ({ row }) => {
           const source = row.original
           if (syncing.has(source.id)) return <Skeleton className="h-8 w-40" />
-          const manual = source.origin === "MANUAL"
-          const info = manual
-            ? source.syncStatus === "OK"
+          // Content provided by hand before the app only took links; "Sincronizar agora" replaces it.
+          const info =
+            source.origin === "MANUAL" && source.syncStatus === "OK"
               ? { label: "Conteúdo manual", variant: "success" as const }
-              : { label: "Aguardando conteúdo", variant: "secondary" as const }
-            : (SYNC_LABELS[source.syncStatus] ?? SYNC_LABELS.PENDING)
+              : (SYNC_LABELS[source.syncStatus] ?? SYNC_LABELS.PENDING)
           return (
             <div className="flex w-full min-w-0 flex-col gap-0.5">
               <Badge variant={info.variant} className="w-fit">{info.label}</Badge>
@@ -244,6 +219,9 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
                 <span className="text-xs text-muted-foreground">
                   {source.pageCount} página(s) · {formatDate(source.syncedAt)}
                 </span>
+              )}
+              {source.syncStatus === "WEB" && (
+                <span className="text-xs text-muted-foreground">Buscado no site na hora da pergunta</span>
               )}
               {source.syncStatus === "ERROR" && source.syncError && (
                 <span className="max-w-[480px] truncate text-xs text-destructive" title={source.syncError}>{source.syncError}</span>
@@ -263,7 +241,7 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
             onToggleStatus={canUpdate ? () => handleToggleStatus(row.original.id, row.original.status) : undefined}
             isActive={row.original.status}
             extraItems={
-              canUpdate && row.original.origin === "LINK" ? (
+              canUpdate ? (
                 <DropdownMenuItem onClick={() => void syncSource(row.original.id)} disabled={syncing.has(row.original.id)}>
                   <RefreshCw className="h-4 w-4 mr-2" /> Sincronizar agora
                 </DropdownMenuItem>
@@ -277,7 +255,7 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
   }, [canUpdate, canDelete, syncing, syncSource, setEditDialog, setDeleteDialog, handleToggleStatus])
 
   const newDialog = (
-    <Dialog open={editDialog.open} onOpenChange={(open) => { setEditDialog({ open, entity: open ? editDialog.entity : undefined }); if (!open) resetForm() }}>
+    <Dialog open={editDialog.open} onOpenChange={(open) => { setEditDialog({ open, entity: open ? editDialog.entity : undefined }); if (!open) form.reset() }}>
       <DialogTrigger render={<Button><Plus className="h-4 w-4 mr-2" /> Nova Fonte</Button>} />
       <DialogContent size="md">
         <DialogHeader>
@@ -323,56 +301,19 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
               <Input id="link" maxLength={2000} {...form.register("link")} placeholder="https://tdn.totvs.com/..." aria-invalid={!!form.formState.errors.link} />
               <FieldError errors={[form.formState.errors.link]} />
             </Field>
-            <Field>
-              <FieldLabel>Origem do conteúdo</FieldLabel>
-              <Select
-                items={ORIGIN_OPTIONS}
-                value={selectedOrigin ?? "LINK"}
-                onValueChange={(v) => form.setValue("origin", v === "MANUAL" ? "MANUAL" : "LINK")}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {ORIGIN_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            {isManual ? (
-              <>
-                <p className="text-sm text-muted-foreground">
-                  Para sites que bloqueiam o download automático: abra a página no navegador e copie o texto ou salve como HTML.
-                  {editDialog.entity?.origin === "MANUAL" && " Deixe em branco para manter o conteúdo atual."}
-                </p>
-                <Field>
-                  <FieldLabel htmlFor="manualText">Texto da página</FieldLabel>
-                  <Textarea id="manualText" rows={6} value={manualText} onChange={(e) => setManualText(e.target.value)} />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="manualFiles">Arquivos HTML ou TXT (até 4 MB)</FieldLabel>
-                  <Input
-                    id="manualFiles"
-                    type="file"
-                    multiple
-                    accept={MANUAL_FILE_EXTENSIONS.join(",")}
-                    onChange={(e) => setManualFiles(Array.from(e.target.files ?? []))}
-                  />
-                </Field>
-              </>
-            ) : (
-              <div className="flex items-center gap-2">
-                <Controller
-                  control={form.control}
-                  name="includeChildren"
-                  render={({ field }) => (
-                    <Checkbox id="includeChildren" checked={field.value ?? true} onCheckedChange={(value) => field.onChange(!!value)} />
-                  )}
-                />
-                <Label htmlFor="includeChildren">Incluir páginas filhas (mesmo domínio e caminho, até 20 páginas)</Label>
-              </div>
-            )}
+            <div className="flex items-center gap-2">
+              <Controller
+                control={form.control}
+                name="includeChildren"
+                render={({ field }) => (
+                  <Checkbox id="includeChildren" checked={field.value ?? true} onCheckedChange={(value) => field.onChange(!!value)} />
+                )}
+              />
+              <Label htmlFor="includeChildren">Incluir páginas filhas (mesmo domínio e caminho, até 20 páginas)</Label>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Basta o link. Se o site não permitir download, o assistente o consulta pela busca web do provedor de IA.
+            </p>
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={handleCancel} disabled={loading}>Cancelar</Button>
@@ -441,6 +382,7 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
           items={[
             { value: "all", label: "Todas" },
             { value: "OK", label: "Sincronizada" },
+            { value: "WEB", label: "Consulta pela web" },
             { value: "PENDING", label: "Pendente" },
             { value: "ERROR", label: "Erro" },
           ]}
@@ -453,6 +395,7 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
           <SelectContent>
             <SelectItem value="all">Todas</SelectItem>
             <SelectItem value="OK">Sincronizada</SelectItem>
+            <SelectItem value="WEB">Consulta pela web</SelectItem>
             <SelectItem value="PENDING">Pendente</SelectItem>
             <SelectItem value="ERROR">Erro</SelectItem>
           </SelectContent>
