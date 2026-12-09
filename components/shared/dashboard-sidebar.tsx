@@ -16,6 +16,7 @@ import MenuItem from "@mui/material/MenuItem"
 import Tooltip from "@mui/material/Tooltip"
 import { ChevronDown, ChevronLeft, ChevronRight, Radio, Settings } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { PendingIcon } from "@/components/shared/pending-icon"
 import { NAV_ICONS } from "@/lib/nav-icons"
 import { findNavItemByPathname, type NavGroup } from "@/lib/nav-items"
 
@@ -119,10 +120,13 @@ export function DashboardSidebar({
   groups,
   collapsed,
   onToggle,
+  warnings = {},
 }: {
   groups: NavGroup[]
   collapsed: boolean
   onToggle: () => void
+  /** Pending registrations by item href — shown as an amber "!" with the text as tooltip. */
+  warnings?: Record<string, string>
 }) {
   const pathname = usePathname()
   const activeGroupLabel = useMemo(
@@ -155,14 +159,17 @@ export function DashboardSidebar({
         selected={itemActive(href)}
         sx={{ ...itemSx, justifyContent: collapsed && !nested ? "center" : "flex-start", px: collapsed && !nested ? 1 : 1.75 }}
       >
-        <ListItemIcon sx={{ ...iconSx, mr: collapsed && !nested ? 0 : 1.5 }}>
+        <ListItemIcon sx={{ ...iconSx, mr: collapsed && !nested ? 0 : 1.5, position: "relative" }}>
           <Icon />
+          {/* Collapsed: a dot on the icon; the item's own tooltip carries the text. */}
+          {warnings[href] && collapsed && !nested && <span aria-hidden className="absolute -top-1 -right-1 size-2 rounded-full bg-amber-500" />}
         </ListItemIcon>
         {(!collapsed || nested) && <ListItemText primary={label} slotProps={{ primary: { noWrap: true, title: label, sx: { fontSize: 14, fontWeight: "inherit" } } }} />}
+        {warnings[href] && (!collapsed || nested) && <PendingIcon hint={warnings[href]} />}
       </ListItemButton>
     )
     return collapsed && !nested ? (
-      <Tooltip key={href} title={label} placement="right">
+      <Tooltip key={href} title={warnings[href] ? `${label} — ${warnings[href]}` : label} placement="right">
         {link}
       </Tooltip>
     ) : (

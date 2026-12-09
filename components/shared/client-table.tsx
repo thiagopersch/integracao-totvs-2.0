@@ -54,16 +54,23 @@ import { Controller, useForm, type Resolver } from "react-hook-form"
 import { toast } from "@/lib/toast"
 import { useCrudTable } from "@/hooks/use-crud-table"
 import { useImageField } from "@/hooks/use-image-field"
+import { PendingIcon } from "@/components/shared/pending-icon"
 import { useHasPermission } from "@/hooks/use-permissions"
 
 interface ClientTableProps {
   data: Client[]
   meta: PaginationMeta
+  /** Clients with a contract still without a type. */
+  pendingContractClientIds?: string[]
 }
 
 const SORTABLE_COLUMNS = ["name", "linkCrm", "email", "status"]
 
-export function ClientTable({ data, meta }: ClientTableProps) {
+const PENDING_CONTRACT_HINT = "Há contrato sem tipo. Ajuste o cadastro em Contratos."
+
+const NO_PENDING: string[] = []
+
+export function ClientTable({ data, meta, pendingContractClientIds = NO_PENDING }: ClientTableProps) {
   const {
     searchParams,
     deleteDialog,
@@ -91,6 +98,7 @@ export function ClientTable({ data, meta }: ClientTableProps) {
   const router = useRouter()
   const canViewLogs = useHasPermission("ps_log_analysis", "execute")
   const canViewContracts = useHasPermission("contracts", "read")
+  const canUpdateContracts = useHasPermission("contracts", "update")
   const canViewAgenda = useHasPermission("agenda", "read")
   const canViewDashboard = useHasPermission("client_dashboard", "view")
   const [loading, setLoading] = useState(false)
@@ -255,6 +263,7 @@ export function ClientTable({ data, meta }: ClientTableProps) {
                 )}
               </div>
               {missing && <WarningBadge label={missing} hint="Cadastro incompleto: edite para informar o contato." />}
+              {canUpdateContracts && pendingContractClientIds.includes(row.original.id) && <PendingIcon hint={PENDING_CONTRACT_HINT} />}
             </div>
           )
         },
@@ -295,6 +304,7 @@ export function ClientTable({ data, meta }: ClientTableProps) {
               {canViewContracts && (
                 <DropdownMenuItem onClick={() => router.push(`/operations/contracts?client=${row.original.id}`)}>
                   <FileSignature className="mr-2 h-4 w-4" /> Contratos
+                  {canUpdateContracts && pendingContractClientIds.includes(row.original.id) && <PendingIcon hint={PENDING_CONTRACT_HINT} className="ml-2" />}
                 </DropdownMenuItem>
               )}
               {canViewAgenda && (
@@ -315,7 +325,7 @@ export function ClientTable({ data, meta }: ClientTableProps) {
     // Always present: the per-client pages (history, logs, contracts) are available to readers too.
     columns.push(actionsColumn)
     return columns
-  }, [canUpdate, canDelete, setEditDialog, setDeleteDialog, handleToggleStatus, router, canViewLogs, canViewContracts, canViewAgenda, canViewDashboard])
+  }, [canUpdate, canDelete, setEditDialog, setDeleteDialog, handleToggleStatus, router, canViewLogs, canViewContracts, canViewAgenda, canViewDashboard, canUpdateContracts, pendingContractClientIds])
 
   const newDialog = (
     <Dialog

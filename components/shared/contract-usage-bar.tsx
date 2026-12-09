@@ -1,4 +1,5 @@
 import { USAGE_LEVEL_COLORS, USAGE_LEVEL_LABELS, formatHours, type UsageLevel } from "@/lib/contract-usage"
+import { formatDateOnly } from "@/utils/format"
 import { cn } from "@/lib/utils"
 import { WithTooltip } from "@/components/shared/with-tooltip"
 
@@ -15,6 +16,9 @@ interface ContractUsageBarProps {
   extraHours?: number
   /** Month the consumption refers to — adds "Mês/Ano: 79% (estado)" to the tooltip. */
   monthLabel?: string
+  /** "Escopo fechado": the figures accumulate from `since` instead of the month. */
+  closedScope?: boolean
+  since?: string | Date | null
   /** Shows only "used / total" over the bar (the percentage stays in the tooltip). */
   hidePercent?: boolean
   className?: string
@@ -32,6 +36,8 @@ export function ContractUsageBar({
   baseHours,
   extraHours,
   monthLabel,
+  closedScope,
+  since,
   hidePercent,
   className,
 }: ContractUsageBarProps) {
@@ -58,6 +64,7 @@ export function ContractUsageBar({
     </div>
   )
   const details = [
+    closedScope && since ? `Escopo fechado: acumulado desde ${formatDateOnly(since)}` : null,
     extraHours ? `Franquia ${formatHours(baseHours ?? contractedHours - extraHours)} + extras ${formatHours(extraHours)}` : null,
     projectHours ? `Avulsas ${formatHours(demandHours ?? 0)} · Projetos ${formatHours(projectHours)}` : null,
   ].filter(Boolean)

@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import { listClients } from "@/queries/admin/clients"
+import { listClientIdsMissingContractType } from "@/queries/contracts"
 import { ClientTable } from "@/components/shared/client-table"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
 import { getRequestContext } from "@/lib/tenant"
@@ -22,13 +23,16 @@ async function ClientsContent({ searchParams }: { searchParams: Promise<Record<s
   if (params.favorite) filters.favorite = params.favorite
   if (params.hasImage) filters.hasImage = params.hasImage
 
-  const { data, meta } = await listClients({
+  const [pendingContractClientIds, { data, meta }] = await Promise.all([
+    listClientIdsMissingContractType(organizationId, allowedClientIds),
+    listClients({
     page: Number(params.page) || 1,
     pageSize: Number(params.pageSize) || 10,
     search: params.search,
     sort: params.sort ? { field: params.sort.split(":")[0], direction: params.sort.split(":")[1] as "asc" | "desc" } : undefined,
     filters: Object.keys(filters).length ? filters : undefined,
-  }, organizationId, allowedClientIds)
+  }, organizationId, allowedClientIds),
+  ])
 
-  return <ClientTable data={data} meta={meta} />
+  return <ClientTable data={data} meta={meta} pendingContractClientIds={pendingContractClientIds} />
 }

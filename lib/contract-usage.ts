@@ -159,3 +159,32 @@ export function sumMinutesByClient(
   }
   return result;
 }
+
+export const CONTRACT_TYPE_LABELS = { COMMIT: "Commit", CLOSED_SCOPE: "Escopo fechado" } as const;
+
+/** A contract without a type (registered before the field existed) counts as COMMIT. */
+export function isClosedScope(contract: { type?: string | null }): boolean {
+  return contract.type === "CLOSED_SCOPE";
+}
+
+/**
+ * "Escopo fechado": hours left when `monthKey` ("2026-10") begins — the scope hours plus the extra
+ * hours of EARLIER months, minus what was consumed before the month. The month's own extra hours
+ * are not included (callers add them, as they do for a monthly allowance).
+ */
+export function scopeBalanceBefore(input: {
+  contracts: { contractedHours: number; extraHours: { period: string; hours: number }[] }[];
+  monthKey: string;
+  usedMinutesBefore: number;
+}): number {
+  const total = input.contracts.reduce(
+    (sum, c) => sum + c.contractedHours + c.extraHours.reduce((s, e) => s + (e.period < input.monthKey ? e.hours : 0), 0),
+    0,
+  );
+  return Math.max(0, round2(total - input.usedMinutesBefore / 60));
+}
+
+/** `ContractUsageAlert.period` of a closed scope: each threshold is alerted once per scope, not per month. */
+export function scopeAlertPeriod(contractId: string): string {
+  return `scope:${contractId}`;
+}

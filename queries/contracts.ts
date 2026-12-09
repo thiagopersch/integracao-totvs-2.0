@@ -18,3 +18,9 @@ export async function listContracts(
   return contractService.list(params, organizationId, allowedClientIds, month);
 }
 
+
+export async function listClientIdsMissingContractType(organizationId: string, allowedClientIds: string[]) {
+  "use cache";
+  cacheTag("contracts");
+  return contractService.clientIdsMissingType(organizationId, allowedClientIds);
+}

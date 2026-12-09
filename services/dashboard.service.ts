@@ -151,7 +151,7 @@ export const dashboardService = {
       // intentionally NOT period-filtered (a past month shouldn't hide the contract's current total).
       prisma.clientContract.groupBy({
         by: ["clientId"],
-        where: { status: "ACTIVE", client: { organizationId }, ...clientIdScope },
+        where: { status: "ACTIVE", client: { organizationId }, ...clientIdScope, OR: [{ type: null }, { type: "COMMIT" }] },
         _sum: { contractedHours: true },
       }),
       prisma.demand.groupBy({
@@ -248,6 +248,14 @@ export const dashboardService = {
       period ?? periodToDateRange(attentionMonth)
     );
     const contractedHoursByClientId = new Map(contractsByClient.map((c) => [c.clientId, c._sum.contractedHours || 0]));
+    const scopeBalances = await contractUsageService.getClosedScopeBalances(
+      organizationId,
+      allowedClientIds,
+      (period ?? periodToDateRange(attentionMonth)!).gte
+    );
+    for (const [clientId, balance] of scopeBalances) {
+      contractedHoursByClientId.set(clientId, (contractedHoursByClientId.get(clientId) || 0) + balance);
+    }
     for (const [clientId, extra] of extraHoursByClientId) {
       contractedHoursByClientId.set(clientId, (contractedHoursByClientId.get(clientId) || 0) + extra);
     }

@@ -54,7 +54,8 @@ import {
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { createContractSchema, updateContractSchema, type CreateContractInput } from "@/schemas/contract.schema"
 import { formatDecimal } from "@/lib/masks"
-import type { UsageLevel } from "@/lib/contract-usage"
+import { CONTRACT_TYPE_LABELS, type UsageLevel } from "@/lib/contract-usage"
+import { PendingIcon } from "@/components/shared/pending-icon"
 import { formatCurrency, formatDateOnly, toDateInputValue } from "@/utils/format"
 import { toast } from "@/lib/toast"
 import { useCrudTable } from "@/hooks/use-crud-table"
@@ -69,6 +70,7 @@ type ContractRow = {
   startDate: string | Date
   endDate: string | Date | null
   status: string
+  type: "COMMIT" | "CLOSED_SCOPE" | null
   notifyClient: boolean
   notes: string | null
   client: { id: string; name: string; color: string; email: string | null }
@@ -91,6 +93,8 @@ type ContractRow = {
     extraHours?: number
     percent: number
     level: UsageLevel
+    closedScope?: boolean
+    since?: string | Date | null
   } | null
 }
 
@@ -121,7 +125,13 @@ const STATUS_COLORS: Record<string, string> = {
   CANCELLED: "#ef4444",
 }
 
-const SORTABLE_COLUMNS = ["contractedHours", "monthlyValue", "usagePercent", "startDate", "endDate", "status"]
+const TYPE_OPTIONS = [
+  { value: "COMMIT", description: "As horas são resetadas automaticamente a cada mês." },
+  { value: "CLOSED_SCOPE", description: "Escopo de horas fechado, contado de forma contínua (não reseta a cada mês)." },
+] as const
+const PENDING_TYPE_HINT = "Contrato sem tipo. Ajuste o cadastro."
+
+const SORTABLE_COLUMNS = ["type", "contractedHours", "monthlyValue", "usagePercent", "startDate", "endDate", "status"]
 
 type ContractTab = "identificacao" | "vigencia" | "notificacoes" | "complementares"
 
@@ -130,6 +140,7 @@ const CONTRACT_FIELD_TAB: Record<string, ContractTab> = {
   clientId: "identificacao",
   contractedHours: "identificacao",
   status: "identificacao",
+  type: "identificacao",
   startDate: "vigencia",
   endDate: "vigencia",
   notifyClient: "notificacoes",
@@ -172,6 +183,7 @@ export function ContractTable({
   const [loading, setLoading] = useState(false)
   const [tab, setTab] = useState<ContractTab>("identificacao")
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "")
+  const [typeFilter, setTypeFilter] = useState(searchParams.get("type") || "")
   const [resendTarget, setResendTarget] = useState<ContractRow | null>(null)
   const [resending, setResending] = useState(false)
   const [extraHoursTarget, setExtraHoursTarget] = useState<ContractRow | null>(null)
@@ -198,6 +210,7 @@ export function ContractTable({
           startDate: toDateInputValue(editDialog.entity.startDate),
           endDate: editDialog.entity.endDate ? toDateInputValue(editDialog.entity.endDate) : "",
           status: editDialog.entity.status as CreateContractInput["status"],
+          type: editDialog.entity.type ?? ("" as CreateContractInput["type"]),
           notifyClient: editDialog.entity.notifyClient,
           notes: editDialog.entity.notes || "",
           analystIds: editDialog.entity.contractAnalysts.map((ca) => ca.analyst.id),
@@ -209,6 +222,7 @@ export function ContractTable({
           startDate: new Date().toISOString().slice(0, 10),
           endDate: "",
           status: "ACTIVE",
+          type: "" as CreateContractInput["type"],
           notifyClient: false,
           notes: "",
           analystIds: [],
@@ -216,6 +230,10 @@ export function ContractTable({
   })
 
   const selectedAnalysts = analysts.filter((a) => (form.watch("analystIds") || []).includes(a.id))
+
+  const selectedType = TYPE_OPTIONS.find((o) => o.value === form.watch("type"))
+  const closedScopeForm = selectedType?.value === "CLOSED_SCOPE"
+  const editingWithoutType = !!editDialog.entity && !editDialog.entity.type
 
   const selectedClient = clients.find((c) => c.id === form.watch("clientId"))
 
@@ -265,6 +283,19 @@ export function ContractTable({
       cell: ({ row }) => (
         <ColorBadge label={row.original.client.name} color={row.original.client.color} solid />
       ),
+    },
+    {
+      accessorKey: "type",
+      header: "Tipo",
+      meta: { minWidth: 150 },
+      cell: ({ row }) =>
+        row.original.type ? (
+          <span className="whitespace-nowrap">{CONTRACT_TYPE_LABELS[row.original.type]}</span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-muted-foreground">
+            <PendingIcon hint={PENDING_TYPE_HINT} /> Não informado
+          </span>
+        ),
     },
     {
       id: "analysts",
@@ -397,7 +428,7 @@ export function ContractTable({
           canUpdate ? (
             <>
               <DropdownMenuItem onClick={() => setExtraHoursTarget(row.original)}>
-                <Clock className="mr-2 h-4 w-4" /> Horas extras do mês
+                <Clock className="mr-2 h-4 w-4" /> {row.original.type === "CLOSED_SCOPE" ? "Horas adicionais" : "Horas extras do mês"}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setResendTarget(row.original)}>
                 <Send className="mr-2 h-4 w-4" /> Reenviar notificação de consumo
@@ -438,7 +469,10 @@ export function ContractTable({
         <DialogBody>
           <Tabs value={tab} onValueChange={(v) => setTab(v as ContractTab)}>
             <TabsList className="w-full">
-              <TabsTrigger value="identificacao" className="flex-1">Identificação</TabsTrigger>
+              <TabsTrigger value="identificacao" className="flex-1">
+                {editingWithoutType && <PendingIcon hint="Existem configurações pendentes nesta aba." />}
+                Identificação
+              </TabsTrigger>
               <TabsTrigger value="vigencia" className="flex-1">Vigência</TabsTrigger>
               <TabsTrigger value="notificacoes" className="flex-1">Notificações</TabsTrigger>
               <TabsTrigger value="complementares" className="flex-1">Info. Complementares</TabsTrigger>
@@ -456,9 +490,30 @@ export function ContractTable({
                 />
                 <FieldError errors={[form.formState.errors.clientId]} />
               </Field>
+              <Field>
+                <FieldLabel htmlFor="type">Tipo do contrato</FieldLabel>
+                <Select
+                  items={TYPE_OPTIONS.map((o) => ({ value: o.value, label: CONTRACT_TYPE_LABELS[o.value] }))}
+                  value={form.watch("type") || ""}
+                  onValueChange={(v) => form.setValue("type", v as CreateContractInput["type"], { shouldValidate: true })}
+                >
+                  <SelectTrigger id="type" className="w-full" aria-invalid={!!form.formState.errors.type}>
+                    <SelectValue placeholder="Selecione o tipo" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {TYPE_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {CONTRACT_TYPE_LABELS[o.value]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {selectedType && <FieldDescription>{selectedType.description}</FieldDescription>}
+                <FieldError errors={[form.formState.errors.type]} />
+              </Field>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <Field>
-                  <FieldLabel htmlFor="contractedHours">Horas Contratadas</FieldLabel>
+                  <FieldLabel htmlFor="contractedHours">{closedScopeForm ? "Horas do escopo" : "Horas Contratadas"}</FieldLabel>
                   <Controller
                     control={form.control}
                     name="contractedHours"
@@ -626,10 +681,11 @@ export function ContractTable({
 
   const filterPanel = (
     <DataTableFilterPanel
-      onApply={() => pushParams({ status: statusFilter || undefined, page: 1 })}
+      onApply={() => pushParams({ status: statusFilter || undefined, type: typeFilter || undefined, page: 1 })}
       onClear={() => {
         setStatusFilter("")
-        pushParams({ status: undefined, page: 1 })
+        setTypeFilter("")
+        pushParams({ status: undefined, type: undefined, page: 1 })
       }}
     >
       <Field>
@@ -657,6 +713,31 @@ export function ContractTable({
                 <ColorBadge label={label} color={STATUS_COLORS[value]} />
               </SelectItem>
             ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      <Field>
+        <FieldLabel>Tipo</FieldLabel>
+        <Select
+          items={[
+            { value: "all", label: "Todos" },
+            ...TYPE_OPTIONS.map((o) => ({ value: o.value, label: CONTRACT_TYPE_LABELS[o.value] })),
+            { value: "NONE", label: "Não informado" },
+          ]}
+          value={typeFilter || "all"}
+          onValueChange={(v) => setTypeFilter(v === "all" || !v ? "" : v)}
+        >
+          <SelectTrigger className="w-full">
+            <SelectValue placeholder="Todos" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Todos</SelectItem>
+            {TYPE_OPTIONS.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {CONTRACT_TYPE_LABELS[o.value]}
+              </SelectItem>
+            ))}
+            <SelectItem value="NONE">Não informado</SelectItem>
           </SelectContent>
         </Select>
       </Field>

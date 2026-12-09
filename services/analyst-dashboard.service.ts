@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { periodKey, round2 } from "@/lib/contract-usage";
+import { periodKey, round2, isClosedScope, monthOf, scopeBalanceBefore } from "@/lib/contract-usage";
 import { periodToDateRange } from "@/lib/period";
 import { demandMinutesByAnalyst } from "@/services/demand-analyst-hours.service";
 import { splitContractHours } from "@/lib/contract-excess";
@@ -48,6 +48,8 @@ export async function getContractAnalystExcess(
     id: string;
     clientId: string;
     contractedHours: number;
+    type?: string | null;
+    startDate: Date;
     extraHours: { hours: number }[];
     contractAnalysts: { analystId: string }[];
     projects: { id: string }[];
@@ -55,19 +57,36 @@ export async function getContractAnalystExcess(
   range: { gte: Date; lt: Date }
 ): Promise<Map<string, ContractAnalystExcess>> {
   const projectIds = contract.projects.map((p) => p.id);
-  const minutesPerAnalyst = await demandMinutesByAnalyst({
-    deletedAt: null,
-    organizationId,
-    date: range,
-    OR: [{ clientId: contract.clientId, projectId: null }, ...(projectIds.length ? [{ projectId: { in: projectIds } }] : [])],
-  });
+  const demandsIn = (date: { gte: Date; lt: Date }) =>
+    demandMinutesByAnalyst({
+      deletedAt: null,
+      organizationId,
+      date,
+      OR: [{ clientId: contract.clientId, projectId: null }, ...(projectIds.length ? [{ projectId: { in: projectIds } }] : [])],
+    });
+  const minutesPerAnalyst = await demandsIn(range);
+
+  // A closed scope has no monthly allowance: the month can use what earlier months left of it.
+  let allowance = contract.contractedHours;
+  if (isClosedScope(contract)) {
+    const linked = new Set(contract.contractAnalysts.map((ca) => ca.analystId));
+    const [before, extras] = await Promise.all([
+      contract.startDate < range.gte ? demandsIn({ gte: contract.startDate, lt: range.gte }) : [],
+      prisma.contractExtraHours.findMany({ where: { contractId: contract.id }, select: { period: true, hours: true } }),
+    ]);
+    allowance = scopeBalanceBefore({
+      contracts: [{ contractedHours: contract.contractedHours, extraHours: extras }],
+      monthKey: periodKey(monthOf(range.gte)),
+      usedMinutesBefore: before.reduce((sum, m) => sum + (linked.has(m.analystId) ? m.minutes : 0), 0),
+    });
+  }
 
   // Rows are per (analyst, client): sum them, an analyst can appear once per client.
   const minutesByAnalyst = new Map<string, number>();
   for (const m of minutesPerAnalyst) minutesByAnalyst.set(m.analystId, (minutesByAnalyst.get(m.analystId) ?? 0) + m.minutes);
 
   return splitContractHours({
-    contractedHours: contract.contractedHours,
+    contractedHours: allowance,
     extraHours: contract.extraHours.reduce((sum, e) => sum + e.hours, 0),
     linkedAnalystIds: contract.contractAnalysts.map((ca) => ca.analystId),
     minutesByAnalyst,
@@ -103,6 +122,8 @@ async function getMonthlyAnalystUsage(organizationId: string, allowedClientIds: 
       id: true,
       clientId: true,
       contractedHours: true,
+      type: true,
+      startDate: true,
       client: { select: { name: true, color: true } },
       extraHours: { where: { period: periodKey(month) }, select: { hours: true } },
       contractAnalysts: { select: { analystId: true } },

@@ -1,16 +1,5 @@
 import { describe, expect, it } from "vitest"
-import {
-  crossedThresholds,
-  formatMonthLabel,
-  monthForPeriod,
-  pendingThresholds,
-  periodKey,
-  periodKeysInRange,
-  sumMinutesByClient,
-  usageLevel,
-  usagePercent,
-  usageTone,
-} from "./contract-usage"
+import { crossedThresholds, formatMonthLabel, monthForPeriod, pendingThresholds, periodKey, periodKeysInRange, sumMinutesByClient, usageLevel, usagePercent, usageTone, isClosedScope, scopeBalanceBefore } from "./contract-usage";
 
 describe("contract usage thresholds", () => {
   it("computes the usage percentage", () => {
@@ -93,3 +82,22 @@ describe("periodKeysInRange", () => {
     ])
   })
 })
+
+describe("escopo fechado", () => {
+  const contracts = [{ contractedHours: 100, extraHours: [{ period: "2026-09", hours: 10 }, { period: "2026-10", hours: 5 }] }];
+
+  it("não reseta no mês: o saldo desconta o consumo anterior", () => {
+    expect(scopeBalanceBefore({ contracts, monthKey: "2026-09", usedMinutesBefore: 30 * 60 })).toBe(70);
+    expect(scopeBalanceBefore({ contracts, monthKey: "2026-10", usedMinutesBefore: 60 * 60 })).toBe(50);
+  });
+
+  it("não fica negativo depois de estourar", () => {
+    expect(scopeBalanceBefore({ contracts, monthKey: "2026-11", usedMinutesBefore: 200 * 60 })).toBe(0);
+  });
+
+  it("só CLOSED_SCOPE acumula; sem tipo conta como Commit", () => {
+    expect(isClosedScope({ type: "CLOSED_SCOPE" })).toBe(true);
+    expect(isClosedScope({ type: "COMMIT" })).toBe(false);
+    expect(isClosedScope({ type: null })).toBe(false);
+  });
+});

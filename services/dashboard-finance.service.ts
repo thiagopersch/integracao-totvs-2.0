@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { periodKey } from "@/lib/contract-usage";
+import { periodKey, isClosedScope, scopeBalanceBefore } from "@/lib/contract-usage";
 import { periodToDateRange } from "@/lib/period";
 import { analystPay, marginOf, round2, roiPercent, shortMonthLabel, type Month } from "@/lib/finance";
 import { splitContractHours } from "@/lib/contract-excess";
@@ -93,9 +93,11 @@ export const dashboardFinanceService = {
           clientId: true,
           contractedHours: true,
           monthlyValue: true,
+          type: true,
           startDate: true,
           endDate: true,
-          extraHours: { where: { period: { in: keys } }, select: { period: true, hours: true } },
+          // Every month: a closed scope's balance depends on the extra hours of earlier ones.
+          extraHours: { select: { period: true, hours: true } },
           contractAnalysts: { select: { analystId: true } },
           projects: { select: { id: true } },
         },
@@ -120,6 +122,9 @@ export const dashboardFinanceService = {
     const contractClientIds = [...new Set(withAnalysts.map((c) => c.clientId))];
     const projectIds = [...new Set(withAnalysts.flatMap((c) => c.projects.map((p) => p.id)))];
 
+    // Closed scopes need the hours consumed before the period too, back to when they started.
+    const since = new Date(Math.min(whole.gte.getTime(), ...withAnalysts.filter(isClosedScope).map((c) => c.startDate.getTime())));
+
     const [analystRows, demandLinks] = await Promise.all([
       analystIds.length
         ? prisma.analyst.findMany({ where: { id: { in: analystIds } }, select: { id: true, name: true, color: true, hourlyRate: true, excessHourlyRate: true, taxRate: true } })
@@ -131,7 +136,7 @@ export const dashboardFinanceService = {
               demand: {
                 deletedAt: null,
                 organizationId,
-                date: whole,
+                date: { gte: since, lt: whole.lt },
                 OR: [{ clientId: { in: contractClientIds }, projectId: null }, ...(projectIds.length ? [{ projectId: { in: projectIds } }] : [])],
               },
             },
@@ -196,8 +201,22 @@ export const dashboardFinanceService = {
         for (const scope of scopes) {
           for (const [analystId, mins] of minutesBy.get(`${key}|${scope}`) ?? []) minutes.set(analystId, (minutes.get(analystId) ?? 0) + mins);
         }
+        let allowance = contract.contractedHours;
+        if (isClosedScope(contract)) {
+          const linked = new Set(contract.contractAnalysts.map((ca) => ca.analystId));
+          const projects = new Set(contract.projects.map((p) => p.id));
+          const usedMinutesBefore = demandLinks.reduce((sum, { analystId, demand: d }) => {
+            const counts =
+              linked.has(analystId) &&
+              d.date >= contract.startDate &&
+              d.date < range.gte &&
+              (d.projectId ? projects.has(d.projectId) : d.clientId === contract.clientId);
+            return counts ? sum + d.durationMinutes : sum;
+          }, 0);
+          allowance = scopeBalanceBefore({ contracts: [contract], monthKey: key, usedMinutesBefore });
+        }
         const shares = splitContractHours({
-          contractedHours: contract.contractedHours,
+          contractedHours: allowance,
           extraHours: contract.extraHours.filter((e) => e.period === key).reduce((sum, e) => sum + e.hours, 0),
           linkedAnalystIds: contract.contractAnalysts.map((ca) => ca.analystId),
           minutesByAnalyst: minutes,

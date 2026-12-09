@@ -251,7 +251,17 @@ const contract: AiEntityDef = {
   defaults: { status: "ACTIVE" },
   fields: [
     { key: "clientId", label: "Cliente", kind: "ref", ref: "clients", required: true },
-    { key: "contractedHours", label: "Horas contratadas (mês)", kind: "number", required: true },
+    {
+      key: "type",
+      label: "Tipo",
+      kind: "enum",
+      required: true,
+      options: [
+        { value: "COMMIT", label: "Commit (reseta todo mês)" },
+        { value: "CLOSED_SCOPE", label: "Escopo fechado (acumula)" },
+      ],
+    },
+    { key: "contractedHours", label: "Horas contratadas (mês ou escopo)", kind: "number", required: true },
     { key: "startDate", label: "Início", kind: "date", required: true },
     { key: "endDate", label: "Término", kind: "date" },
     { key: "status", label: "Status", kind: "enum", options: opt(CONTRACT_STATUSES, CONTRACT_STATUS_LABELS) },
@@ -260,6 +270,7 @@ const contract: AiEntityDef = {
   schema: createContractSchema,
   toInput: (v) => ({
     clientId: v.clientId,
+    type: v.type,
     contractedHours: num(v.contractedHours),
     startDate: v.startDate,
     endDate: v.endDate ?? "",

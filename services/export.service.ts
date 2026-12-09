@@ -76,7 +76,7 @@ export const exportService = {
         : Promise.resolve([]),
       prisma.clientContract.groupBy({
         by: ["clientId"],
-        where: { status: "ACTIVE", clientId: { in: effectiveClientIds } },
+        where: { status: "ACTIVE", clientId: { in: effectiveClientIds }, OR: [{ type: null }, { type: "COMMIT" }] },
         _sum: { contractedHours: true },
       }),
       prisma.demand.groupBy({ by: ["clientId"], where, _sum: { durationMinutes: true } }),
@@ -100,6 +100,10 @@ export const exportService = {
     const demandsByClient = clientRaw.map((d) => ({ name: clientNameById.get(d.clientId) || "Desconhecido", value: d._count.id }));
 
     const contractedByClientId = new Map(contractsRaw.map((c) => [c.clientId, c._sum.contractedHours || 0]));
+    const scopeBalances = await contractUsageService.getClosedScopeBalances(organizationId, effectiveClientIds, period?.gte ?? new Date());
+    for (const [clientId, balance] of scopeBalances) {
+      contractedByClientId.set(clientId, (contractedByClientId.get(clientId) || 0) + balance);
+    }
     for (const [clientId, extra] of extraByClientId) {
       contractedByClientId.set(clientId, (contractedByClientId.get(clientId) || 0) + extra);
     }

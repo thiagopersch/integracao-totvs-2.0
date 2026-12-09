@@ -17,6 +17,7 @@ function parseContractForm(formData: FormData) {
     startDate: formData.get("startDate") as string,
     endDate: (formData.get("endDate") as string) ?? "",
     status: (formData.get("status") as string) || "ACTIVE",
+    type: (formData.get("type") as string) || undefined,
     notifyClient: formData.get("notifyClient") === "true",
     notes: (formData.get("notes") as string) || undefined,
     analystIds: formData.has("analystIds") ? (formData.getAll("analystIds") as string[]) : undefined,

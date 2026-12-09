@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { contractUsageService, type ClientMonthlyUsage } from "@/services/contract-usage.service";
-import { currentMonth, periodKey, round2 } from "@/lib/contract-usage";
+import { CONTRACT_TYPE_LABELS, currentMonth, isClosedScope, periodKey, round2 } from "@/lib/contract-usage";
 import { periodToDateRange } from "@/lib/period";
 import { findBlockingReferences, formatBlockingReferences, type BlockingReference } from "@/lib/entity-relations";
 import { assertClientAllowed } from "@/lib/client-access";
@@ -24,7 +24,7 @@ const USAGE_SORT_FIELD = "usagePercent";
 
 type ContractUsage = Pick<
   ClientMonthlyUsage,
-  "usedHours" | "demandHours" | "projectHours" | "contractedHours" | "baseHours" | "extraHours" | "percent" | "level"
+  "usedHours" | "demandHours" | "projectHours" | "contractedHours" | "baseHours" | "extraHours" | "percent" | "level" | "closedScope" | "since"
 >;
 
 type Month = { year: number; month: number };
@@ -68,6 +68,8 @@ async function withMonthlyUsage<T extends { id: string; clientId: string }>(orga
         extraHours: u.extraHours,
         percent: u.percent,
         level: u.level,
+        closedScope: u.closedScope,
+        since: u.since,
       });
     }
   }
@@ -86,7 +88,7 @@ type ContractAnalystValue = { normal: number; excess: number; total: number };
  *  that analyst does have excess hours — priced on their prorated share of the contract's real
  *  excess hours that month (same proration as the dashboard, via `getContractAnalystExcess`). */
 async function withAnalystValues<
-  T extends { id: string; clientId: string; contractedHours: number; monthExtraHours: number; contractAnalysts: ContractAnalystLink[]; projects: { id: string }[] },
+  T extends { id: string; clientId: string; contractedHours: number; type: string | null; startDate: Date; usage: ContractUsage | null; monthExtraHours: number; contractAnalysts: ContractAnalystLink[]; projects: { id: string }[] },
 >(organizationId: string, contracts: T[], month: Month) {
   const range = periodToDateRange(month)!;
   return Promise.all(
@@ -101,13 +103,16 @@ async function withAnalystValues<
           id: c.id,
           clientId: c.clientId,
           contractedHours: c.contractedHours,
+          type: c.type,
+          startDate: c.startDate,
           extraHours: [{ hours: c.monthExtraHours }],
           contractAnalysts: links.map((ca) => ({ analystId: ca.analyst.id })),
           projects: c.projects,
         },
         range
       );
-      const allowance = round2(c.contractedHours + c.monthExtraHours);
+      // Closed scope: priced on the whole scope (every extra hour so far), not on a month's allowance.
+      const allowance = isClosedScope(c) && c.usage ? c.usage.contractedHours : round2(c.contractedHours + c.monthExtraHours);
       const contractAnalysts = links.map((ca) => {
         const excessHours = excessByAnalyst.get(ca.analyst.id)?.excessHours ?? 0;
         const normal = round2(allowance * (ca.analyst.hourlyRate ?? 0));
@@ -119,7 +124,52 @@ async function withAnalystValues<
   );
 }
 
+/**
+ * Demands carry no contract, so a client can't have a Commit and a closed scope in force at the same
+ * time (their hours would be counted twice).
+ */
+async function assertNoMixedTypes(input: {
+  clientId: string;
+  type: "COMMIT" | "CLOSED_SCOPE";
+  status: string;
+  startDate: Date;
+  endDate: Date | null;
+  excludeId?: string;
+}) {
+  if (input.status === "CANCELLED" || input.status === "SUSPENDED") return;
+  const other = input.type === "COMMIT" ? "CLOSED_SCOPE" : "COMMIT";
+  const clash = await prisma.clientContract.findFirst({
+    where: {
+      clientId: input.clientId,
+      type: other,
+      status: { notIn: ["CANCELLED", "SUSPENDED"] },
+      ...(input.excludeId ? { id: { not: input.excludeId } } : {}),
+      ...(input.endDate ? { startDate: { lte: input.endDate } } : {}),
+      OR: [{ endDate: null }, { endDate: { gte: input.startDate } }],
+    },
+    select: { id: true },
+  });
+  if (clash) {
+    throw new Error(`O cliente já tem um contrato ${CONTRACT_TYPE_LABELS[other]} com vigência neste período. Ajuste as datas ou o status dele.`);
+  }
+}
+
 export const contractService = {
+  /** Clients with a contract still in use and no type yet — drives the "cadastro pendente" warnings. */
+  async clientIdsMissingType(organizationId: string, allowedClientIds: string[]) {
+    const rows = await prisma.clientContract.findMany({
+      where: {
+        type: null,
+        status: { in: ["ACTIVE", "SUSPENDED"] },
+        clientId: { in: allowedClientIds },
+        client: { organizationId, deletedAt: null },
+      },
+      select: { clientId: true },
+      distinct: ["clientId"],
+    });
+    return rows.map((r) => r.clientId);
+  },
+
   async syncExpiredStatuses(organizationId: string, allowedClientIds: string[]) {
     await prisma.clientContract.updateMany({
       where: {
@@ -145,6 +195,8 @@ export const contractService = {
       },
     };
     if (params.filters?.status) where.status = params.filters.status;
+    // "NONE" = still without a type.
+    if (params.filters?.type) where.type = params.filters.type === "NONE" ? null : params.filters.type;
     // "Contratos" opened from a client's row actions (Cadastros › Clientes).
     if (params.filters?.clientId) where.clientId = { in: allowedClientIds.filter((id) => id === params.filters!.clientId) };
 
@@ -203,6 +255,7 @@ export const contractService = {
     if (!client) throw new Error("Cliente não encontrado");
 
     const { startDate, endDate, analystIds, ...rest } = input;
+    await assertNoMixedTypes({ ...input, startDate: new Date(startDate), endDate: endDate ? new Date(endDate) : null });
     return prisma.clientContract.create({
       data: {
         ...rest,
@@ -224,6 +277,14 @@ export const contractService = {
     // Clearing the end date removes the reason for expiration, so an expired contract goes back to active.
     const endDateCleared = existing.endDate !== null && endDate !== undefined && !endDate;
     if (endDateCleared && (rest.status ?? existing.status) === "EXPIRED") rest.status = "ACTIVE";
+    await assertNoMixedTypes({
+      clientId: rest.clientId ?? existing.clientId,
+      type: rest.type,
+      status: rest.status,
+      startDate: startDate ? new Date(startDate) : existing.startDate,
+      endDate: endDate === undefined ? existing.endDate : endDate ? new Date(endDate) : null,
+      excludeId: id,
+    });
     return prisma.clientContract.update({
       where: { id },
       data: {

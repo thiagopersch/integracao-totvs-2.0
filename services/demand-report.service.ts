@@ -4,7 +4,7 @@ import { sendEmail, type EmailAttachment } from "@/lib/mailer";
 import { toExportRow, type DemandForExport } from "@/lib/export-mappers";
 import { demandsByClientXlsxBuffer, demandsXlsxBuffer, XLSX_CONTENT_TYPE } from "@/lib/demands-xlsx";
 import { contractUsageXlsxBuffer } from "@/lib/contract-usage-xlsx";
-import { demandMinutesByStatus, formatMonthLabel } from "@/lib/contract-usage";
+import { demandMinutesByStatus, formatMonthLabel, round2 } from "@/lib/contract-usage";
 import { parseTemplateAttachments, resolveAttachmentFileName } from "@/lib/message-templates/attachments";
 import {
   buildAllClientsDemandReportVars,
@@ -76,7 +76,15 @@ export async function getDemandsByClient(organizationId: string, clientIds: stri
 export async function getUsageByClient(organizationId: string, clientIds: string[], period: ResolvedReportPeriod) {
   if (clientIds.length === 0) return new Map<string, ClientMonthlyUsage>();
   const usage = await contractUsageService.getMonthlyUsage(organizationId, usageMonth(period), clientIds);
-  return new Map(usage.map((u) => [u.clientId, u]));
+  // The report compares the period's hours: a closed scope offers what was left of it, not its total.
+  return new Map(
+    usage.map((u) => [
+      u.clientId,
+      u.closedScope
+        ? { ...u, contractedHours: u.availableInMonth, baseHours: round2(u.availableInMonth - u.monthExtraHours), extraHours: u.monthExtraHours }
+        : u,
+    ])
+  );
 }
 
 /** Subject/body/attachments of the ALL_CLIENTS demands report (a table row or container per client). */

@@ -89,6 +89,12 @@ enum ContractStatus {
   CANCELLED
 }
 
+/// COMMIT: franquia mensal que reseta todo mês. CLOSED_SCOPE: total de horas consumido continuamente.
+enum ContractType {
+  COMMIT
+  CLOSED_SCOPE
+}
+
 enum BackupSchedule {
   NONE
   EVERY_3H
@@ -1054,6 +1060,8 @@ model ClientContract {
   status          ContractStatus @default(ACTIVE)
   notifyClient    Boolean        @default(false) @map("notify_client")
   notes           String?        @db.Text
+  /// null = cadastro anterior ao campo (calcula como COMMIT e aparece como pendente).
+  type            ContractType?
   createdAt       DateTime       @default(now()) @map("created_at")
   updatedAt       DateTime       @updatedAt @map("updated_at")
 

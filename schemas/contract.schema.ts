@@ -2,6 +2,8 @@ import { z } from "zod";
 
 const CONTRACT_STATUSES = ["ACTIVE", "SUSPENDED", "EXPIRED", "CANCELLED"] as const;
 
+export const CONTRACT_TYPES = ["COMMIT", "CLOSED_SCOPE"] as const;
+
 export const createContractSchema = z.object({
   clientId: z.string().min(1, "Cliente é obrigatório"),
   contractedHours: z.coerce.number().min(0.01, "Horas contratadas devem ser maiores que zero"),
@@ -9,6 +11,7 @@ export const createContractSchema = z.object({
   startDate: z.string().min(1, "Data de início é obrigatória"),
   endDate: z.string().optional(),
   status: z.enum(CONTRACT_STATUSES),
+  type: z.enum(CONTRACT_TYPES, { message: "Tipo do contrato é obrigatório" }),
   notifyClient: z.boolean().default(false),
   notes: z.string().max(2000, "Observações devem ter no máximo 2000 caracteres").optional(),
   analystIds: z.array(z.string().min(1)).default([]),

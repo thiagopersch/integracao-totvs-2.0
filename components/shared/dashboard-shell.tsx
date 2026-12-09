@@ -40,12 +40,14 @@ export function DashboardShell({
   initialCollapsed,
   aiEnabled,
   user,
+  warnings,
 }: {
   children: React.ReactNode
   groups: NavGroup[]
   initialCollapsed: boolean
   aiEnabled: boolean
   user: ShellUser
+  warnings?: Record<string, string>
 }) {
   const pathname = usePathname()
   const router = useRouter()
@@ -90,7 +92,7 @@ export function DashboardShell({
           "& .MuiDrawer-paper": { width, overflowX: "hidden", position: "relative", transition: (theme) => theme.transitions.create("width"), border: 0, borderRight: "1px solid var(--hairline)", borderRadius: 0, zIndex: 2 },
         }}
       >
-        <DashboardSidebar groups={groups} collapsed={collapsed} onToggle={toggleCollapsed} />
+        <DashboardSidebar warnings={warnings} groups={groups} collapsed={collapsed} onToggle={toggleCollapsed} />
       </Drawer>
       <Drawer
         variant="temporary"
@@ -99,7 +101,7 @@ export function DashboardShell({
         ModalProps={{ keepMounted: false }}
         sx={{ display: { xs: "block", md: "none" }, "& .MuiDrawer-paper": { width: WIDTH, maxWidth: "85vw" } }}
       >
-        <DashboardSidebar groups={groups} collapsed={false} onToggle={() => setMobileOpen(false)} />
+        <DashboardSidebar warnings={warnings} groups={groups} collapsed={false} onToggle={() => setMobileOpen(false)} />
       </Drawer>
 
       <Box sx={{ display: "flex", minWidth: 0, flex: 1, flexDirection: "column", overflow: "hidden" }}>

@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma"
 import { appDayKey, dayLabel, fillDays, lastAppDays, type InstantRange } from "@/lib/app-time"
-import { currentMonth, periodKey } from "@/lib/contract-usage"
+import { currentMonth, periodKey, isClosedScope } from "@/lib/contract-usage"
 import { shortMonthLabel, type Month } from "@/lib/finance"
 import { periodToDateRange } from "@/lib/period"
 import {
@@ -292,6 +292,7 @@ export const clientDashboardService = {
         where: { clientId, client: { organizationId } },
         select: {
           status: true,
+          type: true,
           contractedHours: true,
           monthlyValue: true,
           startDate: true,
@@ -301,8 +302,16 @@ export const clientDashboardService = {
         orderBy: { startDate: "desc" },
       }),
       prisma.contractUsageAlert.findMany({
-        where: { organizationId, clientId, period: { startsWith: `${year}-` } },
-        select: { period: true, threshold: true },
+        // Closed-scope alerts aren't monthly ("scope:<id>"): they are placed by when they happened.
+        where: {
+          organizationId,
+          clientId,
+          OR: [
+            { period: { startsWith: `${year}-` } },
+            { period: { startsWith: "scope:" }, createdAt: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) } },
+          ],
+        },
+        select: { period: true, threshold: true, createdAt: true },
       }),
     ])
 
@@ -312,7 +321,7 @@ export const clientDashboardService = {
     return {
       kpis: {
         activeContracts: active.length,
-        monthlyHours: round1(active.reduce((s, c) => s + c.contractedHours, 0)),
+        monthlyHours: round1(active.reduce((s, c) => s + (isClosedScope(c) ? 0 : c.contractedHours), 0)),
         monthlyValue: active.reduce((s, c) => s + (c.monthlyValue ?? 0), 0),
         usedInYear: round1(usage.reduce((s, r) => s + r.horas, 0)),
       },
@@ -329,7 +338,7 @@ export const clientDashboardService = {
       })),
       alerts: months.map((key) => ({
         month: shortMonthLabel(key),
-        maior: Math.max(0, ...alerts.filter((a) => a.period === key).map((a) => a.threshold)),
+        maior: Math.max(0, ...alerts.filter((a) => (a.period.startsWith("scope:") ? a.createdAt.toISOString().slice(0, 7) : a.period) === key).map((a) => a.threshold)),
       })),
       status: byStatus(
         contracts.map((c) => c.status),

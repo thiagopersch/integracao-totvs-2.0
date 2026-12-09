@@ -35,7 +35,11 @@ async function ContractsContent({ searchParams }: { searchParams: Promise<Record
         pageSize: Number(params.pageSize) || 10,
         search: params.search,
         sort: params.sort ? { field: params.sort.split(":")[0], direction: params.sort.split(":")[1] as "asc" | "desc" } : undefined,
-        filters: params.status || params.client ? { ...(params.status ? { status: params.status } : {}), ...(params.client ? { clientId: params.client } : {}) } : undefined,
+        filters: {
+          ...(params.status ? { status: params.status } : {}),
+          ...(params.type ? { type: params.type } : {}),
+          ...(params.client ? { clientId: params.client } : {}),
+        },
       },
       organizationId,
       allowedClientIds,

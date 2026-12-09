@@ -1,6 +1,7 @@
 import type { InstantRange } from "@/lib/app-time"
 import { dashboardIntegrationsService } from "@/services/dashboard-integrations.service"
 import { prisma } from "@/lib/prisma"
+import { isClosedScope, scopeBalanceBefore } from "@/lib/contract-usage"
 
 const MONTH_LABELS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -62,7 +63,14 @@ export const dashboardClientUsageService = {
           startDate: { lt: end },
           OR: [{ endDate: null }, { endDate: { gte: start } }],
         },
-        select: { contractedHours: true, startDate: true, endDate: true, client: { select: { id: true, name: true, color: true } } },
+        select: {
+          contractedHours: true,
+          type: true,
+          startDate: true,
+          endDate: true,
+          extraHours: { select: { period: true, hours: true } },
+          client: { select: { id: true, name: true, color: true } },
+        },
       }),
       prisma.contractExtraHours.findMany({
         where: {
@@ -72,6 +80,20 @@ export const dashboardClientUsageService = {
         select: { period: true, hours: true, contract: { select: { clientId: true } } },
       }),
     ])
+
+    // Closed scopes: the client's whole history since they started (not only this analyst's or this year's).
+    const closed = contracts.filter(isClosedScope)
+    const scopeDemands = closed.length
+      ? await prisma.demand.findMany({
+          where: {
+            organizationId,
+            clientId: { in: closed.map((c) => c.client.id) },
+            deletedAt: null,
+            date: { gte: new Date(Math.min(...closed.map((c) => c.startDate.getTime()))), lt: end },
+          },
+          select: { clientId: true, date: true, durationMinutes: true },
+        })
+      : []
 
     const percentOf = (horas: number, contrato: number) => (contrato > 0 ? round2((horas / contrato) * 100) : 0)
     return MONTH_LABELS.map((label, m) => {
@@ -103,10 +125,20 @@ export const dashboardClientUsageService = {
           totals.analysts.set(analyst.id, entry)
         }
       }
-      for (const contract of contracts) {
-        if (contract.startDate < monthEnd && (!contract.endDate || contract.endDate >= monthStart)) {
-          totalsOf(contract.client).contrato += contract.contractedHours
-        }
+      const inForce = contracts.filter((c) => c.startDate < monthEnd && (!c.endDate || c.endDate >= monthStart))
+      for (const contract of inForce) {
+        if (!isClosedScope(contract)) totalsOf(contract.client).contrato += contract.contractedHours
+      }
+      // A closed scope offers the month what earlier months left of it.
+      const scopes = inForce.filter(isClosedScope)
+      for (const clientId of new Set(scopes.map((c) => c.client.id))) {
+        const own = scopes.filter((c) => c.client.id === clientId)
+        const since = new Date(Math.min(...own.map((c) => c.startDate.getTime())))
+        const usedMinutesBefore = scopeDemands.reduce(
+          (sum, d) => (d.clientId === clientId && d.date >= since && d.date < monthStart ? sum + d.durationMinutes : sum),
+          0
+        )
+        totalsOf(own[0].client).contrato += scopeBalanceBefore({ contracts: own, monthKey: key, usedMinutesBefore })
       }
       // Extra hours count for the month even when no contract row is in force (as in the totals).
       let unlisted = 0
