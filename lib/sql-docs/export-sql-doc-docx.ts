@@ -10,12 +10,12 @@ import { DEFAULT_SQL_DOC_OPTIONS, entryHeading, type SqlDocOptions, type SqlDocu
 export async function buildSqlDocDocx(doc: SqlDocument, style: StyleConfig, opts: SqlDocOptions = DEFAULT_SQL_DOC_OPTIONS): Promise<Blob> {
   const kit = rb33DocxKit(style, opts.estiloCodigo);
   const { run, label } = kit;
-  const bullet = (text: string) => kit.bullet([run(text)]);
+  const bullet = (text: string) => kit.bullet([...run(text)]);
   const widths = [30, 45, 25];
   const table = (head: string[], rows: [string, string, string][]) =>
     kit.table(
       head,
-      rows.map(([name, description, role]) => [[run(name, { mono: true, size: RB33_SIZE.code, color: RB33_DOCX.tealDeep })], [run(description, { size: RB33_SIZE.table })], [run(role, { size: RB33_SIZE.table })]]),
+      rows.map(([name, description, role]) => [[...run(name, { mono: true, size: RB33_SIZE.code, color: RB33_DOCX.tealDeep })], [...run(description, { size: RB33_SIZE.table })], [...run(role, { size: RB33_SIZE.table })]]),
       widths
     );
 

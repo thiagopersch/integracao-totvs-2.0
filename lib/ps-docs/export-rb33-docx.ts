@@ -33,14 +33,14 @@ function docChildren(d: Rb33Doc, kit: Rb33DocxKit): (Paragraph | Table)[] {
       const itemParas = (item: Rb33Item, level: number) => {
         const hidden = !!item.tag && /^Oculto/.test(item.tag);
         const children: TextRun[] = [];
-        if (item.tag) children.push(run(` ${item.tag.toUpperCase()} `, { bold: true, size: RB33_SIZE.tag, color: hidden ? AMBER_TEXT : TEAL_DEEP, shade: hidden ? AMBER_TAG : TEAL_SOFT }), run(" "));
-        children.push(run(item.nome));
-        if (item.obrigatorio) children.push(run(" *", { bold: true, color: REQUIRED }));
-        if (item.cond) children.push(run(` — ${item.cond}`, { italics: true, color: MUTED }));
+        if (item.tag) children.push(...run(` ${item.tag.toUpperCase()} `, { bold: true, size: RB33_SIZE.tag, color: hidden ? AMBER_TEXT : TEAL_DEEP, shade: hidden ? AMBER_TAG : TEAL_SOFT }), ...run(" "));
+        children.push(...run(item.nome));
+        if (item.obrigatorio) children.push(...run(" *", { bold: true, color: REQUIRED }));
+        if (item.cond) children.push(...run(` — ${item.cond}`, { italics: true, color: MUTED }));
         out.push(new Paragraph({ bullet: { level }, spacing: { after: item.notas.length ? 20 : 80 }, children }));
         const indent = 720 + level * 360;
         for (const n of item.notas) {
-          out.push(new Paragraph({ indent: { left: indent }, spacing: { after: 20 }, children: [run(n.texto, { size: RB33_SIZE.table, color: MUTED })] }));
+          out.push(new Paragraph({ indent: { left: indent }, spacing: { after: 20 }, children: [...run(n.texto, { size: RB33_SIZE.table, color: MUTED })] }));
           if (n.codigo) out.push(...kit.code(n.codigo, "javascript", indent));
         }
       };
@@ -51,8 +51,8 @@ function docChildren(d: Rb33Doc, kit: Rb33DocxKit): (Paragraph | Table)[] {
         }
         const amber = { type: ShadingType.CLEAR, fill: AMBER_BG, color: "auto" } as const;
         const bar = { left: { style: BorderStyle.SINGLE, size: 24, color: AMBER_BORDER, space: 6 } };
-        out.push(new Paragraph({ spacing: { before: 120, after: 0 }, shading: amber, border: bar, children: [run(e.titulo, { bold: true, color: AMBER_TEXT })] }));
-        out.push(new Paragraph({ spacing: { after: 60 }, shading: amber, border: bar, children: [run(`Identificado por: ${e.motivo}${e.cond ? ` · agrupamento ${e.cond}` : ""}`, { size: RB33_SIZE.meta, color: AMBER_TEXT })] }));
+        out.push(new Paragraph({ spacing: { before: 120, after: 0 }, shading: amber, border: bar, children: [...run(e.titulo, { bold: true, color: AMBER_TEXT })] }));
+        out.push(new Paragraph({ spacing: { after: 60 }, shading: amber, border: bar, children: [...run(`Identificado por: ${e.motivo}${e.cond ? ` · agrupamento ${e.cond}` : ""}`, { size: RB33_SIZE.meta, color: AMBER_TEXT })] }));
         if (e.itens.length === 0) out.push(muted("Agrupamento sem campos."));
         for (const i of e.itens) itemParas(i, 1);
       }
@@ -60,30 +60,30 @@ function docChildren(d: Rb33Doc, kit: Rb33DocxKit): (Paragraph | Table)[] {
 
     out.push(label(RB33_SECTION.feedbacks));
     if (e.feedbacks.length === 0) out.push(muted("Nenhum feedback configurado."));
-    for (const f of e.feedbacks) out.push(new Paragraph({ spacing: { after: 80 }, children: [run(f.rotulo, { bold: true }), ...lines(f.texto)] }));
+    for (const f of e.feedbacks) out.push(new Paragraph({ spacing: { after: 80 }, children: [...run(f.rotulo, { bold: true }), ...lines(f.texto)] }));
 
     out.push(label(RB33_SECTION.acoes));
     if (e.botoes.length === 0) out.push(muted(RB33_SECTION.semAcoes));
     for (const b of e.botoes) {
-      out.push(new Paragraph({ spacing: { before: 160, after: 60 }, children: [run(b.titulo, { bold: true }), ...(b.cond ? [run(` — botão ${b.cond}`, { italics: true, size: RB33_SIZE.table, color: MUTED })] : [])] }));
+      out.push(new Paragraph({ spacing: { before: 160, after: 60 }, children: [...run(b.titulo, { bold: true }), ...(b.cond ? [...run(` — botão ${b.cond}`, { italics: true, size: RB33_SIZE.table, color: MUTED })] : [])] }));
       out.push(
         kit.table(
           RB33_SECTION.colunas,
           b.linhas.map((l) => [
-            [run(l.tipo, { size: RB33_SIZE.table })],
+            [...run(l.tipo, { size: RB33_SIZE.table })],
             [
-              ...(l.titulo ? [run(l.titulo, { bold: true, size: RB33_SIZE.table })] : []),
-              ...(l.descricao ? [run(`${l.titulo ? " " : ""}${l.descricao}`, { size: RB33_SIZE.table })] : []),
-              ...(l.queryCode ? [run(` (${l.queryCode})`, { mono: true, size: RB33_SIZE.code, color: TEAL_DEEP })] : []),
+              ...(l.titulo ? [...run(l.titulo, { bold: true, size: RB33_SIZE.table })] : []),
+              ...(l.descricao ? [...run(`${l.titulo ? " " : ""}${l.descricao}`, { size: RB33_SIZE.table })] : []),
+              ...(l.queryCode ? [...run(` (${l.queryCode})`, { mono: true, size: RB33_SIZE.code, color: TEAL_DEEP })] : []),
             ],
-            l.logica ? lines(l.logica, { size: RB33_SIZE.table }) : [run("—", { size: RB33_SIZE.table, color: MUTED })],
+            l.logica ? lines(l.logica, { size: RB33_SIZE.table }) : [...run("—", { size: RB33_SIZE.table, color: MUTED })],
           ]),
           widths
         )
       );
     }
     out.push(label(RB33_SECTION.notas));
-    out.push(new Paragraph({ spacing: { after: 120 }, children: [run(" ")] }));
+    out.push(new Paragraph({ spacing: { after: 120 }, children: [...run(" ")] }));
   };
 
   if (d.etapas.length === 0) out.push(muted("Nenhuma etapa ativa encontrada."));

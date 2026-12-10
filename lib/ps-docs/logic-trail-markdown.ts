@@ -1,3 +1,4 @@
+import { stripBold } from "./rb33-kit/bold";
 import { buildTrilhaRow } from "./logic-trail-format";
 import type { LogicTrailDoc } from "./types";
 
@@ -17,18 +18,18 @@ export function logicTrailToMarkdown(doc: LogicTrailDoc): string {
     const row = buildTrilhaRow(entry);
     lines.push(`## ${row.tipoLabel}`, "", "**Início**", "", row.breadcrumb, "", "**Meio**", "");
     if (row.acao !== undefined) {
-      lines.push(`- Ação: **${row.acao}**`, `- Condição: **${row.condicao ?? "não identificada"}**`);
+      lines.push(`- Ação: **${stripBold(row.acao)}**`, `- Condição: **${stripBold(row.condicao ?? "não identificada")}**`);
       for (const r of row.regras ?? []) {
-        lines.push(`  - ${r.campo} → **${r.regra}**${r.valor !== undefined ? ` → **${r.valor}**` : ""}`);
+        lines.push(`  - ${r.campo} → **${stripBold(r.regra)}**${r.valor !== undefined ? ` → **${stripBold(r.valor)}**` : ""}`);
       }
     } else {
-      for (const l of row.meioLines) lines.push(`- ${l.label}: **${l.value}**`);
+      for (const l of row.meioLines) lines.push(`- ${l.label}: **${stripBold(l.value)}**`);
       if (row.parametros && row.parametros.length > 0) {
         lines.push("- Parâmetros:");
-        for (const p of row.parametros) lines.push(p.detalhe ? `  - ${p.nome}: **${p.detalhe}**` : `  - ${p.nome}`);
+        for (const p of row.parametros) lines.push(p.detalhe ? `  - ${p.nome}: **${stripBold(p.detalhe)}**` : `  - ${p.nome}`);
       }
     }
-    lines.push("", "**Fim**", "", `**${row.elemento}**`, "", "---", "");
+    lines.push("", "**Fim**", "", `**${stripBold(row.elemento)}**`, "", "---", "");
   }
 
   return lines.join("\n").trim() + "\n";

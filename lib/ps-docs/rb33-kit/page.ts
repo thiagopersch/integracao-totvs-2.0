@@ -2,6 +2,7 @@ import { RB33_CSS } from "../rb33-styles"
 import { EDITOR_EDIT_CSS, EDITOR_SCRIPT, editorActionsHtml } from "../standalone-editor"
 import type { StyleConfig } from "../types"
 import { esc } from "./html"
+import { boldHtml, stripBold } from "./bold"
 
 /** One block of the sidebar index; `title` separates documents when the page has several. */
 export interface Rb33TocGroup {
@@ -29,7 +30,7 @@ export function rb33Page({ title, heading, subheading, docKey, toc, blocks, styl
   const index = toc
     .map(
       (g) =>
-        `${g.title ? `<div class="toc-group">${esc(g.title)}</div>` : ""}${g.links.map((l) => `<a href="#${esc(l.id)}">${esc(l.label)}</a>`).join("")}`
+        `${g.title ? `<div class="toc-group">${esc(stripBold(g.title))}</div>` : ""}${g.links.map((l) => `<a href="#${esc(l.id)}">${esc(stripBold(l.label))}</a>`).join("")}`
     )
     .join("")
   const fontFamilies = [...new Set([style.titleFont, style.bodyFont])].filter((f) => !/arial|times|calibri/i.test(f))
@@ -43,7 +44,7 @@ export function rb33Page({ title, heading, subheading, docKey, toc, blocks, styl
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)}</title>
+<title>${esc(stripBold(title))}</title>
 ${fontLink}
 <style>${RB33_CSS}
 ${override}
@@ -51,14 +52,14 @@ ${EDITOR_EDIT_CSS}</style>
 </head>
 <body data-doc="${esc(docKey)}">
 <header class="topbar">
-  <div class="brand"><div class="brand-text"><h1>${esc(heading)}<span class="brand-thin">${esc(subheading)}</span></h1><span class="sub">Gerado em ${esc(new Date().toLocaleString("pt-BR"))}</span></div></div>
+  <div class="brand"><div class="brand-text"><h1>${esc(stripBold(heading))}<span class="brand-thin">${esc(stripBold(subheading))}</span></h1><span class="sub">Gerado em ${esc(new Date().toLocaleString("pt-BR"))}</span></div></div>
   <div class="topbar-actions">
     ${editorActionsHtml({ btn: "btn", primary: "btn-primary", status: "notes-saved" })}
   </div>
 </header>
 <div class="layout">
   <aside class="sidebar"><nav class="toc">${index}</nav></aside>
-  <main class="doc" data-editable-root spellcheck="true">${blocks.map((b) => `<div class="process-block">${b}</div>`).join("")}</main>
+  <main class="doc" data-editable-root spellcheck="true">${blocks.map((b) => `<div class="process-block">${boldHtml(b)}</div>`).join("")}</main>
 </div>
 <script>${EDITOR_SCRIPT}</script>
 </body>

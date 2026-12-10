@@ -36,20 +36,20 @@ function detalhado(kit: Rb33DocxKit, opts: DocOptions) {
       spacing: { after: 80 },
       bullet: options.bullet ? { level: (options.indent ?? 0) + lvl } : undefined,
       indent: !options.bullet && options.indent ? { left: options.indent * 360 } : undefined,
-      children: [run(text, { bold: options.bold })],
+      children: [...run(text, { bold: options.bold })],
     });
 
   /** "Label: **value**" as one bulleted paragraph — the highlighted-value line used everywhere. */
-  const kv = (label: string, value: string, indent = 0) => kit.bullet([run(`${label}: `), run(value, { bold: true })], indent + lvl);
+  const kv = (label: string, value: string, indent = 0) => kit.bullet([...run(`${label}: `), ...run(value, { bold: true })], indent + lvl);
 
-  const kvCode = (label: string, value: string, indent = 0) => kit.bullet([run(`${label}: `), run(value, { mono: true, size: RB33_SIZE.table, color: RB33_DOCX.tealDeep })], indent + lvl);
+  const kvCode = (label: string, value: string, indent = 0) => kit.bullet([...run(`${label}: `), ...run(value, { mono: true, size: RB33_SIZE.table, color: RB33_DOCX.tealDeep })], indent + lvl);
 
   const titledBullet = (text: string, indent = 0) => body(text, { bullet: true, indent });
 
   const codeParagraphs = (source: string, lang: Parameters<Rb33DocxKit["code"]>[1], indent = 0) => kit.code(source, lang, (indent + 1) * 360);
 
   /** Amber " — campos ocultos" run appended to a hidden agrupamento's name. */
-  const hiddenBadge = (item: ItemSpec) => (hiddenGroupReason(item) ? [run(" "), kit.warnTag(`— ${HIDDEN_GROUP_SUFFIX} (${HIDDEN_GROUP_HINT})`)] : []);
+  const hiddenBadge = (item: ItemSpec) => (hiddenGroupReason(item) ? [...run(" "), kit.warnTag(`— ${HIDDEN_GROUP_SUFFIX} (${HIDDEN_GROUP_HINT})`)] : []);
 
   /** A resolved field ref reads "Label (id)" (`formatFieldRef`) — bolds the whole thing,
    *  italicizing just the trailing "(id)" when present, per explicit instruction. Falls back to
@@ -57,16 +57,16 @@ function detalhado(kit: Rb33DocxKit, opts: DocOptions) {
    *  não identificado)"). */
   function fieldRefRuns(campo: string): TextRun[] {
     const m = campo.match(/^(.+) (\(\d+\))$/);
-    if (m) return [run(`${m[1]} `, { bold: true }), run(m[2], { bold: true, italics: true })];
-    return [run(campo, { bold: true })];
+    if (m) return [...run(`${m[1]} `, { bold: true }), ...run(m[2], { bold: true, italics: true })];
+    return [...run(campo, { bold: true })];
   }
 
   /** One condition, arrow-separated per explicit instruction ("ficha" format): campo → regra →
    *  valor, all three bold — valor omitted for rule ids that don't take one (É desconhecido/É
    *  conhecido). */
   function logicaItemParagraph(l: RegraLogicaItem, indent = 0): Paragraph {
-    const children = [...fieldRefRuns(l.campo), run(" → "), run(l.regra, { bold: true })];
-    if (l.valor !== undefined) children.push(run(" → "), run(l.valor, { bold: true }));
+    const children = [...fieldRefRuns(l.campo), ...run(" → "), ...run(l.regra, { bold: true })];
+    if (l.valor !== undefined) children.push(...run(" → "), ...run(l.valor, { bold: true }));
     return new Paragraph({ spacing: { after: 80 }, bullet: { level: indent + lvl }, children });
   }
 
@@ -78,7 +78,7 @@ function detalhado(kit: Rb33DocxKit, opts: DocOptions) {
     const header = new Paragraph({
       spacing: { after: 80 },
       bullet: { level: indent + lvl },
-      children: [run("Ação: "), run(spec.acao ?? "não identificada", { bold: true }), run(" → Condição: "), run(spec.condicao ?? "não identificada", { bold: true })],
+      children: [...run("Ação: "), ...run(spec.acao ?? "não identificada", { bold: true }), ...run(" → Condição: "), ...run(spec.condicao ?? "não identificada", { bold: true })],
     });
     return [header, ...spec.regras.map((l) => logicaItemParagraph(l, indent + 1))];
   }
@@ -93,7 +93,7 @@ function detalhado(kit: Rb33DocxKit, opts: DocOptions) {
         return new Paragraph({
           spacing: { after: 80 },
           bullet: { level: indent + lvl },
-          children: [run("Destino: "), run(prefixo), run(destino.slice(prefixo.length), { bold: true }), run(suffix)],
+          children: [...run("Destino: "), ...run(prefixo), ...run(destino.slice(prefixo.length), { bold: true }), ...run(suffix)],
         });
       }
     }
@@ -167,9 +167,9 @@ function detalhado(kit: Rb33DocxKit, opts: DocOptions) {
         spacing: { after: 80 },
         bullet: { level: lvl },
         children: [
-          run(`[${acao.ordem}] Tipo da ação: `),
-          run(acao.tipoAcao, { bold: true }),
-          ...(acao.ativada ? [] : [run(" "), kit.warnTag("[desativada]")]),
+          ...run(`[${acao.ordem}] Tipo da ação: `),
+          ...run(acao.tipoAcao, { bold: true }),
+          ...(acao.ativada ? [] : [...run(" "), kit.warnTag("[desativada]")]),
         ],
       }),
     ];
@@ -354,8 +354,8 @@ function detalhado(kit: Rb33DocxKit, opts: DocOptions) {
   /** "Não" to "Gerar detalhes das ações do botão": just each ação/encaminhamento's name, with its
    *  own logic nested — the logic is always documented. */
   function acaoNomeParagraphs(acao: AcaoBotaoSpec): Paragraph[] {
-    const children = [run(acaoNome(acao))];
-    if (!acao.ativada) children.push(run(" "), kit.warnTag("[desativada]"));
+    const children = [...run(acaoNome(acao))];
+    if (!acao.ativada) children.push(...run(" "), kit.warnTag("[desativada]"));
     return [new Paragraph({ spacing: { after: 80 }, bullet: { level: lvl }, children }), ...logicaSpecParagraphs(acao.logica, 1)];
   }
 
@@ -387,7 +387,7 @@ function detalhado(kit: Rb33DocxKit, opts: DocOptions) {
    *  nested (always kept). A compact agrupamento nests its compact children; detailed children are
    *  collected in `after` and rendered as headings right after the list. */
   function compactItemParagraphs(item: ItemSpec, level: number, after: ItemSpec[]): Paragraph[] {
-    const out = [new Paragraph({ spacing: { after: 80 }, bullet: { level: level + lvl }, children: [run(`${CATEGORIA_LABEL[item.categoria]}: `), ...fieldRefRuns(item.nome), ...hiddenBadge(item)] })];
+    const out = [new Paragraph({ spacing: { after: 80 }, bullet: { level: level + lvl }, children: [...run(`${CATEGORIA_LABEL[item.categoria]}: `), ...fieldRefRuns(item.nome), ...hiddenBadge(item)] })];
     if (item.logica && item.logica.regras.length > 0) out.push(titledBullet("Lógica:", level + 1), ...logicaSpecParagraphs(item.logica, level + 2));
     if (item.categoria === "agrupamento") {
       for (const child of item.filhos ?? []) {
@@ -637,7 +637,7 @@ export async function buildPortalOverviewDocx(overview: PortalOverviewSpec, styl
     paragraphs.push(
       kit.table(
         ["Nome", "Tipo", "Posição", "Alias", "Valor fixo", "Campo do sistema"],
-        geral.camposDetalhesInscricao.map((f) => [f.nome, f.tipo, String(f.posicao), f.alias ?? "", f.valorFixo ?? "", f.campoSistema ?? ""].map((v) => [kit.run(v, { size: RB33_SIZE.table })]))
+        geral.camposDetalhesInscricao.map((f) => [f.nome, f.tipo, String(f.posicao), f.alias ?? "", f.valorFixo ?? "", f.campoSistema ?? ""].map((v) => [...kit.run(v, { size: RB33_SIZE.table })]))
       )
     );
   }

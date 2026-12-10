@@ -10,7 +10,7 @@ import { DEFAULT_STYLE, type LogicTrailDoc, type StyleConfig } from "./types";
 export async function buildLogicTrailDocx(doc: LogicTrailDoc, style: StyleConfig = DEFAULT_STYLE): Promise<Blob> {
   const kit = rb33DocxKit(style);
   const { run } = kit;
-  const kv = (label: string, value: string, level = 0) => kit.bullet([run(`${label}: `), run(value, { bold: true })], level);
+  const kv = (label: string, value: string, level = 0) => kit.bullet([...run(`${label}: `), ...run(value, { bold: true })], level);
 
   const out: Paragraph[] = [kit.title(`Trilhas de lógica — ${doc.tituloPortal}`)];
   if (doc.idPs) out.push(kit.subtitle(`selective_process_id ${doc.idPs}`));
@@ -22,13 +22,13 @@ export async function buildLogicTrailDocx(doc: LogicTrailDoc, style: StyleConfig
     if (row.acao !== undefined) {
       out.push(kv("Ação", row.acao), kv("Condição", row.condicao ?? "não identificada"));
       for (const r of row.regras ?? []) {
-        const children = [run(`${r.campo} → `), run(r.regra, { bold: true })];
-        if (r.valor !== undefined) children.push(run(" → "), run(r.valor, { bold: true }));
+        const children = [...run(`${r.campo} → `), ...run(r.regra, { bold: true })];
+        if (r.valor !== undefined) children.push(...run(" → "), ...run(r.valor, { bold: true }));
         out.push(kit.bullet(children, 1));
       }
     } else {
       for (const l of row.meioLines) out.push(kv(l.label, l.value));
-      for (const p of row.parametros ?? []) out.push(p.detalhe ? kv(p.nome, p.detalhe, 1) : kit.bullet([run(p.nome)], 1));
+      for (const p of row.parametros ?? []) out.push(p.detalhe ? kv(p.nome, p.detalhe, 1) : kit.bullet([...run(p.nome)], 1));
     }
     out.push(kit.label("Fim"), kit.body(row.elemento), kit.label(RB33_SECTION.notas), kit.body(" "));
   }

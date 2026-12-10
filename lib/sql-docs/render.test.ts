@@ -46,6 +46,14 @@ describe("sql doc renderers", () => {
     expect(html).toContain("data-editable-root");
   });
 
+  it("shows markdown bold from the rules as bold", () => {
+    const bolded = { ...doc, entries: [{ ...doc.entries[0], rules: ["Converte para **Ensino Superior**."] }] };
+    for (const html of [renderSqlDocFragment(bolded, DEFAULT_STYLE), renderSqlDocStandaloneHtml(bolded, DEFAULT_STYLE)]) {
+      expect(html).toContain("<strong>Ensino Superior</strong>");
+      expect(html).not.toContain("**Ensino");
+    }
+  });
+
   it("markdown mirrors the structure", () => {
     const md = sqlDocToMarkdown(doc);
     expect(md).toContain("## RB.PS.CAP.001 - Cadastra/Atualiza modalidades");

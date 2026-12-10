@@ -21,6 +21,7 @@ import {
   type CodeLang,
 } from "../code-highlight"
 import type { CodeStyle, StyleConfig } from "../types"
+import { boldSegments, stripBold } from "./bold"
 import { RB33_COLOR, RB33_PX, halfPt } from "./tokens"
 
 /** The RB-33 look for `.docx`, shared by every documentation exporter. */
@@ -74,7 +75,7 @@ const HEADING = {
 export function rb33DocxKit(style: StyleConfig, codeStyle: CodeStyle = "claro") {
   const font = style.bodyFont
 
-  const run = (text: string, o: RunOptions = {}, lineBreak = false) =>
+  const textRun = (text: string, o: RunOptions = {}, lineBreak = false) =>
     new TextRun({
       text,
       break: lineBreak ? 1 : undefined,
@@ -87,29 +88,36 @@ export function rb33DocxKit(style: StyleConfig, codeStyle: CodeStyle = "claro") 
       shading: o.shade ? { type: ShadingType.CLEAR, fill: o.shade, color: "auto" } : undefined,
     })
 
+  /** One run per piece, so markdown bold shows as bold; mono (code) text is kept as written. */
+  const run = (text: string, o: RunOptions = {}, lineBreak = false): TextRun[] => {
+    const parts = o.mono ? [] : boldSegments(text)
+    if (parts.length === 0) return [textRun(text, o, lineBreak)]
+    return parts.map((p, i) => textRun(p.text, p.bold ? { ...o, bold: true } : o, lineBreak && i === 0))
+  }
+
   /** Multi-line text as one paragraph with line breaks. */
-  const lines = (text: string, o: RunOptions = {}) => text.split("\n").map((t, i) => run(t, o, i > 0))
+  const lines = (text: string, o: RunOptions = {}) => text.split("\n").flatMap((t, i) => run(t, o, i > 0))
 
   /** Amber tag: "Oculto", "desativada"… */
   const warnTag = (text: string) =>
-    run(` ${text} `, { bold: true, size: RB33_SIZE.tag, color: RB33_DOCX.amberText, shade: RB33_DOCX.amberTag })
+    textRun(` ${text} `, { bold: true, size: RB33_SIZE.tag, color: RB33_DOCX.amberText, shade: RB33_DOCX.amberTag })
 
   const title = (text: string) =>
     new Paragraph({
       heading: HeadingLevel.TITLE,
       spacing: { after: 60 },
-      children: [new TextRun({ text, bold: true, font: style.titleFont, color: hex(style.title1Color), size: RB33_SIZE.h1 })],
+      children: [new TextRun({ text: stripBold(text), bold: true, font: style.titleFont, color: hex(style.title1Color), size: RB33_SIZE.h1 })],
     })
 
   const subtitle = (text: string) =>
-    new Paragraph({ spacing: { after: 300 }, children: [run(text, { mono: true, size: RB33_SIZE.subtitle, color: RB33_DOCX.muted })] })
+    new Paragraph({ spacing: { after: 300 }, children: [...run(text, { mono: true, size: RB33_SIZE.subtitle, color: RB33_DOCX.muted })] })
 
   /** Etapa / main section heading. */
   const h2 = (text: string) =>
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
       spacing: { before: 480, after: 40 },
-      children: [new TextRun({ text, bold: true, font, color: hex(style.title2Color), size: RB33_SIZE.h2 })],
+      children: [new TextRun({ text: stripBold(text), bold: true, font, color: hex(style.title2Color), size: RB33_SIZE.h2 })],
     })
 
   /** Teal eyebrow with the left rule. */
@@ -117,7 +125,7 @@ export function rb33DocxKit(style: StyleConfig, codeStyle: CodeStyle = "claro") 
     new Paragraph({
       spacing: { before: 260, after: 100 },
       border: { left: { style: BorderStyle.SINGLE, size: 18, color: RB33_DOCX.tealBorder, space: 6 } },
-      children: [run(text, { bold: true, caps: true, color: RB33_DOCX.tealDeep, size: RB33_SIZE.label })],
+      children: [...run(text, { bold: true, caps: true, color: RB33_DOCX.tealDeep, size: RB33_SIZE.label })],
     })
 
   /** Passo (3) and component/field headings (4–6); `extra` goes after the text (badges). */
@@ -126,25 +134,25 @@ export function rb33DocxKit(style: StyleConfig, codeStyle: CodeStyle = "claro") 
       heading: HEADING[depth],
       spacing: { before: depth === 3 ? 160 : 200, after: 60 },
       border: depth > 3 ? { top: { style: BorderStyle.SINGLE, size: 4, color: RB33_DOCX.border, space: 6 } } : undefined,
-      children: [run(text, { bold: true, size: depth === 3 ? RB33_SIZE.stepName : RB33_SIZE.itemTitle, color: hex(style.title3Color) }), ...extra],
+      children: [...run(text, { bold: true, size: depth === 3 ? RB33_SIZE.stepName : RB33_SIZE.itemTitle, color: hex(style.title3Color) }), ...extra],
     })
 
   /** Property group of a component/field. */
   const subLabel = (text: string) =>
     new Paragraph({
       spacing: { before: 140, after: 60 },
-      children: [run(text, { bold: true, caps: true, size: RB33_SIZE.subLabel, color: RB33_DOCX.muted })],
+      children: [...run(text, { bold: true, caps: true, size: RB33_SIZE.subLabel, color: RB33_DOCX.muted })],
     })
 
   /** Bold line that introduces a button/block. */
   const blockTitle = (text: string, extra: TextRun[] = []) =>
-    new Paragraph({ spacing: { before: 160, after: 60 }, children: [run(text, { bold: true }), ...extra] })
+    new Paragraph({ spacing: { before: 160, after: 60 }, children: [...run(text, { bold: true }), ...extra] })
 
   const body = (text: string) => new Paragraph({ spacing: { after: 80, line: BODY_LINE }, children: lines(text) })
   const muted = (text: string) =>
-    new Paragraph({ spacing: { after: 80 }, children: [run(text, { italics: true, color: RB33_DOCX.muted })] })
+    new Paragraph({ spacing: { after: 80 }, children: [...run(text, { italics: true, color: RB33_DOCX.muted })] })
   const mono = (text: string) =>
-    new Paragraph({ spacing: { after: 100 }, children: [run(text, { mono: true, size: RB33_SIZE.internalId, color: RB33_DOCX.muted })] })
+    new Paragraph({ spacing: { after: 100 }, children: [...run(text, { mono: true, size: RB33_SIZE.internalId, color: RB33_DOCX.muted })] })
   const bullet = (children: TextRun[], level = 0, after = 80) =>
     new Paragraph({ bullet: { level }, spacing: { after, line: BODY_LINE }, children })
 
@@ -167,7 +175,7 @@ export function rb33DocxKit(style: StyleConfig, codeStyle: CodeStyle = "claro") 
         new TableRow({
           tableHeader: true,
           children: head.map((h, i) =>
-            cell([run(h, { bold: true, caps: true, size: RB33_SIZE.th, color: RB33_DOCX.textSecondary })], RB33_DOCX.headerFill, widths?.[i])
+            cell([...run(h, { bold: true, caps: true, size: RB33_SIZE.th, color: RB33_DOCX.textSecondary })], RB33_DOCX.headerFill, widths?.[i])
           ),
         }),
         ...rows.map(

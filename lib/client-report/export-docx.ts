@@ -18,12 +18,12 @@ export async function buildClientReportDocx(
     for (const block of section.blocks) {
       if ("label" in block && block.label) out.push(kit.label(block.label))
       if (block.kind === "text") out.push(kit.body(block.text))
-      if (block.kind === "list") block.items.forEach((item) => out.push(kit.bullet([kit.run(item)])))
+      if (block.kind === "list") block.items.forEach((item) => out.push(kit.bullet([...kit.run(item)])))
       if (block.kind === "table") {
         out.push(
           kit.table(
             block.head,
-            block.rows.map((r) => r.map((value) => [kit.run(value, { size: RB33_SIZE.table })]))
+            block.rows.map((r) => r.map((value) => [...kit.run(value, { size: RB33_SIZE.table })]))
           )
         )
       }

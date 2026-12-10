@@ -16,7 +16,7 @@ export interface RichText {
   runs: TextFormatRun[];
 }
 
-type Segment = { text: string; bold: boolean };
+export type Segment = { text: string; bold: boolean };
 
 /** "## Título", up to six #, followed by a space (so "##temp" in SQL stays as it is). */
 const HEADING = /^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
@@ -24,7 +24,7 @@ const FENCE = /^ {0,3}(```|~~~)/;
 /** Inline code (kept literally), then ***bold italic***, **bold** and __bold__ (not inside words). */
 const INLINE = /(`+)[\s\S]*?\1|\*\*\*(?=\S)(.*?\S)\*\*\*|\*\*(?=\S)(.*?\S)\*\*|(?<![\p{L}\p{N}_])__(?=\S)(.*?\S)__(?![\p{L}\p{N}_])/gu;
 
-function inlineSegments(line: string, bold: boolean): Segment[] {
+export function inlineSegments(line: string, bold: boolean): Segment[] {
   const segments: Segment[] = [];
   let last = 0;
   for (const match of line.matchAll(INLINE)) {

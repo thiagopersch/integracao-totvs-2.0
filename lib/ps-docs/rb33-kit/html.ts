@@ -1,5 +1,6 @@
 import { codeBlockHtml, type CodeLang } from "../code-highlight"
 import { cleanCode } from "../docs-code-block"
+import { boldHtml } from "./bold"
 import type { CodeStyle, StyleConfig } from "../types"
 import { RB33_COLOR, RB33_MONO, RB33_PX, pt } from "./tokens"
 
@@ -114,7 +115,7 @@ export function rb33Ctx(skin: Rb33Skin, style: StyleConfig, codeStyle: CodeStyle
 
 /** Preview/clipboard wrapper: sets the body font for whatever has no style of its own. */
 export const rb33Fragment = (style: StyleConfig, inner: string) =>
-  `<div style="font-family:'${style.bodyFont}',sans-serif;">${inner}</div>`
+  `<div style="font-family:'${style.bodyFont}',sans-serif;">${boldHtml(inner)}</div>`
 
 export const rb33Title = (c: Rb33Ctx, title: string, subtitle?: string) =>
   `<h1${c.skin === "inline" ? c.a("h1") : ""}>${esc(title)}</h1>${subtitle ? `<div${c.a("subtitle")}>${esc(subtitle)}</div>` : ""}`
