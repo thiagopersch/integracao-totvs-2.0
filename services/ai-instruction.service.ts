@@ -39,6 +39,16 @@ export const aiInstructionService = {
     return repository.findAll({ ...params, filters }, organizationId, extraWhere)
   },
 
+  /** Active instructions per usage — the cards of the AI tab. */
+  async countByUsage(organizationId: string): Promise<Record<string, number>> {
+    const groups = await prisma.aiInstruction.groupBy({
+      by: ["usage"],
+      where: { organizationId, deletedAt: null, status: true },
+      _count: { _all: true },
+    })
+    return Object.fromEntries(groups.map((g) => [g.usage, g._count._all]))
+  },
+
   getById(id: string, organizationId: string) {
     return repository.findById(id, organizationId)
   },

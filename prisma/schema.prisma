@@ -87,6 +87,7 @@ enum AiInstructionUsage {
   GENERAL
   ASSISTANT
   SQL_DOCS
+  PERMISSION_SQL
   WEB_SEARCH
 }
 

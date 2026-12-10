@@ -13,7 +13,11 @@ import { sentenceCodeProblem } from "@/lib/tbc-permission/sentence-code"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { DataTable } from "@/components/shared/data-table"
 import { downloadCsv } from "@/components/tbc-permissions/csv"
-import { PermissionSentenceDialog } from "@/components/tbc-permissions/permission-sentence-dialog"
+import { PermissionResultTree } from "@/components/tbc-permissions/permission-result-tree"
+import {
+  PermissionSentenceDialog,
+  type PermissionRunResult,
+} from "@/components/tbc-permissions/permission-sentence-dialog"
 import {
   fetchTbcUserProfiles,
   readPermissionReports,
@@ -59,6 +63,7 @@ export function ProfilesTab({ tbc, model }: ProfilesTabProps) {
   const [links, setLinks] = useState<LinksState>({ status: "idle" })
   const [sentenceOpen, setSentenceOpen] = useState(false)
   const [sentenceCode, setSentenceCode] = useState("")
+  const [result, setResult] = useState<PermissionRunResult | null>(null)
   const [uploaded, setUploaded] = useState<UploadedProfile[]>([])
   const [uploading, setUploading] = useState(false)
   // reference profile key → index in `uploaded` (auto-matched, overridable in the select).
@@ -86,6 +91,7 @@ export function ProfilesTab({ tbc, model }: ProfilesTabProps) {
       return
     }
     setLinks({ status: "loading" })
+    setResult(null)
     const res = await fetchTbcUserProfiles({ tbcId: tbc.id, codSentenca: sentenceCode })
     if (res.success) setLinks({ status: "loaded", links: res.links })
     else setLinks({ status: "error", error: res.error, sentenceMissing: res.sentenceMissing })
@@ -198,6 +204,23 @@ export function ProfilesTab({ tbc, model }: ProfilesTabProps) {
         )}
       </section>
 
+      {result && (
+        <section className="flex flex-col gap-3 surface p-4">
+          <h2 className="font-semibold">Permissões retornadas pela consulta</h2>
+          {!result.tree.some((system) => system.profiles.some((p) => p.total > 0)) && (
+            <Alert>
+              <AlertTriangle />
+              <AlertTitle>A consulta não trouxe funcionalidades</AlertTitle>
+              <AlertDescription>
+                Gere a SQL completa com IA ou, se as tabelas de menus estiverem vazias neste RM, compare pelo relatório em
+                PDF abaixo.
+              </AlertDescription>
+            </Alert>
+          )}
+          {result.tree.length > 0 && <PermissionResultTree systems={result.tree} />}
+        </section>
+      )}
+
       <section className="flex flex-col gap-3 surface p-4">
         <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
           <div>
@@ -268,8 +291,14 @@ export function ProfilesTab({ tbc, model }: ProfilesTabProps) {
         open={sentenceOpen}
         onOpenChange={setSentenceOpen}
         tbcId={tbc.id}
+        tbcName={tbc.name}
+        tbcUser={tbc.user}
         code={sentenceCode}
         onCodeChange={setSentenceCode}
+        onResult={(next) => {
+          setResult(next)
+          setLinks({ status: "loaded", links: next.links })
+        }}
       />
     </div>
   )

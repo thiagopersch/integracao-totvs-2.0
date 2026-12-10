@@ -1,6 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
+import Link from "next/link"
 import type { ColumnDef } from "@tanstack/react-table"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -36,6 +37,7 @@ import { useCrudTable } from "@/hooks/use-crud-table"
 import {
   AI_INSTRUCTION_USAGES,
   AI_INSTRUCTION_USAGE_LABELS,
+  AI_INSTRUCTION_USAGE_WHERE,
   AI_PLACEHOLDER_HELP,
   getInstructionBlock,
   type AiInstructionUsageId,
@@ -51,7 +53,7 @@ const ALL = { value: "all", label: "Todos" }
 const STATUS_ITEMS = [ALL, { value: "true", label: "Ativo" }, { value: "false", label: "Inativo" }]
 const USAGE_OPTIONS = AI_INSTRUCTION_USAGES.map((value) => ({ value, label: AI_INSTRUCTION_USAGE_LABELS[value] }))
 const USAGE_ITEMS = [ALL, ...USAGE_OPTIONS]
-/** The features that have a prompt of their own to preview (general instructions go into the first two). */
+/** The features that have a prompt of their own to preview (general instructions go into them). */
 const PREVIEW_ITEMS = USAGE_OPTIONS.filter((o) => o.value !== "GENERAL")
 const ORIGIN_ITEMS = [ALL, { value: "system", label: "Padrão do sistema" }, { value: "custom", label: "Personalizada" }]
 const MAX_CONTENT = 20_000
@@ -72,7 +74,16 @@ interface Confirmation {
   run: () => void | Promise<void>
 }
 
-export function AiInstructionTable({ data, meta }: { data: AiInstruction[]; meta: PaginationMeta }) {
+export function AiInstructionTable({
+  data,
+  meta,
+  counts,
+}: {
+  data: AiInstruction[]
+  meta: PaginationMeta
+  /** Active instructions per usage. */
+  counts: Record<string, number>
+}) {
   const {
     searchParams,
     deleteDialog,
@@ -229,6 +240,13 @@ export function AiInstructionTable({ data, meta }: { data: AiInstruction[]; meta
       },
       { accessorKey: "usage", header: "Uso", cell: ({ row }) => AI_INSTRUCTION_USAGE_LABELS[row.original.usage] },
       {
+        id: "where",
+        header: "Onde é usado",
+        cell: ({ row }) => (
+          <span className="text-xs text-muted-foreground">{AI_INSTRUCTION_USAGE_WHERE[row.original.usage].where}</span>
+        ),
+      },
+      {
         id: "origin",
         header: "Origem",
         cell: ({ row }) => {
@@ -319,8 +337,46 @@ export function AiInstructionTable({ data, meta }: { data: AiInstruction[]; meta
     </DataTableFilterPanel>
   )
 
+  function filterByUsage(usage: string) {
+    const next = searchParams.get("usage") === usage ? "" : usage
+    setUsageFilter(next)
+    pushParams({ usage: next || undefined, page: 1 })
+  }
+
   return (
     <>
+      <ul className="mb-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5" aria-label="Onde cada instrução é usada">
+        {AI_INSTRUCTION_USAGES.map((usage) => {
+          const info = AI_INSTRUCTION_USAGE_WHERE[usage]
+          const selected = searchParams.get("usage") === usage
+          return (
+            <li key={usage} className={`surface flex flex-col gap-1 p-3 text-sm ${selected ? "ring-2 ring-primary" : ""}`}>
+              <button
+                type="button"
+                aria-pressed={selected}
+                onClick={() => filterByUsage(usage)}
+                className="flex flex-1 cursor-pointer flex-col gap-1 text-left"
+              >
+                <span className="flex items-start justify-between gap-2">
+                  <span className="font-medium">{AI_INSTRUCTION_USAGE_LABELS[usage]}</span>
+                  <Badge variant="secondary" className="shrink-0">
+                    {counts[usage] ?? 0} {counts[usage] === 1 ? "ativa" : "ativas"}
+                  </Badge>
+                </span>
+                <span className="text-xs text-muted-foreground">{info.what}</span>
+              </button>
+              {info.href ? (
+                <Link href={info.href} className="text-xs underline">
+                  {info.where}
+                </Link>
+              ) : (
+                <span className="text-xs text-muted-foreground">{info.where}</span>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+
       <DataTable
         refreshing={isPending}
         columns={columns}
@@ -439,8 +495,7 @@ export function AiInstructionTable({ data, meta }: { data: AiInstruction[]; meta
                   )}
                 />
                 <FieldDescription>
-                  Geral vale para o chat e para a documentação SQL. A busca na web só recebe instruções marcadas para
-                  ela.
+                  Geral vale para todos os recursos, menos a busca na web, que só recebe instruções marcadas para ela.
                 </FieldDescription>
                 <FieldError errors={[errors.usage]} />
               </Field>

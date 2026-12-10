@@ -31,8 +31,8 @@ export function renderPlaceholders(text: string, vars: InstructionVars = {}): st
 /** Blocks the screen can switch off. A tool or entity block with no text would break the feature. */
 export const canDeactivate = (block: AiInstructionBlock) => block.kind === "behavior" || block.kind === "guardrail"
 
-/** Which usages feed which feature: general instructions go to the chat and to the SQL documentation,
- *  never to the web search (that call only carries a technical subject, no organization text). */
+/** Which usages feed which feature: general instructions go to every feature
+ *  but the web search (that call only carries a technical subject, no organization text). */
 function appliesTo(rowUsage: AiInstructionUsageId, feature: AiInstructionUsageId) {
   return rowUsage === feature || (rowUsage === "GENERAL" && feature !== "WEB_SEARCH")
 }
@@ -96,6 +96,14 @@ export function previewPrompt(set: InstructionSet, feature: AiInstructionUsageId
       join([guidance, set.text("sql_docs.documentation-note")], "\n"),
       custom,
       "[A consulta, o dicionário TOTVS e a documentação encontrada vão na mensagem do usuário]",
+    ])
+  }
+  if (feature === "PERMISSION_SQL") {
+    return join([
+      set.text("permission_sql.system"),
+      set.text("permission_sql.menus"),
+      custom,
+      "[O dicionário de dados e os relacionamentos das tabelas de permissão vão na mensagem do usuário]",
     ])
   }
   if (feature === "WEB_SEARCH") return join([set.text("web_search.system", { notFound: "NADA_ENCONTRADO" }), custom])

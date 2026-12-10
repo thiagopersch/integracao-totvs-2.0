@@ -10,6 +10,7 @@ import { parseReadViewResult } from "@/utils/soap-schema"
 import type { WsName } from "@/lib/ws-names"
 import { parsePermissionReport, type ParsedReportProfile } from "@/lib/tbc-permission-report"
 import { PERMISSION_SENTENCE } from "@/config/tbc-permission-sentence"
+import { toProfileLinks, type TbcUserProfileLink } from "@/lib/tbc-permission/permission-tree"
 import { sentenceCodeProblem, suggestNextSentenceCode } from "@/lib/tbc-permission/sentence-code"
 import { buildProfilesSql, missingDictionaryColumns, PROFILE_SQL_TABLES } from "@/lib/tbc-permission/sql-builder"
 import { getDictionaryForTables } from "@/queries/sql-docs"
@@ -78,13 +79,7 @@ export async function validateTbcDataserver(input: {
   }
 }
 
-export type TbcUserProfileLink = {
-  codColigada: string
-  codSistema: string
-  supervisor: boolean
-  codPerfil: string | null
-  nomePerfil: string | null
-}
+export type { TbcUserProfileLink }
 
 /** RM's reply when the sentence code isn't registered — e.g. "Não foi possível encontrar a consulta
  *  SQL utilizando a seguinte chave: 0|S|RB.PS.IM.060" (wording varies a little between releases). */
@@ -117,13 +112,8 @@ export async function fetchTbcUserProfiles(input: { tbcId: string; codSentenca: 
       userId
     )
     const rows = parseReadViewResult(res.xmlResponse).flatMap((t) => t.rows)
-    const links: TbcUserProfileLink[] = rows.map((r) => ({
-      codColigada: r.CODCOLIGADA ?? "",
-      codSistema: r.CODSISTEMA ?? "",
-      supervisor: r.SUPERVISOR === "1" || r.SUPERVISOR?.toUpperCase() === "T",
-      codPerfil: r.CODPERFIL || null,
-      nomePerfil: r.NOMEPERFIL || null,
-    }))
+    // The complete query repeats each profile for every functionality.
+    const links = toProfileLinks(rows)
     return { success: true as const, user: credentials.user, links }
   } catch (error) {
     const message = (error as Error).message

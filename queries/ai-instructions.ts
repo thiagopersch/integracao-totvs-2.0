@@ -11,6 +11,12 @@ export async function listAiInstructions(params: ListParams, organizationId: str
   return aiInstructionService.list(params, organizationId)
 }
 
+export async function countAiInstructionsByUsage(organizationId: string) {
+  "use cache"
+  cacheTag("aiInstructions")
+  return aiInstructionService.countByUsage(organizationId)
+}
+
 async function getInstructionRows(organizationId: string): Promise<InstructionRow[]> {
   "use cache"
   cacheTag("aiInstructions")

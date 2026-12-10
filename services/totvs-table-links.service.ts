@@ -151,6 +151,17 @@ export const totvsTableLinksService = {
     return rows.map(plain)
   },
 
+  /** Every link with at least one end in `tables` — to find the tables related to them. */
+  async linksTouching(tables: string[]): Promise<TableLinkRow[]> {
+    const names = [...new Set(tables.map((t) => t.trim().toUpperCase()).filter(Boolean))]
+    if (!names.length) return []
+    const rows = await prisma.totvsTableLink.findMany({
+      where: { OR: [{ masterTable: { in: names } }, { childTable: { in: names } }] },
+      orderBy: DEFAULT_ORDER,
+    })
+    return rows.map(plain)
+  },
+
   async count(): Promise<number> {
     return prisma.totvsTableLink.count()
   },

@@ -35,7 +35,7 @@ export function TbcPermissionsClient({ tbc, models }: TbcPermissionsClientProps)
           <div>
             <h1 className="text-xl md:text-2xl font-bold tracking-tight">Validar permissões</h1>
             <p className="text-sm text-muted-foreground">
-              {tbc.name} — usuário <strong>{tbc.user}</strong>. Nenhuma chamada grava dados no RM.
+              {tbc.name} — usuário <strong>{tbc.user}</strong>. A única gravação no RM é a da consulta de permissões, quando você pedir.
             </p>
           </div>
         </div>

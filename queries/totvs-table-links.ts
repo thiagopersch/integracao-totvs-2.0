@@ -12,6 +12,12 @@ export async function getTableLinksAmong(tables: string[]) {
   return totvsTableLinksService.linksAmong(tables)
 }
 
+export async function getTableLinksTouching(tables: string[]) {
+  "use cache"
+  cacheTag("totvs-table-links")
+  return totvsTableLinksService.linksTouching(tables)
+}
+
 export async function listTotvsTableLinks(params: ListParams) {
   "use cache"
   cacheTag("totvs-table-links")

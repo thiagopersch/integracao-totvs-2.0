@@ -7,15 +7,36 @@
  * dynamic data (catalogs, entities and fields, the date) and the per-field hints stay in the code.
  */
 
-export type AiInstructionUsageId = "GENERAL" | "ASSISTANT" | "SQL_DOCS" | "WEB_SEARCH";
+export type AiInstructionUsageId = "GENERAL" | "ASSISTANT" | "SQL_DOCS" | "PERMISSION_SQL" | "WEB_SEARCH";
 
-export const AI_INSTRUCTION_USAGES: AiInstructionUsageId[] = ["GENERAL", "ASSISTANT", "SQL_DOCS", "WEB_SEARCH"];
+export const AI_INSTRUCTION_USAGES: AiInstructionUsageId[] = ["GENERAL", "ASSISTANT", "SQL_DOCS", "PERMISSION_SQL", "WEB_SEARCH"];
 
 export const AI_INSTRUCTION_USAGE_LABELS: Record<AiInstructionUsageId, string> = {
-  GENERAL: "Geral (chat e documentação SQL)",
+  GENERAL: "Geral",
   ASSISTANT: "Assistente (chat)",
   SQL_DOCS: "Documentação SQL (RB-34)",
+  PERMISSION_SQL: "Consulta de permissões",
   WEB_SEARCH: "Busca na web",
+};
+
+/** Where each usage takes effect in the app, shown in the AI tab. */
+export const AI_INSTRUCTION_USAGE_WHERE: Record<AiInstructionUsageId, { where: string; what: string; href?: string }> = {
+  GENERAL: {
+    where: "Chat, documentação SQL e consulta de permissões",
+    what: "Regras que valem para todos os recursos, menos a busca na web.",
+  },
+  ASSISTANT: { where: "Chat do assistente", what: "Responde perguntas e monta cadastros a confirmar." },
+  SQL_DOCS: { where: "Rubeus › Documentação SQL", what: "Documenta uma consulta SQL no padrão RB-34.", href: "/rubeus/sql-docs" },
+  PERMISSION_SQL: {
+    where: "TBCs › Validar permissões › Como configurar",
+    what: "Gera a consulta SQL das permissões do usuário do TBC.",
+    href: "/totvs/tbcs",
+  },
+  WEB_SEARCH: {
+    where: "Fontes de dados que recusam download",
+    what: "Pesquisa na web a documentação dessas fontes.",
+    href: "/totvs/data-sources",
+  },
 };
 
 /**
@@ -270,6 +291,58 @@ O título segue o padrão "Verbo/Verbo objeto" usado na integração (ex.: "Cada
     description: "Descrição da ferramenta pela qual a documentação da consulta é entregue.",
     position: 100,
     content: "Registra a documentação funcional de uma consulta SQL TOTVS RM.",
+  },
+  {
+    key: "permission_sql.system",
+    usage: "PERMISSION_SQL",
+    kind: "behavior",
+    title: "Prompt de geração da consulta de permissões",
+    description: "Como o modelo monta a consulta SQL que lista as permissões do usuário do TBC. As colunas de saída precisam manter os nomes: a árvore de permissões lê esses nomes.",
+    position: 10,
+    content: `Você é um analista TOTVS RM (SQL Server) e escreve UMA consulta SQL que lista as permissões do usuário informado no parâmetro :CODUSUARIO.
+
+Fontes (obrigatório):
+- Use somente as tabelas e colunas do DICIONÁRIO DE DADOS enviado. Nunca invente tabela ou coluna.
+- Monte os JOINs a partir dos RELACIONAMENTOS DE TABELAS enviados, com todos os campos de cada relacionamento. Quando não houver relacionamento cadastrado entre duas tabelas necessárias, ligue-as pelas colunas de mesmo significado no dicionário e avise nas observações.
+- Considere todas as tabelas enviadas que participam do permissionamento do usuário: acesso ao sistema e à coligada, supervisor, perfis vinculados, menus e funcionalidades.
+
+Saída da consulta (nomes de coluna obrigatórios, uma linha por usuário × coligada × sistema × perfil × funcionalidade):
+CODCOLIGADA, CODSISTEMA, SUPERVISOR, CODPERFIL, NOMEPERFIL, TAGMENU, PERMISSIONID, FUNCIONALIDADE, GRUPO, HABILITADO
+
+- HABILITADO é 1 quando o perfil tem a funcionalidade liberada e 0 quando não tem. Traga as duas situações.
+- GRUPO é o agrupamento do menu ao qual a funcionalidade pertence (quando não houver como saber, use o TIPO de menu).
+- Um usuário sem perfil em um sistema ainda precisa aparecer (use LEFT JOIN a partir do acesso ao sistema).
+
+Formato:
+- Um único SELECT, sem ponto e vírgula, sem comandos de escrita, sem variáveis e sem tabelas temporárias.
+- Parâmetros no padrão do RM, com dois pontos (:CODUSUARIO).
+- Nunca selecione colunas de senha ou credenciais.
+
+Responda SEMPRE chamando a ferramenta generate_permission_sql.`,
+  },
+  {
+    key: "permission_sql.menus",
+    usage: "PERMISSION_SQL",
+    kind: "behavior",
+    title: "Como funcionam os menus do RM",
+    description: "O que o modelo precisa saber sobre menus e funcionalidades para dizer o que está habilitado.",
+    position: 20,
+    content: `Menus e permissões no TOTVS RM:
+- GPERMIS: sistemas e coligadas a que o usuário tem acesso, e se é supervisor.
+- GUSRPERFIL: perfis do usuário em cada coligada e sistema. GPERFIL: cadastro do perfil.
+- GMENU: menus de cada sistema (TAGMENU é o identificador de segurança do menu).
+- GFUNCTIONALITY: funcionalidades de cada menu. RESOURCEID é a concatenação TAGMENU_PERMISSIONID; NAME é a descrição. Ligue com GMENU por TAGMENU para saber o sistema.
+- GAUTZMENU_SYNC: o que cada perfil tem liberado (coligada, sistema, perfil e RESOURCEID). Funcionalidade presente para o perfil = habilitada; ausente = não habilitada.
+- Não use a coluna PERMISSOES da GAUTZMENU: o conteúdo é codificado e não pode ser lido por SQL.`,
+  },
+  {
+    key: "tool.generate_permission_sql",
+    usage: "PERMISSION_SQL",
+    kind: "tool",
+    title: "Ferramenta: generate_permission_sql",
+    description: "Descrição da ferramenta pela qual a consulta gerada é entregue.",
+    position: 100,
+    content: "Entrega a consulta SQL TOTVS RM das permissões do usuário e as observações sobre ela.",
   },
   {
     key: "web_search.system",

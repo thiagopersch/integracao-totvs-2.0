@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/shared/page-header"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
 import { isMissingTableError, logMigrationPending } from "@/lib/prisma-errors"
 import { requirePermission } from "@/lib/rbac"
-import { listAiInstructions } from "@/queries/ai-instructions"
+import { countAiInstructionsByUsage, listAiInstructions } from "@/queries/ai-instructions"
 import { listLegalDocuments } from "@/queries/legal-documents"
 import { aiInstructionService } from "@/services/ai-instruction.service"
 import { legalDocumentService } from "@/services/legal-document.service"
@@ -85,6 +85,7 @@ async function LegalTexts({ params }: { params: Params }) {
 async function AiInstructions({ params }: { params: Params }) {
   const { organizationId } = await requirePermission("settings", "manage")
   let result: Awaited<ReturnType<typeof listAiInstructions>>
+  let counts: Awaited<ReturnType<typeof countAiInstructionsByUsage>>
   try {
     await aiInstructionService.ensureDefaults(organizationId)
     const [field, direction] = (params.sort ?? "").split(":")
@@ -100,6 +101,7 @@ async function AiInstructions({ params }: { params: Params }) {
       },
       organizationId
     )
+    counts = await countAiInstructionsByUsage(organizationId)
   } catch (error) {
     if (!isMissingTableError(error)) throw error
     logMigrationPending("Instruções da IA", error)
@@ -108,11 +110,11 @@ async function AiInstructions({ params }: { params: Params }) {
   return (
     <>
       <p className="mb-3 text-sm text-muted-foreground">
-        Treine o assistente: as instruções ativas entram no prompt do chat, da documentação de consultas SQL (RB-34) e da busca na web. As do
+        Treine o assistente: as instruções ativas entram no prompt do recurso indicado nos cartões abaixo. As do
         sistema trazem o texto padrão e podem ser editadas ou restauradas; use &quot;Nova instrução&quot; para acrescentar regras da sua
         organização (por exemplo, valores padrão ou o estilo da documentação).
       </p>
-      <AiInstructionTable data={result.data} meta={result.meta} />
+      <AiInstructionTable data={result.data} meta={result.meta} counts={counts} />
     </>
   )
 }
