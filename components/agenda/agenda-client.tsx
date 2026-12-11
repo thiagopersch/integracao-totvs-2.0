@@ -9,25 +9,21 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { MultiSelect } from "@/components/ui/multi-select"
+import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Switch } from "@/components/ui/switch"
 import { useHasPermission } from "@/hooks/use-permissions"
 import { formatDay, toDay, toTime, toWall, wallToDate } from "@/lib/agenda/dates"
 import { RESPONSE_LABELS, type AgendaCalendar, type AgendaEvent, type AgendaEventForm } from "@/lib/agenda/events"
-import {
-  AGENDA_VIEWS,
-  isAgendaView,
-  shiftAnchor,
-  viewDays,
-  type AgendaView,
-  type DragRange,
-} from "@/lib/agenda/layout"
+import { AGENDA_VIEWS, isAgendaView, shiftAnchor, viewDays, type AgendaView, type DragRange } from "@/lib/agenda/layout"
 import { NO_RECURRENCE } from "@/lib/agenda/recurrence"
 import { cn } from "@/lib/utils"
 import { toast } from "@/lib/toast"
 import type { EventsResult } from "@/services/agenda.service"
 import type { ConnectionStatus } from "@/services/google-calendar.service"
 import { agendaFetch, useAgendaData } from "./agenda-api"
+import { ChangeOptionsDialog } from "./change-options-dialog"
 import { AgendaList } from "./agenda-list"
 import { AgendaMonthGrid } from "./agenda-month-grid"
 import { AgendaTimeGrid } from "./agenda-time-grid"
@@ -36,6 +32,7 @@ import { EventDetailDialog } from "./event-detail-dialog"
 import { EventFormDialog, type FormTarget } from "./event-form-dialog"
 import { FreeSlotsSheet } from "./free-slots-sheet"
 import { GuestInput } from "./guest-input"
+import { useMoveEvent } from "./use-move-event"
 
 type Props = {
   status: ConnectionStatus
@@ -46,6 +43,7 @@ type Props = {
 }
 
 const VIEW_KEY = "agenda:view"
+const DIM_PAST_KEY = "agenda:dim-past"
 const MAX_CALENDARS = 30
 const COLLEAGUE_COLORS = ["#8e24aa", "#00897b", "#f4511e", "#6d4c41", "#3949ab", "#c0ca33", "#d81b60", "#546e7a"]
 
@@ -63,6 +61,14 @@ const storedView = () => {
     return localStorage.getItem(VIEW_KEY) ?? ""
   } catch {
     return ""
+  }
+}
+
+const storedDimPast = () => {
+  try {
+    return localStorage.getItem(DIM_PAST_KEY) === "1"
+  } catch {
+    return false
   }
 }
 
@@ -142,6 +148,8 @@ function ConnectError({ message }: { message: string }) {
 
 function AgendaView({ status, canConfigure, connectError, savedView }: Props & { savedView: string }) {
   const canCreate = useHasPermission("agenda", "create")
+  const canUpdate = useHasPermission("agenda", "update")
+  const [dimPast, setDimPast] = useState(storedDimPast)
   const [pickedView, setPickedView] = useState<AgendaView | null>(null)
   // Phones open on a single day until the person picks something else.
   const [phone] = useState(() => window.matchMedia("(max-width: 767px)").matches)
@@ -181,12 +189,14 @@ function AgendaView({ status, canConfigure, connectError, savedView }: Props & {
     return () => window.removeEventListener("focus", reload)
   }, [reload])
 
-  const colorOf = useCallback(
+  const calendarColor = useCallback(
     (id: string) =>
       list.find((c) => c.id === id)?.color ??
       COLLEAGUE_COLORS[Math.max(0, filters.colleagues.indexOf(id)) % COLLEAGUE_COLORS.length],
     [list, filters.colleagues]
   )
+  const colorOf = useCallback((event: AgendaEvent) => event.color ?? calendarColor(event.calendarId), [calendarColor])
+  const move = useMoveEvent(events.data, events.reload)
   const nameOf = useCallback((id: string) => list.find((c) => c.id === id)?.name ?? id, [list])
 
   const shown = useMemo(() => {
@@ -210,11 +220,18 @@ function AgendaView({ status, canConfigure, connectError, savedView }: Props & {
     }
   }
 
+  function changeDimPast(next: boolean) {
+    setDimPast(next)
+    try {
+      localStorage.setItem(DIM_PAST_KEY, next ? "1" : "0")
+    } catch {
+      // Private mode: the choice just isn't remembered.
+    }
+  }
+
   const create = (form: AgendaEventForm) => primary && setTarget({ calendarId: primary.id, form })
   const onCreate =
-    canCreate && primary
-      ? (range: DragRange) => create(newForm(range.start.slice(0, 10), 0, range))
-      : undefined
+    canCreate && primary ? (range: DragRange) => create(newForm(range.start.slice(0, 10), 0, range)) : undefined
 
   const activeFilters =
     Number(filters.calendars !== null) +
@@ -225,10 +242,13 @@ function AgendaView({ status, canConfigure, connectError, savedView }: Props & {
     days,
     events: shown,
     colorOf,
+    dimPast,
+    onMove: canUpdate ? move.onMove : undefined,
+    pendingMove: move.pending,
     onOpen: setOpen,
     onCreate,
     draft: target && !target.editing ? target.form : null,
-    draftColor: colorOf(target?.calendarId ?? primary?.id ?? ""),
+    draftColor: calendarColor(target?.calendarId ?? primary?.id ?? ""),
   }
   const needsReauth =
     calendars.error?.code === "REAUTH" || events.error?.code === "REAUTH" || calendars.error?.code === "NOT_CONNECTED"
@@ -292,6 +312,12 @@ function AgendaView({ status, canConfigure, connectError, savedView }: Props & {
             >
               <RefreshCw className={cn("h-4 w-4", events.refreshing && "animate-spin")} />
             </Button>
+            {view !== "list" && (
+              <div className="flex items-center gap-2">
+                <Switch id="dim-past" checked={dimPast} onCheckedChange={changeDimPast} />
+                <Label htmlFor="dim-past">Esmaecer passados</Label>
+              </div>
+            )}
             <Button
               variant={activeFilters ? "secondary" : "outline"}
               aria-expanded={filtersOpen}
@@ -376,7 +402,7 @@ function AgendaView({ status, canConfigure, connectError, savedView }: Props & {
             <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-label="Agendas exibidas">
               {ids.map((id) => (
                 <li key={id} className="flex items-center gap-1.5">
-                  <span aria-hidden className="size-2.5 rounded-full" style={{ background: colorOf(id) }} />
+                  <span aria-hidden className="size-2.5 rounded-full" style={{ background: calendarColor(id) }} />
                   {nameOf(id)}
                 </li>
               ))}
@@ -435,6 +461,7 @@ function AgendaView({ status, canConfigure, connectError, savedView }: Props & {
           onChanged={events.reload}
         />
       )}
+      <ChangeOptionsDialog request={move.ask} busy={move.saving} onClose={move.cancel} />
       {target && (
         <EventFormDialog target={target} calendars={list} onClose={() => setTarget(null)} onSaved={events.reload} />
       )}

@@ -165,7 +165,7 @@ function seed(userEmail: string): Store {
       { email: userEmail, self: true, responseStatus: "needsAction" },
     ],
   } as Omit<GEvent, "id">)
-  add(userEmail, today, "12:00", "13:00", { summary: "Almoço", eventType: "outOfOffice" } as Omit<GEvent, "id">)
+  add(userEmail, today, "12:00", "13:00", { summary: "Almoço", eventType: "outOfOffice", colorId: "11" } as Omit<GEvent, "id">)
   for (let offset = 0; offset < 5; offset++) {
     add(COLLEAGUES[0].email, addDays(monday, offset), "10:00", "11:30", { summary: "Atendimento" } as Omit<
       GEvent,

@@ -1,5 +1,5 @@
 /** Which days each view shows and where events sit in them. Pure and client-safe. */
-import { addDays, dayStart, minutesOfDay, startOfWeek, toDay } from "@/lib/agenda/dates"
+import { addDays, dayStart, diffDays, minutesOfDay, startOfWeek, toDay, toWall, wallToDate } from "@/lib/agenda/dates"
 import type { AgendaEvent } from "@/lib/agenda/events"
 
 export const AGENDA_VIEWS = [
@@ -147,4 +147,30 @@ export function draftSegment(range: DragRange, day: string): { top: number; bott
   const top = range.start.startsWith(day) ? minutesOf(range.start) : 0
   const bottom = range.end.startsWith(day) ? minutesOf(range.end) : 1440
   return bottom > top ? { top, bottom } : null
+}
+
+/** An all-day event is over once its last day is; a timed one, once it ends. */
+export const isPast = (event: Pick<AgendaEvent, "allDay" | "start" | "end">, now: Date) =>
+  event.allDay ? event.end < toDay(now) : Date.parse(event.end) <= now.getTime()
+
+/** An event's period in the shape of `AgendaEventForm`. */
+export const eventRange = ({ allDay, start, end }: Pick<AgendaEvent, "allDay" | "start" | "end">): DragRange =>
+  allDay ? { allDay, start, end } : { allDay, start: toWall(start), end: toWall(end) }
+
+/**
+ * `range` carried by the same distance the pointer travelled, keeping its length. Between whole days
+ * (all-day row, month view) the time of day stays; on the time grid it moves in `DRAG_STEP` steps.
+ */
+export function moveRange(range: DragRange, from: DragSlot, to: DragSlot): DragRange {
+  const days = diffDays(from.day, to.day)
+  const minutes =
+    from.minutes === undefined || to.minutes === undefined
+      ? 0
+      : Math.round((to.minutes - from.minutes) / DRAG_STEP) * DRAG_STEP
+  const shift = (value: string) => {
+    if (range.allDay) return addDays(value, days)
+    const moved = `${addDays(value.slice(0, 10), days)}${value.slice(10)}`
+    return minutes ? toWall(new Date(wallToDate(moved).getTime() + minutes * 60_000)) : moved
+  }
+  return { allDay: range.allDay, start: shift(range.start), end: shift(range.end) }
 }

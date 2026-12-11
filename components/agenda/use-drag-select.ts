@@ -3,10 +3,13 @@
 /**
  * Drag to pick a period on a grid. Cells carry `data-slot` ("timed" or "day") and `data-day`, inside
  * a `data-drag-root`. Mouse and pen drag right away; a finger has to rest first, so swiping scrolls.
- * Plain clicks stay with the cell's own `onClick`, which must call `consumeClick()` first.
+ * Plain clicks stay with the cell's or event's own `onClick`, which must call `consumeClick()` first.
+ *
+ * Starting on an empty cell selects a period; starting on a movable event carries it elsewhere.
  */
 import { useCallback, useEffect, useRef, useState } from "react"
-import { dragRange, type DragRange, type DragSlot } from "@/lib/agenda/layout"
+import type { AgendaEvent } from "@/lib/agenda/events"
+import { dragRange, eventRange, moveRange, type DragRange, type DragSlot } from "@/lib/agenda/layout"
 
 const MOVE_PX = 5
 const TOUCH_SLOP_PX = 10
@@ -27,8 +30,7 @@ function slotAt(root: Element, kind: string, x: number, y: number): DragSlot | n
     return cell ? { day: cell.dataset.day! } : null
   }
   if (!cells.length) return null
-  const column =
-    cells.find((element) => x < element.getBoundingClientRect().right) ?? cells[cells.length - 1]
+  const column = cells.find((element) => x < element.getBoundingClientRect().right) ?? cells[cells.length - 1]
   const box = column.getBoundingClientRect()
   return { day: column.dataset.day!, minutes: ((y - box.top) / box.height) * 1440 }
 }
@@ -47,8 +49,14 @@ function autoScroll(root: Element, x: number, y: number) {
   else if (x < box.left + EDGE_PX / 2) root.scrollLeft -= SCROLL_PX
 }
 
-export function useDragSelect(onSelect?: (range: DragRange) => void) {
+export type Moving = { event: AgendaEvent; range: DragRange }
+
+export function useDragSelect(
+  onSelect?: (range: DragRange) => void,
+  onMove?: (event: AgendaEvent, range: DragRange) => void
+) {
   const [selection, setSelection] = useState<DragRange | null>(null)
+  const [moving, setMoving] = useState<Moving | null>(null)
   const dragging = useRef(false)
   const dragged = useRef(false)
   const stop = useRef<(() => void) | null>(null)
@@ -71,14 +79,18 @@ export function useDragSelect(onSelect?: (range: DragRange) => void) {
     }
   }, [])
 
-  const onPointerDown = (down: React.PointerEvent<HTMLElement>) => {
+  /** Follows the pointer from `down`, previewing `compute` and handing its last value to `done`. */
+  const track = (
+    down: React.PointerEvent<HTMLElement>,
+    compute: (anchor: DragSlot, current: DragSlot) => DragRange,
+    preview: (range: DragRange | null) => void,
+    done: (range: DragRange) => void
+  ) => {
     dragged.current = false
-    const cell = down.currentTarget
-    const root = cell.closest("[data-drag-root]")
-    const kind = cell.dataset.slot
-    // Existing events keep their own click.
-    if (!onSelect || !root || !kind || down.button !== 0 || !down.isPrimary) return
-    if ((down.target as Element).closest("button")) return
+    const cell = down.currentTarget.closest<HTMLElement>("[data-slot]")
+    const root = cell?.closest("[data-drag-root]")
+    const kind = cell?.dataset.slot
+    if (!root || !kind || down.button !== 0 || !down.isPrimary) return
     const anchor = slotAt(root, kind, down.clientX, down.clientY)
     if (!anchor) return
 
@@ -92,10 +104,10 @@ export function useDragSelect(onSelect?: (range: DragRange) => void) {
     const update = () => {
       const current = slotAt(root, kind, point.x, point.y)
       if (!current) return
-      const next = dragRange(anchor, current)
+      const next = compute(anchor, current)
       if (range && range.start === next.start && range.end === next.end) return
       range = next
-      setSelection(next)
+      preview(next)
     }
     const tick = () => {
       autoScroll(root, point.x, point.y)
@@ -119,7 +131,7 @@ export function useDragSelect(onSelect?: (range: DragRange) => void) {
       window.removeEventListener("contextmenu", menu, true)
       dragging.current = false
       stop.current = null
-      setSelection(null)
+      preview(null)
     }
     const move = (event: PointerEvent) => {
       if (event.pointerId !== down.pointerId) return
@@ -136,7 +148,7 @@ export function useDragSelect(onSelect?: (range: DragRange) => void) {
       finish()
       if (!picked) return
       dragged.current = true
-      onSelect(picked)
+      done(picked)
     }
     const key = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || !dragging.current) return
@@ -154,6 +166,30 @@ export function useDragSelect(onSelect?: (range: DragRange) => void) {
     stop.current = finish
   }
 
+  /** For the cells. */
+  const onPointerDown = (down: React.PointerEvent<HTMLElement>) => {
+    dragged.current = false
+    // Existing events handle themselves.
+    if (!onSelect || (down.target as Element).closest("button")) return
+    track(down, dragRange, setSelection, onSelect)
+  }
+
+  /** For an event's button. Undefined when it can't be moved. */
+  const moveHandler = (event: AgendaEvent) => {
+    if (!onMove || !event.canEdit) return undefined
+    return (down: React.PointerEvent<HTMLElement>) => {
+      const from = eventRange(event)
+      track(
+        down,
+        (anchor, current) => moveRange(from, anchor, current),
+        (range) => setMoving(range && { event, range }),
+        (range) => {
+          if (range.start !== from.start || range.end !== from.end) onMove(event, range)
+        }
+      )
+    }
+  }
+
   /** True once, for the click that the end of a drag produces. */
   const consumeClick = useCallback(() => {
     const was = dragged.current
@@ -161,5 +197,5 @@ export function useDragSelect(onSelect?: (range: DragRange) => void) {
     return was
   }, [])
 
-  return { selection, onPointerDown, consumeClick }
+  return { selection, moving, onPointerDown, moveHandler, consumeClick }
 }

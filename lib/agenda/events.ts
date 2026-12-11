@@ -2,6 +2,7 @@
  * Google event ⇄ what the Agenda screens use. Client-safe and pure: the server builds the DTOs and
  * the patches, the browser reads them.
  */
+import { CALENDAR_COLORS, EVENT_COLORS } from "@/lib/agenda/colors"
 import { AGENDA_TIME_ZONE, addDays, diffDays, toDay, toRfc3339, toWall, wallToDate } from "@/lib/agenda/dates"
 import {
   NO_RECURRENCE,
@@ -35,6 +36,8 @@ export type AgendaEvent = {
   id: string
   calendarId: string
   etag: string
+  /** The event's own color; without one it takes the calendar's. */
+  color?: string
   title: string
   description: string
   location: string
@@ -73,10 +76,12 @@ export type AgendaEventForm = {
 const DEFAULT_COLOR = "#3b82f6"
 
 export function toAgendaCalendar(calendar: GCalendar): AgendaCalendar {
+  const background = calendar.backgroundColor?.toLowerCase() ?? ""
+  const color = /^#[0-9a-f]{6}$/.test(background) ? (CALENDAR_COLORS[background] ?? background) : DEFAULT_COLOR
   return {
     id: calendar.id,
     name: calendar.summaryOverride || calendar.summary || calendar.id,
-    color: /^#[0-9a-f]{6}$/i.test(calendar.backgroundColor ?? "") ? calendar.backgroundColor! : DEFAULT_COLOR,
+    color,
     primary: !!calendar.primary,
     selected: !!calendar.selected || !!calendar.primary,
     writable: calendar.accessRole === "owner" || calendar.accessRole === "writer",
@@ -122,6 +127,7 @@ export function toAgendaEvent(event: GEvent, calendar: { id: string; writable: b
     id: event.id,
     calendarId: calendar.id,
     etag: event.etag ?? "",
+    color: EVENT_COLORS[event.colorId ?? ""],
     title: event.summary ?? "",
     description: htmlToText(event.description),
     location: event.location ?? "",

@@ -30,7 +30,7 @@ export function AgendaList({
 }: {
   events: AgendaEvent[]
   nameOf: (calendarId: string) => string
-  colorOf: (calendarId: string) => string
+  colorOf: (event: AgendaEvent) => string
   onOpen: (event: AgendaEvent) => void
 }) {
   const rows = useMemo<Row[]>(
@@ -73,7 +73,7 @@ export function AgendaList({
             <span
               aria-hidden
               className="size-2.5 shrink-0 rounded-full"
-              style={{ background: colorOf(row.original.event.calendarId) }}
+              style={{ background: colorOf(row.original.event) }}
             />
             <TruncatedText text={row.original.calendar} />
           </span>

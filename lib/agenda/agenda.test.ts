@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
+import { CALENDAR_COLORS, textOn } from "@/lib/agenda/colors"
 import { wallToDate } from "@/lib/agenda/dates"
-import { contentPatch, htmlToText, toAgendaEvent, toForm, toInsertBody } from "@/lib/agenda/events"
+import { contentPatch, htmlToText, toAgendaCalendar, toAgendaEvent, toForm, toInsertBody } from "@/lib/agenda/events"
 import { findFreeSlots, unknownCalendars } from "@/lib/agenda/free-slots"
 import {
   NO_RECURRENCE,
@@ -139,5 +140,24 @@ describe("free slots", () => {
       iso("2026-03-02T10:30")
     )
     expect(unknownCalendars({ a: { busy: [] }, x: { busy: [], error: "notFound" } })).toEqual(["x"])
+  })
+})
+
+describe("Google colors", () => {
+  const event = { id: "e", start: { date: "2026-03-02" }, end: { date: "2026-03-03" } }
+
+  it("takes the event's own color when it has one", () => {
+    expect(toAgendaEvent({ ...event, colorId: "11" }, { id: "c", writable: true }).color).toBe("#d50000")
+    expect(toAgendaEvent(event, { id: "c", writable: true }).color).toBeUndefined()
+  })
+
+  it("turns the API's classic calendar color into the one on screen", () => {
+    expect(toAgendaCalendar({ id: "c", backgroundColor: "#16A765" }).color).toBe(CALENDAR_COLORS["#16a765"])
+    expect(toAgendaCalendar({ id: "c", backgroundColor: "#123456" }).color).toBe("#123456")
+  })
+
+  it("picks the text that reads on the color", () => {
+    expect(textOn("#0b8043")).toBe("#ffffff")
+    expect(textOn("#f6bf26")).toBe("#1f1f1f")
   })
 })

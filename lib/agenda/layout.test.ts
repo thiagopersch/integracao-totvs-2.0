@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest"
 import type { AgendaEvent } from "@/lib/agenda/events"
-import { eventDays, placeDay, shiftAnchor, viewDays, clickRange, draftSegment, dragRange } from "@/lib/agenda/layout"
+import {
+  eventDays,
+  placeDay,
+  shiftAnchor,
+  viewDays,
+  clickRange,
+  draftSegment,
+  dragRange,
+  isPast,
+  moveRange,
+} from "@/lib/agenda/layout"
 
 const event = (id: string, start: string, end: string, allDay = false) => ({ id, start, end, allDay }) as AgendaEvent
 const at = (time: string) => `2026-03-02T${time}:00-03:00`
@@ -72,5 +82,45 @@ describe("drag selection", () => {
   it("turns a click into one hour from the half hour", () => {
     expect(clickRange(day, 500)).toEqual({ allDay: false, start: `${day}T08:00`, end: `${day}T09:00` })
     expect(clickRange(day, 1439).end).toBe("2026-12-13T00:30")
+  })
+})
+
+describe("past events", () => {
+  const now = new Date(at("10:00"))
+
+  it("counts a timed event once it ends", () => {
+    expect(isPast(event("a", at("08:00"), at("10:00")), now)).toBe(true)
+    expect(isPast(event("b", at("09:00"), at("10:30")), now)).toBe(false)
+  })
+
+  it("counts an all-day event after its last day", () => {
+    expect(isPast(event("a", "2026-03-01", "2026-03-01", true), now)).toBe(true)
+    expect(isPast(event("b", "2026-03-01", "2026-03-02", true), now)).toBe(false)
+  })
+})
+
+describe("moving an event", () => {
+  const timed = { allDay: false, start: "2026-03-02T23:00", end: "2026-03-03T00:30" }
+
+  it("keeps the length and snaps the distance to 15 minutes", () => {
+    expect(moveRange(timed, { day: "2026-03-02", minutes: 1400 }, { day: "2026-03-04", minutes: 1338 })).toEqual({
+      allDay: false,
+      start: "2026-03-04T22:00",
+      end: "2026-03-04T23:30",
+    })
+  })
+
+  it("keeps the time of day between whole days", () => {
+    expect(moveRange(timed, { day: "2026-03-02" }, { day: "2026-02-28" })).toEqual({
+      allDay: false,
+      start: "2026-02-28T23:00",
+      end: "2026-03-01T00:30",
+    })
+    const allDay = { allDay: true, start: "2026-03-02", end: "2026-03-03" }
+    expect(moveRange(allDay, { day: "2026-03-02" }, { day: "2026-03-05" })).toEqual({
+      allDay: true,
+      start: "2026-03-05",
+      end: "2026-03-06",
+    })
   })
 })

@@ -2,8 +2,8 @@
 
 import { cn } from "@/lib/utils"
 import { formatDay, toDay, toTime } from "@/lib/agenda/dates"
-import { clickRange, compareEvents, occursOn, rangeTouches } from "@/lib/agenda/layout"
-import { draftStyle, eventClass, eventStyle, type GridProps } from "./agenda-time-grid"
+import { clickRange, compareEvents, isPast, occursOn, rangeTouches } from "@/lib/agenda/layout"
+import { draftStyle, eventClass, eventStyle, shadowOf, type GridProps } from "./agenda-time-grid"
 import { eventTitle } from "./event-labels"
 import { useDragSelect } from "./use-drag-select"
 
@@ -14,15 +14,24 @@ export function AgendaMonthGrid({
   month,
   events,
   colorOf,
+  dimPast,
   onOpen,
   onCreate,
   draft,
   draftColor,
+  onMove,
+  pendingMove,
   onShowDay,
 }: GridProps & { month: string; onShowDay: (day: string) => void }) {
   const today = toDay(new Date())
-  const drag = useDragSelect(onCreate)
-  const shadow = drag.selection ?? draft
+  const drag = useDragSelect(onCreate, onMove)
+  const shadow = shadowOf(
+    drag.moving ?? (drag.selection ? null : pendingMove),
+    drag.selection ?? draft,
+    draftColor,
+    colorOf
+  )
+  const now = new Date()
   return (
     <div data-drag-root className="overflow-hidden rounded-xl border bg-card select-none [-webkit-touch-callout:none]">
       <div className="grid grid-cols-7 border-b">
@@ -61,13 +70,13 @@ export function AgendaMonthGrid({
               >
                 {formatDay(day, { day: "numeric" })}
               </button>
-              {shadow && rangeTouches(shadow, day) && (
+              {shadow && rangeTouches(shadow.range, day) && (
                 <div
                   data-draft
                   className="truncate rounded-md border-l-[3px] px-1 py-0.5 text-xs font-medium max-md:h-2 max-md:p-0"
-                  style={draftStyle(draftColor)}
+                  style={draftStyle(shadow.color)}
                 >
-                  <span className="max-md:hidden">(Sem título)</span>
+                  <span className="max-md:hidden">{shadow.title}</span>
                 </div>
               )}
               {/* Phones only have room for dots: tapping the cell's number opens the day. */}
@@ -76,7 +85,7 @@ export function AgendaMonthGrid({
                   <span
                     key={`${event.calendarId}:${event.id}`}
                     className="size-1.5 rounded-full"
-                    style={{ background: colorOf(event.calendarId) }}
+                    style={{ background: colorOf(event) }}
                   />
                 ))}
               </div>
@@ -85,14 +94,15 @@ export function AgendaMonthGrid({
                   <button
                     key={`${event.calendarId}:${event.id}`}
                     type="button"
+                    onPointerDown={drag.moveHandler(event)}
                     onClick={(e) => {
                       e.stopPropagation()
-                      onOpen(event)
+                      if (!drag.consumeClick()) onOpen(event)
                     }}
                     className={cn(eventClass(event), "truncate px-1 py-0.5")}
-                    style={eventStyle(colorOf(event.calendarId), event)}
+                    style={eventStyle(colorOf(event), event, dimPast && isPast(event, now))}
                   >
-                    {!event.allDay && <span className="mr-1 text-muted-foreground">{toTime(event.start)}</span>}
+                    {!event.allDay && <span className="mr-1 opacity-85">{toTime(event.start)}</span>}
                     {eventTitle(event)}
                   </button>
                 ))}
