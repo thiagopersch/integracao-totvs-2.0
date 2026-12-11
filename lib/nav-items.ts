@@ -110,7 +110,7 @@ export const navGroups: NavGroup[] = [
       { href: "/totvs/tbcs", label: "TBCs", icon: "Server", resource: "tbcs", subgroup: "Conexão" },
       {
         href: "/totvs/reports",
-        label: "Relatórios TBC",
+        label: "Relatórios",
         icon: "FileBarChart",
         resource: "tbc_reports",
         action: "execute",
@@ -418,9 +418,7 @@ export function canOpenNavItem(item: NavLeaf, permissions: string[]): boolean {
 /** Where to send someone denied a page. Must always be a route this permission set can open —
  *  redirecting to one it can't (e.g. assuming `/dashboard`) loops forever. */
 export function getFirstAllowedRoute(permissions: string[]): string {
-  const allowed = flattenNavItems().find(
-    (item) => !item.hidden && item.resource && canOpenNavItem(item, permissions)
-  )
+  const allowed = flattenNavItems().find((item) => !item.hidden && item.resource && canOpenNavItem(item, permissions))
   return allowed?.href ?? "/profile"
 }
 

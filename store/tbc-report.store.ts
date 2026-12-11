@@ -14,6 +14,7 @@ export type ReportStep = {
 type DownloadResult = { base64: string; byteLength: number; fileName: string } | null
 
 interface TbcReportState {
+  selectedClientId: string
   selectedTbcId: string
   codColigada: number
   selectedSistemaId: string
@@ -31,6 +32,7 @@ interface TbcReportState {
   loading: boolean
   error: string | null
 
+  setSelectedClientId: (id: string) => void
   setSelectedTbcId: (id: string) => void
   setCodColigada: (value: number) => void
   setSelectedSistemaId: (id: string) => void
@@ -68,6 +70,7 @@ function freshSteps(): ReportStep[] {
 }
 
 const initialState = {
+  selectedClientId: "",
   selectedTbcId: "",
   codColigada: 1,
   selectedSistemaId: "",
@@ -88,6 +91,7 @@ const initialState = {
 
 export const useTbcReportStore = create<TbcReportState>((set) => ({
   ...initialState,
+  setSelectedClientId: (selectedClientId) => set({ selectedClientId }),
   setSelectedTbcId: (selectedTbcId) => set({ selectedTbcId }),
   setCodColigada: (codColigada) => set({ codColigada }),
   setSelectedSistemaId: (selectedSistemaId) => set({ selectedSistemaId }),

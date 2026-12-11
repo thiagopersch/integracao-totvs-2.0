@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Combobox } from "@/components/ui/combobox"
+import { ClientSelect, type ClientSelectOption } from "@/components/shared/client-select"
 import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Progress } from "@/components/ui/progress"
@@ -21,7 +22,7 @@ import {
   type RptReportPar,
 } from "@/utils/tbc-report-parser"
 
-type TbcOption = { id: string; name: string; link: string }
+type TbcOption = { id: string; name: string; link: string; clientId: string }
 type SistemaOption = { id: string; code: string; internalName: string; externalName: string }
 
 const BUDGET_MS = 120_000
@@ -98,15 +99,20 @@ function extractErrorMessage(err: unknown): string {
 const STEP_ORDER: ReportStepKey[] = ["list", "info", "generate", "poll", "download"]
 
 export function TbcReportsClient({
+  initialClients,
   initialTbcs,
   initialSistemas,
 }: {
+  initialClients: ClientSelectOption[]
   initialTbcs: TbcOption[]
   initialSistemas: SistemaOption[]
 }) {
+  const clients = initialClients
   const tbcs = initialTbcs
   const sistemas = initialSistemas
 
+  const selectedClientId = useTbcReportStore((s) => s.selectedClientId)
+  const setSelectedClientId = useTbcReportStore((s) => s.setSelectedClientId)
   const selectedTbcId = useTbcReportStore((s) => s.selectedTbcId)
   const setSelectedTbcId = useTbcReportStore((s) => s.setSelectedTbcId)
   const codColigada = useTbcReportStore((s) => s.codColigada)
@@ -150,9 +156,35 @@ export function TbcReportsClient({
     return () => clearInterval(id)
   }, [loading, deadline])
 
+  // The TBC list only exists once a client is picked, and only holds that client's TBCs.
+  const tbcsForClient = useMemo(
+    () => (selectedClientId ? tbcs.filter((t) => t.clientId === selectedClientId) : []),
+    [tbcs, selectedClientId]
+  )
+
+  function clearReportSelection() {
+    setReports([])
+    setSelectedReport(null)
+    setReportInfo(null)
+  }
+
+  function handleSelectTbc(tbcId: string) {
+    if (tbcId !== selectedTbcId) clearReportSelection()
+    setSelectedTbcId(tbcId)
+  }
+
+  function handleSelectClient(clientId: string) {
+    if (clientId === selectedClientId) return
+    setSelectedClientId(clientId)
+    clearReportSelection()
+    const clientTbcs = clientId ? tbcs.filter((t) => t.clientId === clientId) : []
+    // A client with a single TBC needs no second choice.
+    setSelectedTbcId(clientTbcs.length === 1 ? clientTbcs[0].id : "")
+  }
+
   async function handleListReports() {
-    if (!selectedTbcId) {
-      toast.error("Selecione o TBC")
+    if (!selectedClientId || !selectedTbcId) {
+      toast.error("Selecione o cliente e o TBC")
       return
     }
     setLoading(true)
@@ -307,7 +339,7 @@ export function TbcReportsClient({
     <div className="p-4 md:p-6 space-y-4">
       <div>
         <h1 className="text-xl md:text-2xl font-bold font-heading flex items-center gap-2">
-          <FileBarChart2 className="h-5 w-5" /> Relatórios TBC
+          <FileBarChart2 className="h-5 w-5" /> Relatórios
         </h1>
         <p className="text-sm text-muted-foreground">
           Gera relatórios TOTVS RM via TBC Web Services Reports — listar, configurar filtros/parâmetros, gerar e baixar.
@@ -318,14 +350,27 @@ export function TbcReportsClient({
         <CardContent className="pt-6 space-y-4">
           <fieldset className="space-y-3 rounded-xl border p-3">
             <legend className="px-1 text-sm font-medium text-muted-foreground">Conexão</legend>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
+              <Field>
+                <FieldLabel htmlFor="client">Cliente</FieldLabel>
+                <ClientSelect
+                  id="client"
+                  searchable
+                  clients={clients}
+                  value={selectedClientId}
+                  onValueChange={handleSelectClient}
+                  placeholder="Selecionar cliente..."
+                />
+              </Field>
               <Field>
                 <FieldLabel htmlFor="tbc">TBC</FieldLabel>
                 <Combobox
-                  items={tbcs.map((t) => ({ value: t.id, label: t.name }))}
+                  id="tbc"
+                  items={tbcsForClient.map((t) => ({ value: t.id, label: `${t.name} | ${t.link}` }))}
                   value={selectedTbcId}
-                  onValueChange={setSelectedTbcId}
-                  placeholder="Selecionar TBC..."
+                  onValueChange={handleSelectTbc}
+                  disabled={!selectedClientId}
+                  placeholder={selectedClientId ? "Selecionar TBC..." : "Selecione um cliente primeiro"}
                   searchPlaceholder="Buscar TBC..."
                   emptyText="Nenhum TBC encontrado."
                 />
