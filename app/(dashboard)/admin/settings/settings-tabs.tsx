@@ -1,26 +1,44 @@
 "use client"
 
-import { useTransition } from "react"
-import { useRouter } from "next/navigation"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { TableSkeleton } from "@/components/shared/table-skeleton"
+import { useState } from "react"
+import { usePathname, useSearchParams } from "next/navigation"
+import { SlidingPanels } from "@/components/ui/sliding-panels"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { SettingsTab } from "@/lib/settings-tabs"
 
-/** Only the active tab is rendered by the server, so switching navigates. */
+/**
+ * The server renders every visible tab once (each in its own Suspense), so switching is purely
+ * client-side: no request, the data already loaded stays. Leaving the page and coming back (or
+ * reloading) renders it all again. The URL follows through history.pushState, which Next syncs
+ * with useSearchParams without asking the server for anything.
+ */
 export function SettingsTabs({
-  active,
+  active: initial,
   tabs,
-  children,
 }: {
   active: SettingsTab
-  tabs: { value: SettingsTab; label: string }[]
-  children: React.ReactNode
+  tabs: { value: SettingsTab; label: string; content: React.ReactNode }[]
 }) {
-  const router = useRouter()
-  const [pending, startTransition] = useTransition()
+  const pathname = usePathname()
+  const urlTab = useSearchParams().get("tab")
+  const [active, setActive] = useState<SettingsTab>(initial)
+
+  // Back/forward (or any URL change) moves the tab (adjusting state while rendering, not in an effect).
+  const [seenUrl, setSeenUrl] = useState(urlTab)
+  if (seenUrl !== urlTab) {
+    setSeenUrl(urlTab)
+    const next = tabs.find((t) => t.value === urlTab)
+    if (next) setActive(next.value)
+  }
+
+  function select(tab: SettingsTab) {
+    if (tab === active) return
+    setActive(tab)
+    window.history.pushState(null, "", `${pathname}?tab=${tab}`)
+  }
 
   return (
-    <Tabs value={active} onValueChange={(tab) => startTransition(() => router.push(`/admin/settings?tab=${tab}`))}>
+    <Tabs value={active} onValueChange={select}>
       <TabsList>
         {tabs.map((tab) => (
           <TabsTrigger key={tab.value} value={tab.value}>
@@ -28,9 +46,10 @@ export function SettingsTabs({
           </TabsTrigger>
         ))}
       </TabsList>
-      <TabsContent value={active} className="pt-4">
-        {pending ? <TableSkeleton /> : children}
-      </TabsContent>
+      <SlidingPanels
+        value={active}
+        panels={tabs.map(({ value, content }) => ({ value, content: <div className="pt-4">{content}</div> }))}
+      />
     </Tabs>
   )
 }

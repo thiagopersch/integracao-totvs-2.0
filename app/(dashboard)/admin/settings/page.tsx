@@ -6,6 +6,7 @@ import { getGoogleAgendaSettings } from "@/actions/integrations/google-agenda"
 import { getIntegrationSetting } from "@/actions/integrations/integration-settings"
 import { GoogleAgendaSettingsForm } from "@/components/agenda/google-agenda-settings-form"
 import { ActivityTab } from "@/components/settings/activity-tab"
+import { AiTabs } from "@/components/settings/ai-tabs"
 import { AiSettingsClient } from "@/components/settings/ai-settings-client"
 import { EmailSettingsClient } from "@/components/settings/email-settings-client"
 import { IntegrationCard } from "@/components/settings/integration-card"
@@ -46,9 +47,18 @@ async function SettingsContent({ searchParams }: { searchParams: Promise<Params>
   const tab = tabs.find((t) => t.value === params.tab) ?? tabs[0]
   if (!tab) redirect(getFirstAllowedRoute(permissions))
   return (
-    <SettingsTabs active={tab.value} tabs={tabs.map(({ value, label }) => ({ value, label }))}>
-      <TabBody tab={tab.value} params={params} />
-    </SettingsTabs>
+    <SettingsTabs
+      active={tab.value}
+      tabs={tabs.map(({ value, label }) => ({
+        value,
+        label,
+        content: (
+          <Suspense fallback={<TableSkeleton />}>
+            <TabBody tab={value} params={params} />
+          </Suspense>
+        ),
+      }))}
+    />
   )
 }
 
@@ -89,16 +99,14 @@ async function IntegrationSection({ integration }: { integration: IntegrationKin
     return <MigrationPendingNotice feature="As configurações de integrações" />
   }
   return (
-    <div className="max-w-3xl">
-      <IntegrationCard key={integration} row={row} />
-    </div>
+    <IntegrationCard key={integration} row={row} />
   )
 }
 
 async function Email() {
   const settings = await getEmailSettings()
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="space-y-4">
       <EmailSettingsClient initialSettings={settings} />
       <IntegrationSection integration="SMTP" />
     </div>
@@ -125,15 +133,14 @@ async function Ai({ params }: { params: Params }) {
     return <MigrationPendingNotice feature="O Assistente IA" />
   }
   return (
-    <div className="space-y-6">
-      <div className="max-w-3xl">
-        <AiSettingsClient initialSettings={settings} />
-      </div>
-      <section>
-        <h2 className="mb-1 font-semibold">Instruções</h2>
-        <AiInstructions params={params} />
-      </section>
-    </div>
+    <AiTabs
+      config={<AiSettingsClient initialSettings={settings} />}
+      instructions={
+        <Suspense fallback={<TableSkeleton />}>
+          <AiInstructions params={params} />
+        </Suspense>
+      }
+    />
   )
 }
 
