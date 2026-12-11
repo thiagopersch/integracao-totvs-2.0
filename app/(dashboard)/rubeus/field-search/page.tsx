@@ -29,7 +29,20 @@ import { DataTable } from "@/components/shared/data-table"
 import { CollapsibleCardHeader } from "@/components/shared/collapsible-card-header"
 import { ComponentDetailPanel } from "@/components/ps-docs/component-detail-panel"
 import { TotvsFieldAuditResults, useTotvsFieldAudit } from "@/components/ps-docs/totvs-field-audit"
-import { SearchCode, Loader2, RefreshCw, Info, ChevronDown, ChevronRight, Copy, FileSpreadsheet, FileText, FileCode2, MoreHorizontal } from "lucide-react"
+import {
+  SearchCode,
+  Loader2,
+  RefreshCw,
+  Info,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  FileSpreadsheet,
+  FileText,
+  FileCode2,
+  MoreHorizontal,
+  TriangleAlert,
+} from "lucide-react"
 import { toast } from "@/lib/toast"
 import { fetchComponentDetail } from "@/actions/integrations/ps-field-search"
 import type { ActionCatalogEntries } from "@/actions/integrations/ps-docs"
@@ -54,7 +67,11 @@ import type { PortalOverviewSpec } from "@/lib/ps-docs/types"
 import { useFormPortals } from "@/components/ps-docs/portal-select"
 import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
 import { MissingFieldsHint } from "@/components/ps-docs/portal-process-fields"
-import { PortalMultiField, PortalProcessMultiFields, useMultiProcesses } from "@/components/ps-docs/portal-process-multi-fields"
+import {
+  PortalMultiField,
+  PortalProcessMultiFields,
+  useMultiProcesses,
+} from "@/components/ps-docs/portal-process-multi-fields"
 import { selectionFromParams } from "@/lib/ps-docs/process-selection"
 import { missingFieldsMessage } from "@/lib/ps-docs/portal-process"
 import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
@@ -84,18 +101,39 @@ interface LoadedScope {
   actionCatalogEntries?: ActionCatalogEntries
 }
 
-type DetailState = { status: "loading" } | { status: "done"; detail: ComponentDetail } | { status: "error"; error: string }
+type DetailState =
+  { status: "loading" } | { status: "done"; detail: ComponentDetail } | { status: "error"; error: string }
 
 /** The order the portals/processes were picked in doesn't change what is read. */
 const sorted = (values: string[]) => [...values].sort().join(",")
 
 function scopeKey(d: PsDocsFormInput): string {
-  const target = d.docMode === "processo" ? `${sorted(d.idPortals)}/${sorted(d.processos)}` : d.docMode === "portal" ? `${sorted(d.idPortals)}:${d.localId}` : "*"
+  const target =
+    d.docMode === "processo"
+      ? `${sorted(d.idPortals)}/${sorted(d.processos)}`
+      : d.docMode === "portal"
+        ? `${sorted(d.idPortals)}:${d.localId}`
+        : "*"
   const { clientId, branch, session } = parseCookieString(d.cookie)
-  return [d.docMode, clientId, branch, session, target].join("|")
+  return [d.docMode, clientId, branch, session, d.crmDomain?.trim() ?? "", target].join("|")
 }
 
-function runQuery(scope: Pick<LoadedScope, "portal" | "sources" | "overviews" | "standalone">, q: SearchQuery): FieldSearchHit[] {
+/** The server reads this catalog only with the CRM link — it warns once per process otherwise. */
+const CRM_CATALOG_WARNING = 'Catálogo "Eventos Rubeus" não consultado'
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return url.protocol === "http:" || url.protocol === "https:"
+  } catch {
+    return false
+  }
+}
+
+function runQuery(
+  scope: Pick<LoadedScope, "portal" | "sources" | "overviews" | "standalone">,
+  q: SearchQuery
+): FieldSearchHit[] {
   return [
     ...scope.overviews.flatMap((o) => searchPortalOverview(o.spec, o.portal, q)),
     ...scope.sources.flatMap((s) => searchProcessDoc(s, q)),
@@ -115,8 +153,14 @@ const dash = (value?: string) => value || "—"
 /** "portal 3", "2 portais", "processo 10", "3 processos" — for the form summary and the history. */
 function scopeLabel(docMode: DocMode, idPortals: string[], processos: string[]): string {
   if (docMode === "ambiente") return "ambiente"
-  if (docMode === "processo" && processos.length > 0) return processos.length === 1 ? `processo ${processos[0].split(":")[1]}` : `${processos.length} processos`
-  const portals = idPortals.length === 1 ? `portal ${idPortals[0]}` : idPortals.length === 0 ? "portal —" : `${idPortals.length} portais`
+  if (docMode === "processo" && processos.length > 0)
+    return processos.length === 1 ? `processo ${processos[0].split(":")[1]}` : `${processos.length} processos`
+  const portals =
+    idPortals.length === 1
+      ? `portal ${idPortals[0]}`
+      : idPortals.length === 0
+        ? "portal —"
+        : `${idPortals.length} portais`
   return docMode === "processo" ? `todos os processos (${portals})` : portals
 }
 
@@ -173,36 +217,62 @@ function PsFieldSearchPage() {
   // The search form starts open and collapses once results render, so the table gets the room.
   const [formOpen, setFormOpen] = useState(true)
   const [resultsOpen, setResultsOpen] = useState(true)
+  const [crmFix, setCrmFix] = useState("")
 
   // Cliente (obrigatório) + histórico: cada busca de elementos fica salva no cliente; `?history=<id>`
   // reabre a tabela de ocorrências (com cópia/.xlsx) sem varrer o portal de novo.
   // `idPs`/`idPortal`: searches saved when each field held a single id.
-  type FieldSearchParams = { docMode: DocMode; termo: string; exact: boolean; idPortals?: string[]; processos?: string[]; idPs?: string; idPortal?: string; localId: string; crmDomain: string }
-  const history = useRubeusHistory<FieldSearchParams, { hits: FieldSearchHit[]; warnings: string[] }>("FIELD_SEARCH", ({ params, result }) => {
-    setValue("docMode", params.docMode)
-    const selection = selectionFromParams(params)
-    setValue("idPortals", selection.idPortals)
-    setValue("processos", selection.processos)
-    setValue("localId", params.localId || "2")
-    setValue("crmDomain", params.crmDomain ?? "")
-    setTermo(params.termo)
-    setExact(!!params.exact)
-    setSearched({ termo: params.termo, mode: params.docMode, portals: selection.idPortals.length })
-    setHits(result.hits)
-    setWarnings(result.warnings ?? [])
-    setResultsOpen(true)
-    setFormOpen(false)
-  })
+  type FieldSearchParams = {
+    docMode: DocMode
+    termo: string
+    exact: boolean
+    idPortals?: string[]
+    processos?: string[]
+    idPs?: string
+    idPortal?: string
+    localId: string
+    crmDomain: string
+  }
+  const history = useRubeusHistory<FieldSearchParams, { hits: FieldSearchHit[]; warnings: string[] }>(
+    "FIELD_SEARCH",
+    ({ params, result }) => {
+      setValue("docMode", params.docMode)
+      const selection = selectionFromParams(params)
+      setValue("idPortals", selection.idPortals)
+      setValue("processos", selection.processos)
+      setValue("localId", params.localId || "2")
+      setValue("crmDomain", params.crmDomain ?? "")
+      setTermo(params.termo)
+      setExact(!!params.exact)
+      setSearched({ termo: params.termo, mode: params.docMode, portals: selection.idPortals.length })
+      setHits(result.hits)
+      setWarnings(result.warnings ?? [])
+      setResultsOpen(true)
+      setFormOpen(false)
+    }
+  )
   const saveSearch = (data: PsDocsFormInput, found: FieldSearchHit[], found_warnings: string[]) =>
     void history.save(
       `"${termo.trim()}" — ${scopeLabel(data.docMode as DocMode, data.idPortals, data.processos)} (${found.length} ocorrência${found.length === 1 ? "" : "s"})`,
-      { docMode: data.docMode as DocMode, termo: termo.trim(), exact, idPortals: data.idPortals, processos: data.processos, localId: data.localId, crmDomain: data.crmDomain },
+      {
+        docMode: data.docMode as DocMode,
+        termo: termo.trim(),
+        exact,
+        idPortals: data.idPortals,
+        processos: data.processos,
+        localId: data.localId,
+        crmDomain: data.crmDomain,
+      },
       { hits: found, warnings: found_warnings }
     )
 
   const [cookie, setCookie] = useFormCookie(setValue)
   const portalPicker = useFormPortals(cookie, getValues, setValue)
-  const processList = useMultiProcesses({ credentials: portalPicker.credentials, cookieReady: portalPicker.cookieReady, idPortals: idPortalsValue })
+  const processList = useMultiProcesses({
+    credentials: portalPicker.credentials,
+    cookieReady: portalPicker.cookieReady,
+    idPortals: idPortalsValue,
+  })
   function reloadPortals() {
     processList.reload()
     void portalPicker.load()
@@ -243,7 +313,12 @@ function PsFieldSearchPage() {
       })
     }
 
-    const res = await fetch("/api/ps-field-search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), signal })
+    const res = await fetch("/api/ps-field-search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+      signal,
+    })
     if (!res.ok || !res.body) {
       const body = (await res.json().catch(() => undefined)) as { error?: string } | undefined
       toast.error(body?.error ?? `Falha na busca (HTTP ${res.status})`)
@@ -335,7 +410,8 @@ function PsFieldSearchPage() {
       if (result.length > 0) setFormOpen(false)
       toast.success(`${result.length} ocorrência(s) encontrada(s)`)
       saveSearch(data, result, scope.warnings)
-      if (scope.warnings.length > 0) toast.warning(`${scope.warnings.length} aviso(s) durante a leitura — confira abaixo da tabela.`)
+      if (scope.warnings.length > 0)
+        toast.warning(`${scope.warnings.length} aviso(s) durante a leitura — confira abaixo da tabela.`)
     } catch (e) {
       if (!controller.signal.aborted) toast.error((e as Error).message)
     } finally {
@@ -361,7 +437,10 @@ function PsFieldSearchPage() {
     if (current && current.status !== "error") return
     const { credentials } = loadedScope
     if (!credentials) {
-      setDetails((prev) => ({ ...prev, [componentId]: { status: "error", error: "Acesse o cliente e busque novamente para abrir este detalhe." } }))
+      setDetails((prev) => ({
+        ...prev,
+        [componentId]: { status: "error", error: "Acesse o cliente e busque novamente para abrir este detalhe." },
+      }))
       return
     }
 
@@ -374,7 +453,10 @@ function PsFieldSearchPage() {
     }).catch((e: Error) => ({ success: false as const, error: e.message, detail: undefined }))
     setDetails((prev) => ({
       ...prev,
-      [componentId]: res.success && res.detail ? { status: "done", detail: res.detail } : { status: "error", error: res.error ?? "Falha ao consultar o componente" },
+      [componentId]:
+        res.success && res.detail
+          ? { status: "done", detail: res.detail }
+          : { status: "error", error: res.error ?? "Falha ao consultar o componente" },
     }))
   }
 
@@ -398,7 +480,21 @@ function PsFieldSearchPage() {
         (!tipoUsoFilter || h.tipoUso === tipoUsoFilter) &&
         (!ocultoFilter || h.oculto === ocultoFilter) &&
         (!text ||
-          [h.portal, h.processo, h.etapa, h.passo, h.feedback, h.pagina, h.popup, h.caminho, h.componente, h.nomeComponente, h.categoria, h.detalheUso, h.motivoOculto]
+          [
+            h.portal,
+            h.processo,
+            h.etapa,
+            h.passo,
+            h.feedback,
+            h.pagina,
+            h.popup,
+            h.caminho,
+            h.componente,
+            h.nomeComponente,
+            h.categoria,
+            h.detalheUso,
+            h.motivoOculto,
+          ]
             .filter(Boolean)
             .some((v) => v!.toLowerCase().includes(text)))
     )
@@ -406,10 +502,13 @@ function PsFieldSearchPage() {
 
   async function copyResults(format: "markdown" | "texto") {
     if (!searched) return
-    const content = format === "markdown" ? hitsToMarkdown(filteredHits, searched.termo) : hitsToText(filteredHits, searched.termo)
+    const content =
+      format === "markdown" ? hitsToMarkdown(filteredHits, searched.termo) : hitsToText(filteredHits, searched.termo)
     try {
       await navigator.clipboard.writeText(content)
-      toast.success(`${filteredHits.length} ocorrência(s) copiada(s) em ${format === "markdown" ? "Markdown" : "texto"}`)
+      toast.success(
+        `${filteredHits.length} ocorrência(s) copiada(s) em ${format === "markdown" ? "Markdown" : "texto"}`
+      )
     } catch {
       toast.error("Não foi possível copiar para a área de transferência")
     }
@@ -419,10 +518,14 @@ function PsFieldSearchPage() {
     if (!searched) return
     try {
       const XLSX = await loadXlsx()
-      const rows = hitsToSheetRows(filteredHits, { includePortal: searched.mode !== "processo" || searched.portals > 1 })
+      const rows = hitsToSheetRows(filteredHits, {
+        includePortal: searched.mode !== "processo" || searched.portals > 1,
+      })
       const sheet = XLSX.utils.json_to_sheet(rows)
       const headers = Object.keys(rows[0] ?? {})
-      sheet["!cols"] = headers.map((h) => ({ wch: Math.min(60, Math.max(h.length, ...rows.map((r) => String(r[h] ?? "").length)) + 2) }))
+      sheet["!cols"] = headers.map((h) => ({
+        wch: Math.min(60, Math.max(h.length, ...rows.map((r) => String(r[h] ?? "").length)) + 2),
+      }))
       if (sheet["!ref"]) sheet["!autofilter"] = { ref: sheet["!ref"] }
       const workbook = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(workbook, styleSheet(sheet), "Ocorrências")
@@ -439,7 +542,15 @@ function PsFieldSearchPage() {
   const showPortalColumn = !!searched && (searched.mode !== "processo" || searched.portals > 1)
   const columns = useMemo<ColumnDef<FieldSearchHit>[]>(
     () => [
-      ...(showPortalColumn ? [{ accessorKey: "portal", header: "Portal", cell: ({ row }) => dash(row.original.portal) } as ColumnDef<FieldSearchHit>] : []),
+      ...(showPortalColumn
+        ? [
+            {
+              accessorKey: "portal",
+              header: "Portal",
+              cell: ({ row }) => dash(row.original.portal),
+            } as ColumnDef<FieldSearchHit>,
+          ]
+        : []),
       { accessorKey: "processo", header: "Processo", cell: ({ row }) => dash(row.original.processo) },
       { accessorKey: "etapa", header: "Etapa", cell: ({ row }) => dash(row.original.etapa) },
       { accessorKey: "passo", header: "Passo", cell: ({ row }) => dash(row.original.passo) },
@@ -451,7 +562,13 @@ function PsFieldSearchPage() {
         header: "Campo / componente",
         cell: ({ row }) => {
           const hit = row.original
-          const details = [hit.categoria, hit.fieldId ? `id ${hit.fieldId}` : "", hit.caminho ? `em ${hit.caminho}` : ""].filter(Boolean).join(" · ")
+          const details = [
+            hit.categoria,
+            hit.fieldId ? `id ${hit.fieldId}` : "",
+            hit.caminho ? `em ${hit.caminho}` : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")
           return (
             <span>
               <span className="font-medium">{hit.componente}</span>
@@ -469,7 +586,9 @@ function PsFieldSearchPage() {
         cell: ({ row }) => (
           <span>
             {row.original.tipoUso}
-            {row.original.detalheUso && <span className="text-xs text-muted-foreground"> · {row.original.detalheUso}</span>}
+            {row.original.detalheUso && (
+              <span className="text-xs text-muted-foreground"> · {row.original.detalheUso}</span>
+            )}
           </span>
         ),
       },
@@ -499,7 +618,14 @@ function PsFieldSearchPage() {
             <Tooltip>
               <TooltipTrigger
                 render={
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label={label} aria-expanded={open} onClick={() => toggleDetail(row.original)}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={label}
+                    aria-expanded={open}
+                    onClick={() => toggleDetail(row.original)}
+                  >
                     {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                   </Button>
                 }
@@ -539,7 +665,13 @@ function PsFieldSearchPage() {
       <Field>
         <FieldLabel>Oculto</FieldLabel>
         <Select
-          items={[{ value: "all", label: "Todos" }, ...(["Sim", "Condicional", "Não", "—"] as const).map((o) => ({ value: o, label: o === "—" ? "Não se aplica (referência)" : o }))]}
+          items={[
+            { value: "all", label: "Todos" },
+            ...(["Sim", "Condicional", "Não", "—"] as const).map((o) => ({
+              value: o,
+              label: o === "—" ? "Não se aplica (referência)" : o,
+            })),
+          ]}
           value={ocultoFilter || "all"}
           onValueChange={(v) => setOcultoFilter(!v || v === "all" ? "" : v)}
         >
@@ -557,6 +689,20 @@ function PsFieldSearchPage() {
       </Field>
     </div>
   )
+
+  const crmWarnings = warnings.filter((w) => w.includes(CRM_CATALOG_WARNING))
+  const otherWarnings = [...new Set(warnings.filter((w) => !w.includes(CRM_CATALOG_WARNING)))]
+
+  /** Fills the CRM link from the warning card and re-reads the structure with it. */
+  function applyCrmFix() {
+    const link = crmFix.trim()
+    if (!isHttpUrl(link)) {
+      toast.error("Informe um link válido (ex: https://crm.exemplo.com.br/)")
+      return
+    }
+    setValue("crmDomain", link, { shouldValidate: true, shouldDirty: true })
+    void handleSubmit((d) => onSubmit(d, true))()
+  }
 
   const isAudit = searchKind === "totvs"
   const busy = isAudit ? audit.loading : loading
@@ -578,9 +724,10 @@ function PsFieldSearchPage() {
           <SearchCode className="h-5 w-5" /> Buscar elementos
         </h1>
         <p className="text-sm text-muted-foreground">
-          Localiza todos os lugares em que um campo ou componente aparece — etapas, passos, agrupamentos, feedbacks, páginas, pop-ups e
-          configurações do portal — inclusive quando oculto, e onde ele é referenciado em lógicas, ações e consultas. Busque em um ou vários
-          processos e portais, ou no ambiente inteiro (todos os portais e fichas).
+          Localiza todos os lugares em que um campo ou componente aparece — etapas, passos, agrupamentos, feedbacks,
+          páginas, pop-ups e configurações do portal — inclusive quando oculto, e onde ele é referenciado em lógicas,
+          ações e consultas. Busque em um ou vários processos e portais, ou no ambiente inteiro (todos os portais e
+          fichas).
         </p>
       </div>
 
@@ -597,7 +744,9 @@ function PsFieldSearchPage() {
               "Integração TOTVS dos campos"
             ) : (
               <>
-                {docMode === "ambiente" ? "Ambiente inteiro" : capitalize(scopeLabel(docMode, idPortalsValue, processosValue))}
+                {docMode === "ambiente"
+                  ? "Ambiente inteiro"
+                  : capitalize(scopeLabel(docMode, idPortalsValue, processosValue))}
                 {termo.trim() && ` · "${termo.trim()}"`}
                 {exact && " · nome exato"}
               </>
@@ -619,7 +768,11 @@ function PsFieldSearchPage() {
             />
             <Field>
               <FieldLabel>O que buscar?</FieldLabel>
-              <RadioGroup value={searchKind} onValueChange={(v) => changeSearchKind(v as SearchKind)} className="flex-row flex-wrap gap-x-6 gap-y-2 pt-1">
+              <RadioGroup
+                value={searchKind}
+                onValueChange={(v) => changeSearchKind(v as SearchKind)}
+                className="flex-row flex-wrap gap-x-6 gap-y-2 pt-1"
+              >
                 <div className="flex items-center gap-2">
                   <RadioGroupItem value="elementos" id="kind-elementos" />
                   <Label htmlFor="kind-elementos" className="font-normal cursor-pointer">
@@ -635,36 +788,40 @@ function PsFieldSearchPage() {
               </RadioGroup>
               {isAudit && (
                 <p className="text-xs text-muted-foreground">
-                  Verifica todos os campos do cadastro (Definições → Campos) e mostra a tabela, o campo e o nome alternativo configurados na Integração TOTVS
-                  de cada um — e quais ainda precisam ser configurados.
+                  Verifica todos os campos do cadastro (Definições → Campos) e mostra a tabela, o campo e o nome
+                  alternativo configurados na Integração TOTVS de cada um — e quais ainda precisam ser configurados.
                 </p>
               )}
             </Field>
 
             {!isAudit && (
-            <Field>
-              <FieldLabel>Onde buscar?</FieldLabel>
-              <RadioGroup value={docMode} onValueChange={(v) => setValue("docMode", v as DocMode, { shouldValidate: true })} className="flex-row flex-wrap gap-x-6 gap-y-2 pt-1">
-                <div className="flex items-center gap-2">
-                  <RadioGroupItem value="processo" id="mode-processo" />
-                  <Label htmlFor="mode-processo" className="font-normal cursor-pointer">
-                    Processo seletivo específico
-                  </Label>
-                </div>
-                <div className="flex items-center gap-2">
-                  <RadioGroupItem value="portal" id="mode-portal" />
-                  <Label htmlFor="mode-portal" className="font-normal cursor-pointer">
-                    Portal inteiro
-                  </Label>
-                </div>
-                <div className="flex items-center gap-2">
-                  <RadioGroupItem value="ambiente" id="mode-ambiente" />
-                  <Label htmlFor="mode-ambiente" className="font-normal cursor-pointer">
-                    Ambiente inteiro (todas as fichas)
-                  </Label>
-                </div>
-              </RadioGroup>
-            </Field>
+              <Field>
+                <FieldLabel>Onde buscar?</FieldLabel>
+                <RadioGroup
+                  value={docMode}
+                  onValueChange={(v) => setValue("docMode", v as DocMode, { shouldValidate: true })}
+                  className="flex-row flex-wrap gap-x-6 gap-y-2 pt-1"
+                >
+                  <div className="flex items-center gap-2">
+                    <RadioGroupItem value="processo" id="mode-processo" />
+                    <Label htmlFor="mode-processo" className="font-normal cursor-pointer">
+                      Processo seletivo específico
+                    </Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <RadioGroupItem value="portal" id="mode-portal" />
+                    <Label htmlFor="mode-portal" className="font-normal cursor-pointer">
+                      Portal inteiro
+                    </Label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <RadioGroupItem value="ambiente" id="mode-ambiente" />
+                    <Label htmlFor="mode-ambiente" className="font-normal cursor-pointer">
+                      Ambiente inteiro (todas as fichas)
+                    </Label>
+                  </div>
+                </RadioGroup>
+              </Field>
             )}
 
             {isAudit || docMode === "ambiente" ? null : docMode === "processo" ? (
@@ -680,16 +837,16 @@ function PsFieldSearchPage() {
                   portalError={errors.idPortals?.message}
                   disabled={loading}
                 >
-                  <LoadPortalsButton onClick={reloadPortals} loading={portalPicker.loading} disabled={!portalPicker.cookieReady || loading} count={portalPicker.portals?.length} />
+                  <LoadPortalsButton
+                    onClick={reloadPortals}
+                    loading={portalPicker.loading}
+                    disabled={!portalPicker.cookieReady || loading}
+                    count={portalPicker.portals?.length}
+                  />
                 </PortalProcessMultiFields>
-                <Field>
-                  <FieldLabel htmlFor="crmDomain">Link do CRM *</FieldLabel>
-                  <Input id="crmDomain" {...register("crmDomain")} placeholder="Ex: https://crmtoledo.apprubeus.com.br/" aria-invalid={!!errors.crmDomain} />
-                  <FieldError errors={[errors.crmDomain]} />
-                </Field>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <PortalMultiField
                   portals={portalPicker.portals}
                   loading={portalPicker.loading}
@@ -698,51 +855,83 @@ function PsFieldSearchPage() {
                   error={errors.idPortals?.message}
                   disabled={loading}
                 >
-                  <LoadPortalsButton onClick={reloadPortals} loading={portalPicker.loading} disabled={!portalPicker.cookieReady || loading} count={portalPicker.portals?.length} />
+                  <LoadPortalsButton
+                    onClick={reloadPortals}
+                    loading={portalPicker.loading}
+                    disabled={!portalPicker.cookieReady || loading}
+                    count={portalPicker.portals?.length}
+                  />
                 </PortalMultiField>
                 <Field>
-                  <FieldLabel htmlFor="crmDomainPortal">Link do CRM *</FieldLabel>
-                  <Input id="crmDomainPortal" {...register("crmDomain")} placeholder="Ex: https://crmtoledo.apprubeus.com.br/" aria-invalid={!!errors.crmDomain} />
-                  <FieldError errors={[errors.crmDomain]} />
-                </Field>
-                <Field>
                   <FieldLabel htmlFor="localId">Local ID</FieldLabel>
-                  <Input id="localId" inputMode="numeric" {...register("localId")} placeholder="2" aria-invalid={!!errors.localId} />
+                  <Input
+                    id="localId"
+                    inputMode="numeric"
+                    {...register("localId")}
+                    placeholder="2"
+                    aria-invalid={!!errors.localId}
+                  />
                   <FieldError errors={[errors.localId]} />
                 </Field>
               </div>
             )}
 
             {!isAudit && (
-            <Field>
-              <FieldLabel htmlFor="termo" className="flex items-center gap-1.5">
-                Nome do campo ou componente
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <button type="button" className="inline-flex" aria-label="Ajuda sobre a busca">
-                        <Info className="h-3.5 w-3.5 text-muted-foreground" />
-                      </button>
-                    }
+              <Field>
+                <FieldLabel htmlFor="crmDomain">{scoped ? "Link do CRM *" : "Link do CRM (opcional)"}</FieldLabel>
+                <Input
+                  id="crmDomain"
+                  {...register("crmDomain")}
+                  placeholder="Ex: https://crmtoledo.apprubeus.com.br/"
+                  aria-invalid={!!errors.crmDomain}
+                  className="sm:max-w-xl"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Usado para resolver o nome dos eventos Rubeus nas ações.
+                  {scoped ? "" : " No ambiente inteiro é opcional — sem ele, os eventos aparecem só pelo código."} É
+                  preenchido sozinho quando o cliente tem o link cadastrado.
+                </p>
+                <FieldError errors={[errors.crmDomain]} />
+              </Field>
+            )}
+
+            {!isAudit && (
+              <Field>
+                <FieldLabel htmlFor="termo" className="flex items-center gap-1.5">
+                  Nome do campo ou componente
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <button type="button" className="inline-flex" aria-label="Ajuda sobre a busca">
+                          <Info className="h-3.5 w-3.5 text-muted-foreground" />
+                        </button>
+                      }
+                    />
+                    <TooltipContent className="max-w-sm">
+                      Busca por parte do nome/rótulo, sem diferenciar maiúsculas e acentos. Também encontra ações de
+                      botão pelo nome, código da consulta, coluna ou parâmetro configurado (ex.: IDFV) e valor fixo. Um
+                      número busca também pelo ID do campo. Use o botão ao lado da coluna Oculto para ver a configuração
+                      do componente. Nos modos portal e ambiente, todas as páginas e pop-ups da instituição também são
+                      varridos; no modo ambiente, todos os portais e processos ativos.
+                    </TooltipContent>
+                  </Tooltip>
+                </FieldLabel>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <Input
+                    id="termo"
+                    value={termo}
+                    onChange={(e) => setTermo(e.target.value)}
+                    placeholder="Ex: Nome completo"
+                    className="sm:max-w-md"
                   />
-                  <TooltipContent className="max-w-sm">
-                    Busca por parte do nome/rótulo, sem diferenciar maiúsculas e acentos. Também encontra ações de botão pelo nome, código da consulta, coluna ou
-                    parâmetro configurado (ex.: IDFV) e valor fixo. Um número busca também pelo ID do campo. Use o botão ao lado da coluna Oculto para ver a configuração do
-                    componente. Nos modos portal e ambiente, todas as
-                    páginas e pop-ups da instituição também são varridos; no modo ambiente, todos os portais e processos ativos.
-                  </TooltipContent>
-                </Tooltip>
-              </FieldLabel>
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <Input id="termo" value={termo} onChange={(e) => setTermo(e.target.value)} placeholder="Ex: Nome completo" className="sm:max-w-md" />
-                <div className="flex items-center gap-2">
-                  <Checkbox id="exact" checked={exact} onCheckedChange={(v) => setExact(v === true)} />
-                  <Label htmlFor="exact" className="font-normal cursor-pointer">
-                    Nome exato
-                  </Label>
+                  <div className="flex items-center gap-2">
+                    <Checkbox id="exact" checked={exact} onCheckedChange={(v) => setExact(v === true)} />
+                    <Label htmlFor="exact" className="font-normal cursor-pointer">
+                      Nome exato
+                    </Label>
+                  </div>
                 </div>
-              </div>
-            </Field>
+              </Field>
             )}
 
             <div className="flex flex-col items-center gap-2">
@@ -752,7 +941,12 @@ function PsFieldSearchPage() {
                   {isAudit ? "Verificar campos" : "Buscar"}
                 </Button>
                 {!isAudit && hasLoadedScope && (
-                  <Button type="button" variant="outline" disabled={!canSubmit} onClick={(e) => handleSubmit((d) => onSubmit(d, true))(e)}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!canSubmit}
+                    onClick={(e) => handleSubmit((d) => onSubmit(d, true))(e)}
+                  >
                     <RefreshCw className="h-4 w-4 mr-2" /> Recarregar estrutura
                   </Button>
                 )}
@@ -769,7 +963,9 @@ function PsFieldSearchPage() {
                 </div>
               )}
               {!isAudit && !loading && hasLoadedScope && (
-                <p className="text-xs text-muted-foreground">Estrutura já carregada — novas buscas no mesmo escopo e sessão não consultam a API de novo.</p>
+                <p className="text-xs text-muted-foreground">
+                  Estrutura já carregada — novas buscas no mesmo escopo e sessão não consultam a API de novo.
+                </p>
               )}
             </div>
           </form>
@@ -832,7 +1028,18 @@ function PsFieldSearchPage() {
               }
               onSearch={setTextFilter}
               filterPanel={filterPanel}
-              sortableColumns={["portal", "processo", "etapa", "passo", "feedback", "pagina", "popup", "componente", "tipoUso", "oculto"]}
+              sortableColumns={[
+                "portal",
+                "processo",
+                "etapa",
+                "passo",
+                "feedback",
+                "pagina",
+                "popup",
+                "componente",
+                "tipoUso",
+                "oculto",
+              ]}
               pageSize={25}
               expandable={{ isExpanded: (h) => h.id === expandedId, renderExpanded: renderDetail }}
               emptyMessage={loading ? "Lendo a estrutura..." : "Nenhuma ocorrência encontrada."}
@@ -841,13 +1048,45 @@ function PsFieldSearchPage() {
         </Card>
       )}
 
-      {!isAudit && warnings.length > 0 && (
+      {!isAudit && crmWarnings.length > 0 && (
+        <Card className="border-amber-500/40 bg-amber-500/5">
+          <CardContent className="space-y-3 pt-6">
+            <div className="flex items-start gap-2">
+              <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <div className="space-y-0.5">
+                <p className="text-sm font-medium">Catálogo &quot;Eventos Rubeus&quot; não consultado</p>
+                <p className="text-xs text-muted-foreground">
+                  Faltou o Link do CRM em {crmWarnings.length} processo(s): os eventos aparecem só pelo código, não pelo
+                  nome. Informe o link e busque de novo.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <Input
+                value={crmFix}
+                onChange={(e) => setCrmFix(e.target.value)}
+                placeholder="Ex: https://crmtoledo.apprubeus.com.br/"
+                aria-label="Link do CRM"
+                className="sm:max-w-md"
+                disabled={loading}
+              />
+              <Button type="button" size="sm" disabled={loading || !crmFix.trim()} onClick={applyCrmFix}>
+                <RefreshCw className="h-4 w-4 mr-2" /> Aplicar e recarregar
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {!isAudit && otherWarnings.length > 0 && (
         <Card>
           <CardContent className="pt-6">
             <details>
-              <summary className="cursor-pointer text-sm font-medium">{warnings.length} aviso(s) durante a leitura da estrutura</summary>
+              <summary className="cursor-pointer text-sm font-medium">
+                {otherWarnings.length} aviso(s) durante a leitura da estrutura
+              </summary>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-                {warnings.map((w, i) => (
+                {otherWarnings.map((w, i) => (
                   <li key={i}>{w}</li>
                 ))}
               </ul>
