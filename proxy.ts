@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server"
 import { auth } from "@/auth"
-import { hasPermission } from "@/lib/permissions"
-import { findNavItemByPathname, getFirstAllowedRoute } from "@/lib/nav-items"
+import { canOpenNavItem, findNavItemByPathname, getFirstAllowedRoute } from "@/lib/nav-items"
 import { rateLimit } from "@/lib/rate-limiter"
 import { AUTH_CONFIG } from "@/config/auth.config"
 import { getClientIp } from "@/lib/client-ip"
@@ -90,7 +89,7 @@ export default auth(async (request) => {
   if (!isPublicRoute) {
     const navItem = findNavItemByPathname(pathname)
     if (navItem?.resource) {
-      const permitted = hasPermission(session.user.permissions || [], navItem.resource, navItem.action || "read")
+      const permitted = canOpenNavItem(navItem, session.user.permissions || [])
       if (!permitted) {
         if (pathname.startsWith("/api/")) {
           return NextResponse.json({ error: "Forbidden" }, { status: 403 })

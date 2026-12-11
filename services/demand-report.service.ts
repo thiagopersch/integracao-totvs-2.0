@@ -402,7 +402,7 @@ export const demandReportService = {
       if (status === "SENT") sent++;
       else if (status === "SKIPPED") {
         // SMTP disabled/not configured: every other client would be skipped the same way.
-        throw new Error("Envio de e-mail desativado — configure o SMTP em Integrações > E-mail (SMTP)");
+        throw new Error("Envio de e-mail desativado — configure o SMTP em Configurações > E-mail (SMTP)");
       } else {
         failed++;
         problems.push(`${client.name}: falha no envio${sendError ? ` (${sendError})` : ""}`);
@@ -469,7 +469,7 @@ export const demandReportService = {
       cc: schedule.ccEmails,
       attachments,
     });
-    if (status === "SKIPPED") throw new Error("Envio de e-mail desativado — configure o SMTP em Integrações > E-mail (SMTP)");
+    if (status === "SKIPPED") throw new Error("Envio de e-mail desativado — configure o SMTP em Configurações > E-mail (SMTP)");
     if (status !== "SENT") {
       return { status: "FAILED", message: "Falha no envio (veja Rastreamento de Atividades)", sent: 0, failed: 1, skipped: 0 };
     }

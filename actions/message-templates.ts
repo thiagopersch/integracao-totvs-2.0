@@ -165,7 +165,7 @@ export async function sendTestMessageTemplate(id: string) {
     return { success: true, message: `E-mail de teste enviado para ${email}${suffix}` };
   }
   if (status === "SKIPPED") {
-    return { success: false, error: "Envio de e-mail desativado — configure o SMTP em Integrações > E-mail." };
+    return { success: false, error: "Envio de e-mail desativado — configure o SMTP em Configurações > E-mail (SMTP)." };
   }
   return { success: false, error: "Falha ao enviar o e-mail de teste — veja o registro em Atividades." };
 }

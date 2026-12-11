@@ -40,7 +40,7 @@ export const permissionSqlService = {
     const config = await aiSettingsService.getClientConfig(organizationId)
     if (!config)
       throw new Error(
-        "O Assistente IA não está configurado ou está desativado — configure em Integrações > Assistente IA."
+        "O Assistente IA não está configurado ou está desativado — configure em Configurações > Assistente IA."
       )
 
     const tables = await getPermissionTables()

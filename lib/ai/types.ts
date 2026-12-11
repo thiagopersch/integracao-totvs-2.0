@@ -42,7 +42,7 @@ export interface AiToolCallResult {
   text: string;
 }
 
-/** How long a call may wait for the provider (Integrações > Assistente IA). The max stays 20 s under
+/** How long a call may wait for the provider (Configurações > Assistente IA). The max stays 20 s under
  *  the `maxDuration` (300, Vercel Hobby) of app/api/ai-assistant/propose/route.ts, leaving time to load
  *  the catalogs and answer before the platform cuts the request — change both together. */
 export const AI_TIMEOUT_MIN_SECONDS = 10;

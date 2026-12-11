@@ -1,7 +1,6 @@
 "use client"
 
 import { useState, useTransition } from "react"
-import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { RotateCcw, Save } from "lucide-react"
 import { toast } from "@/lib/toast"
@@ -17,29 +16,7 @@ import { ActionBar } from "@/components/shared/action-bar"
 
 const seconds = (ms: number) => String(Math.round(ms / 100) / 10)
 
-export function IntegrationSettingsClient({ rows }: { rows: IntegrationSettingsRow[] }) {
-  return (
-    <div className="space-y-4">
-      <div>
-        <p className="text-sm text-muted-foreground">
-          Tempo limite (e novas tentativas, no TOTVS RM) de cada integração externa desta organização. O tempo da IA
-          fica em{" "}
-          <Link href="/integrations/ai" className="underline">
-            Assistente IA
-          </Link>
-          .
-        </p>
-      </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        {rows.map((row) => (
-          <IntegrationCard key={row.integration} row={row} />
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function IntegrationCard({ row }: { row: IntegrationSettingsRow }) {
+export function IntegrationCard({ row }: { row: IntegrationSettingsRow }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [timeoutSeconds, setTimeoutSeconds] = useState(seconds(row.timeoutMs))

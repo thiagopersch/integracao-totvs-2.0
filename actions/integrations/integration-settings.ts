@@ -5,6 +5,8 @@ import { z } from "zod";
 import { requirePermission } from "@/lib/rbac";
 import { auditService } from "@/services/audit.service";
 import { integrationSettingsService } from "@/services/integration-settings.service";
+import { settingsTabOfIntegration } from "@/lib/settings-tabs";
+import type { IntegrationKind } from "@/generated/prisma/client";
 import { INTEGRATION_KINDS, INTEGRATION_LIMITS, RETRYABLE_INTEGRATIONS } from "@/lib/integration-config";
 
 const { timeoutMs, maxRetries, retryDelayMs } = INTEGRATION_LIMITS;
@@ -19,16 +21,24 @@ const saveSchema = z.object({
   retryDelaySeconds: z.coerce.number().min(retryDelayMs.min / 1000).max(retryDelayMs.max / 1000).default(1),
 });
 
-export async function getIntegrationSettings() {
-  const { organizationId } = await requirePermission("settings", "manage");
-  return integrationSettingsService.list(organizationId);
+/** Each integration's settings follow the permission of its tab in Configurações. */
+function requireIntegration(integration: IntegrationKind) {
+  const { resource, action } = settingsTabOfIntegration(integration);
+  return requirePermission(resource, action);
+}
+
+export async function getIntegrationSetting(integration: IntegrationKind) {
+  const parsed = z.enum(INTEGRATION_KINDS).parse(integration);
+  const { organizationId } = await requireIntegration(parsed);
+  const rows = await integrationSettingsService.list(organizationId);
+  return rows.find((row) => row.integration === parsed)!;
 }
 
 export async function saveIntegrationSettings(input: z.input<typeof saveSchema>) {
-  const { organizationId } = await requirePermission("settings", "manage");
   const parsed = saveSchema.safeParse(input);
   if (!parsed.success) return { success: false as const, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
   const { integration, timeoutSeconds, retryDelaySeconds } = parsed.data;
+  const { organizationId } = await requireIntegration(integration);
   const retryable = RETRYABLE_INTEGRATIONS.includes(integration);
   try {
     const config = {
@@ -46,9 +56,9 @@ export async function saveIntegrationSettings(input: z.input<typeof saveSchema>)
 }
 
 export async function resetIntegrationSettings(integration: string) {
-  const { organizationId } = await requirePermission("settings", "manage");
   const parsed = z.enum(INTEGRATION_KINDS).safeParse(integration);
   if (!parsed.success) return { success: false as const, error: "Integração inválida" };
+  const { organizationId } = await requireIntegration(parsed.data);
   try {
     await integrationSettingsService.reset(organizationId, parsed.data);
     await auditService.log({ action: "UPDATE", entity: "IntegrationSettings", entityId: parsed.data, newData: { reset: true } });

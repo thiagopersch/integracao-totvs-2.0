@@ -389,7 +389,7 @@ export const activityLogService = {
   },
 
   /** Paginated, unified feed across AuditLog (CRUD + blocked-deletion) + SoapLog + EmailLog + ApiLog
-   *  — the single grid backing every tab of /admin/activity. "Fonte" separates origins via a column
+   *  — the single grid backing the Auditoria tab of /admin/settings. "Fonte" separates origins via a column
    *  and filter instead of separate pages, so every filter (Cliente, TBC, Tipo, Método,
    *  Dataserver/Processo, Status, Duração, Período) applies across all 5 sources at once; a filter
    *  that has no meaning for a given source (e.g. "Método" on CRUD) forces that source to zero rows

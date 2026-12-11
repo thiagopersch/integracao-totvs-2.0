@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldLabel, FieldDescription } from "@/components/ui/field"
 import { Card, CardContent } from "@/components/ui/card"
-import { Loader2, Mail } from "lucide-react"
+import { Loader2 } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { saveEmailSettings } from "@/actions/integrations/email-settings"
 
@@ -80,15 +80,10 @@ export function EmailSettingsClient({ initialSettings }: EmailSettingsClientProp
   }
 
   return (
-    <div className="p-4 md:p-6 space-y-4">
-      <div>
-        <h1 className="text-xl md:text-2xl font-bold flex items-center gap-2">
-          <Mail className="h-5 w-5" /> Integração de E-mail
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Configure o servidor SMTP usado para enviar notificações por e-mail. Substitui a antiga configuração fixa via .env.
-        </p>
-      </div>
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        Configure o servidor SMTP usado para enviar notificações por e-mail. Substitui a antiga configuração fixa via .env.
+      </p>
 
       <Card>
         <CardContent className="pt-6">

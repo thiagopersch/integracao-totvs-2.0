@@ -1,4 +1,5 @@
 import { hasPermission } from "@/lib/permissions"
+import { SETTINGS_TABS } from "@/lib/settings-tabs"
 
 export type NavLeaf = {
   href: string
@@ -6,6 +7,8 @@ export type NavLeaf = {
   icon: string
   resource: string | null
   action?: string
+  /** When set, any one of these opens the page (replaces resource/action). */
+  anyOf?: readonly { resource: string; action: string }[]
   superAdminOnly?: boolean
   /** Static heading the item is listed under inside its module. Items of a subgroup are contiguous. */
   subgroup?: string
@@ -22,7 +25,7 @@ export type NavGroup = {
 /**
  * Sidebar structure: modules (collapses) → subgroup headings → routes. A module with a single
  * visible item renders as a flat link. The URL prefix does not have to match the module (e.g.
- * /integrations/email lives in Administração). Route gating (proxy.ts → findNavItemByPathname)
+ * /integrations/tpi lives in Totvs RM). Route gating (proxy.ts → findNavItemByPathname)
  * works off the flattened items, so regrouping never affects access control. Old URLs are
  * redirected in next.config.ts (LEGACY_ROUTES).
  */
@@ -381,39 +384,8 @@ export const navGroups: NavGroup[] = [
         icon: "Settings",
         resource: "settings",
         action: "manage",
+        anyOf: SETTINGS_TABS,
         subgroup: "Configurações",
-      },
-      {
-        href: "/integrations/email",
-        label: "E-mail (SMTP)",
-        icon: "Mail",
-        resource: "email_settings",
-        action: "manage",
-        subgroup: "Configurações",
-      },
-      {
-        href: "/integrations/google-agenda",
-        label: "Google Agenda",
-        icon: "CalendarCog",
-        resource: "google_agenda_settings",
-        action: "manage",
-        subgroup: "Configurações",
-      },
-      {
-        href: "/integrations/ai",
-        label: "Assistente IA",
-        icon: "Sparkles",
-        resource: "ai_settings",
-        action: "manage",
-        subgroup: "Configurações",
-      },
-      {
-        href: "/admin/activity",
-        label: "Rastreamento de atividades",
-        icon: "Activity",
-        resource: "activity_logs",
-        action: "read",
-        subgroup: "Auditoria",
       },
     ],
   },
@@ -438,11 +410,16 @@ export function findNavItemByPathname(pathname: string): NavLeaf | undefined {
   return items.filter((i) => pathname.startsWith(i.href + "/")).sort((a, b) => b.href.length - a.href.length)[0]
 }
 
+export function canOpenNavItem(item: NavLeaf, permissions: string[]): boolean {
+  if (item.anyOf) return item.anyOf.some((p) => hasPermission(permissions, p.resource, p.action))
+  return !item.resource || hasPermission(permissions, item.resource, item.action ?? "read")
+}
+
 /** Where to send someone denied a page. Must always be a route this permission set can open —
  *  redirecting to one it can't (e.g. assuming `/dashboard`) loops forever. */
 export function getFirstAllowedRoute(permissions: string[]): string {
   const allowed = flattenNavItems().find(
-    (item) => !item.hidden && item.resource && hasPermission(permissions, item.resource, item.action || "read")
+    (item) => !item.hidden && item.resource && canOpenNavItem(item, permissions)
   )
   return allowed?.href ?? "/profile"
 }
@@ -453,9 +430,7 @@ export function visibleNavGroups(permissions: string[]): NavGroup[] {
     .filter((g) => g.label !== "Conta")
     .map((group) => ({
       ...group,
-      items: group.items.filter(
-        (item) => !item.hidden && (!item.resource || hasPermission(permissions, item.resource, item.action ?? "read"))
-      ),
+      items: group.items.filter((item) => !item.hidden && canOpenNavItem(item, permissions)),
     }))
     .filter((group) => group.items.length > 0)
 }

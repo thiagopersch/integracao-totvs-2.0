@@ -126,13 +126,13 @@ export async function resendContractUsageNotification(contractId: string, month?
       case "SENT":
         return { success: true, message: `Notificação enviada para ${result.to}${result.cc?.length ? ` (cc: ${result.cc.join(", ")})` : ""}` };
       case "SKIPPED":
-        return { success: false, error: "Envio de e-mail desativado — configure o SMTP em Integrações > E-mail." };
+        return { success: false, error: "Envio de e-mail desativado — configure o SMTP em Configurações > E-mail (SMTP)." };
       case "FAILED":
         return { success: false, error: "Falha ao enviar o e-mail — veja o registro em Atividades." };
       case "NO_RECIPIENT":
         return {
           success: false,
-          error: "Nenhum destinatário: cadastre o e-mail do cliente (com \"Notificar cliente\" ativo) ou o e-mail de alertas em Integrações > E-mail.",
+          error: "Nenhum destinatário: cadastre o e-mail do cliente (com \"Notificar cliente\" ativo) ou o e-mail de alertas em Configurações > E-mail (SMTP).",
         };
       case "NO_CONTRACT":
         return { success: false, error: "O cliente não tem contrato vigente neste mês." };

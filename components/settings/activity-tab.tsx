@@ -1,5 +1,3 @@
-import { Suspense } from "react"
-import { redirect } from "next/navigation"
 import { endOfDay } from "date-fns"
 import {
   listActivityLog,
@@ -10,38 +8,17 @@ import {
 import { listAllDataservers } from "@/actions/admin/dataservers"
 import { listAllProcesses } from "@/actions/admin/processes"
 import { ActivityLogTable } from "@/components/shared/activity-log-table"
-import { PageHeader } from "@/components/shared/page-header"
-import { TableSkeleton } from "@/components/shared/table-skeleton"
 import { getRequestContext } from "@/lib/tenant"
 import { hasPermission } from "@/lib/permissions"
-import { getFirstAllowedRoute } from "@/lib/nav-items"
 import { soapEndpointService } from "@/services/soap-endpoint.service"
 import { tbcService } from "@/services/tbc.service"
 import { clientService } from "@/services/client.service"
 import { SoapMethod } from "@/generated/prisma/client"
 import type { ActivitySource } from "@/services/activity-log.service"
 
-export default function ActivityLogPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
-  return (
-    <div className="p-4 md:p-6">
-      <PageHeader
-        title="Rastreamento de Atividades"
-        description="CRUD, chamadas SOAP, e-mails, integrações externas e exclusões bloqueadas — tudo em uma única grade"
-      />
-      <Suspense fallback={<TableSkeleton />}>
-        <ActivityPageBody searchParams={searchParams} />
-      </Suspense>
-    </div>
-  )
-}
-
-async function ActivityPageBody({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
-  const params = await searchParams
+export async function ActivityTab({ params }: { params: Record<string, string> }) {
   const { permissions, organizationId, allowedClientIds } = await getRequestContext()
 
-  if (!hasPermission(permissions, "activity_logs", "read")) {
-    redirect(getFirstAllowedRoute(permissions))
-  }
   const canReexecuteSoap = hasPermission(permissions, "soap", "execute")
 
   const filters = {
@@ -81,7 +58,11 @@ async function ActivityPageBody({ searchParams }: { searchParams: Promise<Record
   ]
 
   return (
-    <ActivityLogTable
+    <>
+      <p className="mb-3 text-sm text-muted-foreground">
+        CRUD, chamadas SOAP, e-mails, integrações externas e exclusões bloqueadas — tudo em uma única grade.
+      </p>
+      <ActivityLogTable
       data={data}
       meta={meta}
       clients={clients}
@@ -93,6 +74,7 @@ async function ActivityPageBody({ searchParams }: { searchParams: Promise<Record
       processes={processes}
       statusCodes={statusCodes}
       canReexecuteSoap={canReexecuteSoap}
-    />
+      />
+    </>
   )
 }

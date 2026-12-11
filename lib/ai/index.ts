@@ -5,7 +5,7 @@ import { geminiToolCall } from "./gemini";
 import type { AiAgentTools, AiChatMessage, AiClientConfig, AiDeltaHandler, AiToolCallResult, AiToolDefinition } from "./types";
 
 /** Provider-agnostic tool call — the provider/model/key/timeout come from AiSettings
- *  (/integrations/ai). Gives up after `timeoutSeconds` with a message instead of a gateway timeout. */
+ *  (/admin/settings?tab=ia). Gives up after `timeoutSeconds` with a message instead of a gateway timeout. */
 export async function runAiToolCall(
   config: AiClientConfig,
   system: string,
@@ -32,7 +32,7 @@ export async function runAiToolCall(
     // Each SDK wraps the abort differently; the signal is the one reliable witness.
     if (signal.aborted) {
       throw new Error(
-        `A IA não respondeu em ${config.timeoutSeconds} s — peça menos registros por vez ou aumente o tempo limite em Integrações > Assistente IA`
+        `A IA não respondeu em ${config.timeoutSeconds} s — peça menos registros por vez ou aumente o tempo limite em Configurações > Assistente IA`
       );
     }
     throw error;

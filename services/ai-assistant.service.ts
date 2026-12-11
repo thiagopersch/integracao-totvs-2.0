@@ -288,7 +288,7 @@ export const aiAssistantService = {
 
   async propose(input: ProposeInput): Promise<AssistantResult> {
     const config = await aiSettingsService.getClientConfig(input.organizationId);
-    if (!config) throw new Error("Assistente IA não configurado — configure em Integrações > Assistente IA");
+    if (!config) throw new Error("Assistente IA não configurado — configure em Configurações > Assistente IA");
     const demandDefaults = input.entities.includes("demand")
       ? await recentDefaults(input.organizationId, (input.catalogs.clients ?? []).map((c) => c.id))
       : "";

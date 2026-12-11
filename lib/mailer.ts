@@ -51,7 +51,7 @@ export interface EmailAttachment {
 }
 
 /** No-op (logged) when the organization hasn't configured Email settings (or disabled them) —
- *  configured per organization in the `email_settings` table (see /integrations/email), not .env.
+ *  configured per organization in the `email_settings` table (see /admin/settings?tab=email), not .env.
  *  Every attempt (skipped, sent, or failed) is persisted to EmailLog so it shows up in the
  *  centralized activity tracking page — `userId` here is the notification's recipient, used only
  *  for tenant/actor bookkeeping on the log row, not for permission checks. `options.cc` recipients

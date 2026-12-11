@@ -166,14 +166,14 @@ Veja o passo a passo completo em [docs/auditoria-2026-10.md](docs/auditoria-2026
 **Operação > Agenda** mostra e edita a agenda do Google de cada pessoa (convites com Meet, recorrentes, resposta, agendas de colegas, horário livre e reuniões por cliente). Os eventos não são gravados no banco: só a conexão (token cifrado) e o vínculo reunião ⇄ cliente.
 
 1. Um administrador do Google Workspace cria o cliente OAuth **interno** com as APIs Calendar e People ativas e marca o app como confiável. O passo a passo aparece na própria tela de configuração.
-2. Em **Integrações > Google Agenda**, informe client ID, client secret e os domínios permitidos.
+2. Em **Configurações > Google Agenda**, informe client ID, client secret e os domínios permitidos.
 3. Cada pessoa clica em **Conectar** na Agenda ou no Perfil.
 
 Papéis personalizados precisam receber as permissões de **Agenda** na tela de Papéis. Para desenvolver sem o Google, use `GOOGLE_CALENDAR_FAKE=true` (ignorado em produção).
 
 ### Automação de demandas
 
-- **Assistente IA** (botão na tela de Demandas): lança demandas a partir de texto livre, com prévia e confirmação. Provedor (Anthropic, OpenAI ou Google Gemini), modelo e chave de API em **Integrações > Assistente IA** — a chave fica criptografada com `CREDENTIALS_ENCRYPTION_KEY`.
+- **Assistente IA** (botão na tela de Demandas): lança demandas a partir de texto livre, com prévia e confirmação. Provedor (Anthropic, OpenAI ou Google Gemini), modelo e chave de API em **Configurações > Assistente IA** — a chave fica criptografada com `CREDENTIALS_ENCRYPTION_KEY`.
 - **Template "Relatório de demandas do período"** (Integrações > Templates de Mensagem): pode anexar a planilha XLSX do "Exportar demandas", gerada por cliente no período.
 - **Envio de Relatórios** (Integrações > Envio de Relatórios): regras manuais ou agendadas (diária, semanal, mensal) com destinatários Para/CC e botão "Enviar agora". O agendamento roda no processo do servidor (requer processo Node contínuo, como os backups agendados).
 

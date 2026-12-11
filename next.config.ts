@@ -86,6 +86,14 @@ const LEGACY_ROUTES: Array<[string, string]> = [
   ["/integrations/settings", "/admin/settings"],
 ];
 
+/** Pages that became tabs of Configurações. Exact paths; the request's query (e.g. ?source=SOAP) is kept. */
+const SETTINGS_TAB_ROUTES: Array<[string, string]> = [
+  ["/integrations/email", "email"],
+  ["/integrations/google-agenda", "agenda"],
+  ["/integrations/ai", "ia"],
+  ["/admin/activity", "audit"],
+];
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   // <Link> prefetches one shared App Shell per route instead of each link's full render. No link here
@@ -135,7 +143,10 @@ const nextConfig: NextConfig = {
     },
   },
   async redirects() {
-    return LEGACY_ROUTES.map(([from, to]) => ({ source: `${from}/:path*`, destination: `${to}/:path*`, permanent: false }));
+    return [
+      ...LEGACY_ROUTES.map(([from, to]) => ({ source: `${from}/:path*`, destination: `${to}/:path*`, permanent: false })),
+      ...SETTINGS_TAB_ROUTES.map(([source, tab]) => ({ source, destination: `/admin/settings?tab=${tab}`, permanent: false })),
+    ];
   },
   async headers() {
     return [

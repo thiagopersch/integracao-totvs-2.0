@@ -36,7 +36,7 @@ export function ConnectState({
           className="pb-4"
         />
         {canConfigure && (
-          <Button nativeButton={false} render={<Link href="/integrations/google-agenda" />}>
+          <Button nativeButton={false} render={<Link href="/admin/settings?tab=agenda" />}>
             Configurar
           </Button>
         )}

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { findNavItemByPathname, flattenNavItems, getFirstAllowedRoute } from "@/lib/nav-items";
-import { hasPermission } from "@/lib/permissions";
+import { canOpenNavItem, findNavItemByPathname, flattenNavItems, getFirstAllowedRoute } from "@/lib/nav-items";
+import { SETTINGS_TABS, visibleSettingsTabs } from "@/lib/settings-tabs";
 import { DEFAULT_ROLE_PERMISSIONS } from "@/config/permissions";
 
 /** Mirrors the gate in proxy.ts. */
 function canOpen(path: string, permissions: string[]) {
   const item = findNavItemByPathname(path);
-  return !item?.resource || hasPermission(permissions, item.resource, item.action || "read");
+  return !item || canOpenNavItem(item, permissions);
 }
 
 describe("getFirstAllowedRoute", () => {
@@ -74,11 +74,31 @@ describe("one permission per page", () => {
     ["/integrations/tpi", "tpi:execute"],
     ["/integrations/tpc", "tpi:execute"],
     ["/integrations/cielo", "cielo:execute"],
-    ["/integrations/ai", "ai_settings:manage"],
-    ["/integrations/email", "email_settings:manage"],
   ])("gates %s by %s", (path, permission) => {
     expect(canOpen(path, [])).toBe(false);
     expect(canOpen(path, [permission])).toBe(true);
     expect(DEFAULT_ROLE_PERMISSIONS.ADMIN).toContain(permission);
+  });
+});
+
+describe("configurações: one permission per tab", () => {
+  const keys = SETTINGS_TABS.map((tab) => `${tab.resource}:${tab.action}`);
+
+  it.each(SETTINGS_TABS.map((tab) => [tab.value, `${tab.resource}:${tab.action}`]))(
+    "tab %s opens the page and only itself with %s",
+    (value, permission) => {
+      expect(canOpen("/admin/settings", [permission])).toBe(true);
+      expect(visibleSettingsTabs([permission]).map((tab) => tab.value)).toEqual([value]);
+      expect(DEFAULT_ROLE_PERMISSIONS.ADMIN).toContain(permission);
+    }
+  );
+
+  it("is closed without any tab permission", () => {
+    expect(canOpen("/admin/settings", ["users:read"])).toBe(false);
+  });
+
+  it("gives the default USER profile only the audit tab", () => {
+    expect(visibleSettingsTabs(DEFAULT_ROLE_PERMISSIONS.USER).map((tab) => tab.value)).toEqual(["audit"]);
+    expect(DEFAULT_ROLE_PERMISSIONS.USER.filter((key) => keys.includes(key))).toEqual(["activity_logs:read"]);
   });
 });

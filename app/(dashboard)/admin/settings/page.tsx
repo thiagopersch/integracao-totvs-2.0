@@ -1,17 +1,29 @@
 import { Suspense } from "react"
-import { getIntegrationSettings } from "@/actions/integrations/integration-settings"
+import { redirect } from "next/navigation"
+import { getAiSettings } from "@/actions/integrations/ai-settings"
+import { getEmailSettings } from "@/actions/integrations/email-settings"
+import { getGoogleAgendaSettings } from "@/actions/integrations/google-agenda"
+import { getIntegrationSetting } from "@/actions/integrations/integration-settings"
+import { GoogleAgendaSettingsForm } from "@/components/agenda/google-agenda-settings-form"
+import { ActivityTab } from "@/components/settings/activity-tab"
+import { AiSettingsClient } from "@/components/settings/ai-settings-client"
+import { EmailSettingsClient } from "@/components/settings/email-settings-client"
+import { IntegrationCard } from "@/components/settings/integration-card"
 import { AiInstructionTable } from "@/components/shared/ai-instruction-table"
 import { LegalDocumentTable } from "@/components/shared/legal-document-table"
 import { MigrationPendingNotice } from "@/components/shared/migration-pending-notice"
 import { PageHeader } from "@/components/shared/page-header"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
+import { getFirstAllowedRoute } from "@/lib/nav-items"
 import { isMissingTableError, logMigrationPending } from "@/lib/prisma-errors"
 import { requirePermission } from "@/lib/rbac"
+import { visibleSettingsTabs, type SettingsTab } from "@/lib/settings-tabs"
+import { getRequestContext } from "@/lib/tenant"
 import { countAiInstructionsByUsage, listAiInstructions } from "@/queries/ai-instructions"
 import { listLegalDocuments } from "@/queries/legal-documents"
 import { aiInstructionService } from "@/services/ai-instruction.service"
 import { legalDocumentService } from "@/services/legal-document.service"
-import { IntegrationSettingsClient } from "./integration-settings-client"
+import type { IntegrationKind } from "@/generated/prisma/client"
 import { SettingsTabs } from "./settings-tabs"
 
 type Params = Record<string, string>
@@ -19,7 +31,7 @@ type Params = Record<string, string>
 export default function SettingsPage({ searchParams }: { searchParams: Promise<Params> }) {
   return (
     <div className="p-4 md:p-6">
-      <PageHeader title="Configurações" description="Integrações, textos públicos e instruções da IA" />
+      <PageHeader title="Configurações" description="Integrações, assistente de IA, textos legais e auditoria" />
       <Suspense fallback={<TableSkeleton />}>
         <SettingsContent searchParams={searchParams} />
       </Suspense>
@@ -29,24 +41,100 @@ export default function SettingsPage({ searchParams }: { searchParams: Promise<P
 
 async function SettingsContent({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams
-  const tab = params.tab === "legal" || params.tab === "ia" ? params.tab : "integrations"
+  const { permissions } = await getRequestContext()
+  const tabs = visibleSettingsTabs(permissions)
+  const tab = tabs.find((t) => t.value === params.tab) ?? tabs[0]
+  if (!tab) redirect(getFirstAllowedRoute(permissions))
   return (
-    <SettingsTabs active={tab}>
-      {tab === "legal" ? <LegalTexts params={params} /> : tab === "ia" ? <AiInstructions params={params} /> : <Integrations />}
+    <SettingsTabs active={tab.value} tabs={tabs.map(({ value, label }) => ({ value, label }))}>
+      <TabBody tab={tab.value} params={params} />
     </SettingsTabs>
   )
 }
 
-async function Integrations() {
-  let rows: Awaited<ReturnType<typeof getIntegrationSettings>>
+function TabBody({ tab, params }: { tab: SettingsTab; params: Params }) {
+  switch (tab) {
+    case "totvs":
+      return <IntegrationSection integration="SOAP" />
+    case "rubeus":
+      return <IntegrationSection integration="RUBEUS" />
+    case "cielo":
+      return <IntegrationSection integration="CIELO" />
+    case "tpi":
+      return <IntegrationSection integration="TPI" />
+    case "sheets":
+      return <IntegrationSection integration="GOOGLE_SHEETS" />
+    case "storage":
+      return <IntegrationSection integration="BLOB" />
+    case "email":
+      return <Email />
+    case "agenda":
+      return <GoogleAgenda />
+    case "ia":
+      return <Ai params={params} />
+    case "legal":
+      return <LegalTexts params={params} />
+    case "audit":
+      return <ActivityTab params={params} />
+  }
+}
+
+async function IntegrationSection({ integration }: { integration: IntegrationKind }) {
+  let row: Awaited<ReturnType<typeof getIntegrationSetting>>
   try {
-    rows = await getIntegrationSettings()
+    row = await getIntegrationSetting(integration)
   } catch (error) {
     if (!isMissingTableError(error)) throw error
     logMigrationPending("Configurações de integrações", error)
     return <MigrationPendingNotice feature="As configurações de integrações" />
   }
-  return <IntegrationSettingsClient rows={rows} />
+  return (
+    <div className="max-w-3xl">
+      <IntegrationCard key={integration} row={row} />
+    </div>
+  )
+}
+
+async function Email() {
+  const settings = await getEmailSettings()
+  return (
+    <div className="max-w-3xl space-y-4">
+      <EmailSettingsClient initialSettings={settings} />
+      <IntegrationSection integration="SMTP" />
+    </div>
+  )
+}
+
+async function GoogleAgenda() {
+  const data = await getGoogleAgendaSettings().catch((error) => {
+    if (!isMissingTableError(error)) throw error
+    logMigrationPending("Google Agenda", error)
+    return null
+  })
+  if (!data) return <MigrationPendingNotice feature="A integração com o Google Agenda" />
+  return <GoogleAgendaSettingsForm initial={data.settings} redirectUri={data.redirectUri} />
+}
+
+async function Ai({ params }: { params: Params }) {
+  let settings: Awaited<ReturnType<typeof getAiSettings>>
+  try {
+    settings = await getAiSettings()
+  } catch (error) {
+    if (!isMissingTableError(error)) throw error
+    logMigrationPending("Assistente IA", error)
+    return <MigrationPendingNotice feature="O Assistente IA" />
+  }
+  return (
+    <div className="space-y-6">
+      <div className="max-w-3xl">
+        <AiSettingsClient initialSettings={settings} />
+      </div>
+      <section>
+        <h2 className="mb-1 font-semibold">Instruções</h2>
+        <AiInstructions params={params} />
+      </section>
+    </div>
+  )
 }
 
 async function LegalTexts({ params }: { params: Params }) {
@@ -83,7 +171,7 @@ async function LegalTexts({ params }: { params: Params }) {
 }
 
 async function AiInstructions({ params }: { params: Params }) {
-  const { organizationId } = await requirePermission("settings", "manage")
+  const { organizationId } = await requirePermission("ai_settings", "manage")
   let result: Awaited<ReturnType<typeof listAiInstructions>>
   let counts: Awaited<ReturnType<typeof countAiInstructionsByUsage>>
   try {

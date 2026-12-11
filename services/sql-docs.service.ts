@@ -20,7 +20,7 @@ function sliceDictionary(dictionary: DictionaryTable[], identifiers: Set<string>
 export const sqlDocsService = {
   async analyze(organizationId: string, input: AnalyzeSqlQueryInput, onDelta?: (chunk: string) => void): Promise<SqlDocEntry> {
     const config = await aiSettingsService.getClientConfig(organizationId);
-    if (!config) throw new Error("O Assistente IA não está configurado ou está desativado — configure em Integrações > Assistente IA.");
+    if (!config) throw new Error("O Assistente IA não está configurado ou está desativado — configure em Configurações > Assistente IA.");
 
     const extraction = extractSql(input.sql);
     const dictionary = sliceDictionary(await getDictionaryForTables(extraction.tables.map((t) => t.name)), extraction.identifiers);

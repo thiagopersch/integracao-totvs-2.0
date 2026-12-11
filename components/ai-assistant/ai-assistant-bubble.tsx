@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation"
 const AiAssistant = dynamic(() => import("@/components/ai-assistant/ai-assistant").then((m) => m.AiAssistant), { ssr: false })
 
 /** Floating "Assistente IA" chat bubble on every page after login — shown only when the AI assistant
- *  is enabled (Integrações > Assistente IA) and the user can create at least one of its entities.
+ *  is enabled (Configurações > Assistente IA) and the user can create at least one of its entities.
  *  `enabled` is resolved by the server layout. */
 export function AiAssistantBubble({ enabled }: { enabled: boolean }) {
   const router = useRouter()

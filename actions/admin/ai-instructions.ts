@@ -10,7 +10,7 @@ import { previewPrompt } from "@/lib/ai/instructions"
 import { requirePermission } from "@/lib/rbac"
 import { formatBlockingReferences } from "@/lib/entity-relations"
 
-const guard = () => requirePermission("settings", "manage")
+const guard = () => requirePermission("ai_settings", "manage")
 
 /** Runs a mutation, refreshing the admin list and the prompts that read the instructions. */
 async function run<T>(mutation: () => Promise<T>) {

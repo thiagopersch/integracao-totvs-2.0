@@ -104,7 +104,7 @@ export function buildSoapCallFailedNotification(params: {
     title: `Falha na chamada SOAP — ${params.method}`,
     body: `A chamada ${params.method} (${params.wsName}) falhou: ${params.errorMessage}`,
     data: {
-      href: "/admin/activity?source=SOAP",
+      href: "/admin/settings?tab=audit&source=SOAP",
       source: "soap",
       sourceLabel: params.sourceLabel,
       method: params.method,

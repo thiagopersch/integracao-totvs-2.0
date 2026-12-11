@@ -1,9 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Loader2, PlugZap, Sparkles } from "lucide-react"
+import { Loader2, PlugZap } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -77,15 +76,10 @@ export function AiSettingsClient({ initialSettings }: AiSettingsClientProps) {
   }
 
   return (
-    <div className="space-y-4 p-4 md:p-6">
-      <div>
-        <h1 className="flex items-center gap-2 text-xl md:text-2xl font-bold">
-          <Sparkles className="h-5 w-5" /> Assistente IA
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Provedor de IA usado pelo &quot;Assistente IA&quot; para criar cadastros (demandas, clientes, projetos, propriedades...) a partir de texto livre.
-        </p>
-      </div>
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        Provedor de IA usado pelo &quot;Assistente IA&quot; para criar cadastros (demandas, clientes, projetos, propriedades...) a partir de texto livre.
+      </p>
 
       <Card>
         <CardContent className="pt-6">
@@ -150,14 +144,6 @@ export function AiSettingsClient({ initialSettings }: AiSettingsClientProps) {
                 {AI_TIMEOUT_MAX_SECONDS} s.
               </FieldDescription>
             </Field>
-
-            <p className="text-sm text-muted-foreground">
-              As instruções do assistente (persona, regras e exemplos) agora são editadas em{" "}
-              <Link href="/admin/settings?tab=ia" className="underline underline-offset-4">
-                Configurações &gt; IA
-              </Link>
-              .
-            </p>
 
             <div className="flex items-center gap-2">
               <Checkbox id="ai-enabled" checked={enabled} onCheckedChange={(v) => setEnabled(v === true)} />
