@@ -11,7 +11,8 @@ declare module "@mui/material/Chip" {
 
 // Material Design theme. The brand green stays the primary color; surfaces, elevation, shapes and
 // type follow Material (tinted background + white paper with elevation, 8px corners / 12px cards,
-// ripple, 36px buttons, floating outlined labels). app/globals.css maps its Tailwind tokens onto
+// ripple, 36px buttons, floating outlined labels). Focus is Material's own — the primary border or
+// underline, never a halo around the control (that reads as Bootstrap). app/globals.css maps its Tailwind tokens onto
 // these MUI CSS variables, so this file is the single source of truth for colors.
 const fontBody = "var(--font-inter), ui-sans-serif, system-ui, sans-serif"
 const fontHeading = "var(--font-poppins), var(--font-inter), ui-sans-serif, system-ui, sans-serif"
@@ -21,8 +22,6 @@ const tonal = (alpha: number) => `rgba(var(--mui-palette-primary-mainChannel) / 
 
 /** Hairline border of the "outlined surface" look (Paper, Card, Accordion): faint primary tint. */
 const hairline = `1px solid ${tonal(0.12)}`
-/** Focus halo shared by fields and buttons. */
-const focusRing = `0 0 0 3px ${tonal(0.25)}`
 const fontMono = "var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace"
 
 const chipColors = ["primary", "secondary", "error", "warning", "success", "info"] as const
@@ -90,24 +89,14 @@ export const theme = createTheme(
             minWidth: 0,
             borderRadius: 8,
             transition: theme.transitions.create(["background-color", "box-shadow", "border-color", "color"], { duration: theme.transitions.duration.short }),
-            "&.Mui-focusVisible": { boxShadow: focusRing },
+            // Keyboard focus: Material state layer (a tint over the button's own fill) plus the ripple.
+            "&.Mui-focusVisible": { backgroundImage: "linear-gradient(color-mix(in srgb, currentColor 16%, transparent) 0 0)" },
           }),
           sizeSmall: { height: 32, padding: "0 12px" },
           sizeMedium: { height: 36, padding: "0 16px" },
           sizeLarge: { height: 40, padding: "0 22px" },
         },
         variants: [
-          {
-            // Subtle vertical gradient + inner top highlight on the primary call to action.
-            props: { variant: "contained", color: "primary" },
-            style: ({ theme }) => ({
-              backgroundImage: `linear-gradient(180deg, ${theme.vars.palette.primary.light} -40%, ${theme.vars.palette.primary.main} 55%, ${theme.vars.palette.primary.dark} 160%)`,
-              boxShadow: `inset 0 1px 0 rgba(255 255 255 / 0.18), 0 1px 2px rgba(0 0 0 / 0.2)`,
-              "&:hover": { boxShadow: `inset 0 1px 0 rgba(255 255 255 / 0.22), 0 2px 10px -2px ${tonal(0.5)}` },
-              "&.Mui-focusVisible": { boxShadow: `inset 0 1px 0 rgba(255 255 255 / 0.18), ${focusRing}` },
-              "&.Mui-disabled": { backgroundImage: "none", boxShadow: "none" },
-            }),
-          },
           { props: { variant: "outlined", color: "primary" }, style: { borderColor: tonal(0.4) } },
         ],
       },
@@ -122,15 +111,13 @@ export const theme = createTheme(
             // on whatever elevated surface (card, dialog) holds it.
             backgroundColor: theme.vars.palette.background.paper,
             ...theme.applyStyles("dark", { backgroundColor: "rgba(255 255 255 / 0.02)" }),
-            transition: theme.transitions.create(["box-shadow", "border-color"], { duration: theme.transitions.duration.short }),
-            "&.Mui-focused:not(.Mui-error)": { boxShadow: focusRing },
-            "&.Mui-focused.Mui-error": { boxShadow: `0 0 0 3px rgba(${theme.vars.palette.error.mainChannel} / 0.2)` },
+            transition: theme.transitions.create("border-color", { duration: theme.transitions.duration.short }),
             "&:hover:not(.Mui-disabled):not(.Mui-error):not(.Mui-focused) .MuiOutlinedInput-notchedOutline": { borderColor: theme.vars.palette.text.primary },
           }),
         },
       },
       // Labeled form fields (inside <Field>) are Material "filled": tonal surface + underline that
-      // lights up in the brand color (with a soft glow) on focus.
+      // lights up in the brand color on focus.
       MuiFilledInput: {
         defaultProps: { size: "small" },
         styleOverrides: {
@@ -139,10 +126,9 @@ export const theme = createTheme(
             return {
               borderRadius: "6px 6px 0 0",
               backgroundColor: ink(0.05),
-              transition: theme.transitions.create(["background-color", "box-shadow"], { duration: theme.transitions.duration.short }),
+              transition: theme.transitions.create("background-color", { duration: theme.transitions.duration.short }),
               "&:hover:not(.Mui-disabled)": { backgroundColor: ink(0.08) },
               "&.Mui-focused": { backgroundColor: tonal(0.08) },
-              "&.Mui-focused:not(.Mui-error)": { boxShadow: `0 4px 10px -6px ${tonal(0.6)}` },
               "&.Mui-disabled": { backgroundColor: ink(0.03) },
               "&::before": { borderBottomColor: theme.vars.palette.divider },
               "&:hover:not(.Mui-disabled, .Mui-error)::before": { borderBottomColor: theme.vars.palette.text.secondary },

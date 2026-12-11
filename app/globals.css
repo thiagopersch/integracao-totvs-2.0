@@ -176,6 +176,14 @@
     @apply font-sans;
   }
 }
+/* MUI draws a field's frame on an inner <fieldset>, so `border-0` on the field alone would leave it
+   there — and nested inside the wrapper that draws its own frame. */
+@layer components {
+  .MuiInputBase-root:is(.border-0, .border-none) > fieldset {
+    border: 0;
+  }
+}
+
 /* Preview da documentação PS: sempre claro (as cores da Estilização assumem fundo claro), mesmo com
    o app em tema escuro — a menos que o usuário ative "usar o tema do app" na Estilização. */
 .doc-preview-light {

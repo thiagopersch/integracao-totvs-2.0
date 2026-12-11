@@ -879,7 +879,8 @@ export function TaskSheet({
                     {can.update && (
                       <div className="flex gap-3 pt-2">
                         <UserAvatar name={currentUserName} className="mt-1 h-7 w-7" />
-                        <div className="flex-1 rounded-lg border bg-background focus-within:ring-2 focus-within:ring-ring/40">
+                        {/* Material filled field: tonal surface, underline that takes the primary color on focus. */}
+                        <div className="flex-1 rounded-t-lg border-b border-input bg-muted transition-[border-color,box-shadow] focus-within:border-primary focus-within:shadow-[0_1px_0_var(--primary)]">
                           <Textarea
                             rows={1}
                             value={newComment}
@@ -891,7 +892,7 @@ export function TaskSheet({
                               }
                             }}
                             placeholder="Adicionar um comentário…"
-                            className="min-h-10 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent"
+                            className="min-h-10 resize-none border-0 bg-transparent dark:bg-transparent"
                           />
                           <div className="flex items-center justify-between px-2.5 pb-2">
                             <span className="text-[11px] text-muted-foreground">Ctrl/⌘ + Enter para enviar</span>
