@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { toast } from "@/lib/toast"
 import {
@@ -13,7 +13,6 @@ import {
   Diamond,
   Flag,
   GitBranch,
-  Info,
   TriangleAlert,
   Hourglass,
   Layers,
@@ -24,7 +23,6 @@ import {
   Plus,
   SendHorizontal,
   Tags,
-  Timer,
   Trash2,
   UserRound,
 } from "lucide-react"
@@ -95,9 +93,12 @@ interface TaskSheetProps {
 
 type ActionResult = { success: boolean; error?: string; warning?: string }
 
-/** Borderless control that only shows its frame on hover/focus — the Notion property look. */
+/**
+ * Borderless control that only shows its frame on hover/focus — the Notion property look. MUI draws
+ * the frame on an inner <fieldset> and sets its own heights, hence the descendant selectors.
+ */
 const ghost =
-  "h-8 border-transparent bg-transparent shadow-none hover:bg-muted focus-visible:bg-background dark:border-transparent dark:bg-transparent dark:hover:bg-muted"
+  "h-8 w-full bg-transparent text-sm hover:bg-muted [&_.MuiInputBase-root]:h-8 [&_.MuiPickersInputBase-root]:h-8 [&_.MuiPickersInputBase-root]:text-sm [&_fieldset]:border-transparent! [&:hover_fieldset]:border-border! [&:focus-within_fieldset]:border-ring!"
 
 /** Panel width: dragged from its left edge. */
 const MIN_WIDTH = 480
@@ -125,26 +126,32 @@ const PROPERTY_HELP: Record<string, string> = {
   Início: "Data planejada para começar. Junto com o prazo, posiciona a tarefa no cronograma (Gantt) e no calendário.",
   Prazo: "Data limite. Gera alertas de prazo próximo/atraso e o risco automático de tarefa atrasada.",
   Estimativa: "Horas previstas para a tarefa. Comparada às horas apontadas: passar de 100% gera alerta e risco automático.",
-  "Horas apontadas":
-    "Soma das demandas vinculadas a esta tarefa. É preenchida pelo botão \"Apontar horas\" (cria uma demanda ligada à tarefa) — também aparece em Demandas e consome o contrato do cliente.",
   Progresso:
     "Percentual concluído (0 a 100%). Fica automático quando a tarefa tem checklist, subtarefas, dependências ou horas apontadas com estimativa; caso contrário é informado manualmente.",
   Marco: "Marca a tarefa como marco (entrega importante) — aparece com destaque no cronograma.",
   Tags: "Etiquetas livres para filtrar e agrupar tarefas.",
 }
 
-function Property({ icon: Icon, label, children }: { icon: React.ComponentType<{ className?: string }>; label: string; children: React.ReactNode }) {
+/** One property row; the label itself carries the help tooltip. */
+function Property({
+  icon: Icon,
+  label,
+  className,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string }>
+  label: string
+  className?: string
+  children: React.ReactNode
+}) {
   const help = PROPERTY_HELP[label]
   return (
-    <div className="grid min-h-9 grid-cols-1 items-start gap-1 text-sm md:grid-cols-[176px_1fr] md:items-center md:gap-2">
-      <span className="flex items-center gap-2 text-muted-foreground">
-        <Icon className="h-4 w-4 shrink-0" /> {label}
-        {help && (
-          <WithTooltip label={help}>
-            <Info className="h-3.5 w-3.5 shrink-0 cursor-help opacity-60 hover:opacity-100" aria-label={`Sobre ${label}`} />
-          </WithTooltip>
-        )}
-      </span>
+    <div className={cn("grid min-h-9 grid-cols-[116px_minmax(0,1fr)] items-center gap-2 text-sm", className)}>
+      <WithTooltip label={help}>
+        <span tabIndex={help ? 0 : undefined} className={cn("flex w-fit max-w-full items-center gap-2 text-muted-foreground", help && "cursor-help")}>
+          <Icon className="h-4 w-4 shrink-0" /> <span className="truncate">{label}</span>
+        </span>
+      </WithTooltip>
       <div className="min-w-0">{children}</div>
     </div>
   )
@@ -179,7 +186,7 @@ function NumberProperty({
         defaultValue={value ?? ""}
         disabled={disabled}
         placeholder="Vazio"
-        className={cn(ghost, "w-24")}
+        className={cn(ghost, "w-20 shrink-0")}
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         onBlur={(e) => {
           const raw = e.currentTarget.value.trim()
@@ -284,7 +291,10 @@ export function TaskSheet({
   const task: TaskDetail | null = serverTask && overlay?.base === serverTask ? ({ ...serverTask, ...overlay.data } as TaskDetail) : serverTask
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [newComment, setNewComment] = useState("")
-  const [newPredecessor, setNewPredecessor] = useState("")
+  /** Task whose "add predecessor" picker is open. */
+  const [addingFor, setAddingFor] = useState<string | null>(null)
+  const [removal, setRemoval] = useState<{ kind: "demand"; id: string; name: string } | { kind: "comment"; id: string } | null>(null)
+  const hoursRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(DEFAULT_WIDTH)
 
   // Restore the saved width each time the sheet opens (state adjusted during render, not in an effect).
@@ -493,166 +503,171 @@ export function TaskSheet({
                   </div>
 
                   {/* Properties */}
-                  <div className="space-y-0.5">
-                    <Property icon={CircleDot} label="Etapa">
-                      {readOnly ? (
-                        <StageBadge stage={stages.find((st) => st.id === task.stageId)} />
-                      ) : (
-                        <OptionSelect
-                          className={cn(ghost, "w-fit min-w-40")}
-                          options={stages.map((st) => ({ value: st.id, label: st.name, color: st.color }))}
-                          value={task.stageId}
-                          onChange={(stageId) => stageId && stageId !== task.stageId && run(() => moveProjectTask(projectId, task.id, { stageId }))}
-                        />
-                      )}
-                    </Property>
-                    <Property icon={Flag} label="Prioridade">
-                      {readOnly ? (
-                        <PriorityBadge priority={task.priority} />
-                      ) : (
-                        <OptionSelect
-                          className={cn(ghost, "w-fit min-w-40")}
-                          options={[...PRIORITIES].reverse().map((p) => ({ value: p, label: PRIORITY_LABELS[p], color: PRIORITY_COLORS[p] }))}
-                          value={task.priority}
-                          onChange={(priority) => priority && priority !== task.priority && patch({ priority: priority as (typeof PRIORITIES)[number] })}
-                        />
-                      )}
-                    </Property>
-                    <Property icon={UserRound} label="Responsável">
-                      {readOnly ? (
-                        (task.assignee?.name ?? <span className="text-muted-foreground">Vazio</span>)
-                      ) : (
-                        <OptionSelect
-                          className={cn(ghost, "w-fit min-w-48")}
-                          emptyLabel="Sem responsável"
-                          options={team.map((m) => ({ value: m.id, label: m.name }))}
-                          value={task.assigneeId}
-                          onChange={(id) => (id || null) !== task.assigneeId && patch({ assigneeId: id || null })}
-                        />
-                      )}
-                    </Property>
-                    <Property icon={Layers} label="Fase">
-                      {!readOnly && phases.length === 0 ? (
-                        <span className="px-2.5 text-xs text-muted-foreground">
-                          O projeto não tem fases.{" "}
-                          {can.updateProject ? (
-                            <Link href={`/operations/projects/${projectId}/configuracoes`} className="text-primary underline underline-offset-2">
-                              Cadastre as fases em Configurações do projeto
-                            </Link>
-                          ) : (
-                            "Peça ao gerente do projeto para cadastrar as fases em Configurações do projeto."
-                          )}
-                        </span>
-                      ) : readOnly ? (
-                        <PhaseBadge phase={phases.find((ph) => ph.id === task.phaseId)} />
-                      ) : (
-                        <OptionSelect
-                          className={cn(ghost, "w-fit min-w-48")}
-                          emptyLabel="Sem fase"
-                          options={phases.map((ph) => ({ value: ph.id, label: ph.name, color: ph.color }))}
-                          value={task.phaseId}
-                          onChange={(id) => (id || null) !== task.phaseId && patch({ phaseId: id || null })}
-                        />
-                      )}
-                    </Property>
-                    <Property icon={CalendarDays} label="Início">
-                      <DatePicker
-                        className={cn(ghost, "w-48")}
-                        placeholder="Vazio"
-                        disabled={readOnly}
-                        value={dateValue(task.startDate)}
-                        onValueChange={(v) => v !== dateValue(task.startDate) && patch({ startDate: v || null })}
-                      />
-                    </Property>
-                    <Property icon={CalendarClock} label="Prazo">
-                      <DatePicker
-                        className={cn(ghost, "w-48")}
-                        placeholder="Vazio"
-                        disabled={readOnly}
-                        value={dateValue(task.dueDate)}
-                        onValueChange={(v) => v !== dateValue(task.dueDate) && patch({ dueDate: v || null })}
-                      />
-                    </Property>
-                    <Property icon={Hourglass} label="Estimativa">
-                      <NumberProperty
-                        value={task.estimateHours}
-                        suffix="horas"
-                        min={0}
-                        max={100000}
-                        step={0.5}
-                        disabled={readOnly}
-                        onSave={(estimateHours) => void patch({ estimateHours })}
-                      />
-                    </Property>
-                    <Property icon={Timer} label="Horas apontadas">
-                      <span className="flex flex-wrap items-center gap-2 px-2.5 tabular-nums">
-                        <span>
-                          {formatHours(task.loggedMinutes, "minutes")}
-                          {task.estimateHours ? <span className="text-muted-foreground"> de {formatHours(task.estimateHours)}</span> : null}
-                        </span>
-                        {overEstimate && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
-                            <TriangleAlert className="h-3 w-3" /> Ultrapassou {Math.round((task.loggedMinutes / 60 / task.estimateHours!) * 100)}% da estimativa
-                          </span>
-                        )}
-                      </span>
-                    </Property>
-                    <Property icon={ListTodo} label="Progresso">
-                      <div className="flex items-center gap-3">
-                        <NumberProperty
-                          value={task.progress}
-                          suffix="%"
-                          min={0}
-                          max={100}
-                          step={5}
-                          disabled={readOnly || autoProgress}
-                          onSave={(progress) => void patch({ progress: progress ?? 0 })}
-                        />
-                        <div className="w-full md:w-40">
-                          <ProgressCell value={task.status === "DONE" ? 100 : task.progress} />
-                        </div>
-                        {autoProgress && <span className="text-xs text-muted-foreground">Automático (checklist, subtarefas, dependências e horas)</span>}
-                      </div>
-                    </Property>
-                    <Property icon={Diamond} label="Marco">
-                      <div className="px-2.5">
-                        <Switch checked={task.isMilestone} disabled={readOnly} onCheckedChange={(checked) => patch({ isMilestone: !!checked })} />
-                      </div>
-                    </Property>
-                    <Property icon={Tags} label="Tags">
-                      {readOnly ? (
-                        task.tags.length ? (
-                          <div className="flex flex-wrap gap-1">
-                            {task.tags.map((t) => (
-                              <ColorBadge key={t.id} label={t.name} color={t.color} />
-                            ))}
-                          </div>
+                  <div className="@container">
+                    <div className="grid grid-cols-1 gap-x-6 gap-y-1 @xl:grid-cols-2">
+                      <Property icon={CircleDot} label="Etapa">
+                        {readOnly ? (
+                          <StageBadge stage={stages.find((st) => st.id === task.stageId)} />
                         ) : (
-                          <span className="text-muted-foreground">Vazio</span>
-                        )
-                      ) : (
-                        <MultiSelect
-                          className={cn(ghost, "h-auto min-h-8")}
-                          placeholder="Vazio"
-                          searchPlaceholder="Buscar tag..."
-                          items={options.tags.map((t) => ({ value: t.id, label: t.name, color: t.color }))}
-                          value={task.tags.map((t) => t.id)}
-                          onValueChange={(tagIds) => patch({ tagIds })}
-                        />
-                      )}
-                    </Property>
-                    {task.completedAt && (
-                      <Property icon={CalendarCheck} label="Concluída em">
-                        <span className="px-2.5">{formatDateOnly(task.completedAt)}</span>
+                          <OptionSelect
+                            className={ghost}
+                            options={stages.map((st) => ({ value: st.id, label: st.name, color: st.color }))}
+                            value={task.stageId}
+                            onChange={(stageId) => stageId && stageId !== task.stageId && run(() => moveProjectTask(projectId, task.id, { stageId }))}
+                          />
+                        )}
                       </Property>
-                    )}
-                    {filledDefs.map((d) => (
-                      <Property key={d.id} icon={CheckSquare} label={d.label}>
-                        <div className="px-2.5">
-                          <CustomFieldValueView def={d} value={task.customFields[d.id]} usersById={usersById} />
+                      <Property icon={UserRound} label="Responsável">
+                        {readOnly ? (
+                          (task.assignee?.name ?? <span className="text-muted-foreground">Vazio</span>)
+                        ) : (
+                          <OptionSelect
+                            className={ghost}
+                            emptyLabel="Sem responsável"
+                            options={team.map((m) => ({ value: m.id, label: m.name }))}
+                            value={task.assigneeId}
+                            onChange={(id) => (id || null) !== task.assigneeId && patch({ assigneeId: id || null })}
+                          />
+                        )}
+                      </Property>
+                      <Property icon={Flag} label="Prioridade">
+                        {readOnly ? (
+                          <PriorityBadge priority={task.priority} />
+                        ) : (
+                          <OptionSelect
+                            className={ghost}
+                            options={[...PRIORITIES].reverse().map((p) => ({ value: p, label: PRIORITY_LABELS[p], color: PRIORITY_COLORS[p] }))}
+                            value={task.priority}
+                            onChange={(priority) => priority && priority !== task.priority && patch({ priority: priority as (typeof PRIORITIES)[number] })}
+                          />
+                        )}
+                      </Property>
+                      <Property icon={Layers} label="Fase">
+                        {!readOnly && phases.length === 0 ? (
+                          <span className="flex items-center gap-1.5 px-2.5 text-xs text-muted-foreground">
+                            <WithTooltip label={can.updateProject ? "As fases são cadastradas em Configurações do projeto." : "Peça ao gerente do projeto para cadastrar as fases."}>
+                              <span tabIndex={0} className="cursor-help">Sem fases</span>
+                            </WithTooltip>
+                            {can.updateProject && (
+                              <Link href={`/operations/projects/${projectId}/configuracoes`} className="text-primary underline underline-offset-2">
+                                Cadastrar
+                              </Link>
+                            )}
+                          </span>
+                        ) : readOnly ? (
+                          <PhaseBadge phase={phases.find((ph) => ph.id === task.phaseId)} />
+                        ) : (
+                          <OptionSelect
+                            className={ghost}
+                            emptyLabel="Sem fase"
+                            options={phases.map((ph) => ({ value: ph.id, label: ph.name, color: ph.color }))}
+                            value={task.phaseId}
+                            onChange={(id) => (id || null) !== task.phaseId && patch({ phaseId: id || null })}
+                          />
+                        )}
+                      </Property>
+                      <Property icon={CalendarDays} label="Início">
+                        <DatePicker
+                          className={ghost}
+                          placeholder="Vazio"
+                          disabled={readOnly}
+                          value={dateValue(task.startDate)}
+                          onValueChange={(v) => v !== dateValue(task.startDate) && patch({ startDate: v || null })}
+                        />
+                      </Property>
+                      <Property icon={CalendarClock} label="Prazo">
+                        <DatePicker
+                          className={ghost}
+                          placeholder="Vazio"
+                          disabled={readOnly}
+                          value={dateValue(task.dueDate)}
+                          onValueChange={(v) => v !== dateValue(task.dueDate) && patch({ dueDate: v || null })}
+                        />
+                      </Property>
+                      <Property icon={Hourglass} label="Estimativa">
+                        <div className="flex items-center gap-2">
+                          <NumberProperty
+                            value={task.estimateHours}
+                            suffix="h"
+                            min={0}
+                            max={100000}
+                            step={0.5}
+                            disabled={readOnly}
+                            onSave={(estimateHours) => void patch({ estimateHours })}
+                          />
+                          <WithTooltip
+                            label={
+                              overEstimate
+                                ? `Ultrapassou: ${Math.round((task.loggedMinutes / 60 / task.estimateHours!) * 100)}% da estimativa. Clique para ver as horas.`
+                                : "Ver as horas apontadas"
+                            }
+                          >
+                            <button
+                              type="button"
+                              className={cn(
+                                "flex min-w-0 cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-xs tabular-nums hover:bg-muted",
+                                overEstimate ? "bg-destructive/10 font-medium text-destructive" : "text-muted-foreground",
+                              )}
+                              onClick={() => hoursRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                            >
+                              {overEstimate && <TriangleAlert className="h-3 w-3 shrink-0" />}
+                              <span className="truncate">{formatHours(task.loggedMinutes, "minutes")} apontadas</span>
+                            </button>
+                          </WithTooltip>
                         </div>
                       </Property>
-                    ))}
+                      <Property icon={ListTodo} label="Progresso">
+                        <div className="flex items-center gap-2">
+                          {!autoProgress && !readOnly && (
+                            <NumberProperty value={task.progress} suffix="%" min={0} max={100} step={5} disabled={false} onSave={(progress) => void patch({ progress: progress ?? 0 })} />
+                          )}
+                          <WithTooltip label={autoProgress ? "Automático (checklist, subtarefas, dependências e horas)" : undefined}>
+                            <div className={cn("min-w-0 flex-1", (autoProgress || readOnly) && "px-2.5")}>
+                              <ProgressCell value={task.status === "DONE" ? 100 : task.progress} />
+                            </div>
+                          </WithTooltip>
+                        </div>
+                      </Property>
+                      <Property icon={Diamond} label="Marco">
+                        <div className="px-2.5">
+                          <Switch checked={task.isMilestone} disabled={readOnly} onCheckedChange={(checked) => patch({ isMilestone: !!checked })} />
+                        </div>
+                      </Property>
+                      <Property icon={Tags} label="Tags" className="@xl:col-span-2">
+                        {readOnly ? (
+                          task.tags.length ? (
+                            <div className="flex flex-wrap gap-1">
+                              {task.tags.map((t) => (
+                                <ColorBadge key={t.id} label={t.name} color={t.color} />
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground">Vazio</span>
+                          )
+                        ) : (
+                          <MultiSelect
+                            className={cn(ghost, "h-auto min-h-8 [&_.MuiInputBase-root]:h-auto")}
+                            placeholder="Vazio"
+                            searchPlaceholder="Buscar tag..."
+                            items={options.tags.map((t) => ({ value: t.id, label: t.name, color: t.color }))}
+                            value={task.tags.map((t) => t.id)}
+                            onValueChange={(tagIds) => patch({ tagIds })}
+                          />
+                        )}
+                      </Property>
+                      {task.completedAt && (
+                        <Property icon={CalendarCheck} label="Concluída em">
+                          <span className="px-2.5">{formatDateOnly(task.completedAt)}</span>
+                        </Property>
+                      )}
+                      {filledDefs.map((d) => (
+                        <Property key={d.id} icon={CheckSquare} label={d.label}>
+                          <div className="px-2.5">
+                            <CustomFieldValueView def={d} value={task.customFields[d.id]} usersById={usersById} />
+                          </div>
+                        </Property>
+                      ))}
+                    </div>
                   </div>
 
                   {/* Description */}
@@ -703,8 +718,7 @@ export function TaskSheet({
                   <Section icon={Link2} title="Dependências" count={task.predecessors.length + task.successors.length || undefined}>
                     <div className="space-y-3">
                       <div className="space-y-1">
-                        <p className="text-xs font-medium text-muted-foreground">Depende de (término → início)</p>
-                        {task.predecessors.length === 0 && <p className="px-2 text-sm text-muted-foreground">Nenhuma.</p>}
+                        {task.predecessors.length > 0 && <p className="text-xs font-medium text-muted-foreground">Depende de (término → início)</p>}
                         {task.predecessors.map((dep) => (
                           <div key={dep.id} className="group flex items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted/50">
                             <WithTooltip label={`${taskKey(projectCode, dep.predecessor.number)} ${dep.predecessor.title}`}>
@@ -727,91 +741,106 @@ export function TaskSheet({
                             )}
                           </div>
                         ))}
-                        {can.update && (
-                          <div className="flex gap-2 pt-1">
-                            <Combobox items={predecessorOptions} value={newPredecessor} onValueChange={setNewPredecessor} placeholder="Adicionar predecessora" />
-                            <Button
-                              variant="outline"
-                              disabled={!newPredecessor || busy}
-                              aria-label="Adicionar dependência"
-                              onClick={async () => {
-                                if (await run(() => addTaskDependency(projectId, { predecessorId: newPredecessor, successorId: task.id }), "Dependência adicionada")) setNewPredecessor("")
-                              }}
-                            >
-                              <Plus className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                      <div className="space-y-1">
-                        <p className="text-xs font-medium text-muted-foreground">Bloqueia</p>
-                        {task.successors.length === 0 && <p className="px-2 text-sm text-muted-foreground">Nenhuma.</p>}
-                        {task.successors.map((dep) => (
-                          <WithTooltip key={dep.id} label={`${taskKey(projectCode, dep.successor.number)} ${dep.successor.title}`}>
+                        {can.update &&
+                          (addingFor === task.id ? (
+                            <div className="pt-1">
+                              <Combobox
+                                items={predecessorOptions}
+                                value=""
+                                placeholder="Escolha a tarefa predecessora"
+                                disabled={busy}
+                                onValueChange={async (predecessorId) => {
+                                  if (!predecessorId) return
+                                  if (await run(() => addTaskDependency(projectId, { predecessorId, successorId: task.id }), "Dependência adicionada")) setAddingFor(null)
+                                }}
+                              />
+                            </div>
+                          ) : (
                             <button
                               type="button"
-                              className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-muted/50"
-                              onClick={() => onOpenTask(dep.successor.id)}
+                              className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-muted-foreground hover:bg-muted/50"
+                              onClick={() => setAddingFor(task.id)}
                             >
-                              <span className="font-mono text-xs text-muted-foreground">{taskKey(projectCode, dep.successor.number)}</span>
-                              <span className="flex-1 truncate">{dep.successor.title}</span>
-                              <StageBadge stage={dep.successor.stage} />
+                              <Plus className="h-4 w-4" /> Adicionar predecessora
                             </button>
-                          </WithTooltip>
-                        ))}
+                          ))}
                       </div>
+                      {task.successors.length > 0 && (
+                        <div className="space-y-1">
+                          <p className="text-xs font-medium text-muted-foreground">Bloqueia</p>
+                          {task.successors.map((dep) => (
+                            <WithTooltip key={dep.id} label={`${taskKey(projectCode, dep.successor.number)} ${dep.successor.title}`}>
+                              <button
+                                type="button"
+                                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-muted/50"
+                                onClick={() => onOpenTask(dep.successor.id)}
+                              >
+                                <span className="font-mono text-xs text-muted-foreground">{taskKey(projectCode, dep.successor.number)}</span>
+                                <span className="flex-1 truncate">{dep.successor.title}</span>
+                                <StageBadge stage={dep.successor.stage} />
+                              </button>
+                            </WithTooltip>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </Section>
 
                   {/* Demands / hours */}
-                  <Section icon={Clock} title="Horas apontadas" count={formatHours(loggedMinutes, "minutes")}>
-                    <p className="text-xs text-muted-foreground">As horas da tarefa são as demandas vinculadas a ela — também aparecem em Demandas e consomem o contrato do cliente.</p>
-                    {task.demands.length === 0 && <p className="px-2 text-sm text-muted-foreground">Nenhuma demanda vinculada.</p>}
-                    <ul className="space-y-0.5">
-                      {task.demands.map((demand) => {
-                        const analysts = demand.demandAnalysts.map(({ analyst }) => analyst)
-                        return (
-                          <li key={demand.id} className="group flex items-start gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted/50">
-                            <span className="w-20 shrink-0 tabular-nums text-muted-foreground">{formatDateOnly(demand.date)}</span>
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate font-medium">{demand.name}</p>
-                              <p className="text-xs text-muted-foreground">
-                                {analysts.map((analyst) => (analyst.userId === currentUserId ? `${analyst.name} (você)` : analyst.name)).join(", ")}
-                              </p>
-                            </div>
-                            <span className="tabular-nums">{formatHours(demand.durationMinutes, "minutes")}</span>
-                            {(can.editDemand || can.deleteDemand) && (
-                              <div className="flex opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100">
-                                {can.editDemand && (
-                                  <WithTooltip label="Editar demanda">
-                                    <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => onLogTime(demand.id)}>
-                                      <Pencil className="h-3.5 w-3.5" />
-                                    </Button>
-                                  </WithTooltip>
-                                )}
-                                {can.deleteDemand && (
-                                  <WithTooltip label="Excluir demanda">
-                                    <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => run(() => deleteDemand(demand.id), "Demanda excluída")}>
-                                      <Trash2 className="h-3.5 w-3.5" />
-                                    </Button>
-                                  </WithTooltip>
-                                )}
+                  <div ref={hoursRef}>
+                    <Section
+                      icon={Clock}
+                      title="Horas apontadas"
+                      count={formatHours(loggedMinutes, "minutes")}
+                      help="As horas da tarefa são as demandas vinculadas a ela — também aparecem em Demandas e consomem o contrato do cliente."
+                    >
+                      {task.demands.length === 0 && !can.logTime && <p className="px-2 text-sm text-muted-foreground">Nenhuma demanda vinculada.</p>}
+                      <ul className="space-y-0.5">
+                        {task.demands.map((demand) => {
+                          const analysts = demand.demandAnalysts.map(({ analyst }) => analyst)
+                          return (
+                            <li key={demand.id} className="group flex items-start gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted/50">
+                              <span className="w-20 shrink-0 tabular-nums text-muted-foreground">{formatDateOnly(demand.date)}</span>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate font-medium">{demand.name}</p>
+                                <p className="text-xs text-muted-foreground">
+                                  {analysts.map((analyst) => (analyst.userId === currentUserId ? `${analyst.name} (você)` : analyst.name)).join(", ")}
+                                </p>
                               </div>
-                            )}
-                          </li>
-                        )
-                      })}
-                    </ul>
-                    {can.logTime && (
-                      <button
-                        type="button"
-                        className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-muted-foreground hover:bg-muted/50"
-                        onClick={() => onLogTime()}
-                      >
-                        <Plus className="h-4 w-4" /> Apontar horas
-                      </button>
-                    )}
-                  </Section>
+                              <span className="tabular-nums">{formatHours(demand.durationMinutes, "minutes")}</span>
+                              {(can.editDemand || can.deleteDemand) && (
+                                <div className="flex opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100">
+                                  {can.editDemand && (
+                                    <WithTooltip label="Editar demanda">
+                                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => onLogTime(demand.id)}>
+                                        <Pencil className="h-3.5 w-3.5" />
+                                      </Button>
+                                    </WithTooltip>
+                                  )}
+                                  {can.deleteDemand && (
+                                    <WithTooltip label="Excluir demanda">
+                                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setRemoval({ kind: "demand", id: demand.id, name: demand.name })}>
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </Button>
+                                    </WithTooltip>
+                                  )}
+                                </div>
+                              )}
+                            </li>
+                          )
+                        })}
+                      </ul>
+                      {can.logTime && (
+                        <button
+                          type="button"
+                          className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-muted-foreground hover:bg-muted/50"
+                          onClick={() => onLogTime()}
+                        >
+                          <Plus className="h-4 w-4" /> Apontar horas
+                        </button>
+                      )}
+                    </Section>
+                  </div>
 
                   {/* Comments */}
                   <Section icon={MessageSquare} title="Comentários" count={task.comments.length || undefined}>
@@ -829,7 +858,7 @@ export function TaskSheet({
                                   variant="ghost"
                                   className="ml-auto h-6 w-6 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100"
                                   aria-label="Excluir comentário"
-                                  onClick={() => run(() => deleteTaskComment(projectId, comment.id), "Comentário excluído")}
+                                  onClick={() => setRemoval({ kind: "comment", id: comment.id })}
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
                                 </Button>
@@ -873,6 +902,21 @@ export function TaskSheet({
           </PendingRegion>
         )}
 
+        <ConfirmDialog
+          open={removal !== null}
+          onOpenChange={(next) => !next && setRemoval(null)}
+          title={removal?.kind === "demand" ? "Excluir demanda" : "Excluir comentário"}
+          description={removal?.kind === "demand" ? `Excluir a demanda "${removal.name}"? As horas deixam de contar na tarefa.` : "Excluir este comentário?"}
+          confirmLabel="Excluir"
+          variant="destructive"
+          onConfirm={async () => {
+            const target = removal
+            setRemoval(null)
+            if (!target) return
+            if (target.kind === "demand") await run(() => deleteDemand(target.id), "Demanda excluída")
+            else await run(() => deleteTaskComment(projectId, target.id), "Comentário excluído")
+          }}
+        />
         <ConfirmDialog
           open={confirmDelete}
           onOpenChange={setConfirmDelete}

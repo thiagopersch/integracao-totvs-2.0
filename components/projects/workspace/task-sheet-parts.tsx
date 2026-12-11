@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { Plus } from "lucide-react"
+import { WithTooltip } from "@/components/shared/with-tooltip"
 
 /** Notion-style auto-grow: height tracks content instead of scrolling internally. */
 export function autosize(el: HTMLTextAreaElement) {
@@ -13,17 +14,25 @@ export function Section({
   icon: Icon,
   title,
   count,
+  help,
   children,
 }: {
   icon: React.ComponentType<{ className?: string }>
   title: string
   count?: string | number
+  /** Explains the section; shown on hovering/focusing its title. */
+  help?: string
   children: React.ReactNode
 }) {
   return (
     <section className="space-y-2">
       <h3 className="flex items-center gap-2 border-b pb-1.5 text-sm font-semibold">
-        <Icon className="h-4 w-4 text-muted-foreground" /> {title}
+        <Icon className="h-4 w-4 text-muted-foreground" />
+        <WithTooltip label={help}>
+          <span tabIndex={help ? 0 : undefined} className={help ? "cursor-help" : undefined}>
+            {title}
+          </span>
+        </WithTooltip>
         {count !== undefined && <span className="font-normal text-muted-foreground">{count}</span>}
       </h3>
       {children}
