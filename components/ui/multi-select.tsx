@@ -2,6 +2,8 @@
 
 import * as React from "react"
 import Autocomplete from "@mui/material/Autocomplete"
+import Box from "@mui/material/Box"
+import ListSubheader from "@mui/material/ListSubheader"
 import TextField from "@mui/material/TextField"
 import Chip from "@mui/material/Chip"
 
@@ -28,6 +30,14 @@ function colorChipStyle(color: string, isDarkTheme: boolean): React.CSSPropertie
   return { backgroundColor: `${color}22`, borderColor: color, color: getBadgeTextColor(color, isDarkTheme), borderWidth: 1, borderStyle: "solid" }
 }
 
+/** The "Selecionar todos" row. It is an option only in the list: it never reaches `value`. */
+const SELECT_ALL: MultiSelectItem = { value: "__select-all__", label: "Selecionar todos" }
+
+function matching(items: MultiSelectItem[], query: string) {
+  const q = query.trim().toLowerCase()
+  return q ? items.filter((item) => `${item.label} ${item.group ?? ""}`.toLowerCase().includes(q)) : items
+}
+
 interface MultiSelectProps {
   items: MultiSelectItem[]
   value: string[]
@@ -39,6 +49,8 @@ interface MultiSelectProps {
   className?: string
   /** Selected chips shown before collapsing the rest into a "+N" chip; all shown when unset. */
   maxVisible?: number
+  /** Adds a "Selecionar todos" row on top; with a search typed it acts on the matching items only. */
+  selectAll?: boolean
   "aria-invalid"?: boolean
   id?: string
 }
@@ -53,6 +65,7 @@ export function MultiSelect({
   disabled,
   className,
   maxVisible,
+  selectAll,
   id,
   ...props
 }: MultiSelectProps) {
@@ -69,6 +82,17 @@ export function MultiSelect({
   )
   const virtualize = !hasGroups && options.length > VIRTUALIZE_OPTIONS_AT
 
+  const [query, setQuery] = React.useState("")
+  const visible = selectAll ? matching(options, query) : []
+  const checkedValues = new Set(value)
+  const checkedCount = visible.filter((item) => checkedValues.has(item.value)).length
+  const allChecked = visible.length > 0 && checkedCount === visible.length
+
+  function toggleAll() {
+    const targets = new Set(visible.map((item) => item.value))
+    onValueChange(allChecked ? value.filter((v) => !targets.has(v)) : [...new Set([...value, ...targets])])
+  }
+
   return (
     <Autocomplete
       id={id ?? floating?.id}
@@ -78,31 +102,58 @@ export function MultiSelect({
       options={options}
       value={selected}
       disabled={disabled}
-      onChange={(_event, next) => onValueChange(next.map((item) => item.value))}
+      onChange={(_event, next) => {
+        if (next.some((item) => item.value === SELECT_ALL.value)) return toggleAll()
+        onValueChange(next.map((item) => item.value))
+      }}
+      onInputChange={(_event, input) => setQuery(input)}
       getOptionLabel={(option) => option.label}
       isOptionEqualToValue={(a, b) => a.value === b.value}
       groupBy={hasGroups ? (option) => option.group ?? "" : undefined}
       filterOptions={(opts, state) => {
-        const q = state.inputValue.trim().toLowerCase()
-        return q ? opts.filter((o) => `${o.label} ${o.group ?? ""}`.toLowerCase().includes(q)) : opts
+        const found = matching(opts, state.inputValue)
+        return selectAll && found.length > 0 ? [SELECT_ALL, ...found] : found
       }}
+      // Same markup as MUI's own group, minus the heading on the ungrouped "Selecionar todos" row.
+      renderGroup={({ key, group, children }) => (
+        <li key={key}>
+          {group && (
+            <ListSubheader component="div" sx={{ top: -8 }}>
+              {group}
+            </ListSubheader>
+          )}
+          <Box component="ul" sx={{ p: 0, "& .MuiAutocomplete-option": { pl: group ? 3 : undefined } }}>
+            {children}
+          </Box>
+        </li>
+      )}
       noOptionsText={emptyText}
-      limitTags={maxVisible}
+      // MUI's limit is dropped while focused; "Selecionar todos" collapses the chips itself (below).
+      limitTags={selectAll ? -1 : maxVisible}
       getLimitTagsText={(more) => `+${more}`}
       size="small"
       slots={virtualize ? { listbox: VirtualListbox as React.JSXElementConstructor<React.HTMLAttributes<HTMLElement>> } : undefined}
       renderOption={({ key, ...optionProps }, option, { selected: isSelected }) => (
         <li key={key} {...optionProps} className={cn(optionProps.className, "flex items-center gap-2 text-sm")}>
-          <Checkbox checked={isSelected} className="pointer-events-none" tabIndex={-1} />
+          <Checkbox
+            checked={option.value === SELECT_ALL.value ? allChecked : isSelected}
+            indeterminate={option.value === SELECT_ALL.value && checkedCount > 0 && !allChecked}
+            className="pointer-events-none"
+            tabIndex={-1}
+          />
           {option.render ?? (option.color ? <Chip label={option.label} size="small" style={colorChipStyle(option.color, isDarkTheme)} /> : <OverflowTooltip title={option.label}>{option.label}</OverflowTooltip>)}
         </li>
       )}
-      renderValue={(tags, getItemProps) =>
-        tags.map((option, index) => {
+      renderValue={(tags, getItemProps) => {
+        // Hundreds of selected chips would push the list off screen, so they stay collapsed even when open.
+        const limit = selectAll && maxVisible ? maxVisible : tags.length
+        const chips = tags.slice(0, limit).map((option, index) => {
           const { key, ...itemProps } = getItemProps({ index })
           return <Chip key={key} label={option.label} size="small" {...itemProps} style={option.color ? colorChipStyle(option.color, isDarkTheme) : undefined} />
         })
-      }
+        const more = tags.length - limit
+        return more > 0 ? [...chips, <Chip key="more" label={`+${more}`} size="small" />] : chips
+      }}
       renderInput={(params) => (
         <TextField
           {...params}

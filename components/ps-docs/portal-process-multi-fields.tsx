@@ -122,6 +122,7 @@ export function PortalMultiField({
           value={value}
           onValueChange={onChange}
           maxVisible={2}
+          selectAll
           placeholder={!portals ? "Conecte o cliente para carregar" : portals.length === 0 ? "Nenhum portal ativo" : "Selecione os portais"}
           disabled={disabled || items.length === 0}
           aria-invalid={!!error}
@@ -180,6 +181,7 @@ export function ProcessMultiField({
           value={value}
           onValueChange={onChange}
           maxVisible={2}
+          selectAll
           placeholder={idPortals.length === 0 ? "Selecione o portal primeiro" : items.length > 0 ? "Todos os processos" : read ? "Nenhum processo ativo" : "Conecte o cliente para carregar"}
           disabled={disabled || idPortals.length === 0 || items.length === 0}
         />
