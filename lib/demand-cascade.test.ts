@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoPickSingle, departmentsForRequesters, pruneSelection, requestersForClient } from "./demand-cascade";
+import { autoPickSingle, departmentsForClient, pruneSelection, requestersForDepartments } from "./demand-cascade";
 
 const requesters = [
   { id: "A", clientIds: ["X"] },
@@ -16,49 +16,44 @@ const departments = [
   { id: "dMulti", clientIds: ["X", "Y"], requesterIds: ["B", "C"] },
 ];
 
-describe("requestersForClient", () => {
-  it("lists only the client's requesters", () => {
-    expect(requestersForClient(requesters, "X").map((r) => r.id)).toEqual(["A", "B", "M"]);
-  });
-
-  it("lists a requester under every client it belongs to", () => {
-    expect(requestersForClient(requesters, "Y").map((r) => r.id)).toEqual(["C", "M"]);
-  });
-
-  it("lists nothing without a client, except kept ids", () => {
-    expect(requestersForClient(requesters, "")).toEqual([]);
-    expect(requestersForClient(requesters, "", ["L"]).map((r) => r.id)).toEqual(["L"]);
-  });
-
-  it("keeps an already-saved legacy requester listed", () => {
-    expect(requestersForClient(requesters, "X", ["L"]).map((r) => r.id)).toEqual(["A", "B", "L", "M"]);
-  });
-});
-
-describe("departmentsForRequesters", () => {
-  it("lists the departments of one requester", () => {
-    expect(departmentsForRequesters(departments, "X", ["A"]).map((d) => d.id)).toEqual(["dB", "dShared"]);
-  });
-
-  it("unions the departments of several requesters", () => {
-    expect(departmentsForRequesters(departments, "X", ["A", "B"]).map((d) => d.id)).toEqual(["dB", "dD", "dShared", "dMulti"]);
+describe("departmentsForClient", () => {
+  it("lists only the client's departments", () => {
+    expect(departmentsForClient(departments, "X").map((d) => d.id)).toEqual(["dB", "dD", "dShared", "dMulti"]);
   });
 
   it("lists a department shared by several clients for each of them", () => {
-    expect(departmentsForRequesters(departments, "Y", ["C"]).map((d) => d.id)).toEqual(["dY", "dMulti"]);
+    expect(departmentsForClient(departments, "Y").map((d) => d.id)).toEqual(["dY", "dMulti"]);
   });
 
-  it("skips a requester's department that doesn't apply to the demand's client", () => {
-    expect(departmentsForRequesters(departments, "Y", ["B"]).map((d) => d.id)).toEqual(["dMulti"]);
-    expect(departmentsForRequesters(departments, "Z", ["B"])).toEqual([]);
+  it("lists nothing without a client, except kept ids", () => {
+    expect(departmentsForClient(departments, "")).toEqual([]);
+    expect(departmentsForClient(departments, "", ["dB"]).map((d) => d.id)).toEqual(["dB"]);
+  });
+});
+
+describe("requestersForDepartments", () => {
+  const ids = (clientId: string, departmentIds: string[], keep: string[] = []) =>
+    requestersForDepartments(requesters, departments, clientId, departmentIds, keep).map((r) => r.id);
+
+  it("lists the requesters of one department", () => {
+    expect(ids("X", ["dB"])).toEqual(["A"]);
   });
 
-  it("keeps an already-saved department listed", () => {
-    expect(departmentsForRequesters(departments, "Z", [], ["dB"]).map((d) => d.id)).toEqual(["dB"]);
+  it("unions the requesters of several departments", () => {
+    expect(ids("X", ["dB", "dD"])).toEqual(["A", "B"]);
   });
 
-  it("lists nothing without requesters", () => {
-    expect(departmentsForRequesters(departments, "X", [])).toEqual([]);
+  it("skips a department's requester that doesn't belong to the demand's client", () => {
+    expect(ids("X", ["dMulti"])).toEqual(["B"]);
+    expect(ids("Y", ["dMulti"])).toEqual(["C"]);
+  });
+
+  it("keeps an already-saved legacy requester listed", () => {
+    expect(ids("X", ["dB"], ["L"])).toEqual(["A", "L"]);
+  });
+
+  it("lists nothing without departments", () => {
+    expect(ids("X", [])).toEqual([]);
   });
 });
 

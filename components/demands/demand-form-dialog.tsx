@@ -18,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { MultiSelect } from "@/components/ui/multi-select"
-import { autoPickSingle, departmentsForRequesters, pruneSelection, requestersForClient } from "@/lib/demand-cascade"
+import { autoPickSingle, departmentsForClient, pruneSelection, requestersForDepartments } from "@/lib/demand-cascade"
 import { DatePicker } from "@/components/ui/date-picker"
 import { TimePicker } from "@/components/ui/time-picker"
 import { createDemand, updateDemand } from "@/actions/demands"
@@ -66,8 +66,8 @@ const FIELD_LABELS: Record<string, string> = {
   endTime: "Hora de término",
   analystIds: "Analistas",
   clientId: "Cliente",
-  requesterIds: "Solicitantes",
   departmentIds: "Setores",
+  requesterIds: "Solicitantes",
   demandTypeIds: "Tipos",
   projectId: "Projeto",
   projectTaskId: "Tarefa",
@@ -80,8 +80,8 @@ const FIELD_TAB: Record<string, string> = {
   projectTaskId: "atribuicao",
   analystIds: "atribuicao",
   clientId: "atribuicao",
-  requesterIds: "atribuicao",
   departmentIds: "atribuicao",
+  requesterIds: "atribuicao",
   demandTypeIds: "atribuicao",
   date: "agendamento",
   startTime: "agendamento",
@@ -96,7 +96,7 @@ const FIELD_TAB: Record<string, string> = {
 export type DemandFormCatalogs = {
   analysts: Analyst[]
   clients: Client[]
-  /** `clientId` + `departmentIds`/`requesterIds` drive the Cliente → Solicitantes → Setores cascade. */
+  /** `clientId` + `departmentIds`/`requesterIds` drive the Cliente → Setores → Solicitantes cascade. */
   requesters: (Requester & { clientIds: string[]; departmentIds?: string[] })[]
   departments: (Department & { clientIds: string[]; requesterIds: string[] })[]
   demandTypes: DemandType[]
@@ -258,8 +258,8 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
   const initial = initialValues(demand, defaults, context.myAnalystId, today)
   // A new demand opened with its client already set (e.g. from a project) gets the same single-option fill.
   if (!demand && initial.clientId) {
-    initial.requesterIds = autoPickSingle([], requestersForClient(requesters, initial.clientId))
-    initial.departmentIds = autoPickSingle([], departmentsForRequesters(departments, initial.clientId, initial.requesterIds))
+    initial.departmentIds = autoPickSingle([], departmentsForClient(departments, initial.clientId))
+    initial.requesterIds = autoPickSingle([], requestersForDepartments(requesters, departments, initial.clientId, initial.departmentIds))
   }
   const [tasks, setTasks] = useState<{ projectId: string; items: TaskOption[] }>(() => ({
     projectId: initial.projectId ?? "",
@@ -341,32 +341,32 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
     void loadTasks(nextProjectId)
   }
 
-  // Cascade: the client narrows the requesters, the client + requesters narrow the departments. Values already
+  // Cascade: the client narrows the departments, the client + departments narrow the requesters. Values already
   // saved on the demand stay listed while its client is unchanged, so legacy (unlinked) links don't vanish.
   const clientId = form.watch("clientId") || ""
-  const requesterIds = form.watch("requesterIds") || []
+  const departmentIds = form.watch("departmentIds") || []
   const keepSaved = !!demand && clientId === initial.clientId
-  const requesterOptions = requestersForClient(requesters, clientId, keepSaved ? initial.requesterIds : [])
-  const departmentOptions = departmentsForRequesters(departments, clientId, requesterIds, keepSaved ? initial.departmentIds : [])
+  const departmentOptions = departmentsForClient(departments, clientId, keepSaved ? initial.departmentIds : [])
+  const requesterOptions = requestersForDepartments(requesters, departments, clientId, departmentIds, keepSaved ? initial.requesterIds : [])
 
-  function selectRequesters(nextIds: string[]) {
-    form.setValue("requesterIds", nextIds, { shouldValidate: true })
-    const keep = keepSaved ? initial.departmentIds : []
-    const options = departmentsForRequesters(departments, form.getValues("clientId") || "", nextIds, keep)
-    const nextDepartmentIds = autoPickSingle(pruneSelection(form.getValues("departmentIds") || [], options), options)
-    form.setValue("departmentIds", nextDepartmentIds, { shouldValidate: form.formState.isSubmitted })
+  function selectDepartments(nextIds: string[]) {
+    form.setValue("departmentIds", nextIds, { shouldValidate: true })
+    const keep = keepSaved ? initial.requesterIds : []
+    const options = requestersForDepartments(requesters, departments, form.getValues("clientId") || "", nextIds, keep)
+    const nextRequesterIds = autoPickSingle(pruneSelection(form.getValues("requesterIds") || [], options), options)
+    form.setValue("requesterIds", nextRequesterIds, { shouldValidate: form.formState.isSubmitted })
   }
 
   function selectClient(nextClientId: string) {
     form.setValue("clientId", nextClientId, { shouldValidate: true })
     const keep = !!demand && nextClientId === initial.clientId
-    const options = requestersForClient(requesters, nextClientId, keep ? initial.requesterIds : [])
-    // A single requester/department option is filled in; with more than one the user picks.
-    const nextRequesterIds = autoPickSingle(pruneSelection(form.getValues("requesterIds") || [], options), options)
-    form.setValue("requesterIds", nextRequesterIds, { shouldValidate: form.formState.isSubmitted })
-    const departmentOpts = departmentsForRequesters(departments, nextClientId, nextRequesterIds, keep ? initial.departmentIds : [])
-    const nextDepartmentIds = autoPickSingle(pruneSelection(form.getValues("departmentIds") || [], departmentOpts), departmentOpts)
+    const options = departmentsForClient(departments, nextClientId, keep ? initial.departmentIds : [])
+    // A single department/requester option is filled in; with more than one the user picks.
+    const nextDepartmentIds = autoPickSingle(pruneSelection(form.getValues("departmentIds") || [], options), options)
     form.setValue("departmentIds", nextDepartmentIds, { shouldValidate: form.formState.isSubmitted })
+    const requesterOpts = requestersForDepartments(requesters, departments, nextClientId, nextDepartmentIds, keep ? initial.requesterIds : [])
+    const nextRequesterIds = autoPickSingle(pruneSelection(form.getValues("requesterIds") || [], requesterOpts), requesterOpts)
+    form.setValue("requesterIds", nextRequesterIds, { shouldValidate: form.formState.isSubmitted })
   }
 
   async function save(data: CreateDemandInput, opts: { scope?: SeriesScope; confirmExceed?: boolean } = {}) {
@@ -532,35 +532,35 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
                 <FieldError errors={[errors.clientId]} />
               </Field>
               <Field>
-                <FieldLabel htmlFor="requesterIds">Solicitantes</FieldLabel>
+                <FieldLabel htmlFor="departmentIds">Setores</FieldLabel>
                 <MultiSelect
-                  items={requesterOptions.map((r) => ({ value: r.id, label: r.name, color: r.color }))}
-                  value={requesterIds}
-                  onValueChange={selectRequesters}
-                  placeholder={clientId ? "Selecione os solicitantes" : "Selecione um cliente primeiro"}
-                  searchPlaceholder="Buscar solicitante..."
-                  emptyText="Nenhum solicitante vinculado a este cliente."
+                  items={departmentOptions.map((d) => ({ value: d.id, label: d.name, color: d.color }))}
+                  value={departmentIds}
+                  onValueChange={selectDepartments}
+                  placeholder={clientId ? "Selecione os setores" : "Selecione um cliente primeiro"}
+                  searchPlaceholder="Buscar setor..."
+                  emptyText="Nenhum setor vinculado a este cliente."
                   disabled={!clientId}
-                  className={errors.requesterIds ? "border-destructive" : undefined}
+                  className={errors.departmentIds ? "border-destructive" : undefined}
                 />
-                <FieldError errors={[errors.requesterIds]} />
+                <FieldError errors={[errors.departmentIds]} />
               </Field>
             </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Field>
-                <FieldLabel htmlFor="departmentIds">Setores</FieldLabel>
+                <FieldLabel htmlFor="requesterIds">Solicitantes</FieldLabel>
                 <MultiSelect
-                  items={departmentOptions.map((d) => ({ value: d.id, label: d.name, color: d.color }))}
-                  value={form.watch("departmentIds") || []}
-                  onValueChange={(v) => form.setValue("departmentIds", v, { shouldValidate: true })}
-                  placeholder={requesterIds.length ? "Selecione os setores" : "Selecione um solicitante primeiro"}
-                  searchPlaceholder="Buscar setor..."
-                  emptyText="Nenhum setor vinculado aos solicitantes."
-                  disabled={!requesterIds.length}
-                  className={errors.departmentIds ? "border-destructive" : undefined}
+                  items={requesterOptions.map((r) => ({ value: r.id, label: r.name, color: r.color }))}
+                  value={form.watch("requesterIds") || []}
+                  onValueChange={(v) => form.setValue("requesterIds", v, { shouldValidate: true })}
+                  placeholder={departmentIds.length ? "Selecione os solicitantes" : "Selecione um setor primeiro"}
+                  searchPlaceholder="Buscar solicitante..."
+                  emptyText="Nenhum solicitante vinculado aos setores."
+                  disabled={!departmentIds.length}
+                  className={errors.requesterIds ? "border-destructive" : undefined}
                 />
-                <FieldError errors={[errors.departmentIds]} />
+                <FieldError errors={[errors.requesterIds]} />
               </Field>
               <Field>
                 <FieldLabel htmlFor="demandTypeIds">Tipos</FieldLabel>

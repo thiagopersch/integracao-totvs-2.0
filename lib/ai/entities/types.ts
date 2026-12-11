@@ -41,6 +41,8 @@ export interface AiCatalogItem {
 export const belongsToParent = (item: AiCatalogItem, parent: string) =>
   Array.isArray(item.parentId) ? item.parentId.includes(parent) : item.parentId === parent;
 
+export const parentFields = (field: AiFieldDef): string[] => (field.parentField ? [field.parentField].flat() : []);
+
 export type AiCatalogs = Partial<Record<AiCatalogKey, AiCatalogItem[]>>;
 
 export type AiFieldKind = "text" | "textarea" | "date" | "time" | "number" | "enum" | "ref" | "bool" | "color";
@@ -55,8 +57,8 @@ export interface AiFieldDef {
   options?: readonly { value: string; label: string }[];
   /** kind "ref": the catalog the id comes from — or "@tempId" of a record of the batch that creates into it. */
   ref?: AiCatalogKey;
-  /** kind "ref": field holding the owner the referenced item must belong to (contract → clientId). */
-  parentField?: string;
+  /** kind "ref": field(s) holding the owner(s) the referenced item must belong to, all of them (contract → clientId). */
+  parentField?: string | string[];
   /** Takes the full card width. */
   wide?: boolean;
 }

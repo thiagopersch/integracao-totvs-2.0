@@ -16,7 +16,7 @@ import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTi
 import { MultiSelect } from "@/components/ui/multi-select"
 import { DatePicker } from "@/components/ui/date-picker"
 import { TimePicker } from "@/components/ui/time-picker"
-import { departmentsForRequesters, requestersForClient } from "@/lib/demand-cascade"
+import { departmentsForClient, requestersForDepartments } from "@/lib/demand-cascade"
 import type { BulkListChange, BulkListMode } from "@/lib/demand-bulk"
 import { bulkUpdateDemands } from "@/actions/demands"
 import { listProjectTasksForDemand } from "@/actions/project-tasks"
@@ -30,8 +30,8 @@ import {
   type DemandFormContext,
 } from "@/components/demands/demand-form-dialog"
 
-/** What the dialog needs from each selected row: its client and its requesters (for the department cascade). */
-export type DemandBulkEditRow = { id: string; client: { id: string } | null; demandRequesters: { requester: { id: string } }[] }
+/** What the dialog needs from each selected row: its client and its departments (for the requester cascade). */
+export type DemandBulkEditRow = { id: string; client: { id: string } | null; demandDepartments: { department: { id: string } }[] }
 
 type ListKey = "analystIds" | "requesterIds" | "departmentIds" | "demandTypeIds" | "tagIds"
 type SimpleKey = "name" | "description" | "notes" | "date" | "startTime" | "endTime" | "priority" | "status" | "clientId" | "project"
@@ -92,13 +92,13 @@ function DemandBulkEditBody({ onOpenChange, rows, catalogs, context, onSaved }: 
   const targetClientId = enabled.clientId ? values.clientId : commonClientId
   const peopleLocked = !!enabled.clientId
 
-  const requesterOptions = requestersForClient(requesters, targetClientId)
-  // Departments follow the requesters the demands will have: the chosen ones (replace) or the current + added.
-  const cascadeRequesterIds =
-    enabled.requesterIds && lists.requesterIds.mode === "replace"
-      ? lists.requesterIds.ids
-      : [...new Set([...rows.flatMap((r) => r.demandRequesters.map((dr) => dr.requester.id)), ...(enabled.requesterIds ? lists.requesterIds.ids : [])])]
-  const departmentOptions = departmentsForRequesters(departments, targetClientId, cascadeRequesterIds)
+  const departmentOptions = departmentsForClient(departments, targetClientId)
+  // Requesters follow the departments the demands will have: the chosen ones (replace) or the current + added.
+  const cascadeDepartmentIds =
+    enabled.departmentIds && lists.departmentIds.mode === "replace"
+      ? lists.departmentIds.ids
+      : [...new Set([...rows.flatMap((r) => r.demandDepartments.map((dd) => dd.department.id)), ...(enabled.departmentIds ? lists.departmentIds.ids : [])])]
+  const requesterOptions = requestersForDepartments(requesters, departments, targetClientId, cascadeDepartmentIds)
   const projectItems = context.projects.filter((p) => p.clientId === targetClientId).map((p) => ({ value: p.id, label: `${p.code} — ${p.name}` }))
 
   function toggle(key: FieldKey, on: boolean) {
@@ -246,18 +246,18 @@ function DemandBulkEditBody({ onOpenChange, rows, catalogs, context, onSaved }: 
 
         <BulkField label="Cliente" checked={!!enabled.clientId} onCheckedChange={(on) => toggle("clientId", on)}>
           <ClientSelect clients={clients} value={values.clientId} onValueChange={selectClient} />
-          <FieldDescription>Ao trocar o cliente, solicitantes e setores são substituídos e o projeto de outro cliente é removido.</FieldDescription>
+          <FieldDescription>Ao trocar o cliente, setores e solicitantes são substituídos e o projeto de outro cliente é removido.</FieldDescription>
         </BulkField>
-        {listField(
-          "requesterIds",
-          "Solicitantes",
-          requesterOptions.map((r) => ({ value: r.id, label: r.name, color: r.color })),
-          { disabledReason: noClientReason, modes: peopleLocked ? ["replace"] : undefined },
-        )}
         {listField(
           "departmentIds",
           "Setores",
           departmentOptions.map((d) => ({ value: d.id, label: d.name, color: d.color })),
+          { disabledReason: noClientReason, modes: peopleLocked ? ["replace"] : undefined },
+        )}
+        {listField(
+          "requesterIds",
+          "Solicitantes",
+          requesterOptions.map((r) => ({ value: r.id, label: r.name, color: r.color })),
           { disabledReason: noClientReason, modes: peopleLocked ? ["replace"] : undefined },
         )}
         {listField("analystIds", "Analistas", analysts.map((a) => ({ value: a.id, label: a.name, color: a.color })))}

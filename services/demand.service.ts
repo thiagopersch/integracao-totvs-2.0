@@ -3,7 +3,7 @@ import { mapWithConcurrency } from "@/lib/concurrency";
 import { Prisma } from "@/generated/prisma/client";
 import { BaseRepository } from "@/repositories/base.repository";
 import { assertClientAllowed } from "@/lib/client-access";
-import { departmentsForRequesters } from "@/lib/demand-cascade";
+import { departmentsForClient, requestersForDepartments } from "@/lib/demand-cascade";
 import { applyListChange, resolveBulkSchedule } from "@/lib/demand-bulk";
 import { scheduleError, splitAtMonthEnd, type SchedulePart } from "@/lib/demand-schedule";
 import { type BulkUpdateDemandInput, type CreateDemandInput, type UpdateDemandInput } from "@/schemas/demand.schema";
@@ -266,9 +266,9 @@ async function assertProjectLink(organizationId: string, allowedClientIds: strin
 }
 
 /**
- * Cliente → Solicitantes → Setores (lib/demand-cascade.ts): requesters must be of the demand's client
- * and departments must apply to that client and be linked to one of the chosen requesters. Links the demand already had are accepted as-is,
- * so editing a demand saved before the cascade existed doesn't fail on its legacy requesters/departments.
+ * Cliente → Setores → Solicitantes (lib/demand-cascade.ts): departments must apply to the demand's client and
+ * requesters must be of that client and linked to one of the chosen departments. Links the demand already had are
+ * accepted as-is, so editing a demand saved before the cascade existed doesn't fail on its legacy requesters/departments.
  */
 async function assertPeopleLinks(
   organizationId: string,
@@ -293,23 +293,22 @@ async function assertPeopleLinks(
         })
       : [],
   ]);
-  const wrongRequesters = requesters.filter((r) => !r.requesterClients.some((rc) => rc.clientId === clientId) && !saved.requesterIds.includes(r.id));
-  if (wrongRequesters.length) {
-    throw new Error(`Solicitante(s) não vinculado(s) ao cliente da demanda: ${wrongRequesters.map((r) => r.name).join(", ")}`);
-  }
-  const options = departmentsForRequesters(
-    departments.map((d) => ({
-      id: d.id,
-      clientIds: d.departmentClients.map((dc) => dc.clientId),
-      requesterIds: d.departmentRequesters.map((dr) => dr.requesterId),
-    })),
-    clientId,
-    requesterIds,
-    saved.departmentIds,
-  );
-  const wrongDepartments = departments.filter((d) => !options.some((o) => o.id === d.id));
+  const cascadeDepartments = departments.map((d) => ({
+    id: d.id,
+    name: d.name,
+    clientIds: d.departmentClients.map((dc) => dc.clientId),
+    requesterIds: d.departmentRequesters.map((dr) => dr.requesterId),
+  }));
+  const departmentOptions = departmentsForClient(cascadeDepartments, clientId, saved.departmentIds);
+  const wrongDepartments = cascadeDepartments.filter((d) => !departmentOptions.includes(d));
   if (wrongDepartments.length) {
-    throw new Error(`Setor(es) não vinculado(s) ao cliente/solicitantes da demanda: ${wrongDepartments.map((d) => d.name).join(", ")}`);
+    throw new Error(`Setor(es) não vinculado(s) ao cliente da demanda: ${wrongDepartments.map((d) => d.name).join(", ")}`);
+  }
+  const cascadeRequesters = requesters.map((r) => ({ id: r.id, name: r.name, clientIds: r.requesterClients.map((rc) => rc.clientId) }));
+  const requesterOptions = requestersForDepartments(cascadeRequesters, cascadeDepartments, clientId, departmentIds, saved.requesterIds);
+  const wrongRequesters = cascadeRequesters.filter((r) => !requesterOptions.includes(r));
+  if (wrongRequesters.length) {
+    throw new Error(`Solicitante(s) não vinculado(s) ao cliente/setores da demanda: ${wrongRequesters.map((r) => r.name).join(", ")}`);
   }
 }
 

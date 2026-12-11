@@ -80,10 +80,11 @@ async function loadCatalogs(ctx: RequestContext, entities: AiEntityKey[], analys
   if (requesters) {
     catalogs.requesters = active(requesters)
       .filter((r) => visible(r.clientIds))
-      .map((r) => ({ id: r.id, name: r.name, parentId: r.clientIds.filter((id) => ctx.allowedClientIds.includes(id)) }));
+      // Owners are its clients (new department card) and its departments (demand card); the ids never collide.
+      .map((r) => ({ id: r.id, name: r.name, parentId: [...r.clientIds.filter((id) => ctx.allowedClientIds.includes(id)), ...r.departmentIds] }));
   }
   if (departments) {
-    catalogs.departments = departments.filter((d) => visible(d.clientIds)).map((d) => ({ id: d.id, name: d.name, parentId: d.requesterIds }));
+    catalogs.departments = departments.filter((d) => visible(d.clientIds)).map((d) => ({ id: d.id, name: d.name, parentId: d.clientIds }));
   }
   if (demandTypes) catalogs.demandTypes = toItems(demandTypes);
   if (tags) catalogs.tags = toItems(tags);

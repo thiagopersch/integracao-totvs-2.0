@@ -379,12 +379,22 @@ export function AiAssistant({ onCreated }: AiAssistantProps) {
       const parentId =
         proposal.entity === "contract" || proposal.entity === "project"
           ? proposal.values.clientId || null
-          : proposal.entity === "requester" && proposal.values.clientId
+          : (proposal.entity === "requester" || proposal.entity === "department") && proposal.values.clientId
             ? [proposal.values.clientId]
             : undefined
       nextCatalogs = {
         ...nextCatalogs,
         [def.catalog]: [...(nextCatalogs[def.catalog] ?? []), { id: result.id, name: recordTitle(proposal.entity, proposal.values), parentId }],
+      }
+      // A new department also becomes an owner of its requester, so the demand card accepts the pair.
+      if (proposal.entity === "department" && proposal.values.requesterId) {
+        const departmentId = result.id
+        nextCatalogs = {
+          ...nextCatalogs,
+          requesters: (nextCatalogs.requesters ?? []).map((r) =>
+            r.id === proposal.values.requesterId ? { ...r, parentId: [r.parentId ?? [], departmentId].flat() } : r
+          ),
+        }
       }
       setCatalogsNow(nextCatalogs)
     }

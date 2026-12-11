@@ -65,8 +65,8 @@ const demand: AiEntityDef = {
   fields: [
     { key: "clientId", label: "Cliente", kind: "ref", ref: "clients", required: true },
     { key: "analystId", label: "Analista", kind: "ref", ref: "analysts", required: true },
-    { key: "requesterId", label: "Solicitante", kind: "ref", ref: "requesters", parentField: "clientId", required: true, hint: "solicitante do cliente escolhido" },
-    { key: "departmentId", label: "Setor", kind: "ref", ref: "departments", required: true, hint: "setor vinculado ao solicitante escolhido" },
+    { key: "departmentId", label: "Setor", kind: "ref", ref: "departments", parentField: "clientId", required: true, hint: "setor do cliente escolhido" },
+    { key: "requesterId", label: "Solicitante", kind: "ref", ref: "requesters", parentField: ["clientId", "departmentId"], required: true, hint: "solicitante vinculado ao setor escolhido" },
     { key: "demandTypeId", label: "Tipo", kind: "ref", ref: "demandTypes", required: true },
     { key: "status", label: "Status", kind: "enum", options: opt(DEMAND_STATUSES, DEMAND_STATUS_LABELS) },
     { key: "date", label: "Data", kind: "date", required: true },

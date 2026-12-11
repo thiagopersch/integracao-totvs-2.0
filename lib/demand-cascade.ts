@@ -1,30 +1,28 @@
 /**
- * Cliente → Solicitantes → Setores cascade of the demand form: a requester belongs to one or more
- * clients (RequesterClient) and a department applies to one or more clients (DepartmentClient) and is linked to one or more
- * requesters (DepartmentRequester). Pure so the form, the
- * server-side validation and the tests share the same rules.
+ * Cliente → Setores → Solicitantes cascade of the demand form: a department applies to one or more clients
+ * (DepartmentClient) and is linked to its requesters (DepartmentRequester); a requester belongs to one or
+ * more clients (RequesterClient). Pure so the form, the server-side validation and the tests share the same rules.
  */
 
 export type CascadeRequester = { id: string; clientIds: string[] };
 export type CascadeDepartment = { id: string; clientIds: string[]; requesterIds: string[] };
 
-/** Requesters selectable for the client; `keepIds` (already saved on the demand) stay listed even if legacy/unlinked. */
-export function requestersForClient<T extends CascadeRequester>(requesters: T[], clientId: string, keepIds: string[] = []): T[] {
-  if (!clientId) return requesters.filter((r) => keepIds.includes(r.id));
-  return requesters.filter((r) => r.clientIds.includes(clientId) || keepIds.includes(r.id));
+/** Departments selectable for the client; `keepIds` (already saved on the demand) stay listed even if legacy/unlinked. */
+export function departmentsForClient<T extends CascadeDepartment>(departments: T[], clientId: string, keepIds: string[] = []): T[] {
+  return departments.filter((d) => d.clientIds.includes(clientId) || keepIds.includes(d.id));
 }
 
-/** Departments of the client linked to any of the selected requesters (union); `keepIds` stay listed as above. */
-export function departmentsForRequesters<T extends CascadeDepartment>(
-  departments: T[],
+/** Requesters of the client linked to any of the selected departments (union); `keepIds` stay listed as above. */
+export function requestersForDepartments<T extends CascadeRequester>(
+  requesters: T[],
+  departments: CascadeDepartment[],
   clientId: string,
-  requesterIds: string[],
+  departmentIds: string[],
   keepIds: string[] = [],
 ): T[] {
-  const selected = new Set(requesterIds);
-  return departments.filter(
-    (d) => (d.clientIds.includes(clientId) && d.requesterIds.some((id) => selected.has(id))) || keepIds.includes(d.id),
-  );
+  const selected = new Set(departmentIds);
+  const linked = new Set(departments.filter((d) => selected.has(d.id)).flatMap((d) => d.requesterIds));
+  return requesters.filter((r) => (r.clientIds.includes(clientId) && linked.has(r.id)) || keepIds.includes(r.id));
 }
 
 /** Drops selected ids that are no longer among the options. */

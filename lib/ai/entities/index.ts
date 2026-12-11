@@ -1,5 +1,5 @@
 import { AI_ENTITIES } from "./definitions";
-import { belongsToParent, isRef, type AiCatalogs, type AiEntityDef, type AiEntityKey, type AiRecordProposal } from "./types";
+import { belongsToParent, isRef, parentFields, type AiCatalogs, type AiEntityDef, type AiEntityKey, type AiRecordProposal } from "./types";
 
 export * from "./types";
 export { AI_ENTITIES, parseOptionLabels } from "./definitions";
@@ -39,11 +39,14 @@ export function validateRecord(entity: AiEntityKey, values: Record<string, strin
       continue;
     }
     // A contract must be of the chosen client, a stage of the chosen project...
-    const parentValue = field.parentField ? values[field.parentField] : "";
-    if (item && parentValue && !isRef(parentValue) && item.parentId && !belongsToParent(item, parentValue)) {
-      errors[field.key] = `${field.label} não pertence ao ${def.fields.find((f) => f.key === field.parentField)?.label.toLowerCase()} escolhido`;
+    for (const parentField of parentFields(field)) {
+      const parentValue = values[parentField];
+      if (!item || !parentValue) continue;
+      if (isRef(parentValue)) errors[field.key] = `${field.label} não pertence ao registro novo escolhido`;
+      else if (item.parentId && !belongsToParent(item, parentValue)) {
+        errors[field.key] = `${field.label} não pertence ao ${def.fields.find((f) => f.key === parentField)?.label.toLowerCase()} escolhido`;
+      }
     }
-    if (item && parentValue && isRef(parentValue)) errors[field.key] = `${field.label} não pertence ao registro novo escolhido`;
   }
 
   const parsed = def.schema.safeParse(def.toInput(resolved));
