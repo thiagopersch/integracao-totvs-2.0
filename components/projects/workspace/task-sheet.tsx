@@ -88,10 +88,11 @@ interface TaskSheetProps {
   onEdit: () => void
   /** New demand for this task (no id) or edit an existing one. */
   onLogTime: (demandId?: string) => void
-  refresh: () => void
+  /** A quiet save started (no argument) or answered with the updated task. */
+  onSaved: (task?: TaskDetail) => void
 }
 
-type ActionResult = { success: boolean; error?: string; warning?: string }
+type ActionResult = { success: boolean; error?: string; warning?: string; task?: TaskDetail }
 
 /**
  * Borderless control that only shows its frame on hover/focus — the Notion property look. MUI draws
@@ -279,16 +280,17 @@ export function TaskSheet({
   onOpenTask,
   onEdit,
   onLogTime,
-  refresh,
+  onSaved,
   stages,
   phases,
   team,
 }: TaskSheetProps) {
   const [busy, setBusy] = useState(false)
-  // Optimistic edits: the sheet shows the new value at once while the save and the background
-  // refresh run. Tied to the task object it was made on — the refreshed task replaces it.
-  const [overlay, setOverlay] = useState<{ base: TaskDetail; data: Partial<TaskDetail> } | null>(null)
-  const task: TaskDetail | null = serverTask && overlay?.base === serverTask ? ({ ...serverTask, ...overlay.data } as TaskDetail) : serverTask
+  // Optimistic edits: the sheet shows the new value at once, until every save in flight answered
+  // with the updated task.
+  const [overlay, setOverlay] = useState<{ id: string; data: Partial<TaskDetail> } | null>(null)
+  const task: TaskDetail | null = serverTask && overlay?.id === serverTask.id ? ({ ...serverTask, ...overlay.data } as TaskDetail) : serverTask
+  const saving = useRef(0)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [newComment, setNewComment] = useState("")
   /** Task whose "add predecessor" picker is open. */
@@ -340,12 +342,16 @@ export function TaskSheet({
 
   async function run(action: () => Promise<ActionResult>, success?: string, opts: { silent?: boolean } = {}) {
     if (!opts.silent) setBusy(true)
+    saving.current++
+    onSaved()
     const result = await action().catch((): ActionResult => ({ success: false }))
+    saving.current--
     if (!opts.silent) setBusy(false)
+    onSaved(result.task)
     if (result.success) {
+      if (saving.current === 0) setOverlay(null)
       if (success) toast.success(success)
       if (result.warning) toast.warning(result.warning)
-      refresh()
       return true
     }
     toast.error(result.error || "Erro ao salvar")
@@ -353,10 +359,11 @@ export function TaskSheet({
     return false
   }
 
-  /** Shows `data` right away (optimistic) — dropped when the refreshed task arrives or the save fails. */
+  /** Shows `data` right away (optimistic) — dropped when the saves answer or one fails. */
   function optimistic(data: Partial<TaskDetail>) {
     if (!serverTask) return
-    setOverlay((prev) => ({ base: serverTask, data: { ...(prev?.base === serverTask ? prev.data : {}), ...data } }))
+    const { id } = serverTask
+    setOverlay((prev) => ({ id, data: { ...(prev?.id === id ? prev.data : {}), ...data } }))
   }
 
   /** Inline property edits save silently (only errors/warnings toast), like Notion. */
@@ -372,12 +379,12 @@ export function TaskSheet({
     if ("dueDate" in data) view.dueDate = (data.dueDate ? new Date(data.dueDate) : null) as TaskDetail["dueDate"]
     delete (view as Record<string, unknown>).tagIds
     optimistic(view)
-    return run(() => patchProjectTask(projectId, task.id, data), undefined, { silent: true })
+    return run(() => patchProjectTask(projectId, task.id, data, task.id), undefined, { silent: true })
   }
 
   async function sendComment() {
     if (!task || !newComment.trim()) return
-    if (await run(() => addTaskComment(projectId, task.id, { content: newComment }))) setNewComment("")
+    if (await run(() => addTaskComment(projectId, task.id, { content: newComment }, task.id))) setNewComment("")
   }
 
   // Denormalized total — `demands` is capped at the latest 200.
@@ -513,7 +520,7 @@ export function TaskSheet({
                             className={ghost}
                             options={stages.map((st) => ({ value: st.id, label: st.name, color: st.color }))}
                             value={task.stageId}
-                            onChange={(stageId) => stageId && stageId !== task.stageId && run(() => moveProjectTask(projectId, task.id, { stageId }))}
+                            onChange={(stageId) => stageId && stageId !== task.stageId && run(() => moveProjectTask(projectId, task.id, { stageId }, task.id))}
                           />
                         )}
                       </Property>
@@ -706,13 +713,13 @@ export function TaskSheet({
                       <AddRow
                         placeholder="Nova subtarefa"
                         disabled={busy}
-                        onAdd={(title) => run(() => quickCreateProjectTask(projectId, { title, parentId: task.id }), "Subtarefa criada")}
+                        onAdd={(title) => run(() => quickCreateProjectTask(projectId, { title, parentId: task.id }, task.id), "Subtarefa criada")}
                       />
                     )}
                   </Section>
 
                   {/* Checklist */}
-                  <TaskChecklist key={task.id} projectId={projectId} taskId={task.id} serverItems={task.checklistItems} canUpdate={can.update} refresh={refresh} />
+                  <TaskChecklist key={task.id} projectId={projectId} taskId={task.id} serverItems={task.checklistItems} canUpdate={can.update} onSaved={onSaved} />
 
                   {/* Dependencies */}
                   <Section icon={Link2} title="Dependências" count={task.predecessors.length + task.successors.length || undefined}>
@@ -734,7 +741,7 @@ export function TaskSheet({
                                 variant="ghost"
                                 className="h-7 w-7 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100"
                                 aria-label="Remover dependência"
-                                onClick={() => run(() => removeTaskDependency(projectId, dep.id), "Dependência removida")}
+                                onClick={() => run(() => removeTaskDependency(projectId, dep.id, task.id), "Dependência removida")}
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </Button>
@@ -751,7 +758,7 @@ export function TaskSheet({
                                 disabled={busy}
                                 onValueChange={async (predecessorId) => {
                                   if (!predecessorId) return
-                                  if (await run(() => addTaskDependency(projectId, { predecessorId, successorId: task.id }), "Dependência adicionada")) setAddingFor(null)
+                                  if (await run(() => addTaskDependency(projectId, { predecessorId, successorId: task.id }, task.id), "Dependência adicionada")) setAddingFor(null)
                                 }}
                               />
                             </div>
@@ -914,7 +921,7 @@ export function TaskSheet({
             setRemoval(null)
             if (!target) return
             if (target.kind === "demand") await run(() => deleteDemand(target.id), "Demanda excluída")
-            else await run(() => deleteTaskComment(projectId, target.id), "Comentário excluído")
+            else await run(() => deleteTaskComment(projectId, target.id, task?.id), "Comentário excluído")
           }}
         />
         <ConfirmDialog

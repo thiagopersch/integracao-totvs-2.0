@@ -31,7 +31,7 @@ const MAX_LENGTH = 300
 
 /** `saved` is the title in the database — null while the row only exists on screen. */
 type Item = { id: string; depth: number; title: string; done: boolean; saved: string | null }
-type Result = { success: boolean; error?: string }
+type Result = { success: boolean; error?: string; task?: TaskDetail }
 type Focus = { id: string; caret: number }
 
 function newId() {
@@ -73,13 +73,13 @@ export function TaskChecklist({
   taskId,
   serverItems,
   canUpdate,
-  refresh,
+  onSaved,
 }: {
   projectId: string
   taskId: string
   serverItems: TaskDetail["checklistItems"]
   canUpdate: boolean
-  refresh: () => void
+  onSaved: (task?: TaskDetail) => void
 }) {
   const [items, setItems] = useState<Item[]>(() => merge(serverItems, []))
   const [seen, setSeen] = useState<TaskDetail["checklistItems"] | null>(serverItems)
@@ -116,6 +116,7 @@ export function TaskChecklist({
   /** Saves run one after the other, in the order the edits were made. */
   function enqueue(action: () => Promise<Result>, onError?: () => void) {
     setPending((n) => n + 1)
+    onSaved()
     queue.current = queue.current.then(async () => {
       const result = await action().catch((): Result => ({ success: false }))
       if (!result.success) {
@@ -124,7 +125,7 @@ export function TaskChecklist({
         setSeen(null) // Back to what the server has.
       }
       setPending((n) => n - 1)
-      refresh()
+      onSaved(result.task)
     })
   }
 
@@ -133,7 +134,7 @@ export function TaskChecklist({
     const before = JSON.stringify(savedLayout(itemsRef.current))
     apply(next)
     const layout = savedLayout(next)
-    if (JSON.stringify(layout) !== before) enqueue(() => reorderChecklistItems(projectId, taskId, layout))
+    if (JSON.stringify(layout) !== before) enqueue(() => reorderChecklistItems(projectId, taskId, layout, taskId))
   }
 
   /** Saves the typed title of one row. An emptied title is not saved. */
@@ -145,11 +146,11 @@ export function TaskChecklist({
     if (item.saved === null) {
       const layout = savedLayout(itemsRef.current)
       enqueue(
-        () => addChecklistItem(projectId, taskId, { id, title }, layout),
+        () => addChecklistItem(projectId, taskId, { id, title }, layout, taskId),
         () => patchItem(id, { saved: null }), // Keeps the typed text on screen.
       )
     } else {
-      enqueue(() => updateChecklistItem(projectId, id, { title }))
+      enqueue(() => updateChecklistItem(projectId, id, { title }, taskId))
     }
   }
 
@@ -175,7 +176,7 @@ export function TaskChecklist({
     const item = itemsRef.current.find((i) => i.id === id)
     if (!item) return
     apply((keepChildren || item.saved === null ? removeKeepingChildren : removeSubtree)(itemsRef.current, id))
-    if (item.saved !== null) enqueue(() => deleteChecklistItem(projectId, id, keepChildren))
+    if (item.saved !== null) enqueue(() => deleteChecklistItem(projectId, id, keepChildren, taskId))
   }
 
   /** Inserts an unsaved row at `index` and puts the cursor in it. */
@@ -303,7 +304,7 @@ export function TaskChecklist({
                   onBlur={() => onBlur(item.id)}
                   onToggle={(checked) => {
                     patchItem(item.id, { done: checked })
-                    enqueue(() => updateChecklistItem(projectId, item.id, { done: checked }))
+                    enqueue(() => updateChecklistItem(projectId, item.id, { done: checked }, taskId))
                   }}
                   onAddChild={() => insert(subtreeEnd(itemsRef.current, index), newItem(item.depth + 1))}
                   onDelete={() => (subtreeEnd(items, index) > index + 1 ? setConfirm(item.id) : remove(item.id, false))}

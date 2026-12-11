@@ -20,8 +20,28 @@ import {
 import { requirePermission } from "@/lib/rbac";
 import { hasPermission } from "@/lib/permissions";
 import { formatBlockingReferences } from "@/lib/entity-relations";
+import { projectService, type ProjectCtx } from "@/services/project.service";
+import type { TaskDetail } from "@/components/projects/workspace/types";
 
 const ENTITY = "ProjectTask";
+
+/**
+ * `openTaskId` on the actions below = saved from the task panel ("quiet" save). `updateTag` would
+ * make Next re-render the whole workspace inside the response, so those tags expire after it instead
+ * (a reload still reads fresh data) and the response carries only the open task. The panel calls
+ * `syncProjectTasks` once, when it closes.
+ */
+function expire(tags: string[], quiet: boolean) {
+  if (quiet) after(() => tags.forEach((tag) => revalidateTag(tag, { expire: 0 })));
+  else tags.forEach((tag) => updateTag(tag));
+}
+
+type Saved = { success: boolean; error?: string; warning?: string; data?: { id: string }; task?: TaskDetail };
+
+async function saved(projectId: string, ctx: ProjectCtx, openTaskId: string | undefined, extra?: Omit<Saved, "success" | "task">): Promise<Saved> {
+  const task = typeof openTaskId === "string" ? await projectTaskService.getDetail(openTaskId, projectId, ctx).catch(() => null) : null;
+  return { success: true, ...extra, task: task ?? undefined };
+}
 
 /**
  * Task mutations: the task lists/detail are read back right away (immediate expiry), while the
@@ -29,9 +49,8 @@ const ENTITY = "ProjectTask";
  * hours) — those are marked stale and refresh in the background, so a field edit doesn't make the
  * next render recompute every project. The automatic risks are re-evaluated after the response.
  */
-function invalidate(projectId: string, taskId?: string) {
-  updateTag(`project-tasks-${projectId}`);
-  if (taskId) updateTag(`project-task-${taskId}`);
+function invalidate(projectId: string, taskId?: string, quiet = false) {
+  expire([`project-tasks-${projectId}`, ...(taskId ? [`project-task-${taskId}`] : [])], quiet);
   revalidateTag(`project-${projectId}`, "max");
   revalidateTag("projects", "max");
   after(async () => {
@@ -58,15 +77,15 @@ export async function createProjectTask(projectId: string, input: unknown) {
   }
 }
 
-export async function quickCreateProjectTask(projectId: string, input: unknown) {
+export async function quickCreateProjectTask(projectId: string, input: unknown, openTaskId?: string): Promise<Saved> {
   const { organizationId, userId, allowedClientIds } = await requirePermission("project_tasks", "create");
   const parsed = quickTaskSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
   try {
     const { task, project } = await projectTaskService.quickCreate(projectId, parsed.data, { organizationId, userId, allowedClientIds });
     await auditService.log({ action: "CREATE", entity: ENTITY, entityId: task.id, newData: { title: task.title, project: project.code }, notify: false });
-    invalidate(projectId);
-    return { success: true, data: { id: task.id } };
+    invalidate(projectId, undefined, !!openTaskId);
+    return saved(projectId, { organizationId, userId, allowedClientIds }, openTaskId, { data: { id: task.id } });
   } catch (error) {
     return fail(error);
   }
@@ -94,7 +113,7 @@ export async function updateProjectTask(projectId: string, taskId: string, input
 }
 
 /** Inline edit of one or more properties from the task sheet (Notion-style). */
-export async function patchProjectTask(projectId: string, taskId: string, input: unknown) {
+export async function patchProjectTask(projectId: string, taskId: string, input: unknown, openTaskId?: string): Promise<Saved> {
   const { organizationId, userId, allowedClientIds } = await requirePermission("project_tasks", "update");
   const parsed = projectTaskPatchSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
@@ -111,14 +130,14 @@ export async function patchProjectTask(projectId: string, taskId: string, input:
         notify: false,
       }),
     );
-    invalidate(projectId, taskId);
-    return { success: true, warning };
+    invalidate(projectId, taskId, !!openTaskId);
+    return saved(projectId, { organizationId, userId, allowedClientIds }, openTaskId, { warning });
   } catch (error) {
     return fail(error);
   }
 }
 
-export async function moveProjectTask(projectId: string, taskId: string, input: unknown) {
+export async function moveProjectTask(projectId: string, taskId: string, input: unknown, openTaskId?: string): Promise<Saved> {
   const { organizationId, userId, allowedClientIds } = await requirePermission("project_tasks", "update");
   const parsed = moveTaskSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: "Movimento inválido" };
@@ -134,8 +153,8 @@ export async function moveProjectTask(projectId: string, taskId: string, input: 
         notify: false,
       });
     }
-    invalidate(projectId, taskId);
-    return { success: true, warning };
+    invalidate(projectId, taskId, !!openTaskId);
+    return saved(projectId, { organizationId, userId, allowedClientIds }, openTaskId, { warning });
   } catch (error) {
     return fail(error);
   }
@@ -202,29 +221,29 @@ export async function bulkDeleteProjectTasks(projectId: string, ids: string[]) {
 
 // ── Dependencies ─────────────────────────────────────────────────────────────
 
-export async function addTaskDependency(projectId: string, input: unknown) {
+export async function addTaskDependency(projectId: string, input: unknown, openTaskId?: string): Promise<Saved> {
   const { organizationId, userId, allowedClientIds } = await requirePermission("project_tasks", "update");
   const parsed = dependencySchema.safeParse(input);
   if (!parsed.success) return { success: false, error: "Dependência inválida" };
   try {
     const dependency = await projectTaskService.addDependency(projectId, parsed.data, { organizationId, userId, allowedClientIds });
     await auditService.log({ action: "CREATE", entity: "ProjectTaskDependency", entityId: dependency.id, newData: parsed.data, notify: false });
-    invalidate(projectId, parsed.data.successorId);
-    updateTag(`project-task-${parsed.data.predecessorId}`);
-    return { success: true };
+    invalidate(projectId, parsed.data.successorId, !!openTaskId);
+    expire([`project-task-${parsed.data.predecessorId}`], !!openTaskId);
+    return saved(projectId, { organizationId, userId, allowedClientIds }, openTaskId);
   } catch (error) {
     return fail(error);
   }
 }
 
-export async function removeTaskDependency(projectId: string, dependencyId: string) {
+export async function removeTaskDependency(projectId: string, dependencyId: string, openTaskId?: string): Promise<Saved> {
   const { organizationId, userId, allowedClientIds } = await requirePermission("project_tasks", "update");
   try {
     const dependency = await projectTaskService.removeDependency(projectId, dependencyId, { organizationId, userId, allowedClientIds });
     await auditService.log({ action: "DELETE", entity: "ProjectTaskDependency", entityId: dependencyId, notify: false });
-    invalidate(projectId, dependency.successorId);
-    updateTag(`project-task-${dependency.predecessorId}`);
-    return { success: true };
+    invalidate(projectId, dependency.successorId, !!openTaskId);
+    expire([`project-task-${dependency.predecessorId}`], !!openTaskId);
+    return saved(projectId, { organizationId, userId, allowedClientIds }, openTaskId);
   } catch (error) {
     return fail(error);
   }
@@ -232,7 +251,7 @@ export async function removeTaskDependency(projectId: string, dependencyId: stri
 
 // ── Checklist ────────────────────────────────────────────────────────────────
 
-export async function addChecklistItem(projectId: string, taskId: string, input: unknown, layout: unknown) {
+export async function addChecklistItem(projectId: string, taskId: string, input: unknown, layout: unknown, openTaskId?: string): Promise<Saved> {
   const { organizationId, userId, allowedClientIds } = await requirePermission("project_tasks", "update");
   const parsed = newChecklistItemSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Item inválido" };
@@ -240,28 +259,28 @@ export async function addChecklistItem(projectId: string, taskId: string, input:
   if (!parsedLayout.success) return { success: false, error: "Ordem inválida" };
   try {
     await projectTaskService.addChecklistItem(taskId, projectId, parsed.data, parsedLayout.data, { organizationId, userId, allowedClientIds });
-    invalidate(projectId, taskId);
-    return { success: true };
+    invalidate(projectId, taskId, !!openTaskId);
+    return saved(projectId, { organizationId, userId, allowedClientIds }, openTaskId);
   } catch (error) {
     return fail(error);
   }
 }
 
 /** Saves order and hierarchy (drag and drop, Tab / Shift+Tab). */
-export async function reorderChecklistItems(projectId: string, taskId: string, layout: unknown) {
+export async function reorderChecklistItems(projectId: string, taskId: string, layout: unknown, openTaskId?: string): Promise<Saved> {
   const { organizationId, userId, allowedClientIds } = await requirePermission("project_tasks", "update");
   const parsed = checklistLayoutSchema.safeParse(layout);
   if (!parsed.success) return { success: false, error: "Ordem inválida" };
   try {
     await projectTaskService.reorderChecklistItems(taskId, projectId, parsed.data, { organizationId, userId, allowedClientIds });
-    updateTag(`project-task-${taskId}`);
-    return { success: true };
+    expire([`project-task-${taskId}`], !!openTaskId);
+    return saved(projectId, { organizationId, userId, allowedClientIds }, openTaskId);
   } catch (error) {
     return fail(error);
   }
 }
 
-export async function updateChecklistItem(projectId: string, itemId: string, data: { done?: boolean; title?: string }) {
+export async function updateChecklistItem(projectId: string, itemId: string, data: { done?: boolean; title?: string }, openTaskId?: string): Promise<Saved> {
   const { organizationId, userId, allowedClientIds } = await requirePermission("project_tasks", "update");
   const payload: { done?: boolean; title?: string } = {};
   if (typeof data?.done === "boolean") payload.done = data.done;
@@ -272,20 +291,20 @@ export async function updateChecklistItem(projectId: string, itemId: string, dat
   }
   try {
     const item = await projectTaskService.updateChecklistItem(itemId, projectId, payload, { organizationId, userId, allowedClientIds });
-    invalidate(projectId, item.taskId);
-    return { success: true };
+    invalidate(projectId, item.taskId, !!openTaskId);
+    return saved(projectId, { organizationId, userId, allowedClientIds }, openTaskId);
   } catch (error) {
     return fail(error);
   }
 }
 
 /** `keepChildren` moves the sub-items one level up instead of deleting them with the item. */
-export async function deleteChecklistItem(projectId: string, itemId: string, keepChildren = false) {
+export async function deleteChecklistItem(projectId: string, itemId: string, keepChildren = false, openTaskId?: string): Promise<Saved> {
   const { organizationId, userId, allowedClientIds } = await requirePermission("project_tasks", "update");
   try {
     const item = await projectTaskService.deleteChecklistItem(itemId, projectId, keepChildren === true, { organizationId, userId, allowedClientIds });
-    invalidate(projectId, item.taskId);
-    return { success: true };
+    invalidate(projectId, item.taskId, !!openTaskId);
+    return saved(projectId, { organizationId, userId, allowedClientIds }, openTaskId);
   } catch (error) {
     return fail(error);
   }
@@ -293,21 +312,21 @@ export async function deleteChecklistItem(projectId: string, itemId: string, kee
 
 // ── Comments ─────────────────────────────────────────────────────────────────
 
-export async function addTaskComment(projectId: string, taskId: string, input: unknown) {
+export async function addTaskComment(projectId: string, taskId: string, input: unknown, openTaskId?: string): Promise<Saved> {
   const { organizationId, userId, allowedClientIds } = await requirePermission("project_tasks", "update");
   const parsed = taskCommentSchema.safeParse(input);
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Comentário inválido" };
   try {
     const comment = await projectTaskService.addComment(taskId, projectId, parsed.data.content, { organizationId, userId, allowedClientIds });
     await auditService.log({ action: "CREATE", entity: "ProjectTaskComment", entityId: comment.id, notify: false });
-    invalidate(projectId, taskId);
-    return { success: true };
+    invalidate(projectId, taskId, !!openTaskId);
+    return saved(projectId, { organizationId, userId, allowedClientIds }, openTaskId);
   } catch (error) {
     return fail(error);
   }
 }
 
-export async function deleteTaskComment(projectId: string, commentId: string) {
+export async function deleteTaskComment(projectId: string, commentId: string, openTaskId?: string): Promise<Saved> {
   const { organizationId, userId, allowedClientIds, permissions } = await requirePermission("project_tasks", "update");
   try {
     const comment = await projectTaskService.deleteComment(
@@ -317,7 +336,21 @@ export async function deleteTaskComment(projectId: string, commentId: string) {
       hasPermission(permissions, "project_tasks", "delete")
     );
     await auditService.log({ action: "DELETE", entity: "ProjectTaskComment", entityId: commentId, notify: false });
-    invalidate(projectId, comment.taskId);
+    invalidate(projectId, comment.taskId, !!openTaskId);
+    return saved(projectId, { organizationId, userId, allowedClientIds }, openTaskId);
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+/** Publishes the panel's quiet saves: one expiry, one re-render of the workspace. */
+export async function syncProjectTasks(projectId: string) {
+  const { organizationId, allowedClientIds } = await requirePermission("project_tasks", "read");
+  try {
+    await projectService.assertAccessible(projectId, { organizationId, allowedClientIds });
+    updateTag(`project-tasks-${projectId}`);
+    updateTag(`project-${projectId}`);
+    updateTag("projects");
     return { success: true };
   } catch (error) {
     return fail(error);

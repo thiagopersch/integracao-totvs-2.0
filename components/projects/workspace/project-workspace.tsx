@@ -27,6 +27,7 @@ const TaskCalendar = dynamic(() => import("@/components/projects/workspace/task-
 const ProjectDashboard = dynamic(() => import("@/components/projects/workspace/project-dashboard").then((m) => m.ProjectDashboard), { loading: viewLoading })
 const ProjectOverview = dynamic(() => import("@/components/projects/workspace/project-overview").then((m) => m.ProjectOverview), { loading: viewLoading })
 import { TaskSheet } from "@/components/projects/workspace/task-sheet"
+import { useSheetTask } from "@/components/projects/workspace/use-sheet-task"
 import { TaskFormDialog } from "@/components/projects/workspace/task-form-dialog"
 import { useTaskContextMenu } from "@/components/projects/workspace/task-context-menu"
 import {
@@ -98,6 +99,15 @@ export function ProjectWorkspace({
   // Two navigators: view/filter changes dim the body; opening a task only dims the sheet.
   const nav = useUrlParams()
   const sheetNav = useUrlParams()
+  // Read from the URL, not from the server `params`: closing only rewrites the URL (no request).
+  const openTaskId = sheetNav.searchParams.get("task")
+  const { task: sheetTask, onSaved: onSheetSaved } = useSheetTask(project.id, taskDetail && taskDetail.id === params.task ? taskDetail : null, !!openTaskId)
+
+  function closeSheet() {
+    const query = new URLSearchParams(sheetNav.searchParams.toString())
+    query.delete("task")
+    window.history.pushState(null, "", query.size ? `?${query}` : window.location.pathname)
+  }
   const can = {
     createTask: useHasPermission("project_tasks", "create"),
     updateTask: useHasPermission("project_tasks", "update"),
@@ -183,7 +193,6 @@ export function ProjectWorkspace({
     } else toast.error(result.error || "Erro ao alterar status")
   }
 
-  const sheetTask = taskDetail && taskDetail.id === params.task ? taskDetail : null
   const showFilters = !["overview", "dashboard"].includes(params.view)
   const projectTasksForDemand = taskOptions.tasks.filter((t) => t.status !== "CANCELLED").map((t) => ({ id: t.id, number: t.number, title: t.title }))
 
@@ -373,7 +382,7 @@ export function ProjectWorkspace({
       {taskMenu.dialog}
 
       <TaskSheet
-        open={!!params.task}
+        open={!!openTaskId}
         pending={sheetNav.isPending}
         task={sheetTask}
         projectId={project.id}
@@ -394,11 +403,11 @@ export function ProjectWorkspace({
           moderate: can.deleteTask,
           updateProject: can.updateProject,
         }}
-        onClose={() => sheetNav.pushParams({ task: undefined })}
+        onClose={closeSheet}
         onOpenTask={actions.openTask}
         onEdit={() => setTaskForm({ open: true, edit: true })}
         onLogTime={(demandId) => void openDemand(sheetTask?.id, demandId)}
-        refresh={() => sheetNav.refresh()}
+        onSaved={onSheetSaved}
       />
 
       <TaskFormDialog
@@ -415,7 +424,8 @@ export function ProjectWorkspace({
         options={taskOptions}
         defs={taskDefs}
         // Creating only saves and refreshes the board — the sheet opens only by clicking a card.
-        onSaved={() => nav.refresh()}
+        // With the panel open the action's own response already carries the new data.
+        onSaved={() => !openTaskId && nav.refresh()}
       />
 
       {demandForm && (
@@ -428,7 +438,7 @@ export function ProjectWorkspace({
           defaults={demandDialog.defaults}
           lockProject={!demandDialog.demand}
           initialTasks={projectTasksForDemand}
-          onSaved={() => (params.task ? sheetNav.refresh() : nav.refresh())}
+          onSaved={() => !openTaskId && nav.refresh()}
         />
       )}
     </div>
