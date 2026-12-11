@@ -35,6 +35,8 @@ import type { ProjectTaskDTO, WorkspaceActions } from "@/components/projects/wor
 import { openTaskMenuFrom, type TaskContextMenu } from "@/components/projects/workspace/task-context-menu"
 
 const SEP = "::"
+/** Cards a column shows at first, and how many each "Mostrar mais" adds. */
+const PAGE_SIZE = 5
 const containerId = (lane: string, stageId: string) => `${lane}${SEP}${stageId}`
 const stageOf = (container: string) => container.split(SEP)[1]
 
@@ -244,6 +246,8 @@ function Column({
   onQuickAdd,
   taskMenu,
   isDragging,
+  activeId,
+  pinnedId,
 }: {
   id: string
   stage: StageRef
@@ -262,10 +266,15 @@ function Column({
   onQuickAdd: (stageId: string, title: string) => Promise<boolean>
   taskMenu: TaskContextMenu
   isDragging: () => boolean
+  activeId: string | null
+  /** Card just dropped or created: stays on screen even past the visible limit. */
+  pinnedId: string | null
 }) {
   const { setNodeRef, isOver } = useDroppable({ id })
   const [adding, setAdding] = useState<"top" | "bottom" | null>(null)
   const exceeded = !!limit && ids.length > limit
+  const [visible, setVisible] = useState(PAGE_SIZE)
+  const shownIds = ids.filter((taskId, i) => i < visible || taskId === activeId || taskId === pinnedId)
 
   return (
     <div
@@ -285,8 +294,8 @@ function Column({
       )}
       <div ref={setNodeRef} className="flex min-h-24 flex-1 flex-col gap-2 p-2">
         {canCreate && adding === "top" && <QuickAddForm onAdd={(title) => onQuickAdd(stage.id, title)} onClose={() => setAdding(null)} />}
-        <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-          {ids.map((taskId) => {
+        <SortableContext items={shownIds} strategy={verticalListSortingStrategy}>
+          {shownIds.map((taskId) => {
             const task = tasksById.get(taskId)
             return task ? (
               <Fragment key={taskId}>
@@ -307,6 +316,11 @@ function Column({
             ) : null
           })}
         </SortableContext>
+        {shownIds.length < ids.length && (
+          <Button variant="ghost" size="sm" className="text-muted-foreground hover:bg-background/60" onClick={() => setVisible((v) => v + PAGE_SIZE)}>
+            Mostrar mais
+          </Button>
+        )}
         {canCreate &&
           (adding === "bottom" ? (
             <QuickAddForm onAdd={(title) => onQuickAdd(stage.id, title)} onClose={() => setAdding(null)} />
@@ -357,6 +371,7 @@ export function KanbanBoard({ projectId, projectCode, tasks, settings, stages, p
     setBoard((prev) => ({ ...prev, columns: typeof next === "function" ? next(prev.columns) : next }))
   const [activeId, setActiveId] = useState<string | null>(null)
   const [origin, setOrigin] = useState<string | null>(null)
+  const [pinnedId, setPinnedId] = useState<string | null>(null)
   // Read by the card menus to veto the touch long-press while a card is lifted.
   const draggingRef = useRef(false)
   const isDragging = () => draggingRef.current
@@ -449,6 +464,7 @@ export function KanbanBoard({ projectId, projectCode, tasks, settings, stages, p
       toast.info("Mover entre raias altera apenas o status — edite a tarefa para trocar responsável ou prioridade.")
     }
 
+    setPinnedId(id)
     // Cards are shown by priority first, so the drop position is defined by the same-priority neighbours.
     const { beforeId, afterId } = sameRankNeighbours(ids, id, (taskId) => tasksById.get(taskId)?.priority)
     try {
@@ -470,6 +486,7 @@ export function KanbanBoard({ projectId, projectCode, tasks, settings, stages, p
       toast.error(result?.error || "Erro ao criar tarefa")
       return false
     }
+    setPinnedId(result.data?.id ?? null)
     if (lane !== "all") toast.info("Tarefa criada — defina responsável/prioridade ao editá-la.")
     refresh()
     return true
@@ -542,6 +559,8 @@ export function KanbanBoard({ projectId, projectCode, tasks, settings, stages, p
                       onQuickAdd={(s, title) => quickAdd(s, title, lane.id)}
                       taskMenu={taskMenu}
                       isDragging={isDragging}
+                      activeId={activeId}
+                      pinnedId={pinnedId}
                     />
                   )
                 })}

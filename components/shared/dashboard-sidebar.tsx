@@ -14,11 +14,12 @@ import ListSubheader from "@mui/material/ListSubheader"
 import Menu from "@mui/material/Menu"
 import MenuItem from "@mui/material/MenuItem"
 import Tooltip from "@mui/material/Tooltip"
+import type { Theme } from "@mui/material/styles"
 import { ChevronDown, ChevronLeft, ChevronRight, Radio, Settings } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { PendingIcon } from "@/components/shared/pending-icon"
 import { NAV_ICONS } from "@/lib/nav-icons"
-import { findNavItemByPathname, type NavGroup } from "@/lib/nav-items"
+import { findNavItemByPathname, type NavGroup, type NavLeaf } from "@/lib/nav-items"
 
 function isItemActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(href + "/")
@@ -110,6 +111,16 @@ const itemSx = {
   },
 } as const
 
+const subheaderSx = [
+  (theme: Theme) => ({ ...theme.typography.overline }),
+  { bgcolor: "transparent", lineHeight: "28px", pt: 0.5, px: 1.75, color: "text.secondary" },
+]
+
+function startsSubgroup(items: NavLeaf[], index: number) {
+  const { subgroup } = items[index]
+  return Boolean(subgroup) && subgroup !== items[index - 1]?.subgroup
+}
+
 const iconSx = { minWidth: 0, mr: 1.5, color: "inherit", "& svg": { width: 20, height: 20 } } as const
 
 /**
@@ -178,8 +189,8 @@ export function DashboardSidebar({
   }
 
   function renderGroup(group: NavGroup) {
-    // Single-item groups render as a plain link unless the group opts into a collapsible section.
-    if (group.items.length === 1 && !group.forceCollapsible) {
+    // A module with a single visible item renders as a plain link.
+    if (group.items.length === 1) {
       const item = group.items[0]
       return renderLink(item.href, item.label, item.icon)
     }
@@ -217,7 +228,16 @@ export function DashboardSidebar({
         </ListItemButton>
         <Collapse in={isOpen} timeout="auto" unmountOnExit>
           <List disablePadding sx={{ pl: 2, display: "grid", gap: 0.25, mt: 0.25 }}>
-            {group.items.map((item) => renderLink(item.href, item.label, item.icon, true))}
+            {group.items.map((item, index) => (
+              <Fragment key={item.href}>
+                {startsSubgroup(group.items, index) && (
+                  <ListSubheader component="li" disableSticky sx={subheaderSx}>
+                    {item.subgroup}
+                  </ListSubheader>
+                )}
+                {renderLink(item.href, item.label, item.icon, true)}
+              </Fragment>
+            ))}
           </List>
         </Collapse>
       </Fragment>
@@ -242,22 +262,9 @@ export function DashboardSidebar({
         sx={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden", px: 1, py: 1 }}
       >
         <List disablePadding sx={{ display: "grid", gap: 0.25 }}>
-          {groups.map((group, index) => {
-            const startsSection = group.section && group.section !== groups[index - 1]?.section
-            return (
-              <Fragment key={group.label}>
-                {startsSection &&
-                  (collapsed ? (
-                    <Divider sx={{ my: 1, mx: 1 }} />
-                  ) : (
-                    <ListSubheader disableSticky sx={(theme) => ({ ...theme.typography.overline, bgcolor: "transparent", lineHeight: "32px", pt: 1.5, px: 2, color: "text.secondary" })}>
-                      {group.section}
-                    </ListSubheader>
-                  ))}
-                {renderGroup(group)}
-              </Fragment>
-            )
-          })}
+          {groups.map((group) => (
+            <Fragment key={group.label}>{renderGroup(group)}</Fragment>
+          ))}
         </List>
       </Box>
       <Divider />
@@ -274,14 +281,22 @@ export function DashboardSidebar({
         transformOrigin={{ vertical: "top", horizontal: "left" }}
         slotProps={{ list: { dense: true, subheader: <ListSubheader sx={{ lineHeight: "32px", fontSize: 12 }}>{flyoutGroup?.label}</ListSubheader> } }}
       >
-        {flyoutGroup?.items.map((item) => {
+        {flyoutGroup?.items.flatMap((item, index) => {
           const Icon = NAV_ICONS[item.icon] ?? Settings
-          return (
+          const link = (
             <MenuItem key={item.href} component={Link} href={item.href} selected={itemActive(item.href)} sx={{ gap: 1.5, minWidth: 200 }}>
               <Icon className="size-4" />
               {item.label}
             </MenuItem>
           )
+          // MUI Menu wants a flat list of children (no Fragments) for keyboard focus.
+          if (!startsSubgroup(flyoutGroup.items, index)) return [link]
+          return [
+            <ListSubheader key={item.subgroup} disableSticky sx={subheaderSx}>
+              {item.subgroup}
+            </ListSubheader>,
+            link,
+          ]
         })}
       </Menu>
     </Box>

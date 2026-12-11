@@ -7,6 +7,8 @@ export type NavLeaf = {
   resource: string | null
   action?: string
   superAdminOnly?: boolean
+  /** Static heading the item is listed under inside its module. Items of a subgroup are contiguous. */
+  subgroup?: string
   /** Route still gated by proxy.ts but not listed in the sidebar (reached from another screen). */
   hidden?: boolean
 }
@@ -15,17 +17,14 @@ export type NavGroup = {
   label: string
   icon: string
   items: NavLeaf[]
-  /** Sidebar section heading this group is listed under (e.g. "TOTVS RM"); omitted = no heading. */
-  section?: string
-  /** Render as a collapsible group even with a single item (default: single-item groups render as a flat link). */
-  forceCollapsible?: boolean
 }
 
 /**
- * Sidebar structure: sections (headings) → groups (collapses) → routes. Each section owns a URL
- * prefix (/operations, /registry, /totvs, /rubeus, /integrations, /admin); old URLs are redirected
- * in next.config.ts (LEGACY_ROUTES). Route gating (proxy.ts → findNavItemByPathname)
- * works off the flattened items, so regrouping never affects access control.
+ * Sidebar structure: modules (collapses) → subgroup headings → routes. A module with a single
+ * visible item renders as a flat link. The URL prefix does not have to match the module (e.g.
+ * /integrations/email lives in Administração). Route gating (proxy.ts → findNavItemByPathname)
+ * works off the flattened items, so regrouping never affects access control. Old URLs are
+ * redirected in next.config.ts (LEGACY_ROUTES).
  */
 export const navGroups: NavGroup[] = [
   {
@@ -33,40 +32,20 @@ export const navGroups: NavGroup[] = [
     icon: "LayoutDashboard",
     items: [{ href: "/dashboard", label: "Dashboard", icon: "LayoutDashboard", resource: "dashboard", action: "view" }],
   },
-
-  // ── Operação (/operations) ──────────────────────────────────────────────────
   {
-    section: "Operação",
-    label: "Demandas",
+    label: "Operação",
     icon: "ListChecks",
-    items: [{ href: "/operations/demands", label: "Demandas", icon: "ListChecks", resource: "demands" }],
-  },
-  {
-    section: "Operação",
-    label: "Agenda",
-    icon: "CalendarDays",
-    items: [{ href: "/operations/agenda", label: "Agenda", icon: "CalendarDays", resource: "agenda" }],
-  },
-  {
-    section: "Operação",
-    label: "Contratos",
-    icon: "FileSignature",
-    // Opened from Cadastros › Clientes (row actions › Contratos), no longer a sidebar entry.
     items: [
+      { href: "/operations/demands", label: "Demandas", icon: "ListChecks", resource: "demands" },
+      { href: "/operations/agenda", label: "Agenda", icon: "CalendarDays", resource: "agenda" },
+      // Opened from Cadastros › Clientes (row actions › Contratos), no longer a sidebar entry.
       { href: "/operations/contracts", label: "Contratos", icon: "FileSignature", resource: "contracts", hidden: true },
+      { href: "/operations/expenses", label: "Despesas", icon: "Receipt", resource: "expenses" },
     ],
   },
   {
-    section: "Operação",
-    label: "Despesas",
-    icon: "Receipt",
-    items: [{ href: "/operations/expenses", label: "Despesas", icon: "Receipt", resource: "expenses" }],
-  },
-  {
-    section: "Operação",
     label: "Projetos",
     icon: "FolderKanban",
-    forceCollapsible: true,
     items: [
       {
         href: "/operations/projects",
@@ -76,115 +55,108 @@ export const navGroups: NavGroup[] = [
         action: "read",
       },
       {
-        href: "/operations/projects/properties",
-        label: "Propriedades",
-        icon: "SlidersHorizontal",
-        resource: "project_custom_fields",
-        action: "read",
-      },
-      {
         href: "/operations/projects/mapper",
         label: "Mapeador",
         icon: "Map",
         resource: "mapeador_projetos",
         action: "read",
       },
+      {
+        href: "/operations/projects/properties",
+        label: "Propriedades",
+        icon: "SlidersHorizontal",
+        resource: "project_custom_fields",
+        action: "read",
+      },
     ],
   },
-
-  // ── Cadastros (/registry) ───────────────────────────────────────────────────
   {
-    section: "Cadastros",
-    label: "Clientes",
+    label: "Cadastros",
     icon: "Building2",
-    items: [{ href: "/registry/clients", label: "Clientes", icon: "Building2", resource: "clients" }],
-  },
-  {
-    section: "Cadastros",
-    label: "Equipe",
-    icon: "Users2",
     items: [
-      { href: "/registry/analysts", label: "Analistas", icon: "UserCog", resource: "analysts" },
-      { href: "/registry/requesters", label: "Solicitantes", icon: "UserPlus", resource: "requesters" },
-      { href: "/registry/departments", label: "Setores", icon: "Building", resource: "departments" },
+      { href: "/registry/clients", label: "Clientes", icon: "Building2", resource: "clients", subgroup: "Clientes" },
+      { href: "/registry/analysts", label: "Analistas", icon: "UserCog", resource: "analysts", subgroup: "Equipe" },
+      {
+        href: "/registry/requesters",
+        label: "Solicitantes",
+        icon: "UserPlus",
+        resource: "requesters",
+        subgroup: "Equipe",
+      },
+      {
+        href: "/registry/departments",
+        label: "Setores",
+        icon: "Building",
+        resource: "departments",
+        subgroup: "Equipe",
+      },
+      {
+        href: "/registry/demand-types",
+        label: "Tipos de Demanda",
+        icon: "Tags",
+        resource: "demand_types",
+        subgroup: "Classificação",
+      },
+      { href: "/registry/tags", label: "Tags", icon: "Tag", resource: "tags", subgroup: "Classificação" },
     ],
   },
   {
-    section: "Cadastros",
-    label: "Classificação",
-    icon: "Tags",
-    items: [
-      { href: "/registry/demand-types", label: "Tipos de Demanda", icon: "Tags", resource: "demand_types" },
-      { href: "/registry/tags", label: "Tags", icon: "Tag", resource: "tags" },
-    ],
-  },
-
-  // ── TOTVS RM (/totvs) ───────────────────────────────────────────────────────
-  {
-    section: "TOTVS RM",
-    label: "Conexões TBC",
+    label: "TOTVS RM",
     icon: "Server",
-    forceCollapsible: true,
     items: [
-      { href: "/totvs/tbcs", label: "TBCs", icon: "Server", resource: "tbcs" },
-      { href: "/totvs/backups", label: "Backups de sentenças", icon: "Filter", resource: "filters" },
+      { href: "/totvs/tbcs", label: "TBCs", icon: "Server", resource: "tbcs", subgroup: "Conexão" },
       {
         href: "/totvs/reports",
         label: "Relatórios TBC",
         icon: "FileBarChart",
         resource: "tbc_reports",
         action: "execute",
+        subgroup: "Conexão",
       },
-    ],
-  },
-  {
-    section: "TOTVS RM",
-    label: "Sentenças",
-    icon: "FileText",
-    items: [
-      { href: "/totvs/sentences", label: "Sentenças padrões", icon: "FileText", resource: "sentences" },
-      { href: "/totvs/sentence-categories", label: "Categorias", icon: "FolderTree", resource: "sentence_categories" },
-    ],
-  },
-  {
-    section: "TOTVS RM",
-    label: "Catálogo RM",
-    icon: "Database",
-    items: [
-      { href: "/totvs/dataservers", label: "Dataservers", icon: "Database", resource: "dataservers" },
-      { href: "/totvs/processes", label: "Processos", icon: "Workflow", resource: "processes" },
-      { href: "/totvs/systems", label: "Sistemas TOTVS", icon: "Layers", resource: "sistemas" },
-      { href: "/totvs/dictionary", label: "Dicionário de dados", icon: "BookOpen", resource: "totvs_dictionary" },
-      { href: "/totvs/table-links", label: "Relacionamentos de tabelas", icon: "Link2", resource: "totvs_table_links" },
-    ],
-  },
-  {
-    section: "TOTVS RM",
-    label: "Fontes de dados",
-    icon: "Library",
-    items: [
-      { href: "/totvs/data-sources", label: "Fontes de dados", icon: "Library", resource: "data_sources" },
       {
-        href: "/totvs/data-source-categories",
+        href: "/totvs/sentences",
+        label: "Sentenças padrões",
+        icon: "FileText",
+        resource: "sentences",
+        subgroup: "Sentenças",
+      },
+      {
+        href: "/totvs/sentence-categories",
         label: "Categorias",
         icon: "FolderTree",
-        resource: "data_source_categories",
+        resource: "sentence_categories",
+        subgroup: "Sentenças",
       },
-    ],
-  },
-  {
-    section: "TOTVS RM",
-    label: "SOAP",
-    icon: "Radio",
-    items: [
-      { href: "/totvs/soap/builder", label: "Construtor SOAP", icon: "Radio", resource: "soap", action: "execute" },
-      { href: "/totvs/soap/favorites", label: "Favoritos", icon: "Star", resource: "soap_favorites", action: "read" },
+      {
+        href: "/totvs/backups",
+        label: "Backups de sentenças",
+        icon: "Filter",
+        resource: "filters",
+        subgroup: "Sentenças",
+      },
+      {
+        href: "/totvs/soap/builder",
+        label: "Construtor SOAP",
+        icon: "Radio",
+        resource: "soap",
+        action: "execute",
+        subgroup: "SOAP",
+      },
+      {
+        href: "/totvs/soap/favorites",
+        label: "Favoritos",
+        icon: "Star",
+        resource: "soap_favorites",
+        action: "read",
+        subgroup: "SOAP",
+      },
       {
         href: "/totvs/soap/templates",
         label: "Templates SOAP",
         icon: "FileCode",
         resource: "soap_templates",
         action: "read",
+        subgroup: "SOAP",
       },
       {
         href: "/totvs/soap/endpoints",
@@ -192,24 +164,100 @@ export const navGroups: NavGroup[] = [
         icon: "Settings",
         resource: "soap_endpoints",
         action: "manage",
+        subgroup: "SOAP",
+      },
+      {
+        href: "/integrations/tpi",
+        label: "TPI TOTVS",
+        icon: "Landmark",
+        resource: "tpi",
+        action: "execute",
+        subgroup: "APIs TOTVS",
+      },
+      {
+        href: "/integrations/tpc",
+        label: "TPC TOTVS",
+        icon: "CreditCard",
+        resource: "tpi",
+        action: "execute",
+        subgroup: "APIs TOTVS",
       },
     ],
   },
-
-  // ── Rubeus (/rubeus) ────────────────────────────────────────────────────────
   {
-    section: "Rubeus",
-    label: "Inscrições e matrículas",
-    icon: "GraduationCap",
-    forceCollapsible: true,
+    label: "Base de conhecimento",
+    icon: "Library",
     items: [
-      { href: "/rubeus/docs", label: "Gerar documentação", icon: "FileText", resource: "ps_docs", action: "execute" },
+      {
+        href: "/totvs/dataservers",
+        label: "Dataservers",
+        icon: "Database",
+        resource: "dataservers",
+        subgroup: "Catálogo RM",
+      },
+      {
+        href: "/totvs/processes",
+        label: "Processos",
+        icon: "Workflow",
+        resource: "processes",
+        subgroup: "Catálogo RM",
+      },
+      {
+        href: "/totvs/systems",
+        label: "Sistemas TOTVS",
+        icon: "Layers",
+        resource: "sistemas",
+        subgroup: "Catálogo RM",
+      },
+      {
+        href: "/totvs/dictionary",
+        label: "Dicionário de dados",
+        icon: "BookOpen",
+        resource: "totvs_dictionary",
+        subgroup: "Catálogo RM",
+      },
+      {
+        href: "/totvs/table-links",
+        label: "Relacionamentos",
+        icon: "Link2",
+        resource: "totvs_table_links",
+        subgroup: "Catálogo RM",
+      },
+      {
+        href: "/totvs/data-sources",
+        label: "Fontes de dados",
+        icon: "Library",
+        resource: "data_sources",
+        subgroup: "Fontes",
+      },
+      {
+        href: "/totvs/data-source-categories",
+        label: "Categorias",
+        icon: "FolderTree",
+        resource: "data_source_categories",
+        subgroup: "Fontes",
+      },
+    ],
+  },
+  {
+    label: "Rubeus",
+    icon: "GraduationCap",
+    items: [
+      {
+        href: "/rubeus/docs",
+        label: "Gerar documentação",
+        icon: "FileText",
+        resource: "ps_docs",
+        action: "execute",
+        subgroup: "Documentação",
+      },
       {
         href: "/rubeus/sql-docs",
         label: "Documentar consultas",
         icon: "Database",
         resource: "sql_docs",
         action: "execute",
+        subgroup: "Documentação",
       },
       {
         href: "/rubeus/logic-docs",
@@ -217,6 +265,7 @@ export const navGroups: NavGroup[] = [
         icon: "GitBranch",
         resource: "ps_logic_docs",
         action: "execute",
+        subgroup: "Documentação",
       },
       {
         href: "/rubeus/compare",
@@ -224,6 +273,7 @@ export const navGroups: NavGroup[] = [
         icon: "GitCompare",
         resource: "ps_compare",
         action: "execute",
+        subgroup: "Análise",
       },
       {
         href: "/rubeus/field-search",
@@ -231,6 +281,7 @@ export const navGroups: NavGroup[] = [
         icon: "SearchCode",
         resource: "ps_field_search",
         action: "execute",
+        subgroup: "Análise",
       },
       {
         href: "/rubeus/log-analysis",
@@ -238,6 +289,7 @@ export const navGroups: NavGroup[] = [
         icon: "ScrollText",
         resource: "ps_log_analysis",
         action: "execute",
+        subgroup: "Análise",
       },
       {
         href: "/rubeus/routine",
@@ -245,6 +297,7 @@ export const navGroups: NavGroup[] = [
         icon: "CalendarClock",
         resource: "rubeus_routine",
         action: "read",
+        subgroup: "Qualidade",
       },
       {
         href: "/rubeus/form-tests",
@@ -252,6 +305,7 @@ export const navGroups: NavGroup[] = [
         icon: "FlaskConical",
         resource: "ps_ficha_test",
         action: "execute",
+        subgroup: "Qualidade",
       },
       {
         href: "/rubeus/accounts",
@@ -259,26 +313,13 @@ export const navGroups: NavGroup[] = [
         icon: "KeyRound",
         resource: "rubeus_credentials",
         action: "read",
+        subgroup: "Acesso",
       },
     ],
   },
-
-  // ── Integrações (/integrations) ─────────────────────────────────────────────
   {
-    section: "Integrações",
-    label: "APIs externas",
+    label: "Integrações",
     icon: "Plug",
-    items: [
-      { href: "/integrations/tpi", label: "TPI TOTVS", icon: "Landmark", resource: "tpi", action: "execute" },
-      { href: "/integrations/tpc", label: "TPC TOTVS", icon: "CreditCard", resource: "tpi", action: "execute" },
-      { href: "/integrations/cielo", label: "Cielo", icon: "CreditCard", resource: "cielo", action: "execute" },
-      { href: "/integrations/ai", label: "Assistente IA", icon: "Sparkles", resource: "ai_settings", action: "manage" },
-    ],
-  },
-  {
-    section: "Integrações",
-    label: "Automações",
-    icon: "CalendarClock",
     items: [
       {
         href: "/integrations/report-schedules",
@@ -286,6 +327,7 @@ export const navGroups: NavGroup[] = [
         icon: "CalendarClock",
         resource: "report_schedules",
         action: "read",
+        subgroup: "Automações",
       },
       {
         href: "/integrations/sheet-syncs",
@@ -293,6 +335,7 @@ export const navGroups: NavGroup[] = [
         icon: "FileSpreadsheet",
         resource: "sheet_syncs",
         action: "read",
+        subgroup: "Automações",
       },
       {
         href: "/integrations/share-links",
@@ -300,27 +343,7 @@ export const navGroups: NavGroup[] = [
         icon: "Link2",
         resource: "share_links",
         action: "read",
-      },
-    ],
-  },
-  {
-    section: "Integrações",
-    label: "Comunicação",
-    icon: "MessageSquareText",
-    items: [
-      {
-        href: "/integrations/email",
-        label: "E-mail (SMTP)",
-        icon: "Mail",
-        resource: "email_settings",
-        action: "manage",
-      },
-      {
-        href: "/integrations/google-agenda",
-        label: "Google Agenda",
-        icon: "CalendarCog",
-        resource: "google_agenda_settings",
-        action: "manage",
+        subgroup: "Comunicação",
       },
       {
         href: "/integrations/message-templates",
@@ -328,33 +351,70 @@ export const navGroups: NavGroup[] = [
         icon: "MessageSquareText",
         resource: "message_templates",
         action: "read",
+        subgroup: "Comunicação",
+      },
+      {
+        href: "/integrations/cielo",
+        label: "Cielo",
+        icon: "CreditCard",
+        resource: "cielo",
+        action: "execute",
+        subgroup: "Pagamentos",
       },
     ],
   },
-
-  // ── Administração (/admin) ──────────────────────────────────────────────────
   {
-    section: "Administração",
-    label: "Acesso",
+    label: "Administração",
     icon: "ShieldCheck",
     items: [
-      { href: "/admin/users", label: "Usuários", icon: "Users", resource: "users" },
-      { href: "/admin/roles", label: "Papéis e permissões", icon: "ShieldCheck", resource: "roles" },
-    ],
-  },
-  {
-    section: "Administração",
-    label: "Sistema",
-    icon: "Settings",
-    items: [
+      { href: "/admin/users", label: "Usuários", icon: "Users", resource: "users", subgroup: "Acesso" },
+      {
+        href: "/admin/roles",
+        label: "Papéis e permissões",
+        icon: "ShieldCheck",
+        resource: "roles",
+        subgroup: "Acesso",
+      },
+      {
+        href: "/admin/settings",
+        label: "Gerais",
+        icon: "Settings",
+        resource: "settings",
+        action: "manage",
+        subgroup: "Configurações",
+      },
+      {
+        href: "/integrations/email",
+        label: "E-mail (SMTP)",
+        icon: "Mail",
+        resource: "email_settings",
+        action: "manage",
+        subgroup: "Configurações",
+      },
+      {
+        href: "/integrations/google-agenda",
+        label: "Google Agenda",
+        icon: "CalendarCog",
+        resource: "google_agenda_settings",
+        action: "manage",
+        subgroup: "Configurações",
+      },
+      {
+        href: "/integrations/ai",
+        label: "Assistente IA",
+        icon: "Sparkles",
+        resource: "ai_settings",
+        action: "manage",
+        subgroup: "Configurações",
+      },
       {
         href: "/admin/activity",
         label: "Rastreamento de atividades",
         icon: "Activity",
         resource: "activity_logs",
         action: "read",
+        subgroup: "Auditoria",
       },
-      { href: "/admin/settings", label: "Configurações", icon: "Settings", resource: "settings", action: "manage" },
     ],
   },
   {
