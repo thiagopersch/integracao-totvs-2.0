@@ -13,7 +13,15 @@ const ROW_HEIGHT = 36
  * an array of <li> children; keyboard navigation still works because MUI scrolls the listbox by
  * the highlighted index (`scrollToIndex` below keeps the highlighted option mounted).
  */
-export function VirtualListbox({ children, ref, style, ...props }: React.HTMLAttributes<HTMLElement> & { ref?: React.Ref<HTMLUListElement> }) {
+export function VirtualListbox({
+  children,
+  ref,
+  style,
+  // MUI hands every slot its state; it is not an HTML attribute.
+  ownerState,
+  ...props
+}: React.HTMLAttributes<HTMLElement> & { ref?: React.Ref<HTMLUListElement>; ownerState?: unknown }) {
+  void ownerState
   const items = React.Children.toArray(children)
   const scrollRef = React.useRef<HTMLUListElement | null>(null)
   const virtualizer = useVirtualizer({

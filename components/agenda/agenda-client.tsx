@@ -6,6 +6,7 @@ import { CalendarSearch, ChevronLeft, ChevronRight, ListFilter, Plus, RefreshCw,
 import { DataTableFilterPanel, FilterPanelCollapse } from "@/components/shared/data-table-filter-panel"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
+import { Combobox } from "@/components/ui/combobox"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { MultiSelect } from "@/components/ui/multi-select"
@@ -14,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { useHasPermission } from "@/hooks/use-permissions"
-import { formatDay, toDay, toTime, toWall, wallToDate } from "@/lib/agenda/dates"
+import { DEFAULT_TIME_ZONE, TIME_ZONE_COOKIE, formatDay, toDay, toTime, toWall, wallToDate } from "@/lib/agenda/dates"
 import { RESPONSE_LABELS, type AgendaCalendar, type AgendaEvent, type AgendaEventForm } from "@/lib/agenda/events"
 import { AGENDA_VIEWS, isAgendaView, shiftAnchor, viewDays, type AgendaView, type DragRange } from "@/lib/agenda/layout"
 import { NO_RECURRENCE } from "@/lib/agenda/recurrence"
@@ -44,6 +45,8 @@ type Props = {
 
 const VIEW_KEY = "agenda:view"
 const DIM_PAST_KEY = "agenda:dim-past"
+const ZONE_KEY = "agenda:time-zone"
+const GOOGLE_ZONE = "google"
 const MAX_CALENDARS = 30
 const COLLEAGUE_COLORS = ["#8e24aa", "#00897b", "#f4511e", "#6d4c41", "#3949ab", "#c0ca33", "#d81b60", "#546e7a"]
 
@@ -70,6 +73,18 @@ const storedDimPast = () => {
   } catch {
     return false
   }
+}
+
+const storedZone = () => {
+  try {
+    return localStorage.getItem(ZONE_KEY) ?? ""
+  } catch {
+    return ""
+  }
+}
+
+const writeZoneCookie = (zone: string) => {
+  document.cookie = `${TIME_ZONE_COOKIE}=${encodeURIComponent(zone)}; path=/; max-age=31536000; samesite=lax`
 }
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
@@ -177,10 +192,24 @@ function AgendaView({ status, canConfigure, connectError, savedView }: Props & {
     [pickedIds, filters.colleagues]
   )
 
-  const eventsKey = calendars.data && ids.length ? `${days[0]}|${days[days.length - 1]}|${ids.join(",")}` : null
-  const events = useAgendaData(eventsKey, (signal) =>
-    agendaFetch<EventsResult>("events", { calendarIds: ids, from: days[0], to: days[days.length - 1] }, signal)
+  // The person's choice, or the zone of their Google calendar. "" means "follow Google".
+  const [pickedZone, setPickedZone] = useState(storedZone)
+  const googleZone = primary?.timeZone ?? DEFAULT_TIME_ZONE
+  const zone = pickedZone || googleZone
+  const zoneItems = useMemo(
+    () => [
+      { value: GOOGLE_ZONE, label: `Google: ${googleZone}` },
+      ...Intl.supportedValuesOf("timeZone").map((value) => ({ value, label: value })),
+    ],
+    [googleZone]
   )
+
+  const eventsKey = calendars.data && ids.length ? `${days[0]}|${days[days.length - 1]}|${ids.join(",")}|${zone}` : null
+  const events = useAgendaData(eventsKey, (signal) => {
+    // Tells the server the zone, and the screen too once the events are back.
+    writeZoneCookie(zone)
+    return agendaFetch<EventsResult>("events", { calendarIds: ids, from: days[0], to: days[days.length - 1] }, signal)
+  })
 
   // Changes made in Google show up when the person comes back to the tab.
   const { reload } = events
@@ -229,6 +258,19 @@ function AgendaView({ status, canConfigure, connectError, savedView }: Props & {
     }
   }
 
+  function changeZone(next: string) {
+    const picked = next === GOOGLE_ZONE ? "" : next
+    setPickedZone(picked)
+    writeZoneCookie(picked || googleZone)
+    // "Today" can be another day there.
+    setAnchor(toDay(new Date()))
+    try {
+      localStorage.setItem(ZONE_KEY, picked)
+    } catch {
+      // Private mode: the choice just isn't remembered.
+    }
+  }
+
   const create = (form: AgendaEventForm) => primary && setTarget({ calendarId: primary.id, form })
   const onCreate =
     canCreate && primary ? (range: DragRange) => create(newForm(range.start.slice(0, 10), 0, range)) : undefined
@@ -258,7 +300,7 @@ function AgendaView({ status, canConfigure, connectError, savedView }: Props & {
     <>
       <PageHeader
         title="Agenda"
-        description={status.email ? `Google Agenda de ${status.email}` : "Sua agenda do Google"}
+        description={`${status.email ? `Google Agenda de ${status.email}` : "Sua agenda do Google"} · Fuso: ${zone}`}
       >
         <Button variant="outline" onClick={() => setSlotsOpen(true)}>
           <CalendarSearch className="mr-2 h-4 w-4" /> Horário livre
@@ -312,6 +354,17 @@ function AgendaView({ status, canConfigure, connectError, savedView }: Props & {
             >
               <RefreshCw className={cn("h-4 w-4", events.refreshing && "animate-spin")} />
             </Button>
+            <div className="w-64">
+              <Label htmlFor="time-zone" className="sr-only">
+                Fuso horário
+              </Label>
+              <Combobox
+                id="time-zone"
+                items={zoneItems}
+                value={pickedZone || GOOGLE_ZONE}
+                onValueChange={(value) => changeZone(value || GOOGLE_ZONE)}
+              />
+            </div>
             {view !== "list" && (
               <div className="flex items-center gap-2">
                 <Switch id="dim-past" checked={dimPast} onCheckedChange={changeDimPast} />

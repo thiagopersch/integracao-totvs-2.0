@@ -119,6 +119,7 @@ function seed(userEmail: string): Store {
         selected: true,
         accessRole: "owner",
         backgroundColor: "#2563eb",
+        timeZone: "America/Sao_Paulo",
       },
       ...COLLEAGUES.map((c) => ({
         id: c.email,

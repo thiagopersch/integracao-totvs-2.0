@@ -4,7 +4,7 @@
  * Client-safe.
  */
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz"
-import { AGENDA_TIME_ZONE, addDays, diffDays, formatDay, startOfWeek, weekdayOf } from "@/lib/agenda/dates"
+import { addDays, agendaTimeZone, diffDays, formatDay, startOfWeek, weekdayOf } from "@/lib/agenda/dates"
 import type { GDateTime } from "@/lib/google-calendar/types"
 
 export const WEEKDAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"] as const
@@ -60,7 +60,7 @@ function untilDay(until: string): string {
   const day = `${until.slice(0, 4)}-${until.slice(4, 6)}-${until.slice(6, 8)}`
   if (until.length === 8) return day
   const instant = new Date(`${day}T${until.slice(9, 11)}:${until.slice(11, 13)}:${until.slice(13, 15)}Z`)
-  return formatInTimeZone(instant, AGENDA_TIME_ZONE, "yyyy-MM-dd")
+  return formatInTimeZone(instant, agendaTimeZone(), "yyyy-MM-dd")
 }
 
 export function parseRecurrence(lines: string[] | undefined): RecurrenceForm {
@@ -97,7 +97,7 @@ export function buildRecurrence(form: RecurrenceForm, allDay: boolean, startDay:
   if (form.freq === "weekly") parts.BYDAY = (form.byDay.length ? form.byDay : [WEEKDAYS[weekdayOf(startDay)]]).join(",")
   if (form.ends === "count") parts.COUNT = String(form.count)
   if (form.ends === "until" && form.until) {
-    parts.UNTIL = allDay ? compact(form.until) : utcStamp(fromZonedTime(`${form.until}T23:59:59`, AGENDA_TIME_ZONE))
+    parts.UNTIL = allDay ? compact(form.until) : utcStamp(fromZonedTime(`${form.until}T23:59:59`, agendaTimeZone()))
   }
   return [toLine(parts)]
 }

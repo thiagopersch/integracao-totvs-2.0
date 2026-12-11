@@ -3,7 +3,7 @@
 import type { z } from "zod";
 import { denyUnlessPermitted } from "@/lib/rbac";
 import { getRequestContext, type RequestContext } from "@/lib/tenant";
-import { describeAgendaError } from "@/lib/agenda/server";
+import { describeAgendaError, inRequestTimeZone } from "@/lib/agenda/server";
 import {
   createEventSchema,
   deleteEventSchema,
@@ -32,7 +32,7 @@ async function run<S extends z.ZodType, T>(
   try {
     const ctx = await getRequestContext();
     const session = await googleCalendarService.open(ctx.userId, ctx.organizationId);
-    const data = await execute(parsed.data, ctx, session);
+    const data = await inRequestTimeZone(() => execute(parsed.data, ctx, session));
     const { eventId, scope } = parsed.data as { eventId?: string; scope?: string };
     await auditService.log({
       ...audit,

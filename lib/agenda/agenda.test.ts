@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest"
 import { CALENDAR_COLORS, textOn } from "@/lib/agenda/colors"
-import { wallToDate } from "@/lib/agenda/dates"
-import { contentPatch, htmlToText, toAgendaCalendar, toAgendaEvent, toForm, toInsertBody } from "@/lib/agenda/events"
+import { agendaTimeZone, toTime, wallToDate } from "@/lib/agenda/dates"
+import {
+  contentPatch,
+  htmlToText,
+  toAgendaCalendar,
+  toAgendaEvent,
+  timesOf,
+  toForm,
+  toInsertBody,
+} from "@/lib/agenda/events"
+import { runInTimeZone } from "@/lib/agenda/zone-context"
 import { findFreeSlots, unknownCalendars } from "@/lib/agenda/free-slots"
 import {
   NO_RECURRENCE,
@@ -159,5 +168,34 @@ describe("Google colors", () => {
   it("picks the text that reads on the color", () => {
     expect(textOn("#0b8043")).toBe("#ffffff")
     expect(textOn("#f6bf26")).toBe("#1f1f1f")
+  })
+})
+
+describe("time zone", () => {
+  const instant = "2026-03-02T12:00:00Z"
+
+  it("reads the same instant in the request's zone", () => {
+    expect(runInTimeZone("America/Sao_Paulo", () => toTime(instant))).toBe("09:00")
+    expect(runInTimeZone("Europe/Lisbon", () => toTime(instant))).toBe("12:00")
+  })
+
+  it("falls back to the default for an unknown zone", () => {
+    expect(runInTimeZone("Mars/Olympus", agendaTimeZone)).toBe("America/Sao_Paulo")
+  })
+
+  it("does not mix concurrent requests", async () => {
+    const later = (zone: string, ms: number) =>
+      runInTimeZone(zone, () => new Promise((resolve) => setTimeout(() => resolve(toTime(instant)), ms)))
+    expect(await Promise.all([later("Europe/Lisbon", 10), later("Asia/Tokyo", 1)])).toEqual(["12:00", "21:00"])
+  })
+
+  it("keeps an existing event's own zone", () => {
+    const form = { allDay: false, start: "2026-03-02T09:00", end: "2026-03-02T10:00" }
+    const original = { start: { timeZone: "Asia/Tokyo" }, end: { timeZone: "Asia/Tokyo" } }
+    expect(runInTimeZone("Europe/Lisbon", () => timesOf(form, original).start)).toMatchObject({
+      dateTime: "2026-03-02T09:00:00Z",
+      timeZone: "Asia/Tokyo",
+    })
+    expect(runInTimeZone("Europe/Lisbon", () => timesOf(form).start.timeZone)).toBe("Europe/Lisbon")
   })
 })

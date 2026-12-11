@@ -1,6 +1,9 @@
 /** Server-side plumbing shared by the Agenda route handlers and actions. */
+import { cookies } from "next/headers"
 import { NextResponse } from "next/server"
 import type { z } from "zod"
+import { DEFAULT_TIME_ZONE, TIME_ZONE_COOKIE } from "@/lib/agenda/dates"
+import { runInTimeZone } from "@/lib/agenda/zone-context"
 import { authorizeRoute } from "@/lib/api-auth"
 import { ClientAccessDeniedError } from "@/lib/client-access"
 import { logger } from "@/lib/logger"
@@ -31,6 +34,12 @@ export function describeAgendaError(error: unknown): { message: string; code: Ca
   return { message: (error as Error).message || "Falha na agenda", code: "UNKNOWN", status: 500 }
 }
 
+/** Runs `work` in the time zone the person's screen is using. */
+export async function inRequestTimeZone<T>(work: () => Promise<T>): Promise<T> {
+  const zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value ?? DEFAULT_TIME_ZONE
+  return runInTimeZone(zone, work)
+}
+
 const NO_STORE = { "Cache-Control": "private, no-store" }
 
 /** A read on the signed-in user's calendar. Reads are routes so the browser can run and cancel them in parallel. */
@@ -42,7 +51,7 @@ export async function agendaRead<T>(
   if (denied) return denied
   try {
     const session = await googleCalendarService.open(ctx.userId, ctx.organizationId)
-    return NextResponse.json(await read(ctx, session), { headers: NO_STORE })
+    return NextResponse.json(await inRequestTimeZone(() => read(ctx, session)), { headers: NO_STORE })
   } catch (error) {
     const { message, code, status } = describeAgendaError(error)
     return NextResponse.json({ error: message, code }, { status, headers: NO_STORE })

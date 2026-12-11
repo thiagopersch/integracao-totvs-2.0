@@ -3,7 +3,7 @@
  * the patches, the browser reads them.
  */
 import { CALENDAR_COLORS, EVENT_COLORS } from "@/lib/agenda/colors"
-import { AGENDA_TIME_ZONE, addDays, diffDays, toDay, toRfc3339, toWall, wallToDate } from "@/lib/agenda/dates"
+import { addDays, agendaTimeZone, diffDays, toDay, toRfc3339, toWall, wallToDate } from "@/lib/agenda/dates"
 import {
   NO_RECURRENCE,
   buildRecurrence,
@@ -21,6 +21,7 @@ export type AgendaCalendar = {
   /** Visible in the user's own Google Calendar. */
   selected: boolean
   writable: boolean
+  timeZone?: string
 }
 
 export type AgendaAttendee = {
@@ -85,6 +86,7 @@ export function toAgendaCalendar(calendar: GCalendar): AgendaCalendar {
     primary: !!calendar.primary,
     selected: !!calendar.selected || !!calendar.primary,
     writable: calendar.accessRole === "owner" || calendar.accessRole === "writer",
+    timeZone: calendar.timeZone,
   }
 }
 
@@ -179,7 +181,11 @@ export function toForm(event: GEvent, recurrence?: string[]): AgendaEventForm {
   }
 }
 
-export function timesOf(form: Pick<AgendaEventForm, "allDay" | "start" | "end">): { start: GDateTime; end: GDateTime } {
+export function timesOf(
+  form: Pick<AgendaEventForm, "allDay" | "start" | "end">,
+  /** The event being changed keeps its own zone: its repetition rule is read in it. */
+  original?: Pick<GEvent, "start" | "end">
+): { start: GDateTime; end: GDateTime } {
   if (form.allDay) {
     // `dateTime: null` clears the other shape when an event switches to all-day (and vice versa).
     return {
@@ -187,12 +193,12 @@ export function timesOf(form: Pick<AgendaEventForm, "allDay" | "start" | "end">)
       end: { date: addDays(form.end, 1), dateTime: null as unknown as undefined },
     }
   }
-  const time = (wall: string): GDateTime => ({
+  const time = (wall: string, zone: string | undefined): GDateTime => ({
     dateTime: toRfc3339(wallToDate(wall)),
-    timeZone: AGENDA_TIME_ZONE,
+    timeZone: zone ?? agendaTimeZone(),
     date: null as unknown as undefined,
   })
-  return { start: time(form.start), end: time(form.end) }
+  return { start: time(form.start, original?.start?.timeZone), end: time(form.end, original?.end?.timeZone) }
 }
 
 export const meetRequest = (requestId: string) => ({

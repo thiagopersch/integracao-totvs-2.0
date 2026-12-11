@@ -109,7 +109,7 @@ function wholeSeriesPatch(master: GEvent, before: AgendaEventForm, after: Agenda
   let moved: { start: string; end: string; allDay: boolean; dayDelta: number } | null = null
   if (timesChanged(before, after)) {
     moved = moveSeriesTimes(master, before, after)
-    Object.assign(patch, timesOf(moved))
+    Object.assign(patch, timesOf(moved, master))
   }
   if (recurrenceChanged(before, after)) {
     patch.recurrence = seriesRecurrence({ ...after, start: moved?.start ?? toForm(master).start })
@@ -180,7 +180,7 @@ async function splitSeries(
   const body: GEventWrite = {
     ...(copy as GEventWrite),
     ...changes,
-    ...(moved ? timesOf(after) : unchangedTimes),
+    ...(moved ? timesOf(after, master) : unchangedTimes),
     recurrence,
     id: newId(),
   }
@@ -343,7 +343,7 @@ export const agendaService = {
 
     if (!master) {
       const patch = contentPatch(event, before, after, newId())
-      if (timesChanged(before, after)) Object.assign(patch, timesOf(after))
+      if (timesChanged(before, after)) Object.assign(patch, timesOf(after, event))
       if (recurrenceChanged(before, after)) patch.recurrence = seriesRecurrence(after)
       return apply(eventId, patch, event.etag)
     }
@@ -353,7 +353,7 @@ export const agendaService = {
         throw new Error("Para mudar a repetição, salve em “Este e os próximos” ou “Todos”.")
       }
       const patch = contentPatch(event, before, after, newId())
-      if (timesChanged(before, after)) Object.assign(patch, timesOf(after))
+      if (timesChanged(before, after)) Object.assign(patch, timesOf(after, event))
       return apply(eventId, patch, event.etag)
     }
 
