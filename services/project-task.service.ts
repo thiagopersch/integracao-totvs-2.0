@@ -284,7 +284,7 @@ export const projectTaskService = {
     const [tasks, tags] = await Promise.all([
       prisma.projectTask.findMany({
         where: { projectId, deletedAt: null },
-        select: { id: true, number: true, title: true, parentId: true, status: true },
+        select: { id: true, number: true, title: true, parentId: true, status: true, assigneeId: true },
         orderBy: { number: "asc" },
       }),
       prisma.tag.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, name: true, color: true }, orderBy: { name: "asc" } }),

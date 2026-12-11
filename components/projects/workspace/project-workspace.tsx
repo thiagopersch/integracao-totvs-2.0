@@ -136,9 +136,10 @@ export function ProjectWorkspace({
         setDemandDialog({ open: true, demand })
       } else {
         const task = taskId ? taskOptions.tasks.find((t) => t.id === taskId) : undefined
-        // From the open task: its description (or, without one, its title) and its assignee's analyst.
+        // The assignee's analyst (from any view); the description needs the open task, else the title.
         const detail = sheetTask && sheetTask.id === taskId ? sheetTask : null
-        const assigneeAnalyst = detail?.assigneeId ? catalogs?.analysts.find((a) => a.userId === detail.assigneeId) : undefined
+        const assigneeId = detail ? detail.assigneeId : task?.assigneeId
+        const assigneeAnalyst = assigneeId ? catalogs?.analysts.find((a) => a.userId === assigneeId) : undefined
         setDemandDialog({
           open: true,
           demand: null,
