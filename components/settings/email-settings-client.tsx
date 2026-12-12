@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
+import { ActionBar } from "@/components/shared/action-bar"
 import { Input } from "@/components/ui/input"
 import { PasswordInput } from "@/components/ui/password-input"
 import { Label } from "@/components/ui/label"
@@ -145,10 +146,12 @@ export function EmailSettingsClient({ initialSettings }: EmailSettingsClientProp
               <Label htmlFor="enabled">Envio de e-mail ativo</Label>
             </div>
 
-            <Button type="submit" disabled={loading}>
-              {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              Salvar
-            </Button>
+            <ActionBar>
+              <Button type="submit" disabled={loading}>
+                {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+                Salvar
+              </Button>
+            </ActionBar>
           </form>
         </CardContent>
       </Card>

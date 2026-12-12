@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Copy, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { ActionBar } from "@/components/shared/action-bar"
 import { Card, CardContent } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
@@ -99,9 +100,11 @@ export function GoogleAgendaSettingsForm({ initial, redirectUri }: { initial: Se
             {initial && clientId !== initial.clientId && (
               <p className="text-sm text-destructive">Trocar o client ID desconecta todos os usuários já conectados.</p>
             )}
-            <Button type="submit" disabled={saving}>
-              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Salvar
-            </Button>
+            <ActionBar>
+              <Button type="submit" disabled={saving}>
+                {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Salvar
+              </Button>
+            </ActionBar>
           </form>
         </CardContent>
       </Card>

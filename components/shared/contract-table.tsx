@@ -199,6 +199,10 @@ export function ContractTable({
     else toast.error(result.error)
   }
 
+  // Opened from inside a client (?client=<id>): the new-contract form starts with that client.
+  const clientFromUrl = searchParams.get("client")
+  const presetClientId = clientFromUrl && clients.some((c) => c.id === clientFromUrl) ? clientFromUrl : ""
+
   const form = useForm<CreateContractInput>({
     mode: "onChange",
     resolver: zodResolver(editDialog.entity ? updateContractSchema : createContractSchema) as Resolver<CreateContractInput>,
@@ -216,7 +220,7 @@ export function ContractTable({
           analystIds: editDialog.entity.contractAnalysts.map((ca) => ca.analyst.id),
         }
       : {
-          clientId: "",
+          clientId: presetClientId,
           contractedHours: 40,
           monthlyValue: undefined,
           startDate: new Date().toISOString().slice(0, 10),

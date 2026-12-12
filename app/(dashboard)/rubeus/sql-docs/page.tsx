@@ -278,7 +278,7 @@ function SqlDocsPage() {
         ))
       )}
 
-      <div className="flex flex-wrap items-center justify-center gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <input ref={filesRef} type="file" accept={SQL_FILE_ACCEPT} multiple hidden onChange={(e) => void addFiles(e.target.files).finally(() => (e.target.value = ""))} />
         <Button type="button" variant="outline" size="sm" disabled={running} onClick={() => filesRef.current?.click()}>
           <FileUp className="h-4 w-4 mr-2" /> Anexar arquivos .sql / .TotvsSQL

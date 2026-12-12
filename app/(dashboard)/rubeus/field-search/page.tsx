@@ -717,6 +717,24 @@ function PsFieldSearchPage() {
     ...(isAudit ? [] : ([["nome do campo ou componente", !!termo.trim()]] as [string, boolean][])),
   ])
 
+  const crmField = (
+    <Field>
+      <FieldLabel htmlFor="crmDomain">{scoped ? "Link do CRM *" : "Link do CRM (opcional)"}</FieldLabel>
+      <Input
+        id="crmDomain"
+        {...register("crmDomain")}
+        placeholder="Ex: https://crmtoledo.apprubeus.com.br/"
+        aria-invalid={!!errors.crmDomain}
+      />
+      <p className="text-xs text-muted-foreground">
+        Usado para resolver o nome dos eventos Rubeus nas ações.
+        {scoped ? "" : " No ambiente inteiro é opcional — sem ele, os eventos aparecem só pelo código."} É
+        preenchido sozinho quando o cliente tem o link cadastrado.
+      </p>
+      <FieldError errors={[errors.crmDomain]} />
+    </Field>
+  )
+
   return (
     <div className="p-4 md:p-6 space-y-4">
       <div>
@@ -771,7 +789,7 @@ function PsFieldSearchPage() {
               <RadioGroup
                 value={searchKind}
                 onValueChange={(v) => changeSearchKind(v as SearchKind)}
-                className="flex-row flex-wrap gap-x-6 gap-y-2 pt-1"
+                className="flex flex-row flex-wrap gap-x-6 gap-y-2 pt-1"
               >
                 <div className="flex items-center gap-2">
                   <RadioGroupItem value="elementos" id="kind-elementos" />
@@ -800,7 +818,7 @@ function PsFieldSearchPage() {
                 <RadioGroup
                   value={docMode}
                   onValueChange={(v) => setValue("docMode", v as DocMode, { shouldValidate: true })}
-                  className="flex-row flex-wrap gap-x-6 gap-y-2 pt-1"
+                  className="flex flex-row flex-wrap gap-x-6 gap-y-2 pt-1"
                 >
                   <div className="flex items-center gap-2">
                     <RadioGroupItem value="processo" id="mode-processo" />
@@ -824,7 +842,7 @@ function PsFieldSearchPage() {
               </Field>
             )}
 
-            {isAudit || docMode === "ambiente" ? null : docMode === "processo" ? (
+            {isAudit ? null : docMode === "ambiente" ? crmField : docMode === "processo" ? (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <PortalProcessMultiFields
                   portals={portalPicker.portals}
@@ -844,9 +862,10 @@ function PsFieldSearchPage() {
                     count={portalPicker.portals?.length}
                   />
                 </PortalProcessMultiFields>
+                {crmField}
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <PortalMultiField
                   portals={portalPicker.portals}
                   loading={portalPicker.loading}
@@ -873,26 +892,8 @@ function PsFieldSearchPage() {
                   />
                   <FieldError errors={[errors.localId]} />
                 </Field>
+                {crmField}
               </div>
-            )}
-
-            {!isAudit && (
-              <Field>
-                <FieldLabel htmlFor="crmDomain">{scoped ? "Link do CRM *" : "Link do CRM (opcional)"}</FieldLabel>
-                <Input
-                  id="crmDomain"
-                  {...register("crmDomain")}
-                  placeholder="Ex: https://crmtoledo.apprubeus.com.br/"
-                  aria-invalid={!!errors.crmDomain}
-                  className="sm:max-w-xl"
-                />
-                <p className="text-xs text-muted-foreground">
-                  Usado para resolver o nome dos eventos Rubeus nas ações.
-                  {scoped ? "" : " No ambiente inteiro é opcional — sem ele, os eventos aparecem só pelo código."} É
-                  preenchido sozinho quando o cliente tem o link cadastrado.
-                </p>
-                <FieldError errors={[errors.crmDomain]} />
-              </Field>
             )}
 
             {!isAudit && (
@@ -934,8 +935,8 @@ function PsFieldSearchPage() {
               </Field>
             )}
 
-            <div className="flex flex-col items-center gap-2">
-              <div className="flex flex-wrap justify-center gap-2">
+            <div className="flex flex-col items-end gap-2">
+              <div className="flex flex-wrap justify-end gap-2">
                 <Button type="submit" disabled={!canSubmit}>
                   {busy ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <SearchCode className="h-4 w-4 mr-2" />}
                   {isAudit ? "Verificar campos" : "Buscar"}
@@ -955,7 +956,7 @@ function PsFieldSearchPage() {
               {busy && activePhase && (
                 <div className="w-full max-w-xs space-y-1">
                   {activePhase.total > 0 && <Progress value={(activePhase.done / activePhase.total) * 100} />}
-                  <p className="text-xs text-muted-foreground text-center">
+                  <p className="text-xs text-muted-foreground text-right">
                     {activePhase.total > 0
                       ? `${activePhase.done}/${activePhase.total} ${activePhase.label}`
                       : `${activePhase.label[0].toUpperCase()}${activePhase.label.slice(1)}...`}

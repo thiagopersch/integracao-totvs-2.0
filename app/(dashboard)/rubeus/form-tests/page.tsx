@@ -722,7 +722,7 @@ function PsFichaTestPage() {
             <MissingFieldsHint message={automationMissing} />
           )}
 
-          <div className="flex justify-center gap-2 flex-wrap">
+          <div className="flex justify-end gap-2 flex-wrap">
             {!automationPaused && (
               <Button onClick={handleStartAutomation} disabled={automationRunning || !!automationMissing || !!unavailable}>
                 {automationRunning && <Loader2 className="h-4 w-4 animate-spin mr-2" />}

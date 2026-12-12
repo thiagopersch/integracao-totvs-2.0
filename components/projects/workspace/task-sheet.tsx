@@ -58,7 +58,15 @@ import {
   removeTaskDependency,
 } from "@/actions/project-tasks"
 import { deleteDemand } from "@/actions/demands"
-import { PRIORITIES, PRIORITY_COLORS, PRIORITY_LABELS, formatHours, taskKey, type PhaseRef, type StageRef } from "@/lib/projects"
+import {
+  PRIORITIES,
+  PRIORITY_COLORS,
+  PRIORITY_LABELS,
+  formatHours,
+  taskKey,
+  type PhaseRef,
+  type StageRef,
+} from "@/lib/projects"
 import { isEmptyCustomFieldValue, type CustomFieldDef } from "@/lib/custom-fields"
 import { formatDateOnly, formatRelativeTime } from "@/utils/format"
 import { cn } from "@/lib/utils"
@@ -82,7 +90,15 @@ interface TaskSheetProps {
   /** Assignee choices (project team). */
   team: TeamMember[]
   /** logTime = demands:create, editDemand/deleteDemand = demands:update/delete. */
-  can: { update: boolean; delete: boolean; logTime: boolean; editDemand: boolean; deleteDemand: boolean; moderate: boolean; updateProject?: boolean }
+  can: {
+    update: boolean
+    delete: boolean
+    logTime: boolean
+    editDemand: boolean
+    deleteDemand: boolean
+    moderate: boolean
+    updateProject?: boolean
+  }
   onClose: () => void
   onOpenTask: (taskId: string) => void
   onEdit: () => void
@@ -120,13 +136,16 @@ const dateValue = (value: Date | string | null) => (value ? new Date(value).toIS
 
 /** What each property is for — shown by the (i) next to its label. */
 const PROPERTY_HELP: Record<string, string> = {
-  Etapa: "Coluna do quadro (Kanban) em que a tarefa está. Mudar a etapa também muda o status (ex.: concluída) e registra há quanto tempo ela está parada nessa etapa.",
+  Etapa:
+    "Coluna do quadro (Kanban) em que a tarefa está. Mudar a etapa também muda o status (ex.: concluída) e registra há quanto tempo ela está parada nessa etapa.",
   Prioridade: "Urgência da tarefa. Define a cor da tarefa e a ordem nas listas.",
-  Responsável: "Pessoa da equipe do projeto que executa a tarefa. Recebe as notificações de prazo, atribuição e horas excedidas.",
+  Responsável:
+    "Pessoa da equipe do projeto que executa a tarefa. Recebe as notificações de prazo, atribuição e horas excedidas.",
   Fase: "Agrupamento macro do cronograma (ex.: Levantamento, Desenvolvimento, Homologação). As fases são cadastradas em Configurações do projeto.",
   Início: "Data planejada para começar. Junto com o prazo, posiciona a tarefa no cronograma (Gantt) e no calendário.",
   Prazo: "Data limite. Gera alertas de prazo próximo/atraso e o risco automático de tarefa atrasada.",
-  Estimativa: "Horas previstas para a tarefa. Comparada às horas apontadas: passar de 100% gera alerta e risco automático.",
+  Estimativa:
+    "Horas previstas para a tarefa. Comparada às horas apontadas: passar de 100% gera alerta e risco automático.",
   Progresso:
     "Percentual concluído (0 a 100%). Fica automático quando a tarefa tem checklist, subtarefas, dependências ou horas apontadas com estimativa; caso contrário é informado manualmente.",
   Marco: "Marca a tarefa como marco (entrega importante) — aparece com destaque no cronograma.",
@@ -149,7 +168,10 @@ function Property({
   return (
     <div className={cn("grid min-h-9 grid-cols-[116px_minmax(0,1fr)] items-center gap-2 text-sm", className)}>
       <WithTooltip label={help}>
-        <span tabIndex={help ? 0 : undefined} className={cn("flex w-fit max-w-full items-center gap-2 text-muted-foreground", help && "cursor-help")}>
+        <span
+          tabIndex={help ? 0 : undefined}
+          className={cn("flex w-fit max-w-full items-center gap-2 text-muted-foreground", help && "cursor-help")}
+        >
           <Icon className="h-4 w-4 shrink-0" /> <span className="truncate">{label}</span>
         </span>
       </WithTooltip>
@@ -221,7 +243,14 @@ function DescriptionBlock({
   if (draft !== null) {
     return (
       <div className="space-y-2">
-        <MarkdownEditor value={draft} onChange={setDraft} height={280} autoFocus label="Descrição da tarefa" placeholder="Contexto, passos, critérios de aceite… (aceita markdown)" />
+        <MarkdownEditor
+          value={draft}
+          onChange={setDraft}
+          height={280}
+          autoFocus
+          label="Descrição da tarefa"
+          placeholder="Contexto, passos, critérios de aceite… (aceita markdown)"
+        />
         <ActionBar align="end">
           <Button size="sm" variant="ghost" onClick={() => setDraft(null)} disabled={busy}>
             Cancelar
@@ -289,13 +318,16 @@ export function TaskSheet({
   // Optimistic edits: the sheet shows the new value at once, until every save in flight answered
   // with the updated task.
   const [overlay, setOverlay] = useState<{ id: string; data: Partial<TaskDetail> } | null>(null)
-  const task: TaskDetail | null = serverTask && overlay?.id === serverTask.id ? ({ ...serverTask, ...overlay.data } as TaskDetail) : serverTask
+  const task: TaskDetail | null =
+    serverTask && overlay?.id === serverTask.id ? ({ ...serverTask, ...overlay.data } as TaskDetail) : serverTask
   const saving = useRef(0)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [newComment, setNewComment] = useState("")
   /** Task whose "add predecessor" picker is open. */
   const [addingFor, setAddingFor] = useState<string | null>(null)
-  const [removal, setRemoval] = useState<{ kind: "demand"; id: string; name: string } | { kind: "comment"; id: string } | null>(null)
+  const [removal, setRemoval] = useState<
+    { kind: "demand"; id: string; name: string } | { kind: "comment"; id: string } | null
+  >(null)
   const hoursRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(DEFAULT_WIDTH)
 
@@ -372,10 +404,14 @@ export function TaskSheet({
     const view: Partial<TaskDetail> = { ...(data as Partial<TaskDetail>) }
     if ("assigneeId" in data) {
       const member = team.find((m) => m.id === data.assigneeId)
-      view.assignee = (member ? { ...(task.assignee ?? {}), id: member.id, name: member.name } : null) as TaskDetail["assignee"]
+      view.assignee = (
+        member ? { ...(task.assignee ?? {}), id: member.id, name: member.name } : null
+      ) as TaskDetail["assignee"]
     }
-    if ("tagIds" in data && data.tagIds) view.tags = options.tags.filter((t) => data.tagIds!.includes(t.id)) as TaskDetail["tags"]
-    if ("startDate" in data) view.startDate = (data.startDate ? new Date(data.startDate) : null) as TaskDetail["startDate"]
+    if ("tagIds" in data && data.tagIds)
+      view.tags = options.tags.filter((t) => data.tagIds!.includes(t.id)) as TaskDetail["tags"]
+    if ("startDate" in data)
+      view.startDate = (data.startDate ? new Date(data.startDate) : null) as TaskDetail["startDate"]
     if ("dueDate" in data) view.dueDate = (data.dueDate ? new Date(data.dueDate) : null) as TaskDetail["dueDate"]
     delete (view as Record<string, unknown>).tagIds
     optimistic(view)
@@ -444,7 +480,11 @@ export function TaskSheet({
               <div className="flex items-center gap-2 border-b px-4 py-2 pr-12 text-xs text-muted-foreground">
                 <span className="font-mono">{taskKey(projectCode, task.number)}</span>
                 {task.parent && (
-                  <button type="button" className="min-w-0 truncate hover:text-foreground hover:underline" onClick={() => onOpenTask(task.parent!.id)}>
+                  <button
+                    type="button"
+                    className="min-w-0 truncate hover:text-foreground hover:underline"
+                    onClick={() => onOpenTask(task.parent!.id)}
+                  >
                     / {taskKey(projectCode, task.parent.number)} {task.parent.title}
                   </button>
                 )}
@@ -456,14 +496,26 @@ export function TaskSheet({
                   )}
                   {can.update && (
                     <WithTooltip label="Formulário completo (tarefa pai, campos personalizados)">
-                      <Button size="icon" variant="ghost" className="h-8 w-8" onClick={onEdit} aria-label="Editar tarefa">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8"
+                        onClick={onEdit}
+                        aria-label="Editar tarefa"
+                      >
                         <Pencil className="h-4 w-4" />
                       </Button>
                     </WithTooltip>
                   )}
                   {can.delete && (
                     <WithTooltip label="Excluir tarefa">
-                      <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" onClick={() => setConfirmDelete(true)} aria-label="Excluir tarefa">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8 text-destructive"
+                        onClick={() => setConfirmDelete(true)}
+                        aria-label="Excluir tarefa"
+                      >
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </WithTooltip>
@@ -473,13 +525,15 @@ export function TaskSheet({
 
               <div className="min-h-0 flex-1 overflow-y-auto">
                 <div className="h-1.5" style={{ backgroundColor: PRIORITY_COLORS[task.priority] }} />
-                <div className="mx-auto max-w-2xl space-y-8 px-6 py-6 sm:px-10">
+                <div className="mx-auto max-w-4xl space-y-8 px-6 py-6 sm:px-10">
                   {/* Title */}
                   <div className="space-y-1">
                     <SheetTitle className="sr-only">{task.title}</SheetTitle>
                     <SheetDescription className="sr-only">Detalhes da tarefa</SheetDescription>
                     <div className="flex items-start gap-2">
-                      {task.isMilestone && <Diamond className="mt-2.5 h-5 w-5 shrink-0 fill-amber-500 text-amber-500" />}
+                      {task.isMilestone && (
+                        <Diamond className="mt-2.5 h-5 w-5 shrink-0 fill-amber-500 text-amber-500" />
+                      )}
                       <textarea
                         key={`${task.id}:${task.title}`}
                         ref={titleRef}
@@ -511,7 +565,7 @@ export function TaskSheet({
 
                   {/* Properties */}
                   <div className="@container">
-                    <div className="grid grid-cols-1 gap-x-6 gap-y-1 @xl:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-x-6 gap-y-1 @3xl:grid-cols-2">
                       <Property icon={CircleDot} label="Etapa">
                         {readOnly ? (
                           <StageBadge stage={stages.find((st) => st.id === task.stageId)} />
@@ -520,7 +574,11 @@ export function TaskSheet({
                             className={ghost}
                             options={stages.map((st) => ({ value: st.id, label: st.name, color: st.color }))}
                             value={task.stageId}
-                            onChange={(stageId) => stageId && stageId !== task.stageId && run(() => moveProjectTask(projectId, task.id, { stageId }, task.id))}
+                            onChange={(stageId) =>
+                              stageId &&
+                              stageId !== task.stageId &&
+                              run(() => moveProjectTask(projectId, task.id, { stageId }, task.id))
+                            }
                           />
                         )}
                       </Property>
@@ -543,20 +601,37 @@ export function TaskSheet({
                         ) : (
                           <OptionSelect
                             className={ghost}
-                            options={[...PRIORITIES].reverse().map((p) => ({ value: p, label: PRIORITY_LABELS[p], color: PRIORITY_COLORS[p] }))}
+                            options={[...PRIORITIES]
+                              .reverse()
+                              .map((p) => ({ value: p, label: PRIORITY_LABELS[p], color: PRIORITY_COLORS[p] }))}
                             value={task.priority}
-                            onChange={(priority) => priority && priority !== task.priority && patch({ priority: priority as (typeof PRIORITIES)[number] })}
+                            onChange={(priority) =>
+                              priority &&
+                              priority !== task.priority &&
+                              patch({ priority: priority as (typeof PRIORITIES)[number] })
+                            }
                           />
                         )}
                       </Property>
                       <Property icon={Layers} label="Fase">
                         {!readOnly && phases.length === 0 ? (
                           <span className="flex items-center gap-1.5 px-2.5 text-xs text-muted-foreground">
-                            <WithTooltip label={can.updateProject ? "As fases são cadastradas em Configurações do projeto." : "Peça ao gerente do projeto para cadastrar as fases."}>
-                              <span tabIndex={0} className="cursor-help">Sem fases</span>
+                            <WithTooltip
+                              label={
+                                can.updateProject
+                                  ? "As fases são cadastradas em Configurações do projeto."
+                                  : "Peça ao gerente do projeto para cadastrar as fases."
+                              }
+                            >
+                              <span tabIndex={0} className="cursor-help">
+                                Sem fases
+                              </span>
                             </WithTooltip>
                             {can.updateProject && (
-                              <Link href={`/operations/projects/${projectId}/configuracoes`} className="text-primary underline underline-offset-2">
+                              <Link
+                                href={`/operations/projects/${projectId}/configuracoes`}
+                                className="text-primary underline underline-offset-2"
+                              >
                                 Cadastrar
                               </Link>
                             )}
@@ -613,7 +688,9 @@ export function TaskSheet({
                               type="button"
                               className={cn(
                                 "flex min-w-0 cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-xs tabular-nums hover:bg-muted",
-                                overEstimate ? "bg-destructive/10 font-medium text-destructive" : "text-muted-foreground",
+                                overEstimate
+                                  ? "bg-destructive/10 font-medium text-destructive"
+                                  : "text-muted-foreground"
                               )}
                               onClick={() => hoursRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
                             >
@@ -626,9 +703,21 @@ export function TaskSheet({
                       <Property icon={ListTodo} label="Progresso">
                         <div className="flex items-center gap-2">
                           {!autoProgress && !readOnly && (
-                            <NumberProperty value={task.progress} suffix="%" min={0} max={100} step={5} disabled={false} onSave={(progress) => void patch({ progress: progress ?? 0 })} />
+                            <NumberProperty
+                              value={task.progress}
+                              suffix="%"
+                              min={0}
+                              max={100}
+                              step={5}
+                              disabled={false}
+                              onSave={(progress) => void patch({ progress: progress ?? 0 })}
+                            />
                           )}
-                          <WithTooltip label={autoProgress ? "Automático (checklist, subtarefas, dependências e horas)" : undefined}>
+                          <WithTooltip
+                            label={
+                              autoProgress ? "Automático (checklist, subtarefas, dependências e horas)" : undefined
+                            }
+                          >
                             <div className={cn("min-w-0 flex-1", (autoProgress || readOnly) && "px-2.5")}>
                               <ProgressCell value={task.status === "DONE" ? 100 : task.progress} />
                             </div>
@@ -637,10 +726,14 @@ export function TaskSheet({
                       </Property>
                       <Property icon={Diamond} label="Marco">
                         <div className="px-2.5">
-                          <Switch checked={task.isMilestone} disabled={readOnly} onCheckedChange={(checked) => patch({ isMilestone: !!checked })} />
+                          <Switch
+                            checked={task.isMilestone}
+                            disabled={readOnly}
+                            onCheckedChange={(checked) => patch({ isMilestone: !!checked })}
+                          />
                         </div>
                       </Property>
-                      <Property icon={Tags} label="Tags" className="@xl:col-span-2">
+                      <Property icon={Tags} label="Tags" className="@3xl:col-span-2">
                         {readOnly ? (
                           task.tags.length ? (
                             <div className="flex flex-wrap gap-1">
@@ -700,8 +793,17 @@ export function TaskSheet({
                               onClick={() => onOpenTask(child.id)}
                             >
                               <PriorityDot priority={child.priority} />
-                              <span className="font-mono text-xs text-muted-foreground">{taskKey(projectCode, child.number)}</span>
-                              <span className={cn("flex-1 truncate", child.status === "DONE" && "text-muted-foreground line-through")}>{child.title}</span>
+                              <span className="font-mono text-xs text-muted-foreground">
+                                {taskKey(projectCode, child.number)}
+                              </span>
+                              <span
+                                className={cn(
+                                  "flex-1 truncate",
+                                  child.status === "DONE" && "text-muted-foreground line-through"
+                                )}
+                              >
+                                {child.title}
+                              </span>
                               <span className="text-xs text-muted-foreground">{child.assignee?.name}</span>
                               <StageBadge stage={child.stage} />
                             </button>
@@ -713,24 +815,53 @@ export function TaskSheet({
                       <AddRow
                         placeholder="Nova subtarefa"
                         disabled={busy}
-                        onAdd={(title) => run(() => quickCreateProjectTask(projectId, { title, parentId: task.id }, task.id), "Subtarefa criada")}
+                        onAdd={(title) =>
+                          run(
+                            () => quickCreateProjectTask(projectId, { title, parentId: task.id }, task.id),
+                            "Subtarefa criada"
+                          )
+                        }
                       />
                     )}
                   </Section>
 
                   {/* Checklist */}
-                  <TaskChecklist key={task.id} projectId={projectId} taskId={task.id} serverItems={task.checklistItems} canUpdate={can.update} onSaved={onSaved} />
+                  <TaskChecklist
+                    key={task.id}
+                    projectId={projectId}
+                    taskId={task.id}
+                    serverItems={task.checklistItems}
+                    canUpdate={can.update}
+                    onSaved={onSaved}
+                  />
 
                   {/* Dependencies */}
-                  <Section icon={Link2} title="Dependências" count={task.predecessors.length + task.successors.length || undefined}>
+                  <Section
+                    icon={Link2}
+                    title="Dependências"
+                    count={task.predecessors.length + task.successors.length || undefined}
+                  >
                     <div className="space-y-3">
                       <div className="space-y-1">
-                        {task.predecessors.length > 0 && <p className="text-xs font-medium text-muted-foreground">Depende de (término → início)</p>}
+                        {task.predecessors.length > 0 && (
+                          <p className="text-xs font-medium text-muted-foreground">Depende de (término → início)</p>
+                        )}
                         {task.predecessors.map((dep) => (
-                          <div key={dep.id} className="group flex items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted/50">
-                            <WithTooltip label={`${taskKey(projectCode, dep.predecessor.number)} ${dep.predecessor.title}`}>
-                              <button type="button" className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left" onClick={() => onOpenTask(dep.predecessor.id)}>
-                                <span className="font-mono text-xs text-muted-foreground">{taskKey(projectCode, dep.predecessor.number)}</span>
+                          <div
+                            key={dep.id}
+                            className="group flex items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted/50"
+                          >
+                            <WithTooltip
+                              label={`${taskKey(projectCode, dep.predecessor.number)} ${dep.predecessor.title}`}
+                            >
+                              <button
+                                type="button"
+                                className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+                                onClick={() => onOpenTask(dep.predecessor.id)}
+                              >
+                                <span className="font-mono text-xs text-muted-foreground">
+                                  {taskKey(projectCode, dep.predecessor.number)}
+                                </span>
                                 <span className="truncate">{dep.predecessor.title}</span>
                               </button>
                             </WithTooltip>
@@ -741,7 +872,9 @@ export function TaskSheet({
                                 variant="ghost"
                                 className="h-7 w-7 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100"
                                 aria-label="Remover dependência"
-                                onClick={() => run(() => removeTaskDependency(projectId, dep.id, task.id), "Dependência removida")}
+                                onClick={() =>
+                                  run(() => removeTaskDependency(projectId, dep.id, task.id), "Dependência removida")
+                                }
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </Button>
@@ -758,7 +891,14 @@ export function TaskSheet({
                                 disabled={busy}
                                 onValueChange={async (predecessorId) => {
                                   if (!predecessorId) return
-                                  if (await run(() => addTaskDependency(projectId, { predecessorId, successorId: task.id }, task.id), "Dependência adicionada")) setAddingFor(null)
+                                  if (
+                                    await run(
+                                      () =>
+                                        addTaskDependency(projectId, { predecessorId, successorId: task.id }, task.id),
+                                      "Dependência adicionada"
+                                    )
+                                  )
+                                    setAddingFor(null)
                                 }}
                               />
                             </div>
@@ -776,13 +916,18 @@ export function TaskSheet({
                         <div className="space-y-1">
                           <p className="text-xs font-medium text-muted-foreground">Bloqueia</p>
                           {task.successors.map((dep) => (
-                            <WithTooltip key={dep.id} label={`${taskKey(projectCode, dep.successor.number)} ${dep.successor.title}`}>
+                            <WithTooltip
+                              key={dep.id}
+                              label={`${taskKey(projectCode, dep.successor.number)} ${dep.successor.title}`}
+                            >
                               <button
                                 type="button"
                                 className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-muted/50"
                                 onClick={() => onOpenTask(dep.successor.id)}
                               >
-                                <span className="font-mono text-xs text-muted-foreground">{taskKey(projectCode, dep.successor.number)}</span>
+                                <span className="font-mono text-xs text-muted-foreground">
+                                  {taskKey(projectCode, dep.successor.number)}
+                                </span>
                                 <span className="flex-1 truncate">{dep.successor.title}</span>
                                 <StageBadge stage={dep.successor.stage} />
                               </button>
@@ -801,17 +946,28 @@ export function TaskSheet({
                       count={formatHours(loggedMinutes, "minutes")}
                       help="As horas da tarefa são as demandas vinculadas a ela — também aparecem em Demandas e consomem o contrato do cliente."
                     >
-                      {task.demands.length === 0 && !can.logTime && <p className="px-2 text-sm text-muted-foreground">Nenhuma demanda vinculada.</p>}
+                      {task.demands.length === 0 && !can.logTime && (
+                        <p className="px-2 text-sm text-muted-foreground">Nenhuma demanda vinculada.</p>
+                      )}
                       <ul className="space-y-0.5">
                         {task.demands.map((demand) => {
                           const analysts = demand.demandAnalysts.map(({ analyst }) => analyst)
                           return (
-                            <li key={demand.id} className="group flex items-start gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted/50">
-                              <span className="w-20 shrink-0 tabular-nums text-muted-foreground">{formatDateOnly(demand.date)}</span>
+                            <li
+                              key={demand.id}
+                              className="group flex items-start gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-muted/50"
+                            >
+                              <span className="w-20 shrink-0 tabular-nums text-muted-foreground">
+                                {formatDateOnly(demand.date)}
+                              </span>
                               <div className="min-w-0 flex-1">
                                 <p className="truncate font-medium">{demand.name}</p>
                                 <p className="text-xs text-muted-foreground">
-                                  {analysts.map((analyst) => (analyst.userId === currentUserId ? `${analyst.name} (você)` : analyst.name)).join(", ")}
+                                  {analysts
+                                    .map((analyst) =>
+                                      analyst.userId === currentUserId ? `${analyst.name} (você)` : analyst.name
+                                    )
+                                    .join(", ")}
                                 </p>
                               </div>
                               <span className="tabular-nums">{formatHours(demand.durationMinutes, "minutes")}</span>
@@ -819,14 +975,24 @@ export function TaskSheet({
                                 <div className="flex opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100">
                                   {can.editDemand && (
                                     <WithTooltip label="Editar demanda">
-                                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => onLogTime(demand.id)}>
+                                      <Button
+                                        size="icon"
+                                        variant="ghost"
+                                        className="h-7 w-7"
+                                        onClick={() => onLogTime(demand.id)}
+                                      >
                                         <Pencil className="h-3.5 w-3.5" />
                                       </Button>
                                     </WithTooltip>
                                   )}
                                   {can.deleteDemand && (
                                     <WithTooltip label="Excluir demanda">
-                                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setRemoval({ kind: "demand", id: demand.id, name: demand.name })}>
+                                      <Button
+                                        size="icon"
+                                        variant="ghost"
+                                        className="h-7 w-7"
+                                        onClick={() => setRemoval({ kind: "demand", id: demand.id, name: demand.name })}
+                                      >
                                         <Trash2 className="h-3.5 w-3.5" />
                                       </Button>
                                     </WithTooltip>
@@ -896,7 +1062,13 @@ export function TaskSheet({
                           />
                           <div className="flex items-center justify-between px-2.5 pb-2">
                             <span className="text-[11px] text-muted-foreground">Ctrl/⌘ + Enter para enviar</span>
-                            <Button size="icon" className="h-7 w-7" disabled={!newComment.trim() || busy} onClick={() => void sendComment()} aria-label="Enviar comentário">
+                            <Button
+                              size="icon"
+                              className="h-7 w-7"
+                              disabled={!newComment.trim() || busy}
+                              onClick={() => void sendComment()}
+                              aria-label="Enviar comentário"
+                            >
                               <SendHorizontal className="h-3.5 w-3.5" />
                             </Button>
                           </div>
@@ -914,7 +1086,11 @@ export function TaskSheet({
           open={removal !== null}
           onOpenChange={(next) => !next && setRemoval(null)}
           title={removal?.kind === "demand" ? "Excluir demanda" : "Excluir comentário"}
-          description={removal?.kind === "demand" ? `Excluir a demanda "${removal.name}"? As horas deixam de contar na tarefa.` : "Excluir este comentário?"}
+          description={
+            removal?.kind === "demand"
+              ? `Excluir a demanda "${removal.name}"? As horas deixam de contar na tarefa.`
+              : "Excluir este comentário?"
+          }
           confirmLabel="Excluir"
           variant="destructive"
           onConfirm={async () => {

@@ -9,7 +9,7 @@ type ActionBarProps = React.ComponentProps<"div"> & {
  * Row of buttons/controls. Desktop (>= 768px): a wrapping flex row. Mobile: two per row, every
  * item 100% of its cell, and a lone last item spans the whole row.
  */
-export function ActionBar({ className, align = "start", ...props }: ActionBarProps) {
+export function ActionBar({ className, align = "end", ...props }: ActionBarProps) {
   return (
     <div
       data-slot="action-bar"
