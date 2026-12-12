@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
+import { useConfirmDialog } from "@/hooks/use-confirm-dialog"
 import { useRouter } from "next/navigation"
 import { toast } from "@/lib/toast"
 import { Plus, FolderKanban, Trash2, Upload, Loader2, Sparkles, FilePlus2 } from "lucide-react"
@@ -62,6 +63,7 @@ interface MapeadorProjetosListProps {
 
 export function MapeadorProjetosList({ initialProjetos, templates, clientes }: MapeadorProjetosListProps) {
   const router = useRouter()
+  const { confirm, dialog: confirmDialog } = useConfirmDialog()
   const [projetos, setProjetos] = useState(initialProjetos)
   const [templateList, setTemplateList] = useState(templates)
   const [step, setStep] = useState<DialogStep>("closed")
@@ -129,7 +131,7 @@ export function MapeadorProjetosList({ initialProjetos, templates, clientes }: M
   }
 
   async function handleDelete(id: string) {
-    if (!confirm("Excluir este projeto mapeado? Esta ação não pode ser desfeita.")) return
+    if (!(await confirm({ title: "Excluir projeto mapeado", description: "Esta ação não pode ser desfeita.", confirmLabel: "Excluir" }))) return
     const result = await deleteMapeadorProjeto(id)
     if (!result.success) {
       toast.error(result.error || "Erro ao excluir projeto")
@@ -140,7 +142,7 @@ export function MapeadorProjetosList({ initialProjetos, templates, clientes }: M
   }
 
   async function handleDeleteModelo(id: string) {
-    if (!confirm("Excluir este modelo? Esta ação não pode ser desfeita.")) return
+    if (!(await confirm({ title: "Excluir modelo", description: "Esta ação não pode ser desfeita.", confirmLabel: "Excluir" }))) return
     const result = await deleteMapeadorTemplateModelo(id)
     if (!result.success) {
       toast.error(result.error || "Erro ao excluir modelo")
@@ -180,6 +182,7 @@ export function MapeadorProjetosList({ initialProjetos, templates, clientes }: M
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <div>
         <h1 className="text-xl md:text-2xl font-bold">Mapeador de Experiências</h1>
         <p className="text-sm text-muted-foreground">

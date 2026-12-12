@@ -3,7 +3,7 @@
 import { updateTag } from "next/cache"
 import { z } from "zod"
 import type { Prisma } from "@/generated/prisma/client"
-import { getCachedClients } from "@/queries/registries"
+import { listScopedClients } from "@/queries/registries"
 import { hasPermission } from "@/lib/permissions"
 import { requirePermission } from "@/lib/rbac"
 import { RUBEUS_TOOL_META, RUBEUS_TOOL_VALUES } from "@/lib/rubeus-history/tools"
@@ -31,9 +31,8 @@ export type RubeusClientOption = { id: string; name: string; color: string; link
 /** Active clients the user can see — feeds the mandatory "Cliente" field of the Rubeus tools. */
 export async function listRubeusClients(): Promise<RubeusClientOption[]> {
   const { organizationId, allowedClientIds } = await getRequestContext()
-  const allowed = new Set(allowedClientIds)
-  return (await getCachedClients(organizationId))
-    .filter((c) => allowed.has(c.id) && c.status && !c.deletedAt)
+  return (await listScopedClients(organizationId, allowedClientIds))
+    .filter((c) => c.status && !c.deletedAt)
     .map((c) => ({ id: c.id, name: c.name, color: c.color, linkCrm: c.linkCrm ?? null }))
 }
 

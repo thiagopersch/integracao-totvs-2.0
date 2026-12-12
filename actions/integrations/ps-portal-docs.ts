@@ -5,9 +5,9 @@ import { requireAnyPermission } from "@/lib/rbac";
 import { hasRequiredCredentials, type PsCredentials } from "@/lib/ps-docs/credential";
 import { PS_STRUCTURE_GRANTS, sessionErrorMessage, logApiCall, logAndNotifyFailure } from "@/lib/ps-docs/api-helpers";
 import { createRubeusClient } from "@/lib/ps-docs/server/rubeus-client";
-import { listPortalProcesses, listProcessesOfPortals, loadPortalOverview } from "@/lib/ps-docs/server/portal-structure";
+import { listProcessesOfPortals, loadPortalOverview } from "@/lib/ps-docs/server/portal-structure";
 import type { PortalProcessList } from "@/lib/ps-docs/process-selection";
-import type { PortalOverviewSpec, PortalProcessRef } from "@/lib/ps-docs/types";
+import type { PortalOverviewSpec } from "@/lib/ps-docs/types";
 
 /**
  * Documents an entire portal — `admin.portal.apprbs.com.br/api/portal/*`, `/api/settings/*` and
@@ -65,36 +65,10 @@ export async function fetchPortalOverview(input: { credentials: PsCredentials; i
   }
 }
 
-export interface ListPortalProcessesResult {
-  success: boolean;
-  error?: string;
-  processes?: PortalProcessRef[];
-}
-
-export async function listPortalSelectiveProcesses(input: { credentials: PsCredentials; idPortal: string }): Promise<ListPortalProcessesResult> {
-  const { organizationId, userId } = await requireAnyPermission(PS_STRUCTURE_GRANTS);
-
-  const idPortal = input.idPortal.trim();
-  const credentials = input.credentials;
-  if (!idPortal || !hasRequiredCredentials(credentials)) return { success: false, error: "Informe os cookies da sessão e o ID do Portal" };
-
-  const url = `${API_ROOT}/portal/selective-process-local/${idPortal}`;
-
-  try {
-    const { total, processes } = await listPortalProcesses(createRubeusClient(credentials, { timeoutMs: (await getIntegrationConfig(organizationId, "RUBEUS")).timeoutMs }), idPortal);
-
-    await logApiCall({ organizationId, userId, integration: "PS_DOCS", url, httpMethod: "GET", httpStatus: 200, requestSummary: { idPortal }, responseSummary: { total, ativos: processes.length } });
-
-    return { success: true, processes };
-  } catch (error) {
-    await logAndNotifyFailure({ organizationId, userId, url, method: "GET", idPs: idPortal, error });
-    return { success: false, error: sessionErrorMessage(error) ?? (error as Error).message };
-  }
-}
-
 export type ListPortalsProcessesResult = { success: true; results: PortalProcessList[] } | { success: false; error: string };
 
-/** Active processes of several portals in one call — the multi "Processo seletivo" field. */
+/** Active processes of one or more portals — the only process-listing action (single-portal
+ *  pickers pass `[idPortal]` and read it with `onePortalProcesses`). */
 export async function listPortalsSelectiveProcesses(input: { credentials: PsCredentials; idPortals: string[] }): Promise<ListPortalsProcessesResult> {
   const { organizationId, userId } = await requireAnyPermission(PS_STRUCTURE_GRANTS);
 

@@ -24,6 +24,7 @@ import { useMapeadorStore } from "@/store/mapeador.store"
 import type { MapeadorEtapaDTO } from "@/types/mapeador"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { WithTooltip } from "@/components/shared/with-tooltip"
+import { useConfirmDialog } from "@/hooks/use-confirm-dialog"
 
 interface EtapaRowProps {
   etapa: MapeadorEtapaDTO
@@ -123,6 +124,7 @@ function EtapaRow({ etapa, index, total, onMove, onDuplicate, onDelete, onFieldB
 }
 
 export function EtapasFichaSection() {
+  const { confirm, dialog: confirmDialog } = useConfirmDialog()
   // Only the fields this component shows: edits elsewhere in the project (e.g. prototype config) don't re-render it.
   const projeto = useMapeadorStore(useShallow((s) => ({ id: s.projeto!.id, etapas: s.projeto!.etapas })))
   const setEtapas = useMapeadorStore((s) => s.setEtapas)
@@ -165,7 +167,7 @@ export function EtapasFichaSection() {
   }
 
   async function handleDelete(etapaId: string) {
-    if (!confirm("Excluir esta etapa?")) return
+    if (!(await confirm({ title: "Excluir etapa", description: "A etapa e seus campos serão removidos do mapeamento.", confirmLabel: "Excluir" }))) return
     const result = await deleteMapeadorEtapa(etapaId, projeto.id)
     if (!result.success) return toast.error(result.error || "Erro ao excluir etapa")
     await refreshEtapas()
@@ -199,6 +201,7 @@ export function EtapasFichaSection() {
 
   return (
     <div>
+      {confirmDialog}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={projeto.etapas.map((e) => e.id)} strategy={verticalListSortingStrategy}>
           <Accordion multiple>

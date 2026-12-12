@@ -2,7 +2,8 @@
 
 import { after } from "next/server";
 
-import { updateTag, cacheLife, cacheTag } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
+import { updateTag } from "@/lib/cache-invalidate";
 import { demandService, demandHasAnalyst } from "@/services/demand.service";
 import { contractUsageService, type UsageExceed } from "@/services/contract-usage.service";
 import { demandRecurrenceService, occurrenceDates, type GeneratedOccurrence } from "@/services/demand-recurrence.service";

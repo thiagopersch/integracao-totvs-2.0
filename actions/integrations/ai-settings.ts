@@ -1,11 +1,12 @@
-"use server";
+"use server"
 
-import { z } from "zod";
-import { requirePermission } from "@/lib/rbac";
-import { auditService } from "@/services/audit.service";
-import { aiSettingsService } from "@/services/ai-settings.service";
-import { runAiToolCall } from "@/lib/ai";
-import { AI_TIMEOUT_MAX_SECONDS, AI_TIMEOUT_MIN_SECONDS } from "@/lib/ai/types";
+import { z } from "zod"
+import { updateTag } from "next/cache"
+import { requirePermission } from "@/lib/rbac"
+import { auditService } from "@/services/audit.service"
+import { aiSettingsService } from "@/services/ai-settings.service"
+import { runAiToolCall } from "@/lib/ai"
+import { AI_TIMEOUT_MAX_SECONDS, AI_TIMEOUT_MIN_SECONDS } from "@/lib/ai/types"
 
 const aiSettingsSchema = z.object({
   provider: z.enum(["ANTHROPIC", "OPENAI", "GEMINI"]),
@@ -17,12 +18,12 @@ const aiSettingsSchema = z.object({
     .int("Tempo limite deve ser um número inteiro de segundos")
     .min(AI_TIMEOUT_MIN_SECONDS, `Tempo limite mínimo de ${AI_TIMEOUT_MIN_SECONDS} s`)
     .max(AI_TIMEOUT_MAX_SECONDS, `Tempo limite máximo de ${AI_TIMEOUT_MAX_SECONDS} s (limite da plataforma)`),
-});
+})
 
 export async function getAiSettings() {
-  const { organizationId } = await requirePermission("ai_settings", "manage");
-  const settings = await aiSettingsService.get(organizationId);
-  if (!settings) return null;
+  const { organizationId } = await requirePermission("ai_settings", "manage")
+  const settings = await aiSettingsService.get(organizationId)
+  if (!settings) return null
   // The API key is write-only: never sent back to the browser.
   return {
     provider: settings.provider,
@@ -30,36 +31,43 @@ export async function getAiSettings() {
     enabled: settings.enabled,
     timeoutSeconds: settings.timeoutSeconds,
     hasApiKey: !!settings.apiKey,
-  };
+  }
 }
 
 export async function saveAiSettings(input: unknown) {
-  const { organizationId, userId } = await requirePermission("ai_settings", "manage");
-  const parsed = aiSettingsSchema.safeParse(input);
-  if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
+  const { organizationId, userId } = await requirePermission("ai_settings", "manage")
+  const parsed = aiSettingsSchema.safeParse(input)
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos" }
   try {
-    const { apiKey, ...rest } = parsed.data;
-    await aiSettingsService.save(organizationId, { ...rest, apiKey: apiKey || undefined });
+    const { apiKey, ...rest } = parsed.data
+    await aiSettingsService.save(organizationId, { ...rest, apiKey: apiKey || undefined })
+    updateTag(`ai-settings:${organizationId}`)
     await auditService.log({
       action: "UPDATE",
       entity: "AiSettings",
       entityId: organizationId,
       organizationId,
       userId,
-      newData: { provider: rest.provider, model: rest.model, enabled: rest.enabled, timeoutSeconds: rest.timeoutSeconds, apiKeyChanged: !!apiKey },
-    });
-    return { success: true };
+      newData: {
+        provider: rest.provider,
+        model: rest.model,
+        enabled: rest.enabled,
+        timeoutSeconds: rest.timeoutSeconds,
+        apiKeyChanged: !!apiKey,
+      },
+    })
+    return { success: true }
   } catch (error) {
-    return { success: false, error: (error as Error).message };
+    return { success: false, error: (error as Error).message }
   }
 }
 
 /** Round-trip with the saved settings to validate key + model. */
 export async function testAiSettings() {
-  const { organizationId } = await requirePermission("ai_settings", "manage");
+  const { organizationId } = await requirePermission("ai_settings", "manage")
   try {
-    const config = await aiSettingsService.getClientConfig(organizationId);
-    if (!config) return { success: false, error: "Salve e ative a configuração antes de testar" };
+    const config = await aiSettingsService.getClientConfig(organizationId)
+    if (!config) return { success: false, error: "Salve e ative a configuração antes de testar" }
     const result = await runAiToolCall(
       config,
       "Você é um verificador de conexão. Chame a ferramenta ping com ok=true.",
@@ -67,14 +75,19 @@ export async function testAiSettings() {
       {
         name: "ping",
         description: "Confirma que a conexão funciona.",
-        parameters: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"], additionalProperties: false },
+        parameters: {
+          type: "object",
+          properties: { ok: { type: "boolean" } },
+          required: ["ok"],
+          additionalProperties: false,
+        },
       }
-    );
-    const ok = !!result.toolInput || !!result.text;
+    )
+    const ok = !!result.toolInput || !!result.text
     return ok
       ? { success: true, message: `Conexão OK com ${config.model}` }
-      : { success: false, error: "O modelo respondeu vazio" };
+      : { success: false, error: "O modelo respondeu vazio" }
   } catch (error) {
-    return { success: false, error: (error as Error).message };
+    return { success: false, error: (error as Error).message }
   }
 }

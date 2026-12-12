@@ -2,6 +2,7 @@
 
 import { copyForGoogleDocs } from "@/lib/ps-docs/copy-for-docs"
 import { Button } from "@/components/ui/button"
+import { DocxDownloadButton } from "@/components/shared/docx-download-button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { PsDocPreview } from "@/components/ps-docs/ps-doc-preview"
@@ -53,9 +54,7 @@ export function ProcessDocResult({ model, warnings, style, options = DEFAULT_DOC
         <div className="flex-1" />
         {hasResult && (
           <>
-            <Button type="button" variant="outline" size="sm" onClick={handleDownloadDocx}>
-              <Download className="h-4 w-4 mr-2" /> Baixar .docx
-            </Button>
+            <DocxDownloadButton onDownload={handleDownloadDocx} />
             <Button type="button" variant="outline" size="sm" onClick={handleDownloadMarkdown}>
               <Download className="h-4 w-4 mr-2" /> Baixar .md
             </Button>

@@ -16,6 +16,21 @@ export interface PortalProcessList {
   error?: string
 }
 
+/**
+ * The single-portal view of a `listPortalsSelectiveProcesses` result (the one action that lists
+ * processes, for one portal or many): its processes sorted by name, and the error to show, if any.
+ */
+export function onePortalProcesses(
+  res: { success: true; results: PortalProcessList[] } | { success: false; error: string }
+): { processes: PortalProcessRef[]; error?: string } {
+  if (!res.success) return { processes: [], error: res.error }
+  const list = res.results[0]
+  const processes = (list?.processes ?? [])
+    .map((p) => ({ id: p.id, identifier: p.identifier ?? p.id, name: p.name }))
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
+  return { processes, error: list?.error }
+}
+
 export const PROCESS_KEY_PATTERN = /^\d+:\d+$/
 
 export const processKey = (idPortal: string | number, idPs: string | number) => `${idPortal}:${idPs}`

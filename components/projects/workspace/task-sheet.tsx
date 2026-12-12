@@ -870,7 +870,7 @@ export function TaskSheet({
                               <Button
                                 size="icon"
                                 variant="ghost"
-                                className="h-7 w-7 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100"
+                                className="h-7 w-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
                                 aria-label="Remover dependência"
                                 onClick={() =>
                                   run(() => removeTaskDependency(projectId, dep.id, task.id), "Dependência removida")
@@ -972,7 +972,7 @@ export function TaskSheet({
                               </div>
                               <span className="tabular-nums">{formatHours(demand.durationMinutes, "minutes")}</span>
                               {(can.editDemand || can.deleteDemand) && (
-                                <div className="flex opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100">
+                                <div className="flex opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
                                   {can.editDemand && (
                                     <WithTooltip label="Editar demanda">
                                       <Button
@@ -1029,7 +1029,7 @@ export function TaskSheet({
                                 <Button
                                   size="icon"
                                   variant="ghost"
-                                  className="ml-auto h-6 w-6 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100"
+                                  className="ml-auto h-6 w-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
                                   aria-label="Excluir comentário"
                                   onClick={() => setRemoval({ kind: "comment", id: comment.id })}
                                 >

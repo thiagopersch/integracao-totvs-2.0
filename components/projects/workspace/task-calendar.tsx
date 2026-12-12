@@ -102,7 +102,7 @@ function DayCell({
         {canCreate && (
           <button
             type="button"
-            className="rounded p-0.5 opacity-0 hover:bg-muted group-hover:opacity-100 pointer-coarse:opacity-100"
+            className="rounded p-0.5 opacity-0 hover:bg-muted group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
             onClick={() => actions.newTask(by === "due" ? { dueDate: key } : { startDate: key })}
             aria-label="Nova tarefa neste dia"
           >

@@ -5,10 +5,11 @@
 import { useMemo, useState } from "react"
 import ToggleButton from "@mui/material/ToggleButton"
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup"
-import { ArrowLeft, ClipboardCopy, Download, FileCode, FileText, Loader2 } from "lucide-react"
+import { ArrowLeft, ClipboardCopy, FileCode, FileText, Loader2 } from "lucide-react"
 import { generateClientReport } from "@/actions/client-report"
 import { DocPreviewHtml } from "@/components/ps-docs/doc-preview-html"
 import { Button } from "@/components/ui/button"
+import { DocxDownloadButton } from "@/components/shared/docx-download-button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -209,9 +210,7 @@ export function ReportButton({
                 <Button variant="ghost" size="sm" onClick={() => setReport(null)}>
                   <ArrowLeft className="mr-2 h-4 w-4" /> Opções
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => void downloadDocx()}>
-                  <Download className="mr-2 h-4 w-4" /> Baixar .docx
-                </Button>
+                <DocxDownloadButton onDownload={downloadDocx} />
                 <Button
                   variant="outline"
                   size="sm"

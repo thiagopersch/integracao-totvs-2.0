@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { mapeadorService } from "@/services/mapeador.service";
 import { auditService } from "@/services/audit.service";
-import { clientService } from "@/services/client.service";
+import { listScopedClients } from "@/queries/registries";
 import { requirePermission } from "@/lib/rbac";
 import {
   createEtapaSchema,
@@ -32,7 +32,7 @@ export async function listMapeadorTemplates() {
 
 export async function listClientesParaMapeador() {
   const { organizationId, allowedClientIds } = await requirePermission("mapeador_projetos", "read");
-  return clientService.listAll(organizationId, allowedClientIds);
+  return listScopedClients(organizationId, allowedClientIds);
 }
 
 export async function createMapeadorProjetosFromTemplates(templateIds: string[], clienteId?: string | null) {

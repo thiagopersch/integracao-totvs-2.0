@@ -4,6 +4,7 @@ import { DocPreviewHtml } from "@/components/ps-docs/doc-preview-html"
 import { copyForGoogleDocs } from "@/lib/ps-docs/copy-for-docs"
 import { useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { DocxDownloadButton } from "@/components/shared/docx-download-button"
 import { Card, CardContent } from "@/components/ui/card"
 import { ChevronDown, ChevronUp, ClipboardCopy, Download } from "lucide-react"
 import { renderPortalOverviewHtml, renderPortalOverviewStandaloneHtml } from "@/lib/ps-docs/render-html"
@@ -54,9 +55,7 @@ export function PortalOverviewPreview({ overview, style, options = DEFAULT_DOC_O
           {open ? <ChevronUp className="h-4 w-4 mr-2" /> : <ChevronDown className="h-4 w-4 mr-2" />}
           {open ? "Minimizar documentação" : "Expandir documentação"}
         </Button>
-        <Button type="button" variant="outline" size="sm" onClick={handleDownloadDocx}>
-          <Download className="h-4 w-4 mr-2" /> Baixar .docx
-        </Button>
+        <DocxDownloadButton onDownload={handleDownloadDocx} />
         <Button type="button" variant="outline" size="sm" onClick={handleDownloadHtml}>
           <Download className="h-4 w-4 mr-2" /> Baixar .html
         </Button>
