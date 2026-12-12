@@ -41,12 +41,6 @@ export const clientService = {
     return clientRepository.findAll(params, organizationId, { id: { in: allowedClientIds } });
   },
 
-  async listAll(organizationId: string, allowedClientIds: string[]) {
-    const allowedSet = new Set(allowedClientIds);
-    const clients = await this.listAllUnrestricted(organizationId);
-    return clients.filter((c) => allowedSet.has(c.id));
-  },
-
   /**
    * Bypasses the caller's own client scope — only for the "assign clients to a user" picker,
    * gated by the "users:update" permission instead. A user restricted to 2 clients must still be

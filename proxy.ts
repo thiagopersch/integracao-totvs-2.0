@@ -4,6 +4,7 @@ import { canOpenNavItem, findNavItemByPathname, getFirstAllowedRoute } from "@/l
 import { rateLimit } from "@/lib/rate-limiter"
 import { AUTH_CONFIG } from "@/config/auth.config"
 import { getClientIp } from "@/lib/client-ip"
+import { bearerToken, verifyMobileToken } from "@/lib/mobile-token"
 
 const PUBLIC_ROUTES = ["/login", "/forgot-password", "/api/auth"]
 /** Share links (see lib/share): the visitor authenticates with the link's own signed cookie, never with
@@ -20,9 +21,28 @@ const SELF_AUTHENTICATED_ROUTES = ["/api/jobs/", "/api/cron/"]
 /** Legal texts, open to anyone (linked from the Google consent screen): the two fixed ones and /legal/<slug>. */
 const LEGAL_ROUTES = ["/privacidade", "/termos"]
 
+/** Mobile app API: Bearer token, no cookie session — each handler authenticates (lib/mobile-api.ts). */
+const MOBILE_API_PREFIX = "/api/mobile/"
+
+/** Per user when the token's signature is valid (its handler still checks the user), per IP otherwise. */
+async function limitMobileRequest(request: Request) {
+  const token = bearerToken(request.headers)
+  const claims = token ? await verifyMobileToken(token) : null
+  const { window, max } = claims ? AUTH_CONFIG.RATE_LIMIT.API_USER : AUTH_CONFIG.RATE_LIMIT.API
+  const key = claims ? `mobile:user:${claims.userId}` : `mobile:ip:${getClientIp(request.headers)}`
+  const limit = await rateLimit(key, window, max)
+  if (limit.allowed) return NextResponse.next()
+  const retryAfter = Math.max(1, Math.ceil((limit.resetAt - Date.now()) / 1000))
+  return NextResponse.json(
+    { error: "Muitas requisições. Aguarde um instante." },
+    { status: 429, headers: { "Retry-After": String(retryAfter) } }
+  )
+}
+
 export default auth(async (request) => {
   const { pathname } = request.nextUrl
   if (SELF_AUTHENTICATED_ROUTES.some((route) => pathname.startsWith(route))) return NextResponse.next()
+  if (pathname.startsWith(MOBILE_API_PREFIX)) return limitMobileRequest(request)
   if (LEGAL_ROUTES.includes(pathname) || pathname.startsWith("/legal/")) return NextResponse.next()
 
   const isShare = isShareRoute(pathname)

@@ -2,6 +2,7 @@
 
 import { copyForGoogleDocs } from "@/lib/ps-docs/copy-for-docs"
 import { Button } from "@/components/ui/button"
+import { DocxDownloadButton } from "@/components/shared/docx-download-button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { LogicTrailPreview } from "@/components/ps-docs/logic-trail-preview"
@@ -50,9 +51,7 @@ export function LogicTrailResult({ model, warnings, style = DEFAULT_STYLE }: Log
         <div className="flex-1" />
         {hasResult && (
           <>
-            <Button type="button" variant="outline" size="sm" onClick={handleDownloadDocx}>
-              <Download className="h-4 w-4 mr-2" /> Baixar .docx
-            </Button>
+            <DocxDownloadButton onDownload={handleDownloadDocx} />
             <Button type="button" variant="outline" size="sm" onClick={handleDownloadHtml}>
               <Download className="h-4 w-4 mr-2" /> Baixar .html
             </Button>

@@ -394,7 +394,7 @@ export function ProjectOverview({
                       )}
                       <ColorBadge label={RISK_STATUS_LABELS[risk.status]} color={RISK_STATUS_COLORS[risk.status]} />
                       {canUpdate && (
-                        <div className="flex opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100">
+                        <div className="flex opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
                           <WithTooltip label="Editar risco">
                             <Button
                               aria-label="Editar risco"

@@ -1,6 +1,6 @@
 "use server"
 
-import { getCachedClients } from "@/queries/registries";
+import { listScopedClients } from "@/queries/registries";
 import { updateTag } from "next/cache";
 import { clientService } from "@/services/client.service";
 import { auditService } from "@/services/audit.service";
@@ -42,8 +42,7 @@ async function parseClientForm(formData: FormData) {
 
 export async function listAllClients() {
   const { organizationId, allowedClientIds } = await getRequestContext();
-  const allowed = new Set(allowedClientIds);
-  return (await getCachedClients(organizationId)).filter((c) => allowed.has(c.id));
+  return listScopedClients(organizationId, allowedClientIds);
 }
 
 /** For the "assign clients to a user" picker only — see clientService.listAllUnrestricted. */

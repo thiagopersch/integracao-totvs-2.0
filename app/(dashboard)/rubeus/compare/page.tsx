@@ -1,6 +1,7 @@
 "use client"
 
-import { listPortalSelectiveProcesses } from "@/actions/integrations/ps-portal-docs"
+import { listPortalsSelectiveProcesses } from "@/actions/integrations/ps-portal-docs"
+import { onePortalProcesses } from "@/lib/ps-docs/process-selection"
 import { CompareResultView } from "@/components/ps-compare/compare-result"
 import { ProcessPicker } from "@/components/ps-compare/process-picker"
 import { usePortals } from "@/components/ps-docs/portal-select"
@@ -83,14 +84,13 @@ function ComparePsPage() {
     patchSide(key, { portalId, psId: "", processes: null, progress: null, loadingProcesses: !!portalId })
     if (!portalId) return
     try {
-      const res = await listPortalSelectiveProcesses({ credentials, idPortal: portalId })
+      const { processes, error } = onePortalProcesses(await listPortalsSelectiveProcesses({ credentials, idPortals: [portalId] }))
       if (request !== processRequest.current[key]) return
-      if (!res.success || !res.processes) {
-        toast.error(res.error || "Erro ao listar os processos seletivos do portal")
+      if (error) {
+        toast.error(error || "Erro ao listar os processos seletivos do portal")
         patchSide(key, { loadingProcesses: false, processes: [] })
         return
       }
-      const processes = [...res.processes].sort((x, y) => x.name.localeCompare(y.name, "pt-BR"))
       patchSide(key, { loadingProcesses: false, processes })
       if (processes.length === 0) toast.warning("Nenhum processo seletivo ativo encontrado no portal")
     } catch (e) {

@@ -29,3 +29,6 @@ public/storage
 **/.DS_Store
 *.md
 !README.md
+
+# Mobile app (Expo) — built on its own, never part of the web image.
+mobile

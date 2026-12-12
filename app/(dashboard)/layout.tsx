@@ -25,22 +25,41 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 }
 
 /** Menu entries with registrations still to adjust, by href. */
-async function navWarnings(permissions: string[]): Promise<Record<string, string>> {
-  if (!hasPermission(permissions, "contracts", "update")) return {}
-  const { organizationId, allowedClientIds } = await getRequestContext()
-  const pending = await listClientIdsMissingContractType(organizationId, allowedClientIds)
-  return pending.length ? { "/registry/clients": "Existem contratos sem tipo. Ajuste o cadastro." } : {}
+async function navWarnings(): Promise<Record<string, string>> {
+  try {
+    const { organizationId, allowedClientIds, permissions } = await getRequestContext()
+    if (!hasPermission(permissions, "contracts", "update")) return {}
+    const pending = await listClientIdsMissingContractType(organizationId, allowedClientIds)
+    return pending.length ? { "/registry/clients": "Existem contratos sem tipo. Ajuste o cadastro." } : {}
+  } catch {
+    return {}
+  }
 }
 
 async function Shell({ children }: { children: React.ReactNode }) {
-  const [session, cookieStore, aiEnabled] = await Promise.all([auth(), cookies(), getAiAssistantBubbleEnabled()])
+  // All independent: resolved together instead of the warnings waiting for the session first.
+  const [session, cookieStore, aiEnabled, warnings] = await Promise.all([
+    auth(),
+    cookies(),
+    getAiAssistantBubbleEnabled(),
+    navWarnings(),
+  ])
   const groups = visibleNavGroups(session?.user?.permissions ?? [])
-  const user = { name: session?.user?.name ?? "", email: session?.user?.email ?? "", image: session?.user?.image ?? null }
-  const warnings = await navWarnings(session?.user?.permissions ?? [])
+  const user = {
+    name: session?.user?.name ?? "",
+    email: session?.user?.email ?? "",
+    image: session?.user?.image ?? null,
+  }
   return (
     <SessionProvider session={session}>
       <ThemeColorSync themeColor={session?.user?.themeColor} />
-      <DashboardShell warnings={warnings} groups={groups} initialCollapsed={cookieStore.get(SIDEBAR_COOKIE)?.value === "1"} aiEnabled={aiEnabled} user={user}>
+      <DashboardShell
+        warnings={warnings}
+        groups={groups}
+        initialCollapsed={cookieStore.get(SIDEBAR_COOKIE)?.value === "1"}
+        aiEnabled={aiEnabled}
+        user={user}
+      >
         <Suspense fallback={null}>{children}</Suspense>
       </DashboardShell>
     </SessionProvider>

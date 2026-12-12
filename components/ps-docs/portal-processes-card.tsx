@@ -2,10 +2,11 @@
 
 import type { ReactNode } from "react"
 import Chip from "@mui/material/Chip"
-import { AlertCircle, CheckCircle2, Download, FileCode, Loader2 } from "lucide-react"
+import { AlertCircle, CheckCircle2, FileCode, Loader2 } from "lucide-react"
 import { CollapsibleCardHeader } from "@/components/shared/collapsible-card-header"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
+import { DocxDownloadButton } from "@/components/shared/docx-download-button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -126,9 +127,7 @@ export function PortalProcessesExport({
       <Button type="button" variant="outline" size="sm" onClick={handleHtml}>
         <FileCode className="h-4 w-4 mr-2" /> Baixar .html
       </Button>
-      <Button type="button" variant="outline" size="sm" onClick={handleDocx}>
-        <Download className="h-4 w-4 mr-2" /> Baixar .docx
-      </Button>
+      <DocxDownloadButton onDownload={handleDocx} />
     </div>
   )
 }

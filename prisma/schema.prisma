@@ -256,6 +256,7 @@ model SoapEndpointMethod {
 
   soapLogs SoapLog[]
 
+  @@index([endpointTypeId, sortOrder])
   @@map("soap_endpoint_methods")
 }
 
@@ -455,6 +456,7 @@ model TbcChecklist {
   processos    TbcChecklistProcesso[]
 
   @@index([tbcId])
+  @@index([organizationId])
   @@map("tbc_checklists")
 }
 
@@ -534,6 +536,9 @@ model Filter {
   @@index([nextRunAt])
   @@index([organizationId, clientId])
   @@index([tbcId])
+  @@index([clientId])
+  @@index([lastBackupByUserId])
+  @@index([scheduleCategoryId])
   @@map("filters")
 }
 
@@ -596,6 +601,8 @@ model Backup {
   @@index([tbcId])
   @@index([restoredToTbcId])
   @@index([sentenceCategoryId])
+  @@index([organizationId])
+  @@index([restoredByUserId])
   @@map("backups")
 }
 
@@ -616,6 +623,7 @@ model FichaAutomationRun {
   steps        FichaAutomationStep[]
 
   @@index([organizationId, startedAt])
+  @@index([userId])
   @@map("ficha_automation_runs")
 }
 
@@ -823,6 +831,8 @@ model SoapLog {
   @@index([userId])
   @@index([organizationId, status, createdAt])
   @@index([organizationId, clientId, createdAt])
+  @@index([endpointTypeId])
+  @@index([methodId])
   @@map("soap_logs")
 }
 
@@ -918,6 +928,7 @@ model SoapTemplate {
   user         User?        @relation(fields: [userId], references: [id])
 
   @@index([organizationId])
+  @@index([userId])
   @@map("soap_templates")
 }
 
@@ -937,6 +948,7 @@ model SoapFavorite {
   user         User         @relation(fields: [userId], references: [id])
 
   @@index([organizationId, userId])
+  @@index([userId])
   @@map("soap_favorites")
 }
 
@@ -980,6 +992,7 @@ model RolePermission {
   permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
 
   @@id([roleId, permissionId])
+  @@index([permissionId])
   @@map("role_permissions")
 }
 
@@ -991,6 +1004,7 @@ model UserRole {
   role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
 
   @@id([userId, roleId])
+  @@index([roleId])
   @@map("user_roles")
 }
 
@@ -1136,6 +1150,7 @@ model ContractUsageAlert {
   client       Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
   @@unique([clientId, period, threshold])
+  @@index([organizationId])
   @@map("contract_usage_alerts")
 }
 
@@ -1353,6 +1368,7 @@ model Attachment {
   uploadedBy User?  @relation(fields: [uploadedById], references: [id])
 
   @@index([demandId])
+  @@index([uploadedById])
   @@map("attachments")
 }
 
@@ -1371,6 +1387,8 @@ model Comment {
   replies Comment[] @relation("CommentReplies")
 
   @@index([demandId])
+  @@index([userId])
+  @@index([parentId])
   @@map("comments")
 }
 
@@ -1467,6 +1485,7 @@ model Notification {
 
   @@index([userId, readAt, createdAt])
   @@index([userId, createdAt])
+  @@index([organizationId])
   @@map("notifications")
 }
 
@@ -1501,6 +1520,7 @@ model MapeadorProjeto {
   etapas       MapeadorEtapa[]
 
   @@index([organizationId, deletedAt])
+  @@index([clienteId])
   @@map("mapeador_projetos")
 }
 
@@ -1686,6 +1706,7 @@ model DemandReportSchedule {
 
   @@index([organizationId, deletedAt])
   @@index([isActive, nextRunAt])
+  @@index([templateId])
   @@map("demand_report_schedules")
 }
 
@@ -1945,6 +1966,7 @@ model ProjectTaskComment {
   user User        @relation(fields: [userId], references: [id])
 
   @@index([taskId, createdAt])
+  @@index([userId])
   @@map("project_task_comments")
 }
 
@@ -2015,6 +2037,7 @@ model ProjectRisk {
 
   @@unique([projectId, autoKey])
   @@index([projectId])
+  @@index([ownerId])
   @@map("project_risks")
 }
 
@@ -2065,6 +2088,7 @@ model ProjectTaskDueAlert {
   task         ProjectTask  @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
   @@unique([taskId, userId, kind, dueDate])
+  @@index([organizationId])
   @@map("project_task_due_alerts")
 }
 
@@ -2251,6 +2275,10 @@ model TotvsDictionaryColumn {
   updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
 
   @@id([table, column])
+  @@index([column])
+  @@index([table(ops: raw("gin_trgm_ops"))], type: Gin, map: "totvs_dictionary_columns_table_trgm_idx")
+  @@index([column(ops: raw("gin_trgm_ops"))], type: Gin, map: "totvs_dictionary_columns_column_trgm_idx")
+  @@index([description(ops: raw("gin_trgm_ops"))], type: Gin, map: "totvs_dictionary_columns_description_trgm_idx")
   @@map("totvs_dictionary_columns")
 }
 
@@ -2304,6 +2332,7 @@ model RubeusGeneration {
   @@index([clientId, tool, createdAt])
   @@index([organizationId, clientId, createdAt])
   @@index([organizationId])
+  @@index([userId])
   @@map("rubeus_generations")
 }
 
@@ -2521,6 +2550,7 @@ model CalendarEventLink {
 
   @@unique([organizationId, icalUid])
   @@index([clientId, createdAt])
+  @@index([createdByUserId])
   @@map("calendar_event_links")
 }
 
@@ -2545,6 +2575,7 @@ model RubeusRoutineSettings {
   credential   RubeusCredential? @relation(fields: [credentialId], references: [id], onDelete: SetNull)
 
   @@index([enabled, nextRunAt])
+  @@index([credentialId])
   @@map("rubeus_routine_settings")
 }
 
@@ -2677,6 +2708,7 @@ model ClientErrorAlert {
   client       Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
   @@unique([clientId, day])
+  @@index([organizationId])
   @@map("client_error_alerts")
 }
 
@@ -2696,6 +2728,7 @@ model ClientNote {
   client       Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
   @@index([clientId, occurredAt])
+  @@index([organizationId])
   @@map("client_notes")
 }
 

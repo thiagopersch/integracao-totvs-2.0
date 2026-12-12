@@ -4,61 +4,71 @@
 // caller, outside the cache, so all users of an organization share one entry) and invalidated by the
 // tag its registry's actions already update.
 
-import { cacheLife, cacheTag } from "next/cache";
-import { analystService } from "@/services/analyst.service";
-import { clientService } from "@/services/client.service";
-import { requesterService } from "@/services/requester.service";
-import { departmentService } from "@/services/department.service";
-import { demandTypeService } from "@/services/demand-type.service";
-import { tagService } from "@/services/tag.service";
-import { tbcService } from "@/services/tbc.service";
+import { cacheLife, cacheTag } from "next/cache"
+import { analystService } from "@/services/analyst.service"
+import { clientService } from "@/services/client.service"
+import { requesterService } from "@/services/requester.service"
+import { departmentService } from "@/services/department.service"
+import { demandTypeService } from "@/services/demand-type.service"
+import { tagService } from "@/services/tag.service"
+import { tbcService } from "@/services/tbc.service"
 
 export async function getCachedAnalysts(organizationId: string) {
-  "use cache: remote";
-  cacheTag("analysts");
-  cacheLife("registries");
-  return analystService.listAll(organizationId);
+  "use cache: remote"
+  cacheTag("analysts")
+  cacheLife("registries")
+  return analystService.listAll(organizationId)
 }
 
 export async function getCachedClients(organizationId: string) {
-  "use cache: remote";
-  cacheTag("clients");
-  cacheLife("registries");
-  return clientService.listAllUnrestricted(organizationId);
+  "use cache: remote"
+  cacheTag("clients")
+  cacheLife("registries")
+  return clientService.listAllUnrestricted(organizationId)
+}
+
+/**
+ * The organization's clients the user may see — the one list behind every client picker (demands,
+ * expenses, mapeador, temas, Rubeus). Served from the shared cache; the scope is applied here,
+ * outside it, so all users of an organization share one entry.
+ */
+export async function listScopedClients(organizationId: string, allowedClientIds: string[]) {
+  const allowed = new Set(allowedClientIds)
+  return (await getCachedClients(organizationId)).filter((c) => allowed.has(c.id))
 }
 
 export async function getCachedRequesters(organizationId: string) {
-  "use cache: remote";
-  cacheTag("requesters");
-  cacheLife("registries");
-  return requesterService.listAll(organizationId);
+  "use cache: remote"
+  cacheTag("requesters")
+  cacheLife("registries")
+  return requesterService.listAll(organizationId)
 }
 
 export async function getCachedDepartments(organizationId: string) {
-  "use cache: remote";
-  cacheTag("departments");
-  cacheLife("registries");
-  return departmentService.listAll(organizationId);
+  "use cache: remote"
+  cacheTag("departments")
+  cacheLife("registries")
+  return departmentService.listAll(organizationId)
 }
 
 export async function getCachedDemandTypes(organizationId: string) {
-  "use cache: remote";
-  cacheTag("demandTypes");
-  cacheLife("registries");
-  return demandTypeService.listAll(organizationId);
+  "use cache: remote"
+  cacheTag("demandTypes")
+  cacheLife("registries")
+  return demandTypeService.listAll(organizationId)
 }
 
 export async function getCachedTags(organizationId: string) {
-  "use cache: remote";
-  cacheTag("tags");
-  cacheLife("registries");
-  return tagService.listAll(organizationId);
+  "use cache: remote"
+  cacheTag("tags")
+  cacheLife("registries")
+  return tagService.listAll(organizationId)
 }
 
 /** TBCs are cached with the client scope in the key (passwords are stripped by tbcService.listAll). */
 export async function getCachedTbcs(organizationId: string, allowedClientIds: string[]) {
-  "use cache: remote";
-  cacheTag("tbcs", "clients");
-  cacheLife("registries");
-  return tbcService.listAll(organizationId, allowedClientIds);
+  "use cache: remote"
+  cacheTag("tbcs", "clients")
+  cacheLife("registries")
+  return tbcService.listAll(organizationId, allowedClientIds)
 }

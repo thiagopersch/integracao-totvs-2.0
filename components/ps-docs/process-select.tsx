@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { listPortalSelectiveProcesses } from "@/actions/integrations/ps-portal-docs"
+import { listPortalsSelectiveProcesses } from "@/actions/integrations/ps-portal-docs"
+import { onePortalProcesses } from "@/lib/ps-docs/process-selection"
 import { Combobox } from "@/components/ui/combobox"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { PsCredentials } from "@/lib/ps-docs/credential"
@@ -31,11 +32,12 @@ export function useProcesses({
     if (!key) return
     let alive = true
     const done = (processes: PortalProcessRef[]) => alive && setState({ key, processes })
-    listPortalSelectiveProcesses({ credentials, idPortal })
+    listPortalsSelectiveProcesses({ credentials, idPortals: [idPortal] })
       .then((res) => {
         if (!alive) return
-        if (!res.success) toast.error(res.error || "Erro ao listar os processos seletivos do portal")
-        done([...(res.processes ?? [])].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")))
+        const { processes, error } = onePortalProcesses(res)
+        if (error) toast.error(error || "Erro ao listar os processos seletivos do portal")
+        done(processes)
       })
       .catch((e: Error) => {
         if (!alive) return

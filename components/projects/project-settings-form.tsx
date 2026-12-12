@@ -263,7 +263,7 @@ function StagesEditor({ form }: { form: Form }) {
                       )}
                     />
                   </div>
-                  <WithTooltip label="Remover etapa">
+                  <WithTooltip label={fields.length <= 1 ? "O projeto precisa de ao menos uma etapa" : "Remover etapa"} disabledSafe>
                     <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" onClick={() => remove(index)} disabled={fields.length <= 1}>
                       <Trash2 className="h-4 w-4" />
                     </Button>

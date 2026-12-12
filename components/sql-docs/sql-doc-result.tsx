@@ -6,6 +6,7 @@ import { useMemo } from "react"
 import { ClipboardCopy, Download, FileCode } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { DocxDownloadButton } from "@/components/shared/docx-download-button"
 import { Card, CardContent } from "@/components/ui/card"
 import { downloadBlob, slugify } from "@/lib/ps-docs/download-utils"
 import type { StyleConfig } from "@/lib/ps-docs/types"
@@ -46,9 +47,7 @@ export function SqlDocResult({ doc, style, options }: SqlDocResultProps) {
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="outline">{doc.entries.length} consulta(s)</Badge>
         <div className="flex-1" />
-        <Button type="button" variant="outline" size="sm" onClick={handleDownloadDocx}>
-          <Download className="h-4 w-4 mr-2" /> Baixar .docx
-        </Button>
+        <DocxDownloadButton onDownload={handleDownloadDocx} />
         <Button type="button" variant="outline" size="sm" onClick={handleDownloadMarkdown}>
           <Download className="h-4 w-4 mr-2" /> Baixar .md
         </Button>

@@ -17,6 +17,8 @@ const eslintConfig = defineConfig([
     "generated/**",
     "test-results/**",
     "playwright-report/**",
+    // Mobile app (Expo): its own package.json, tsconfig and lint.
+    "mobile/**",
   ]),
 ]);
 
