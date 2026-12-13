@@ -1,7 +1,7 @@
 "use server"
 
 import { getCachedTags } from "@/queries/registries";
-import { updateTag as updateCacheTag } from "next/cache";
+import { updateTag as updateCacheTag } from "@/lib/cache-invalidate";
 import { tagService } from "@/services/tag.service";
 import { auditService } from "@/services/audit.service";
 import { createTagSchema, updateTagSchema } from "@/schemas/tag.schema";

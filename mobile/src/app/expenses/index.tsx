@@ -17,12 +17,21 @@ import {
 
 import { errorMessage } from "@/api/client"
 import { currentPeriod, useDeleteExpense, useExpenses, type PeriodValue } from "@/api/hooks"
+import { useRpcMutation } from "@/api/rpc"
 import type { Expense } from "@/api/types"
 import { PeriodBar } from "@/components/period"
 import { useToast } from "@/components/toast"
-import { Card, ColorDot, EmptyState, ErrorState, Fab, Muted, Row, SkeletonList } from "@/components/ui"
+import { Button, Card, Chip, ColorDot, EmptyState, ErrorState, Fab, Muted, Row, SkeletonList } from "@/components/ui"
 import { formatCurrency, formatMonthKey, monthKey } from "@/lib/format"
 import { font, radius, spacing, useTheme } from "@/theme/theme"
+
+/** The web table's sortable columns. */
+const SORTS = [
+  ["period", "Mês"],
+  ["category", "Categoria"],
+  ["description", "Descrição"],
+  ["amount", "Valor"],
+] as const
 
 export default function ExpensesScreen() {
   const { colors } = useTheme()
@@ -32,6 +41,13 @@ export default function ExpensesScreen() {
   const [debounced, setDebounced] = useState("")
   const [refreshing, setRefreshing] = useState(false)
   const remove = useDeleteExpense()
+  const [sort, setSort] = useState("period:desc")
+  /** null = not selecting; else the selected expense ids. */
+  const [selection, setSelection] = useState<string[] | null>(null)
+  const bulkDelete = useRpcMutation<{ deletedCount: number; blocked: { id: string; reasons: string }[] }>(
+    "expenses.bulkDelete",
+    { invalidate: ["dashboard"] }
+  )
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(search), 350)
@@ -40,11 +56,44 @@ export default function ExpensesScreen() {
 
   // The API filters by one month ("YYYY-MM") or nothing.
   const periodKey = period && period.month ? monthKey(period.year, period.month) : null
-  const query = useExpenses({ period: periodKey, search: debounced })
+  const query = useExpenses({ period: periodKey, search: debounced, sort })
   const items = useMemo(() => query.data?.pages.flatMap((p) => p.data) ?? [], [query.data])
   const can = query.data?.pages[0]?.can
   const total = query.data?.pages[0]?.meta.total
   const sum = items.reduce((acc, e) => acc + e.amount, 0)
+
+  const selecting = selection !== null
+  const selected = items.filter((e) => selection?.includes(e.id))
+
+  /** Tap the sorted column again to invert, like the web table header. */
+  const toggleSort = (field: string) => setSort((s) => (s === `${field}:desc` ? `${field}:asc` : `${field}:desc`))
+
+  const toggle = (e: Expense) =>
+    setSelection((ids) => (ids?.includes(e.id) ? ids.filter((id) => id !== e.id) : [...(ids ?? []), e.id]))
+
+  const confirmBulkDelete = () =>
+    Alert.alert(
+      "Excluir despesas",
+      `Excluir ${selected.length === 1 ? "a despesa selecionada" : `as ${selected.length} despesas selecionadas`}?`,
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Excluir",
+          style: "destructive",
+          onPress: () =>
+            bulkDelete.mutate([selected.map((e) => e.id)], {
+              onSuccess: (result) => {
+                toast(`${result.deletedCount} despesa(s) excluída(s)`)
+                if (result.blocked.length) {
+                  Alert.alert("Não excluídas", result.blocked.map((b) => b.reasons).join("\n"))
+                }
+                setSelection(null)
+              },
+              onError: (err) => toast(errorMessage(err), "error"),
+            }),
+        },
+      ]
+    )
 
   const refresh = async () => {
     setRefreshing(true)
@@ -85,7 +134,8 @@ export default function ExpensesScreen() {
     ])
 
   const onPress = (e: Expense) => {
-    if (can?.update) edit(e)
+    if (selecting) toggle(e)
+    else if (can?.update) edit(e)
     else if (can?.delete) confirmDelete(e)
   }
 
@@ -110,6 +160,19 @@ export default function ExpensesScreen() {
         ) : null}
       </View>
       <PeriodBar value={periodKey ? period : null} onChange={setPeriod} />
+      <Row gap={spacing.sm} style={{ flexWrap: "wrap" }}>
+        {SORTS.map(([field, label]) => {
+          const active = sort.startsWith(`${field}:`)
+          return (
+            <Chip
+              key={field}
+              label={active ? `${label} ${sort.endsWith(":asc") ? "↑" : "↓"}` : label}
+              selected={active}
+              onPress={() => toggleSort(field)}
+            />
+          )
+        })}
+      </Row>
       {total !== undefined && total > 0 ? (
         <Card style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
           <View>
@@ -119,13 +182,11 @@ export default function ExpensesScreen() {
           <Text style={[font.title, { color: colors.text }]}>{formatCurrency(sum)}</Text>
         </Card>
       ) : null}
-      {items.length && (can?.update || can?.delete) ? (
+      {items.length && !selecting && (can?.update || can?.delete) ? (
         <Muted style={{ fontSize: 12 }}>
-          {can.update
-            ? can.delete
-              ? "Toque para editar · segure para excluir"
-              : "Toque para editar"
-            : "Segure para excluir"}
+          {[can.update ? "Toque para editar" : null, can.delete ? "segure para selecionar" : null]
+            .filter(Boolean)
+            .join(" · ")}
         </Muted>
       ) : null}
     </View>
@@ -137,11 +198,16 @@ export default function ExpensesScreen() {
         data={query.isPending ? [] : items}
         keyExtractor={(e) => e.id}
         renderItem={({ item }) => (
-          <ExpenseRow expense={item} onPress={onPress} onLongPress={can?.delete ? confirmDelete : undefined} />
+          <ExpenseRow
+            expense={item}
+            selected={selecting ? selection.includes(item.id) : undefined}
+            onPress={onPress}
+            onLongPress={can?.delete ? toggle : undefined}
+          />
         )}
         ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
         ListHeaderComponent={header}
-        contentContainerStyle={{ padding: spacing.lg, paddingBottom: 120 }}
+        contentContainerStyle={{ padding: spacing.lg, paddingBottom: selecting ? 160 : 120 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         onEndReached={() => {
@@ -179,7 +245,30 @@ export default function ExpensesScreen() {
           ) : undefined
         }
       />
-      {can?.create ? (
+      {selecting ? (
+        <View style={[styles.footer, { backgroundColor: colors.card, borderTopColor: colors.border }]}>
+          <Row style={{ justifyContent: "space-between" }}>
+            <Muted>
+              {selected.length} selecionada{selected.length === 1 ? "" : "s"}
+            </Muted>
+            <Button
+              title={selected.length === items.length ? "Desmarcar todas" : "Selecionar todas"}
+              variant="ghost"
+              compact
+              onPress={() => setSelection(selected.length === items.length ? [] : items.map((e) => e.id))}
+            />
+            <Button title="Cancelar" variant="ghost" compact onPress={() => setSelection(null)} />
+          </Row>
+          <Button
+            title="Excluir"
+            icon="trash-outline"
+            variant="danger"
+            disabled={!selected.length}
+            loading={bulkDelete.isPending}
+            onPress={confirmBulkDelete}
+          />
+        </View>
+      ) : can?.create ? (
         <Fab
           label="Nova"
           onPress={() => router.push({ pathname: "/expenses/form", params: periodKey ? { period: periodKey } : {} })}
@@ -191,10 +280,13 @@ export default function ExpensesScreen() {
 
 const ExpenseRow = memo(function ExpenseRow({
   expense: e,
+  selected,
   onPress,
   onLongPress,
 }: {
   expense: Expense
+  /** Only while selecting. */
+  selected?: boolean
   onPress: (e: Expense) => void
   onLongPress?: (e: Expense) => void
 }) {
@@ -206,6 +298,13 @@ const ExpenseRow = memo(function ExpenseRow({
       style={{ paddingVertical: spacing.md }}
     >
       <Row style={{ alignItems: "flex-start" }} gap={spacing.md}>
+        {selected !== undefined ? (
+          <Ionicons
+            name={selected ? "checkbox" : "square-outline"}
+            size={22}
+            color={selected ? colors.primary : colors.muted}
+          />
+        ) : null}
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[font.body, { color: colors.text, fontWeight: "600" }]} numberOfLines={2}>
             {e.description}
@@ -225,6 +324,16 @@ const ExpenseRow = memo(function ExpenseRow({
 })
 
 const styles = StyleSheet.create({
+  footer: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    gap: spacing.sm,
+    padding: spacing.lg,
+    paddingBottom: spacing.xl,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   search: {
     flexDirection: "row",
     alignItems: "center",

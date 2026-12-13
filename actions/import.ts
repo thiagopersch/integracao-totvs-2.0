@@ -1,6 +1,6 @@
 "use server";
 
-import { updateTag } from "next/cache";
+import { updateTag } from "@/lib/cache-invalidate";
 import { requirePermission } from "@/lib/rbac";
 import { listAllClients } from "@/actions/admin/clients";
 import { listAllAnalysts } from "@/actions/analysts";

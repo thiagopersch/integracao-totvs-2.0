@@ -1,6 +1,7 @@
 "use server"
 
-import { revalidateTag, updateTag } from "next/cache";
+import { revalidateTag } from "next/cache"
+import { updateTag } from "@/lib/cache-invalidate";
 import { after } from "next/server";
 import { projectRiskAutomationService } from "@/services/project-risk-automation.service";
 import { projectTaskService } from "@/services/project-task.service";
@@ -55,7 +56,8 @@ function invalidate(projectId: string, taskId?: string, quiet = false) {
   revalidateTag("projects", "max");
   after(async () => {
     const opened = await projectRiskAutomationService.evaluateProjectQuietly(projectId);
-    if (opened.length) revalidateTag(`project-${projectId}`, "max");
+    // Immediate: "max" here would undo the expiry an app request just made of the same tag.
+    if (opened.length) revalidateTag(`project-${projectId}`, { expire: 0 });
   });
 }
 

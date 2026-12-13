@@ -1,6 +1,6 @@
 "use server"
 
-import { updateTag } from "next/cache";
+import { updateTag } from "@/lib/cache-invalidate";
 import { sentenceCategoryService } from "@/services/sentence-category.service";
 import { auditService } from "@/services/audit.service";
 import { createSentenceCategorySchema, updateSentenceCategorySchema } from "@/schemas/sentence-category.schema";

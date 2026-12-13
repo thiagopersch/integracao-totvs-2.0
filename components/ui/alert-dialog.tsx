@@ -31,7 +31,10 @@ function AlertDialog({
   const present = useDialogPresence()
   const isOpen = openState && present
   const id = React.useId()
-  const value = React.useMemo(() => ({ open: isOpen, setOpen, titleId: `${id}-t`, descriptionId: `${id}-d` }), [isOpen, setOpen, id])
+  const value = React.useMemo(
+    () => ({ open: isOpen, setOpen, titleId: `${id}-t`, descriptionId: `${id}-d` }),
+    [isOpen, setOpen, id]
+  )
   return <AlertDialogContext.Provider value={value}>{children}</AlertDialogContext.Provider>
 }
 
@@ -69,7 +72,11 @@ function AlertDialogContent({
           "data-slot": "alert-dialog-content",
           "data-size": size,
           "data-state": open ? "open" : "closed",
-          className: cn("grid w-full gap-4 p-4 text-sm", size === "sm" ? "max-w-xs" : "max-w-[calc(100vw-2rem)] md:max-w-sm", className),
+          className: cn(
+            "grid w-full grid-cols-1 gap-4 p-4 text-sm",
+            size === "sm" ? "max-w-xs" : "max-w-[calc(100vw-2rem)] md:max-w-sm",
+            className
+          ),
           sx: { m: 2, borderRadius: 4 },
           ...props,
         } as React.ComponentProps<"div">,
@@ -88,7 +95,10 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<"div">)
   return (
     <div
       data-slot="alert-dialog-footer"
-      className={cn("-mx-4 -mb-4 grid grid-cols-2 gap-2 rounded-b-xl px-4 pt-2 pb-4 md:flex md:flex-row md:justify-end max-md:*:w-full max-md:*:min-w-0 max-md:[&>:last-child:nth-child(odd)]:col-span-2", className)}
+      className={cn(
+        "-mx-4 -mb-4 grid grid-cols-2 gap-2 rounded-b-xl px-4 pt-2 pb-4 md:flex md:flex-row md:justify-end max-md:*:w-full max-md:*:min-w-0 max-md:[&>:last-child:nth-child(odd)]:col-span-2",
+        className
+      )}
       {...props}
     />
   )
@@ -98,7 +108,10 @@ function AlertDialogMedia({ className, ...props }: React.ComponentProps<"div">) 
   return (
     <div
       data-slot="alert-dialog-media"
-      className={cn("mb-2 inline-flex size-10 items-center justify-center rounded-md bg-muted *:[svg:not([class*='size-'])]:size-6", className)}
+      className={cn(
+        "mb-2 inline-flex size-10 items-center justify-center rounded-md bg-muted *:[svg:not([class*='size-'])]:size-6",
+        className
+      )}
       {...props}
     />
   )
@@ -106,7 +119,14 @@ function AlertDialogMedia({ className, ...props }: React.ComponentProps<"div">) 
 
 function AlertDialogTitle({ className, ...props }: React.ComponentProps<"h2">) {
   const { titleId } = useAlertDialog()
-  return <h2 id={titleId} data-slot="alert-dialog-title" className={cn("font-heading text-base font-semibold", className)} {...props} />
+  return (
+    <h2
+      id={titleId}
+      data-slot="alert-dialog-title"
+      className={cn("font-heading text-base font-semibold", className)}
+      {...props}
+    />
+  )
 }
 
 function AlertDialogDescription({ className, ...props }: React.ComponentProps<"p">) {

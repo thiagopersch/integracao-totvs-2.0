@@ -1,4 +1,8 @@
-/** Demandas: search, period, filters and sort over the same list as /operations/demands. */
+/**
+ * Demandas: search, period, filters and sort over the same list as /operations/demands, with the
+ * web toolbar — export (XLSX/PDF), spreadsheet import — and the table's selection (long press):
+ * bulk edit and bulk delete, plus the hours per client of the filtered list.
+ */
 import { Ionicons } from "@expo/vector-icons"
 import { router } from "expo-router"
 import { useCallback, useEffect, useMemo, useState } from "react"
@@ -19,9 +23,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { errorMessage } from "@/api/client"
 import { currentPeriod, useDemandList, useDemandOptions, type PeriodValue } from "@/api/hooks"
-import type { Demand, DemandFilters, DemandOptions } from "@/api/types"
+import { useRpcMutation } from "@/api/rpc"
+import type { ClientHours, Demand, DemandFilters, DemandOptions } from "@/api/types"
+import { DateField } from "@/components/datetime"
 import { DemandCard } from "@/components/demand-card"
 import { PeriodBar } from "@/components/period"
+import { useToast } from "@/components/toast"
+import { BulkEditDemandsSheet } from "@/modules/demands/bulk-edit-sheet"
+import { DeleteDemandsSheet } from "@/modules/demands/delete-sheet"
+import { ExportDemandsSheet } from "@/modules/demands/export-sheet"
 import { PickerField, PickerSheet } from "@/components/picker"
 import {
   Button,
@@ -36,7 +46,7 @@ import {
   SkeletonList,
   tap,
 } from "@/components/ui"
-import { formatHours, formatNumber } from "@/lib/format"
+import { formatDate, formatHours, formatNumber } from "@/lib/format"
 import { DEMAND_STATUSES, PRIORITIES, priorityColor, priorityLabel, statusColor, statusLabel } from "@/lib/labels"
 import { font, radius, spacing, useTheme } from "@/theme/theme"
 
@@ -53,11 +63,28 @@ const FILTER_KEYS: (keyof DemandFilters)[] = [
   "clientId",
   "analystId",
   "projectId",
+  "requesterId",
+  "departmentId",
   "demandTypeId",
   "tagId",
   "status",
   "priority",
+  "dateFrom",
+  "minDuration",
 ]
+
+/** Steps and floor of the web's "Duração mínima" slider (minutes). */
+const MIN_DURATION_STEP = 15
+const MIN_DURATION_FLOOR_MAX = 8 * 60
+const formatDurationHours = (minutes: number) =>
+  (minutes / 60).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** Setor filter: only the departments of the chosen clients (all when no client is chosen). */
+function departmentsForClients(departments: DemandOptions["filters"]["departments"], clientIds: string[]) {
+  if (!clientIds.length) return departments
+  const selected = new Set(clientIds)
+  return departments.filter((d) => d.clientIds.some((id) => selected.has(id)))
+}
 
 function useDebounced<T>(value: T, delay = 350): T {
   const [debounced, setDebounced] = useState(value)
@@ -80,7 +107,17 @@ export default function DemandsScreen() {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [sortOpen, setSortOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [bulkOpen, setBulkOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  /** null = not selecting; else the selected demand ids. */
+  const [selection, setSelection] = useState<string[] | null>(null)
   const debouncedSearch = useDebounced(search)
+  const toast = useToast()
+  const bulkDelete = useRpcMutation<{ success: true; deletedCount: number }, [string[]]>("demands.bulkDelete", {
+    invalidate: ["demands", "demand", "dashboard", "projects", "contracts"],
+  })
 
   const options = useDemandOptions(period)
   const params = useMemo(
@@ -106,11 +143,49 @@ export default function DemandsScreen() {
     if (list.hasNextPage && !list.isFetchingNextPage && !list.isFetching) void list.fetchNextPage()
   }
 
+  const can = options.data?.can
+  const canSelect = !!(can?.update || can?.delete)
+  const selecting = selection !== null
+  const selectedSet = useMemo(() => new Set(selection ?? []), [selection])
+  const selectedRows = useMemo(() => demands.filter((d) => selectedSet.has(d.id)), [demands, selectedSet])
+
+  const toggleSelected = useCallback(
+    (id: string) =>
+      setSelection((prev) => {
+        const current = prev ?? []
+        return current.includes(id) ? current.filter((x) => x !== id) : [...current, id]
+      }),
+    []
+  )
   const open = useCallback((demand: Demand) => router.push({ pathname: "/demand/[id]", params: { id: demand.id } }), [])
   const renderItem = useCallback(
-    ({ item }: { item: Demand }) => <DemandCard demand={item} onPress={() => open(item)} />,
-    [open]
+    ({ item }: { item: Demand }) => (
+      <DemandCard
+        demand={item}
+        selected={selecting ? selectedSet.has(item.id) : undefined}
+        onPress={() => (selecting ? toggleSelected(item.id) : open(item))}
+        onLongPress={canSelect ? () => toggleSelected(item.id) : undefined}
+      />
+    ),
+    [open, selecting, selectedSet, toggleSelected, canSelect]
   )
+
+  const confirmBulkDelete = () => {
+    bulkDelete.mutate([selectedRows.map((d) => d.id)], {
+      onSuccess: (result) => {
+        toast(`${result.deletedCount} demanda(s) excluída(s)`)
+        setDeleteOpen(false)
+        setSelection(null)
+      },
+      onError: (error) => toast(errorMessage(error) || "Erro ao excluir demandas", "error"),
+    })
+  }
+
+  const menuOptions = [
+    ...(can?.export ? [{ id: "export", name: "Exportar (XLSX / PDF)" }] : []),
+    ...(can?.import ? [{ id: "import", name: "Importar planilha" }] : []),
+    ...(canSelect ? [{ id: "select", name: "Selecionar demandas" }] : []),
+  ]
 
   const header = (
     <View style={{ gap: spacing.md, paddingBottom: spacing.sm }}>
@@ -142,6 +217,9 @@ export default function DemandsScreen() {
           />
         </View>
         <IconButton icon="swap-vertical" label="Ordenar" onPress={() => setSortOpen(true)} />
+        {menuOptions.length ? (
+          <IconButton icon="ellipsis-horizontal" label="Mais ações" onPress={() => setMenuOpen(true)} />
+        ) : null}
       </Row>
       <PeriodBar value={period} onChange={setPeriod} />
       {activeFilters > 0 ? <ActiveFilters filters={filters} options={options.data} onChange={setFilters} /> : null}
@@ -153,6 +231,7 @@ export default function DemandsScreen() {
           <Muted style={{ fontWeight: "600" }}>Total: {formatHours(first.totalHours)}</Muted>
         </Row>
       ) : null}
+      {first && first.totalsByClient.length > 1 ? <TotalsByClient totals={first.totalsByClient} /> : null}
     </View>
   )
 
@@ -222,7 +301,57 @@ export default function DemandsScreen() {
           ) : undefined
         }
       />
-      {canCreate ? <Fab label="Nova" onPress={() => router.push("/demand/form")} /> : null}
+      {selecting ? (
+        <SelectionBar
+          count={selectedRows.length}
+          allSelected={demands.length > 0 && selectedRows.length === demands.length}
+          canUpdate={!!can?.update && !!options.data?.form}
+          canDelete={!!can?.delete}
+          onSelectAll={() =>
+            setSelection(selectedRows.length === demands.length ? [] : demands.map((d) => d.id))
+          }
+          onEdit={() => setBulkOpen(true)}
+          onDelete={() => setDeleteOpen(true)}
+          onCancel={() => setSelection(null)}
+        />
+      ) : canCreate ? (
+        <Fab label="Nova" onPress={() => router.push("/demand/form")} />
+      ) : null}
+
+      <PickerSheet
+        visible={menuOpen}
+        title="Ações"
+        options={menuOptions}
+        selected={[]}
+        onClose={() => setMenuOpen(false)}
+        onChange={(ids) => {
+          setMenuOpen(false)
+          if (ids[0] === "export") setExportOpen(true)
+          else if (ids[0] === "import") router.push("/demand/import")
+          else if (ids[0] === "select") setSelection([])
+        }}
+      />
+      <ExportDemandsSheet
+        visible={exportOpen}
+        onClose={() => setExportOpen(false)}
+        clients={options.data?.form?.clients ?? options.data?.filters.clients ?? []}
+      />
+      {options.data?.form ? (
+        <BulkEditDemandsSheet
+          visible={bulkOpen}
+          rows={selectedRows}
+          form={options.data.form}
+          onClose={() => setBulkOpen(false)}
+          onSaved={(allUpdated, failedIds) => setSelection(allUpdated ? null : failedIds)}
+        />
+      ) : null}
+      <DeleteDemandsSheet
+        visible={deleteOpen}
+        ids={selectedRows.map((d) => d.id)}
+        loading={bulkDelete.isPending}
+        onClose={() => setDeleteOpen(false)}
+        onConfirm={confirmBulkDelete}
+      />
 
       <FiltersModal
         visible={filtersOpen}
@@ -264,18 +393,41 @@ function ActiveFilters({
   for (const id of split(filters.analystId)) chips.push({ key: "analystId", id, label: name(f?.analysts, id) })
   for (const id of split(filters.projectId)) chips.push({ key: "projectId", id, label: name(f?.projects, id) })
   for (const id of split(filters.demandTypeId)) chips.push({ key: "demandTypeId", id, label: name(f?.demandTypes, id) })
+  for (const id of split(filters.requesterId)) chips.push({ key: "requesterId", id, label: name(f?.requesters, id) })
+  for (const id of split(filters.departmentId)) chips.push({ key: "departmentId", id, label: name(f?.departments, id) })
   for (const id of split(filters.tagId)) chips.push({ key: "tagId", id, label: name(f?.tags, id) })
   for (const id of split(filters.status)) chips.push({ key: "status", id, label: statusLabel(id) })
   for (const id of split(filters.priority)) chips.push({ key: "priority", id, label: priorityLabel(id) })
 
   const remove = (key: keyof DemandFilters, id: string) =>
     onChange({ ...filters, [key]: join(split(filters[key]).filter((x) => x !== id)) })
+  const dateLabel = filters.dateFrom
+    ? filters.dateTo && filters.dateTo !== filters.dateFrom
+      ? `${formatDate(filters.dateFrom)} – ${formatDate(filters.dateTo)}`
+      : formatDate(filters.dateFrom)
+    : null
 
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
       {chips.map((c) => (
         <Chip key={`${c.key}-${c.id}`} label={c.label} selected onRemove={() => remove(c.key, c.id)} />
       ))}
+      {dateLabel ? (
+        <Chip
+          label={dateLabel}
+          icon="calendar-outline"
+          selected
+          onRemove={() => onChange({ ...filters, dateFrom: undefined, dateTo: undefined })}
+        />
+      ) : null}
+      {Number(filters.minDuration) > 0 ? (
+        <Chip
+          label={`≥ ${formatDurationHours(Number(filters.minDuration))}h`}
+          icon="timer-outline"
+          selected
+          onRemove={() => onChange({ ...filters, minDuration: undefined })}
+        />
+      ) : null}
       <Chip label="Limpar" icon="close" onPress={() => onChange({})} />
     </ScrollView>
   )
@@ -344,9 +496,24 @@ function FiltersModal({
             multiple
             options={f?.clients ?? []}
             value={split(draft.clientId)}
-            onChange={set("clientId")}
+            onChange={(ids) =>
+              setDraft((d) => {
+                // Picking clients narrows the Setor filter: departments of none of them are dropped.
+                const allowed = new Set(departmentsForClients(f?.departments ?? [], ids).map((x) => x.id))
+                return { ...d, clientId: join(ids), departmentId: join(split(d.departmentId).filter((id) => allowed.has(id))) }
+              })
+            }
             emptyText="Nenhum cliente no período."
           />
+          {f && f.projects.length > 0 ? (
+            <PickerField
+              label="Projetos"
+              multiple
+              options={f.projects.map((p) => ({ id: p.id, name: p.name, subtitle: p.code, color: p.color }))}
+              value={split(draft.projectId)}
+              onChange={set("projectId")}
+            />
+          ) : null}
           {f && f.analysts.length > 0 ? (
             <PickerField
               label="Analistas"
@@ -356,13 +523,23 @@ function FiltersModal({
               onChange={set("analystId")}
             />
           ) : null}
-          {f && f.projects.length > 0 ? (
+          {f && f.requesters.length > 0 ? (
             <PickerField
-              label="Projetos"
+              label="Solicitantes"
               multiple
-              options={f.projects.map((p) => ({ id: p.id, name: p.name, subtitle: p.code, color: p.color }))}
-              value={split(draft.projectId)}
-              onChange={set("projectId")}
+              options={f.requesters}
+              value={split(draft.requesterId)}
+              onChange={set("requesterId")}
+            />
+          ) : null}
+          {f && f.departments.length > 0 ? (
+            <PickerField
+              label="Setores"
+              multiple
+              options={departmentsForClients(f.departments, split(draft.clientId))}
+              value={split(draft.departmentId)}
+              onChange={set("departmentId")}
+              emptyText="Nenhum setor dos clientes escolhidos."
             />
           ) : null}
           {f && f.demandTypes.length > 0 ? (
@@ -374,23 +551,6 @@ function FiltersModal({
               onChange={set("demandTypeId")}
             />
           ) : null}
-          {f && f.tags.length > 0 ? (
-            <PickerField label="Tags" multiple options={f.tags} value={split(draft.tagId)} onChange={set("tagId")} />
-          ) : null}
-          <View style={{ gap: spacing.sm }}>
-            <FieldLabel label="Status" />
-            <Row wrap gap={spacing.sm}>
-              {statuses.map((s) => (
-                <Chip
-                  key={s}
-                  label={statusLabel(s)}
-                  color={statusColor(s)}
-                  selected={split(draft.status).includes(s)}
-                  onPress={() => toggle("status", s)}
-                />
-              ))}
-            </Row>
-          </View>
           <View style={{ gap: spacing.sm }}>
             <FieldLabel label="Prioridade" />
             <Row wrap gap={spacing.sm}>
@@ -405,6 +565,56 @@ function FiltersModal({
               ))}
             </Row>
           </View>
+          <View style={{ gap: spacing.sm }}>
+            <FieldLabel label="Status" />
+            <Row wrap gap={spacing.sm}>
+              {statuses.map((st) => (
+                <Chip
+                  key={st}
+                  label={statusLabel(st)}
+                  color={statusColor(st)}
+                  selected={split(draft.status).includes(st)}
+                  onPress={() => toggle("status", st)}
+                />
+              ))}
+            </Row>
+          </View>
+          {f && f.tags.length > 0 ? (
+            <PickerField label="Tags" multiple options={f.tags} value={split(draft.tagId)} onChange={set("tagId")} />
+          ) : null}
+          <View style={{ gap: spacing.sm }}>
+            <FieldLabel label="Data" />
+            <Row gap={spacing.md} style={{ alignItems: "flex-start" }}>
+              <View style={{ flex: 1 }}>
+                <DateField
+                  label="De"
+                  value={draft.dateFrom ?? ""}
+                  onChange={(v) => setDraft((d) => ({ ...d, dateFrom: v, dateTo: d.dateTo && d.dateTo < v ? v : (d.dateTo ?? v) }))}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <DateField
+                  label="Até"
+                  value={draft.dateTo ?? ""}
+                  onChange={(v) => setDraft((d) => ({ ...d, dateTo: v, dateFrom: d.dateFrom && d.dateFrom > v ? v : (d.dateFrom ?? v) }))}
+                />
+              </View>
+            </Row>
+            {draft.dateFrom ? (
+              <Button
+                compact
+                variant="ghost"
+                icon="close"
+                title="Limpar data"
+                onPress={() => setDraft((d) => ({ ...d, dateFrom: undefined, dateTo: undefined }))}
+              />
+            ) : null}
+          </View>
+          <MinDurationField
+            value={Number(draft.minDuration) || 0}
+            max={Math.max(MIN_DURATION_FLOOR_MAX, Math.ceil((f?.maxDurationMinutes ?? 0) / 60) * 60)}
+            onChange={(minutes) => setDraft((d) => ({ ...d, minDuration: minutes > 0 ? String(minutes) : undefined }))}
+          />
         </ScrollView>
         <View
           style={[
@@ -424,6 +634,95 @@ function FiltersModal({
         </View>
       </View>
     </Modal>
+  )
+}
+
+/** "Duração mínima" (the web slider): steps of 15 minutes up to max(8h, the longest demand). */
+function MinDurationField({ value, max, onChange }: { value: number; max: number; onChange: (minutes: number) => void }) {
+  const { colors } = useTheme()
+  const current = Math.min(value, max)
+  const step = (delta: number) => onChange(Math.max(0, Math.min(max, current + delta)))
+  return (
+    <View style={{ gap: spacing.sm }}>
+      <FieldLabel label={`Duração mínima: ${formatDurationHours(current)}h`} />
+      <Row gap={spacing.sm}>
+        <IconButton icon="remove" label="Diminuir 15 minutos" onPress={() => step(-MIN_DURATION_STEP)} />
+        <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: "hidden" }}>
+          <View style={{ width: `${(current / max) * 100}%`, height: "100%", backgroundColor: colors.primary }} />
+        </View>
+        <IconButton icon="add" label="Aumentar 15 minutos" onPress={() => step(MIN_DURATION_STEP)} />
+      </Row>
+      <Row wrap gap={spacing.sm}>
+        {[0, 60, 120, 240, 480].filter((m) => m <= max).map((m) => (
+          <Chip key={m} label={m ? `${m / 60}h` : "Qualquer"} selected={current === m} onPress={() => onChange(m)} />
+        ))}
+      </Row>
+    </View>
+  )
+}
+
+/** The web table footer: hours of the filtered list per client. */
+function TotalsByClient({ totals }: { totals: ClientHours[] }) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
+      {totals.map((t) => (
+        <Chip key={t.clientId} label={`${t.clientName}: ${formatHours(t.hours)}`} color={t.clientColor} />
+      ))}
+    </ScrollView>
+  )
+}
+
+/** Bottom bar while selecting: count, select all, bulk edit / delete. */
+function SelectionBar({
+  count,
+  allSelected,
+  canUpdate,
+  canDelete,
+  onSelectAll,
+  onEdit,
+  onDelete,
+  onCancel,
+}: {
+  count: number
+  allSelected: boolean
+  canUpdate: boolean
+  canDelete: boolean
+  onSelectAll: () => void
+  onEdit: () => void
+  onDelete: () => void
+  onCancel: () => void
+}) {
+  const { colors } = useTheme()
+  const insets = useSafeAreaInsets()
+  return (
+    <View
+      style={[
+        styles.footer,
+        { backgroundColor: colors.card, borderTopColor: colors.border, paddingBottom: insets.bottom + spacing.md, gap: spacing.sm },
+      ]}
+    >
+      <Row style={{ justifyContent: "space-between" }}>
+        <Text style={[font.body, { color: colors.text, fontWeight: "600" }]}>
+          {count} selecionada{count === 1 ? "" : "s"}
+        </Text>
+        <Row gap={spacing.lg}>
+          <Pressable onPress={onSelectAll} hitSlop={10} accessibilityRole="button">
+            <Text style={[font.body, { color: colors.primary }]}>{allSelected ? "Desmarcar todas" : "Selecionar todas"}</Text>
+          </Pressable>
+          <Pressable onPress={onCancel} hitSlop={10} accessibilityRole="button">
+            <Text style={[font.body, { color: colors.primary }]}>Cancelar</Text>
+          </Pressable>
+        </Row>
+      </Row>
+      <Row gap={spacing.md}>
+        {canUpdate ? (
+          <Button title="Editar selecionados" icon="create-outline" style={{ flex: 1 }} disabled={!count} onPress={onEdit} />
+        ) : null}
+        {canDelete ? (
+          <Button title="Excluir" icon="trash-outline" variant="danger" style={{ flex: canUpdate ? 0.7 : 1 }} disabled={!count} onPress={onDelete} />
+        ) : null}
+      </Row>
+    </View>
   )
 }
 

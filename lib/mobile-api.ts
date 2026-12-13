@@ -1,3 +1,4 @@
+import { flushPendingRevalidations } from "@/lib/cache-invalidate"
 import { NextResponse, type NextRequest } from "next/server"
 import { ForbiddenError } from "@/lib/rbac"
 import { PasswordChangeRequiredError } from "@/lib/tenant"
@@ -52,6 +53,8 @@ export function mobileRoute<P = Record<string, never>>(handler: Handler<P>) {
   return async (request: NextRequest, context: { params: Promise<P> }) => {
     try {
       const result = await handler(request, await context.params)
+      // Read-your-own-writes for the app: the next request already sees this change.
+      await flushPendingRevalidations()
       if (result instanceof Response) return result
       return NextResponse.json(result ?? { ok: true }, { headers: { "Cache-Control": "no-store" } })
     } catch (error) {
@@ -85,26 +88,7 @@ export async function readJson<T = Record<string, unknown>>(request: NextRequest
   }
 }
 
-type FormValue = string | number | boolean | null | undefined | string[] | Record<string, unknown>
-
-/**
- * JSON body → the FormData the Server Actions parse. Arrays become repeated keys (`getAll`; an empty
- * one is left out, never posted as [""] — an empty id would reach the database), objects are
- * JSON-encoded (e.g. a demand's `recurrence`), null becomes "" (= clear), undefined is left out
- * (= keep, on updates).
- */
-export function toFormData(body: Record<string, FormValue>): FormData {
-  const form = new FormData()
-  for (const [key, value] of Object.entries(body)) {
-    if (value === undefined) continue
-    if (Array.isArray(value)) {
-      for (const item of value) if (item !== "") form.append(key, String(item))
-    } else if (value === null) form.append(key, "")
-    else if (typeof value === "object") form.append(key, JSON.stringify(value))
-    else form.append(key, String(value))
-  }
-  return form
-}
+export { toFormData } from "@/lib/mobile-form"
 
 type ActionResult = {
   success: boolean
@@ -126,6 +110,8 @@ export function unwrapAction<T extends ActionResult>(result: T): Exclude<T, { ne
   }
   throw new MobileApiError(422, "VALIDATION", result.error || "Não foi possível concluir a operação.", {
     errors: cleanFieldErrors(result.errors),
+    // Per-row messages of a spreadsheet import (commitDemandImport).
+    ...(Array.isArray(result.rowErrors) ? { rowErrors: result.rowErrors } : {}),
   })
 }
 

@@ -147,8 +147,37 @@ function initialForm(demand: Demand | undefined, myAnalystId: string | null): Fo
   }
 }
 
+/** Route params of "Apontar horas" (project task screen). */
+type DemandDefaults = {
+  clientId?: string
+  projectId?: string
+  projectTaskId?: string
+  name?: string
+  description?: string
+  assigneeUserId?: string
+}
+
+function withDefaults(form: FormState, defaults: DemandDefaults, catalogs: NonNullable<DemandOptions["form"]>): FormState {
+  if (!defaults.projectId || !defaults.clientId) return form
+  const departments = departmentsForClient(catalogs.departments, defaults.clientId, [])
+  const departmentIds = autoPickSingle([], departments)
+  const requesters = requestersForDepartments(catalogs.requesters, catalogs.departments, defaults.clientId, departmentIds, [])
+  const analyst = catalogs.analysts.find((a) => a.userId && a.userId === defaults.assigneeUserId)
+  return {
+    ...form,
+    clientId: defaults.clientId,
+    projectId: defaults.projectId,
+    projectTaskId: defaults.projectTaskId ?? "",
+    name: defaults.name ?? "",
+    description: defaults.description ?? "",
+    analystIds: analyst ? [analyst.id] : form.analystIds,
+    departmentIds,
+    requesterIds: autoPickSingle([], requesters),
+  }
+}
+
 export default function DemandFormScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>()
+  const { id, ...defaults } = useLocalSearchParams<{ id?: string } & DemandDefaults>()
   const editing = !!id
   const options = useDemandOptions(currentPeriod())
   const existing = useDemand(id ?? "")
@@ -183,10 +212,18 @@ export default function DemandFormScreen() {
       </View>
     )
   }
-  return <DemandForm key={id ?? "new"} options={options.data} demand={existing.data?.demand} />
+  return <DemandForm key={id ?? "new"} options={options.data} demand={existing.data?.demand} defaults={defaults} />
 }
 
-function DemandForm({ options, demand }: { options: DemandOptions; demand?: Demand }) {
+function DemandForm({
+  options,
+  demand,
+  defaults,
+}: {
+  options: DemandOptions
+  demand?: Demand
+  defaults: DemandDefaults
+}) {
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
   const toast = useToast()
@@ -196,7 +233,10 @@ function DemandForm({ options, demand }: { options: DemandOptions; demand?: Dema
   const editing = !!demand
   const inSeries = !!demand?.recurrence
 
-  const initial = useMemo(() => initialForm(demand, catalogs.myAnalystId), [demand, catalogs.myAnalystId])
+  // Read once: a new demand opened from a project task comes prefilled, like the web dialog.
+  const [initial] = useState(() =>
+    demand ? initialForm(demand, catalogs.myAnalystId) : withDefaults(initialForm(undefined, catalogs.myAnalystId), defaults, catalogs)
+  )
   const [form, setForm] = useState<FormState>(initial)
   const [recurrence, setRecurrence] = useState<RecurrenceState>(() =>
     initialRecurrenceState(initial.date, demand?.recurrence)

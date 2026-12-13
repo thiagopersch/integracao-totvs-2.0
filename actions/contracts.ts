@@ -1,6 +1,6 @@
 "use server"
 
-import { updateTag } from "next/cache";
+import { updateTag } from "@/lib/cache-invalidate";
 import { contractService } from "@/services/contract.service";
 import { contractUsageService } from "@/services/contract-usage.service";
 import { currentMonth, formatHours, formatMonthLabel } from "@/lib/contract-usage";

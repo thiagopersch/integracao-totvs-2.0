@@ -1,6 +1,6 @@
 "use server"
 
-import { updateTag } from "next/cache";
+import { updateTag } from "@/lib/cache-invalidate";
 import { soapService, type WsName } from "@/services/soap.service";
 import { soapEndpointService } from "@/services/soap-endpoint.service";
 import { tbcService } from "@/services/tbc.service";

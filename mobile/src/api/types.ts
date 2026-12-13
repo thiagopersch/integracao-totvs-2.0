@@ -14,6 +14,10 @@ export type SessionUser = {
   permissions: string[]
 }
 
+/** The web sidebar cut to the user's permissions (GET /me → nav). */
+export type NavItem = { href: string; label: string; icon: string; subgroup: string | null }
+export type NavGroup = { label: string; icon: string; items: NavItem[] }
+
 export type AuthResponse = { token: string; expiresAt: string; user: SessionUser }
 
 export type Meta = { page: number; pageSize: number; total: number; totalPages: number }
@@ -65,9 +69,12 @@ export type DemandOptions = {
     tags: Named[]
     statuses: string[]
     priorities: string[]
+    requesters: Named[]
+    departments: (Named & { clientIds: string[] })[]
+    maxDurationMinutes: number
   }
   form: {
-    analysts: NamedActive[]
+    analysts: (NamedActive & { userId?: string | null })[]
     clients: NamedActive[]
     requesters: (NamedActive & { clientIds: string[] })[]
     departments: (Named & { clientIds: string[]; requesterIds: string[] })[]
@@ -76,7 +83,7 @@ export type DemandOptions = {
     projects: FormProject[]
     myAnalystId: string | null
   } | null
-  can: { create: boolean; update: boolean; delete: boolean }
+  can: { create: boolean; update: boolean; delete: boolean; export: boolean; import: boolean }
 }
 
 export type DemandFilters = {
@@ -87,6 +94,26 @@ export type DemandFilters = {
   tagId?: string
   priority?: string
   status?: string
+  requesterId?: string
+  departmentId?: string
+  dateFrom?: string
+  dateTo?: string
+  minDuration?: string
+}
+
+/** getDemandDeleteImpact: what the demands are linked to, listed before deleting. */
+export type DemandDeleteImpact = {
+  demandCount: number
+  clients: Named[]
+  projects: Named[]
+  projectTasks: Named[]
+  analysts: Named[]
+  requesters: Named[]
+  departments: Named[]
+  demandTypes: Named[]
+  tags: Named[]
+  commentCount: number
+  attachmentCount: number
 }
 
 export type SeriesScope = "this" | "following"
@@ -202,6 +229,8 @@ export type AppNotification = {
   data: Record<string, unknown> | null
   readAt: string | null
   createdAt: string
+  /** Absent on servers older than this app version. */
+  labels?: { category: string; entity: string | null; action: string | null; errorKind: string | null }
 }
 
 export type NotificationList = Paged<AppNotification> & { unreadCount: number }

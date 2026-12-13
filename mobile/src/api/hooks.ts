@@ -6,7 +6,6 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClie
 
 import { api, type Query } from "./client"
 import type {
-  Dashboard,
   Demand,
   DemandDetail,
   DemandFilters,
@@ -23,6 +22,7 @@ import type {
   ProjectSummary,
   ProjectTask,
   SeriesScope,
+  NavGroup,
   SessionUser,
 } from "./types"
 
@@ -45,14 +45,13 @@ function nextPage(last: { meta: { page: number; totalPages: number } }) {
 
 export const keys = {
   me: ["me"] as const,
-  dashboard: (period: PeriodValue) => ["dashboard", period] as const,
   demandOptions: (period: PeriodValue) => ["demands", "options", period] as const,
   demandList: (params: unknown) => ["demands", "list", params] as const,
   demand: (id: string) => ["demand", id] as const,
   projects: (params: unknown) => ["projects", params] as const,
   project: (id: string) => ["project", id] as const,
   projectTasks: (id: string) => ["project", id, "tasks"] as const,
-  notifications: (unread: boolean) => ["notifications", "list", unread] as const,
+  notifications: (unread: boolean, sort: string) => ["notifications", "list", unread, sort] as const,
   notificationBadge: ["notifications", "badge"] as const,
   expenses: (params: unknown) => ["expenses", "list", params] as const,
   expenseOptions: ["expenses", "options"] as const,
@@ -63,17 +62,7 @@ export const keys = {
 export function useMe() {
   return useQuery({
     queryKey: keys.me,
-    queryFn: () => api<{ user: SessionUser; analystId: string | null }>("/me"),
-  })
-}
-
-// ---------- Dashboard ----------
-
-export function useDashboard(period: PeriodValue) {
-  return useQuery({
-    queryKey: keys.dashboard(period),
-    queryFn: ({ signal }) => api<Dashboard>("/dashboard", { query: periodQuery(period), signal }),
-    placeholderData: (previous) => previous,
+    queryFn: () => api<{ user: SessionUser; analystId: string | null; nav: NavGroup[] }>("/me"),
   })
 }
 
@@ -121,7 +110,7 @@ export function useDemand(id: string) {
 
 function invalidateDemands(client: QueryClient, id?: string) {
   void client.invalidateQueries({ queryKey: ["demands"] })
-  void client.invalidateQueries({ queryKey: ["dashboard"] })
+  void client.invalidateQueries({ queryKey: ["rpc", "dashboard"] })
   void client.invalidateQueries({ queryKey: ["projects"] })
   void client.invalidateQueries({ queryKey: ["project"] })
   if (id) void client.invalidateQueries({ queryKey: keys.demand(id) })
@@ -209,13 +198,13 @@ export function useProjectTasks(projectId: string) {
 
 // ---------- Notifications ----------
 
-export function useNotifications(unreadOnly: boolean) {
+export function useNotifications(unreadOnly: boolean, sort = "createdAt:desc") {
   return useInfiniteQuery({
-    queryKey: keys.notifications(unreadOnly),
+    queryKey: keys.notifications(unreadOnly, sort),
     initialPageParam: 1,
     queryFn: ({ pageParam, signal }) =>
       api<NotificationList>("/notifications", {
-        query: { unread: unreadOnly ? "true" : undefined, page: pageParam, pageSize: PAGE_SIZE },
+        query: { unread: unreadOnly ? "true" : undefined, sort, page: pageParam, pageSize: PAGE_SIZE },
         signal,
       }),
     getNextPageParam: nextPage,
@@ -252,7 +241,7 @@ export function useMarkAllNotificationsRead() {
 
 // ---------- Expenses ----------
 
-export type ExpenseListParams = { period: string | null; search: string }
+export type ExpenseListParams = { period: string | null; search: string; sort: string }
 
 export function useExpenses(params: ExpenseListParams) {
   return useInfiniteQuery({
@@ -263,6 +252,7 @@ export function useExpenses(params: ExpenseListParams) {
         query: {
           period: params.period ?? undefined,
           search: params.search.trim() || undefined,
+          sort: params.sort,
           page: pageParam,
           pageSize: PAGE_SIZE,
         },
@@ -290,7 +280,7 @@ export function useSaveExpense(id?: string) {
         : api<{ id: string }>("/expenses", { method: "POST", body: input }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["expenses"] })
-      void client.invalidateQueries({ queryKey: ["dashboard"] })
+      void client.invalidateQueries({ queryKey: ["rpc", "dashboard"] })
     },
   })
 }
@@ -301,7 +291,7 @@ export function useDeleteExpense() {
     mutationFn: (id: string) => api<{ ok: true }>(`/expenses/${encodeURIComponent(id)}`, { method: "DELETE" }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["expenses"] })
-      void client.invalidateQueries({ queryKey: ["dashboard"] })
+      void client.invalidateQueries({ queryKey: ["rpc", "dashboard"] })
     },
   })
 }

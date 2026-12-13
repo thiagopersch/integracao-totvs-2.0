@@ -1,12 +1,13 @@
 /** One demand: every field of the web detail, with edit / duplicate / delete (series aware). */
 import { router, Stack, useLocalSearchParams } from "expo-router"
 import { useState } from "react"
-import { Alert, View } from "react-native"
+import { View } from "react-native"
 
 import { ApiError, errorMessage } from "@/api/client"
 import { useDeleteDemand, useDemand, useDuplicateDemand } from "@/api/hooks"
 import type { Named, SeriesScope } from "@/api/types"
 import { useToast } from "@/components/toast"
+import { DeleteDemandsSheet } from "@/modules/demands/delete-sheet"
 import {
   Badge,
   Body,
@@ -47,6 +48,7 @@ export default function DemandDetailScreen() {
   const query = useDemand(id ?? "")
   const remove = useDeleteDemand()
   const duplicate = useDuplicateDemand()
+  const [deleteOpen, setDeleteOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
 
   const demand = query.data?.demand
@@ -71,21 +73,8 @@ export default function DemandDetailScreen() {
     )
   }
 
-  const confirmDelete = () => {
-    if (!demand) return
-    if (demand.recurrence) {
-      Alert.alert("Excluir demanda repetida", "Esta demanda faz parte de uma série. O que deseja excluir?", [
-        { text: "Cancelar", style: "cancel" },
-        { text: "Somente esta", style: "destructive", onPress: () => doDelete("this") },
-        { text: "Esta e as seguintes", style: "destructive", onPress: () => doDelete("following") },
-      ])
-      return
-    }
-    Alert.alert("Excluir demanda", `Excluir “${demand.name}”? Esta ação não pode ser desfeita.`, [
-      { text: "Cancelar", style: "cancel" },
-      { text: "Excluir", style: "destructive", onPress: () => doDelete("this") },
-    ])
-  }
+  // Same dialog as the web table: the links that go with the demand and, in a series, which ones.
+  const confirmDelete = () => setDeleteOpen(true)
 
   const doDuplicate = () => {
     if (!demand) return
@@ -255,6 +244,17 @@ export default function DemandDetailScreen() {
           Criada em {formatDateTime(demand.createdAt)} · atualizada em {formatDateTime(demand.updatedAt)}
         </Muted>
       </Screen>
+      <DeleteDemandsSheet
+        visible={deleteOpen}
+        ids={[demand.id]}
+        recurring={!!demand.recurrence}
+        loading={remove.isPending}
+        onClose={() => setDeleteOpen(false)}
+        onConfirm={(scope) => {
+          setDeleteOpen(false)
+          doDelete(scope)
+        }}
+      />
     </>
   )
 }

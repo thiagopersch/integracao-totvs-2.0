@@ -1,7 +1,7 @@
 "use server"
 
 import { getCachedAnalysts } from "@/queries/registries";
-import { updateTag } from "next/cache";
+import { updateTag } from "@/lib/cache-invalidate";
 import { analystService } from "@/services/analyst.service";
 import { auditService } from "@/services/audit.service";
 import { createAnalystSchema, updateAnalystSchema } from "@/schemas/analyst.schema";

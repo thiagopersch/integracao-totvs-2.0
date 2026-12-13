@@ -1,15 +1,15 @@
 /** Notificações: the web bell (SOAP/backup failures, project deadlines, routines…) with read state. */
 import { Ionicons } from "@expo/vector-icons"
-import { router, useNavigation } from "expo-router"
+import { useNavigation } from "expo-router"
 import { memo, useCallback, useLayoutEffect, useMemo, useState } from "react"
 import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native"
 
 import { errorMessage } from "@/api/client"
 import { useMarkAllNotificationsRead, useMarkNotificationRead, useNotifications } from "@/api/hooks"
 import type { AppNotification } from "@/api/types"
-import { useSession } from "@/auth/session"
+import { NotificationDetail } from "@/components/notification-detail"
 import { useToast } from "@/components/toast"
-import { Button, EmptyState, ErrorState, Muted, SegmentedControl, SkeletonList, type IconName } from "@/components/ui"
+import { Button, Chip, EmptyState, ErrorState, Muted, Row, SegmentedControl, SkeletonList, type IconName } from "@/components/ui"
 import { formatRelative } from "@/lib/format"
 import { font, radius, spacing, useTheme, withAlpha } from "@/theme/theme"
 
@@ -26,22 +26,15 @@ function iconFor(type: string): { icon: IconName; color: string } {
   return { icon: "notifications-outline", color: "#64748b" }
 }
 
-/** Where a notification leads in the app, when it is about something the app shows. */
-function targetOf(n: AppNotification): string | null {
-  const data = n.data ?? {}
-  if (typeof data.demandId === "string") return `/demand/${data.demandId}`
-  if (typeof data.projectId === "string") return `/projects/${data.projectId}`
-  return null
-}
-
 export default function NotificationsScreen() {
   const { colors } = useTheme()
   const navigation = useNavigation()
   const toast = useToast()
-  const { can } = useSession()
   const [filter, setFilter] = useState<"all" | "unread">("all")
   const [refreshing, setRefreshing] = useState(false)
-  const query = useNotifications(filter === "unread")
+  const [sort, setSort] = useState("createdAt:desc")
+  const [detail, setDetail] = useState<AppNotification | null>(null)
+  const query = useNotifications(filter === "unread", sort)
   const markRead = useMarkNotificationRead()
   const markAll = useMarkAllNotificationsRead()
 
@@ -77,14 +70,16 @@ export default function NotificationsScreen() {
   const onPress = useCallback(
     (n: AppNotification) => {
       if (!n.readAt) markRead.mutate(n.id)
-      const target = targetOf(n)
-      if (!target) return
-      if (target.startsWith("/projects/") && !can("projects", "read")) return
-      if (target.startsWith("/demand/") && !can("demands", "read")) return
-      router.push(target as never)
+      setDetail(n)
     },
-    [markRead, can]
+    [markRead]
   )
+
+  /** Tap the sorted column again to invert, like the web table header. */
+  const toggleSort = (field: string) =>
+    setSort((s) => (s === `${field}:desc` ? `${field}:asc` : `${field}:desc`))
+  const sortLabel = (field: string, label: string) =>
+    sort.startsWith(`${field}:`) ? `${label} ${sort.endsWith(":asc") ? "↑" : "↓"}` : label
 
   const refresh = async () => {
     setRefreshing(true)
@@ -104,7 +99,7 @@ export default function NotificationsScreen() {
         ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
         contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xxl }}
         ListHeaderComponent={
-          <View style={{ marginBottom: spacing.md }}>
+          <View style={{ marginBottom: spacing.md, gap: spacing.sm }}>
             <SegmentedControl
               value={filter}
               onChange={setFilter}
@@ -113,6 +108,10 @@ export default function NotificationsScreen() {
                 { value: "unread", label: unreadCount ? `Não lidas (${unreadCount})` : "Não lidas" },
               ]}
             />
+            <Row gap={spacing.sm}>
+              <Chip label={sortLabel("createdAt", "Data")} selected={sort.startsWith("createdAt:")} onPress={() => toggleSort("createdAt")} />
+              <Chip label={sortLabel("title", "Título")} selected={sort.startsWith("title:")} onPress={() => toggleSort("title")} />
+            </Row>
           </View>
         }
         onEndReached={() => {
@@ -157,6 +156,7 @@ export default function NotificationsScreen() {
           ) : undefined
         }
       />
+      <NotificationDetail notification={detail} onClose={() => setDetail(null)} />
     </View>
   )
 }
@@ -171,7 +171,6 @@ const NotificationRow = memo(function NotificationRow({
   const { colors } = useTheme()
   const { icon, color } = iconFor(item.type)
   const unread = !item.readAt
-  const hasTarget = !!targetOf(item)
   return (
     <Pressable
       onPress={() => onPress(item)}
@@ -206,8 +205,11 @@ const NotificationRow = memo(function NotificationRow({
           </Text>
         ) : null}
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 2 }}>
-          <Muted style={{ fontSize: 12 }}>{formatRelative(item.createdAt)}</Muted>
-          {hasTarget ? <Ionicons name="chevron-forward" size={14} color={colors.subtle} /> : null}
+          <Muted style={{ fontSize: 12 }}>
+            {item.labels?.category ? `${item.labels.category} · ` : ""}
+            {formatRelative(item.createdAt)}
+          </Muted>
+          <Ionicons name="chevron-forward" size={14} color={colors.subtle} />
         </View>
       </View>
     </Pressable>

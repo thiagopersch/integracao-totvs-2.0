@@ -42,6 +42,13 @@ export function getApiBaseUrl() {
   return config.baseUrl
 }
 
+/** Address and headers of a file served by the API, for a native download. */
+export function authorizedUrl(path: string, query?: Query) {
+  if (!config.baseUrl) throw new ApiError(0, "NO_SERVER", "Configure o endereço do servidor.")
+  const headers: Record<string, string> = config.token ? { Authorization: `Bearer ${config.token}` } : {}
+  return { url: `${config.baseUrl}/api/mobile/v1${path}${buildQuery(query)}`, headers }
+}
+
 export type Query = Record<string, string | number | boolean | null | undefined>
 
 export function buildQuery(query?: Query): string {

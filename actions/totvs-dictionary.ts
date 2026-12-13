@@ -1,6 +1,6 @@
 "use server"
 
-import { updateTag } from "next/cache"
+import { updateTag } from "@/lib/cache-invalidate"
 import { requirePermission } from "@/lib/rbac"
 import { parseDictionaryKey } from "@/lib/totvs-dictionary"
 import { dictionaryEntrySchema } from "@/schemas/totvs-dictionary.schema"

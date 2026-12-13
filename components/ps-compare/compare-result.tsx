@@ -1,6 +1,6 @@
 "use client"
 
-import { loadXlsx, styleSheet } from "@/lib/sheet-style"
+import { buildCompareWorkbook, compareFileName, STATUSES } from "@/lib/ps-compare/checklist-xlsx"
 import { WithTooltip } from "@/components/shared/with-tooltip"
 import { DataTable } from "@/components/shared/data-table"
 import { Button } from "@/components/ui/button"
@@ -13,8 +13,8 @@ import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { summarize, toChecklistRows } from "@/lib/ps-compare/compare"
 import { STATUS_LABELS } from "@/lib/ps-compare/labels"
-import type { ChecklistRow, CompareResult, CompareStatus } from "@/lib/ps-compare/types"
-import { downloadBlob, slugify } from "@/lib/ps-docs/download-utils"
+import type { ChecklistRow, CompareResult } from "@/lib/ps-compare/types"
+import { downloadBlob } from "@/lib/ps-docs/download-utils"
 import { toast } from "@/lib/toast"
 import type { ColumnDef } from "@tanstack/react-table"
 import { FileSpreadsheet } from "lucide-react"
@@ -22,7 +22,6 @@ import { useMemo, useState } from "react"
 import { CompareTree } from "./compare-tree"
 import { StatusBadge, StatusIcon } from "./status-badge"
 
-const STATUSES: CompareStatus[] = ["diferente", "so_a", "so_b", "igual"]
 const dash = (v: string) => v || "—"
 
 function Truncated({ value }: { value: string }) {
@@ -91,31 +90,8 @@ export function CompareResultView({ result }: { result: CompareResult }) {
 
   async function exportXlsx() {
     try {
-      const XLSX = await loadXlsx()
-      const resumo: (string | number)[][] = [
-        ["", "PS A (referência)", "PS B (a ajustar)"],
-        ["Portal", result.a.portal, result.b.portal],
-        ["Processo seletivo", result.a.processo, result.b.processo],
-        ["ID PS", result.a.idPs, result.b.idPs],
-        [],
-        ["Tipo", ...STATUSES.map((s) => STATUS_LABELS[s])],
-        ...Object.entries(summary.porTipo).map(([tipo, c]) => [tipo, ...STATUSES.map((s) => c[s])]),
-        ["Total", ...STATUSES.map((s) => summary[s])],
-        [],
-        ["Itens do checklist", pendingRows.length],
-        ["Ajustados", doneCount],
-      ]
-      const header = ["Ajustado", "Status", "Tipo", "Caminho", "Elemento", "Propriedade", "Valor em A", "Valor em B"]
-      const data = allRows.map((r) => [r.status === "igual" ? "-" : checked.has(r.id) ? "Sim" : "Não", STATUS_LABELS[r.status], r.tipo, r.caminho, r.elemento, r.propriedade, r.valorA, r.valorB])
-      const sheet = XLSX.utils.aoa_to_sheet([header, ...data])
-      sheet["!cols"] = header.map((h, i) => ({ wch: Math.min(70, Math.max(h.length, ...data.map((r) => String(r[i] ?? "").length)) + 2) }))
-      if (sheet["!ref"]) sheet["!autofilter"] = { ref: sheet["!ref"] }
-      const workbook = XLSX.utils.book_new()
-      XLSX.utils.book_append_sheet(workbook, styleSheet(XLSX.utils.aoa_to_sheet(resumo)), "Resumo")
-      XLSX.utils.book_append_sheet(workbook, styleSheet(sheet), "Checklist")
-      const out = XLSX.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer
-      const name = `comparativo-${slugify(result.a.processo) || result.a.idPs}-x-${slugify(result.b.processo) || result.b.idPs}.xlsx`
-      downloadBlob(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), name)
+      const out = await buildCompareWorkbook(result, checked)
+      downloadBlob(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), compareFileName(result))
     } catch (e) {
       toast.error(`Falha ao exportar: ${(e as Error).message}`)
     }

@@ -6,6 +6,8 @@ import * as SecureStore from "expo-secure-store"
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
 import { useColorScheme } from "react-native"
 
+import { accentFor } from "./accent"
+
 export type ThemePreference = "system" | "light" | "dark"
 
 const light = {
@@ -71,6 +73,8 @@ type ThemeContextValue = {
   dark: boolean
   preference: ThemePreference
   setPreference: (preference: ThemePreference) => void
+  /** Key of the user's primary color (web themeColor); null = the default green. */
+  setAccent: (accent: string | null) => void
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
@@ -79,6 +83,7 @@ const STORAGE_KEY = "app.theme"
 export function AppThemeProvider({ children }: { children: ReactNode }) {
   const scheme = useColorScheme()
   const [preference, setPreferenceState] = useState<ThemePreference>("system")
+  const [accent, setAccent] = useState<string | null>(null)
 
   useEffect(() => {
     SecureStore.getItemAsync(STORAGE_KEY)
@@ -94,10 +99,12 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const isDark = preference === "system" ? scheme === "dark" : preference === "dark"
-  const value = useMemo(
-    () => ({ colors: isDark ? dark : light, dark: isDark, preference, setPreference }),
-    [isDark, preference, setPreference]
-  )
+  const value = useMemo(() => {
+    const base = isDark ? dark : light
+    const tint = accentFor(accent, isDark)
+    const colors = tint ? { ...base, ...tint, primarySoft: withAlpha(tint.primary, isDark ? 0.14 : 0.1) } : base
+    return { colors, dark: isDark, preference, setPreference, setAccent }
+  }, [isDark, accent, preference, setPreference])
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }
 

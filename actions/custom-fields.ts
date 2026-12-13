@@ -1,6 +1,6 @@
 "use server"
 
-import { updateTag } from "next/cache";
+import { updateTag } from "@/lib/cache-invalidate";
 import { customFieldService } from "@/services/custom-field.service";
 import { auditService } from "@/services/audit.service";
 import { customFieldDefinitionSchema, reorderCustomFieldsSchema } from "@/schemas/custom-field.schema";

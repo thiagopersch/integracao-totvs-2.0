@@ -1,7 +1,7 @@
 "use server"
 
 import { listScopedClients } from "@/queries/registries";
-import { updateTag } from "next/cache";
+import { updateTag } from "@/lib/cache-invalidate";
 import { clientService } from "@/services/client.service";
 import { auditService } from "@/services/audit.service";
 import { createClientSchema, updateClientSchema } from "@/schemas/client.schema";

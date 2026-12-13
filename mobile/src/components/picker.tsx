@@ -44,6 +44,8 @@ type SheetProps = {
   /** Shows "Nenhum" (single choice) to clear the value. */
   allowNone?: boolean
   noneLabel?: string
+  /** The options come filtered from the server for this text (no local filtering). */
+  onSearch?: (text: string) => void
 }
 
 export function PickerSheet({
@@ -57,6 +59,7 @@ export function PickerSheet({
   emptyText,
   allowNone,
   noneLabel = "Nenhum",
+  onSearch,
 }: SheetProps) {
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
@@ -69,17 +72,18 @@ export function PickerSheet({
     if (visible) {
       setDraft(selected)
       setSearch("")
+      onSearch?.("")
     }
   }
 
   const filtered = useMemo(() => {
-    const term = normalizeSearch(search)
+    const term = onSearch ? "" : normalizeSearch(search)
     const list = term ? options.filter((o) => normalizeSearch(`${o.name} ${o.subtitle ?? ""}`).includes(term)) : options
     // Inactive options only show when already selected (kept on an old record).
     return list.filter((o) => !o.inactive || selected.includes(o.id))
-  }, [options, search, selected])
+  }, [options, search, selected, onSearch])
 
-  const showSearch = options.length > 7
+  const showSearch = !!onSearch || options.length > 7
 
   const toggle = (id: string) => {
     tap()
@@ -130,7 +134,10 @@ export function PickerSheet({
             <Ionicons name="search" size={18} color={colors.muted} />
             <TextInput
               value={search}
-              onChangeText={setSearch}
+              onChangeText={(text) => {
+                setSearch(text)
+                onSearch?.(text)
+              }}
               placeholder="Buscar"
               placeholderTextColor={colors.subtle}
               style={[font.body, { flex: 1, color: colors.text, paddingVertical: Platform.OS === "ios" ? 10 : 6 }]}
@@ -277,6 +284,7 @@ type FieldProps = {
   clearable?: boolean
   allowNone?: boolean
   noneLabel?: string
+  onSearch?: (text: string) => void
 }
 
 /** A form field showing the selection (chips when multiple) that opens the picker. */
@@ -295,6 +303,7 @@ export function PickerField({
   clearable,
   allowNone,
   noneLabel,
+  onSearch,
 }: FieldProps) {
   const [open, setOpen] = useState(false)
   const byId = useMemo(() => new Map(options.map((o) => [o.id, o])), [options])
@@ -343,6 +352,7 @@ export function PickerField({
         emptyText={emptyText}
         allowNone={allowNone}
         noneLabel={noneLabel}
+        onSearch={onSearch}
       />
     </>
   )

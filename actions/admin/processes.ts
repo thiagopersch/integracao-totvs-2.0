@@ -1,6 +1,6 @@
 "use server"
 
-import { updateTag } from "next/cache";
+import { updateTag } from "@/lib/cache-invalidate";
 import { processService } from "@/services/process.service";
 import { auditService } from "@/services/audit.service";
 import { createProcessSchema, updateProcessSchema } from "@/schemas/process.schema";

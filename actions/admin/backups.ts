@@ -1,6 +1,6 @@
 "use server"
 
-import { updateTag, refresh } from "next/cache";
+import { updateTag, refresh } from "@/lib/cache-invalidate";
 import { backupService } from "@/services/backup.service";
 import { authService } from "@/services/auth.service";
 import { filterService } from "@/services/filter.service";

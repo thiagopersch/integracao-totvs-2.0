@@ -60,7 +60,9 @@
           }
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-sharing",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": false

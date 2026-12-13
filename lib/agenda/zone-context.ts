@@ -8,3 +8,6 @@ const holder = globalThis as { agendaZone?: AsyncLocalStorage<string> }
 const storage = (holder.agendaZone ??= new AsyncLocalStorage<string>())
 
 export const runInTimeZone = <T>(zone: string, work: () => T): T => storage.run(zone, work)
+
+/** The zone a caller already set for this call chain (the mobile app sends its own), if any. */
+export const currentTimeZone = (): string | undefined => storage.getStore()

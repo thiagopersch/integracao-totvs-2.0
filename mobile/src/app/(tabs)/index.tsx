@@ -1,34 +1,35 @@
-/** Início: the web dashboard's demand/hours/contract blocks for the chosen period, plus shortcuts. */
+/** Início: shortcuts plus the web dashboard, tab by tab, for the chosen period. */
 import { Ionicons } from "@expo/vector-icons"
+import { keepPreviousData, useQueryClient } from "@tanstack/react-query"
 import { router } from "expo-router"
-import { useState } from "react"
-import { Pressable, Text, View } from "react-native"
+import { useState, type ComponentType } from "react"
+import { Pressable, ScrollView, Text, View } from "react-native"
 
 import { errorMessage } from "@/api/client"
-import { currentPeriod, useDashboard, type PeriodValue } from "@/api/hooks"
-import type { Dashboard } from "@/api/types"
+import { currentPeriod, type PeriodValue } from "@/api/hooks"
+import { useRpc } from "@/api/rpc"
 import { useSession } from "@/auth/session"
 import { PeriodBar } from "@/components/period"
 import {
-  BarList,
-  Card,
-  ColorDot,
+  Chip,
   EmptyState,
   ErrorState,
+  Fab,
   Muted,
-  ProgressBar,
   Row,
   Screen,
-  SectionTitle,
-  Skeleton,
-  StatCard,
+  SkeletonList,
   Title,
   tap,
   type IconName,
 } from "@/components/ui"
-import { formatHours, formatNumber, formatPercent } from "@/lib/format"
-import { usageColor } from "@/lib/labels"
-import { font, radius, spacing, useTheme, withAlpha } from "@/theme/theme"
+import { periodArg } from "@/modules/clients/tabs"
+import { AnalystsTab, FinanceTab } from "@/modules/dashboard/finance"
+import { IntegrationsTab } from "@/modules/dashboard/integrations"
+import { ClientsTab, DemandsTab, OverviewTab } from "@/modules/dashboard/overview"
+import { ProjectsTab } from "@/modules/dashboard/projects"
+import type { DashboardStats, TabProps } from "@/modules/dashboard/shared"
+import { font, radius, spacing, useTheme } from "@/theme/theme"
 
 function greeting() {
   const hour = new Date().getHours()
@@ -139,212 +140,87 @@ function Welcome({ name }: { name: string }) {
   )
 }
 
+type DashboardTab = {
+  value: string
+  label: string
+  Content: ComponentType<TabProps>
+  visible: (access: DashboardStats["access"]) => boolean
+}
+
+const TABS: DashboardTab[] = [
+  { value: "overview", label: "Visão Geral", Content: OverviewTab, visible: () => true },
+  { value: "integrations", label: "Integrações", Content: IntegrationsTab, visible: () => true },
+  { value: "clients", label: "Clientes/TBCs/Filtros", Content: ClientsTab, visible: () => true },
+  { value: "demands", label: "Demandas", Content: DemandsTab, visible: () => true },
+  { value: "projects", label: "Projetos", Content: ProjectsTab, visible: (a) => a.projects },
+  { value: "analysts", label: "Analistas", Content: AnalystsTab, visible: (a) => a.analysts },
+  { value: "finance", label: "Financeiro", Content: FinanceTab, visible: (a) => a.finance },
+]
+
 function DashboardView({ name }: { name: string }) {
   const [period, setPeriod] = useState<PeriodValue>(() => currentPeriod())
-  const query = useDashboard(period)
+  const [active, setActive] = useState("overview")
+  const client = useQueryClient()
+  const query = useRpc<DashboardStats>("dashboard.stats", [periodArg(period)], {
+    placeholderData: keepPreviousData,
+  })
   const [refreshing, setRefreshing] = useState(false)
 
   const refresh = async () => {
     setRefreshing(true)
     try {
-      await query.refetch()
+      await client.invalidateQueries({ queryKey: ["rpc", "dashboard"] })
     } finally {
       setRefreshing(false)
     }
   }
 
+  // The web's floating bubble: only for who has the assistant.
+  const assistant = useRpc<{ enabled: boolean }>("assistant.enabled", [], { staleTime: 5 * 60_000 })
+  const tabs = query.data ? TABS.filter((t) => t.visible(query.data.access)) : []
+  const current = tabs.find((t) => t.value === active) ?? tabs[0]
+
   return (
-    <Screen refreshing={refreshing} onRefresh={refresh}>
-      <View style={{ gap: 2 }}>
-        <Title>
-          {greeting()}, {name}!
-        </Title>
-        <Muted style={{ fontSize: 14 }}>Resumo das demandas e contratos</Muted>
-      </View>
-      <Shortcuts />
-      <PeriodBar value={period} onChange={setPeriod} />
-      {query.isPending ? (
-        <DashboardSkeleton />
-      ) : query.isError && !query.data ? (
-        <ErrorState
-          message={errorMessage(query.error)}
-          onRetry={() => void query.refetch()}
-          retrying={query.isFetching}
-        />
-      ) : query.data ? (
-        <View style={{ gap: spacing.md, opacity: query.isPlaceholderData ? 0.55 : 1 }}>
-          <DashboardContent data={query.data} />
+    <View style={{ flex: 1 }}>
+      <Screen refreshing={refreshing} onRefresh={refresh} bottomInset={assistant.data?.enabled ? 72 : 0}>
+        <View style={{ gap: 2 }}>
+          <Title>
+            {greeting()}, {name}!
+          </Title>
+          <Muted style={{ fontSize: 14 }}>Monitoramento do sistema de integração TOTVS RM</Muted>
         </View>
-      ) : null}
-    </Screen>
-  )
-}
-
-function DashboardSkeleton() {
-  return (
-    <View style={{ gap: spacing.md }}>
-      <Row gap={spacing.md}>
-        <Skeleton height={110} width="48%" style={{ borderRadius: radius.md }} />
-        <Skeleton height={110} width="48%" style={{ borderRadius: radius.md }} />
-      </Row>
-      <Skeleton height={200} style={{ borderRadius: radius.md }} />
-      <Skeleton height={160} style={{ borderRadius: radius.md }} />
-    </View>
-  )
-}
-
-function DashboardContent({ data }: { data: Dashboard }) {
-  const { colors } = useTheme()
-  const { summary } = data
-  const hasDemands = summary.demandCount > 0
-  return (
-    <>
-      <Row gap={spacing.md} style={{ flexWrap: "wrap" }}>
-        <StatCard icon="list" label="Demandas" value={formatNumber(summary.demandCount, 0)} />
-        <StatCard icon="time" label="Horas lançadas" value={formatHours(summary.totalHours)} color={colors.info} />
-      </Row>
-      <Row gap={spacing.md} style={{ flexWrap: "wrap" }}>
-        <StatCard
-          icon="business"
-          label="Clientes ativos"
-          value={`${summary.totalClients} de ${summary.clientCount}`}
-          color={colors.warning}
-        />
-        <StatCard
-          icon="people"
-          label="Clientes atendidos"
-          value={formatNumber(data.hoursByClient.length, 0)}
-          color="#8b5cf6"
-        />
-      </Row>
-
-      {data.contractsUsage.length > 0 ? (
-        <>
-          <SectionTitle>Consumo dos contratos · {data.contractsUsageMonthLabel}</SectionTitle>
-          <Card>
-            {data.contractsUsage.map((c, index) => (
-              <View
-                key={c.clientId}
-                style={{
-                  gap: 6,
-                  paddingTop: index ? spacing.md : 0,
-                  borderTopWidth: index ? 0.5 : 0,
-                  borderTopColor: colors.border,
-                }}
-              >
-                <Row style={{ justifyContent: "space-between" }}>
-                  <Row gap={6} style={{ flex: 1 }}>
-                    <ColorDot color={c.clientColor} />
-                    <Text style={[font.body, { color: colors.text, flex: 1 }]} numberOfLines={1}>
-                      {c.clientName}
-                    </Text>
-                  </Row>
-                  <View
-                    style={{
-                      paddingHorizontal: 8,
-                      paddingVertical: 2,
-                      borderRadius: 999,
-                      backgroundColor: withAlpha(usageColor(c.percent), 0.15),
-                    }}
-                  >
-                    <Text style={[font.small, { color: usageColor(c.percent), fontWeight: "700" }]}>
-                      {formatPercent(c.percent)}
-                    </Text>
-                  </View>
-                </Row>
-                <ProgressBar value={c.percent} color={usageColor(c.percent)} />
-                <Muted>
-                  {formatHours(c.usedHours)} de {formatHours(c.contractedHours)}
-                  {c.extraHours > 0 ? ` · ${formatHours(c.extraHours)} extras` : ""}
-                </Muted>
-              </View>
-            ))}
-          </Card>
-        </>
-      ) : null}
-
-      {!hasDemands ? (
-        <Card>
-          <EmptyState
-            icon="calendar-clear-outline"
-            title="Nenhuma demanda no período"
-            message="Escolha outro período ou registre uma nova demanda."
+        <Shortcuts />
+        <PeriodBar value={period} onChange={setPeriod} />
+        {query.isError && !query.data ? (
+          <ErrorState
+            message={errorMessage(query.error)}
+            onRetry={() => void query.refetch()}
+            retrying={query.isFetching}
           />
-        </Card>
-      ) : (
-        <>
-          {data.hoursByClient.length > 0 ? (
-            <>
-              <SectionTitle>Horas por cliente</SectionTitle>
-              <Card>
-                <BarList
-                  items={data.hoursByClient
-                    .slice(0, 10)
-                    .map((c) => ({ name: c.clientName, value: c.hours, color: c.clientColor }))}
-                  format={formatHours}
+        ) : !query.data || !current ? (
+          <SkeletonList count={4} height={100} />
+        ) : (
+          <>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
+              {tabs.map((t) => (
+                <Chip
+                  key={t.value}
+                  label={t.label}
+                  selected={t.value === current.value}
+                  onPress={() => setActive(t.value)}
                 />
-              </Card>
-            </>
-          ) : null}
-
-          <SectionTitle>Demandas por status</SectionTitle>
-          <Card>
-            <BarList items={data.demandsByStatus} />
-          </Card>
-
-          <SectionTitle>Demandas por prioridade</SectionTitle>
-          <Card>
-            <BarList items={data.demandsByPriority} />
-          </Card>
-
-          {data.demandsByType.length > 0 ? (
-            <>
-              <SectionTitle>Demandas por tipo</SectionTitle>
-              <Card>
-                <BarList items={[...data.demandsByType].sort((a, b) => b.value - a.value).slice(0, 10)} />
-              </Card>
-            </>
-          ) : null}
-
-          {data.analystsUsage.length > 0 ? (
-            <>
-              <SectionTitle>Horas por analista</SectionTitle>
-              <Card>
-                {data.analystsUsage.map((a, index) => (
-                  <Row
-                    key={a.analystId}
-                    style={{ justifyContent: "space-between", paddingTop: index ? spacing.sm : 0 }}
-                  >
-                    <Row gap={6} style={{ flex: 1 }}>
-                      <ColorDot color={a.analystColor} />
-                      <Text style={[font.body, { color: colors.text, flex: 1 }]} numberOfLines={1}>
-                        {a.analystName}
-                      </Text>
-                    </Row>
-                    <View style={{ alignItems: "flex-end" }}>
-                      <Text style={[font.body, { color: colors.text, fontWeight: "600" }]}>
-                        {formatHours(a.hoursNormal + a.hoursExcess)}
-                      </Text>
-                      {a.hoursExcess > 0 ? (
-                        <Muted style={{ color: colors.warning }}>{formatHours(a.hoursExcess)} excedentes</Muted>
-                      ) : null}
-                    </View>
-                  </Row>
-                ))}
-              </Card>
-            </>
-          ) : null}
-
-          {data.demandsByAnalyst.length > 0 ? (
-            <>
-              <SectionTitle>Demandas por analista</SectionTitle>
-              <Card>
-                <BarList items={[...data.demandsByAnalyst].sort((a, b) => b.value - a.value).slice(0, 10)} />
-              </Card>
-            </>
-          ) : null}
-        </>
-      )}
-    </>
+              ))}
+            </ScrollView>
+            {/* Only the open tab is mounted, so only it loads data. */}
+            <View style={{ gap: spacing.md }}>
+              <current.Content period={period} data={query.data} pending={query.isPlaceholderData} />
+            </View>
+          </>
+        )}
+      </Screen>
+      {assistant.data?.enabled ? (
+        <Fab icon="sparkles" label="Assistente IA" onPress={() => router.push("/assistant")} />
+      ) : null}
+    </View>
   )
 }

@@ -1,7 +1,7 @@
 "use server"
 
 import { z } from "zod";
-import { updateTag } from "next/cache";
+import { updateTag } from "@/lib/cache-invalidate";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rbac";
 import { getRequestContext, type RequestContext } from "@/lib/tenant";

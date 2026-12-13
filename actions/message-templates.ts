@@ -2,7 +2,7 @@
 
 import { randomUUID } from "crypto";
 import path from "path";
-import { updateTag } from "next/cache";
+import { updateTag } from "@/lib/cache-invalidate";
 import { auth } from "@/auth";
 import { messageTemplateService } from "@/services/message-template.service";
 import { messageRenderService, renderEmailFromContent } from "@/services/message-render.service";

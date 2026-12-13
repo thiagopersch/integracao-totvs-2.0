@@ -1,7 +1,7 @@
 "use server"
 
 import { getCachedTbcs } from "@/queries/registries";
-import { updateTag } from "next/cache";
+import { updateTag } from "@/lib/cache-invalidate";
 import { tbcService } from "@/services/tbc.service";
 import { auditService } from "@/services/audit.service";
 import { soapService } from "@/services/soap.service";

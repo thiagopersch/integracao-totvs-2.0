@@ -1,6 +1,6 @@
 "use server";
 
-import { updateTag } from "next/cache";
+import { updateTag } from "@/lib/cache-invalidate";
 import { z } from "zod";
 import { requirePermission } from "@/lib/rbac";
 import { auditService } from "@/services/audit.service";
