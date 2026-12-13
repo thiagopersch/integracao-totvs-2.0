@@ -67,4 +67,34 @@ describe("demandSheetSyncService.run", () => {
     expect(writeMonthlyTimesheet.mock.calls[0][1].month).toEqual({ year: 2026, month: 9 });
     expect(db.demandSheetSync.update.mock.calls[0][0].data).toHaveProperty("pendingSyncAt", null);
   });
+
+  it("writes a demand that goes past midnight as one row per day", async () => {
+    const demand = (id: string, start: string, end: string, durationMinutes: number) => ({
+      id,
+      name: id,
+      description: "",
+      date: new Date(`${start.slice(0, 10)}T00:00:00Z`),
+      startTime: new Date(`${start}Z`),
+      endTime: new Date(`${end}Z`),
+      durationMinutes,
+      client: { name: "Cliente" },
+      demandAnalysts: [{ analyst: { name: "Ana" } }],
+    });
+    db.demand.findMany.mockResolvedValue([
+      demand("noite", "2026-10-12T20:00:00", "2026-10-13T00:30:00", 270),
+      demand("manha", "2026-10-13T08:00:00", "2026-10-13T09:00:00", 60),
+    ]);
+    writeMonthlyTimesheet.mockResolvedValue({ tabTitle: "Outubro26", created: false });
+
+    const result = await run();
+
+    const rows = writeMonthlyTimesheet.mock.calls[0][1].rows;
+    expect(rows.map((r: { date: Date; name: string; hours: number }) => [r.date.toISOString().slice(0, 10), r.name, r.hours])).toEqual([
+      ["2026-10-12", "noite", 4],
+      ["2026-10-13", "noite", 0.5],
+      ["2026-10-13", "manha", 1],
+    ]);
+    expect(rows[0]).not.toHaveProperty("startMinutes");
+    expect(result.message).toMatch(/^2 demanda\(s\)/);
+  });
 });

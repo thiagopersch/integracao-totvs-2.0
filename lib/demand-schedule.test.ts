@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { partsOn, scheduleError, scheduleMinutes, splitAtMonthEnd, storedHours } from "./demand-schedule"
+import { partsOn, scheduleError, scheduleMinutes, splitAtMonthEnd, splitByDay, storedHours } from "./demand-schedule"
 
 const overnight = { date: "2026-12-04", startTime: "21:00", endDate: "2026-12-05", endTime: "02:00" }
 
@@ -78,5 +78,38 @@ describe("storedHours", () => {
 
   it("is null for a demand without times", () => {
     expect(storedHours({ date: new Date("2026-12-04T00:00:00Z"), startTime: null, endTime: null })).toBeNull()
+  })
+})
+
+describe("splitByDay", () => {
+  const stored = (start: string, end: string | null, durationMinutes: number) => ({
+    date: new Date(`${start.slice(0, 10)}T00:00:00Z`),
+    startTime: new Date(`${start}Z`),
+    endTime: end ? new Date(`${end}Z`) : null,
+    durationMinutes,
+  })
+  const days = (parts: ReturnType<typeof splitByDay>) =>
+    parts.map((p) => [p.date.toISOString().slice(0, 10), p.startMinutes, p.minutes])
+
+  it("cuts a demand that goes past midnight into one part per day", () => {
+    expect(days(splitByDay(stored("2026-12-12T20:00:00", "2026-12-13T00:30:00", 270)))).toEqual([
+      ["2026-12-12", 1200, 240],
+      ["2026-12-13", 0, 30],
+    ])
+  })
+
+  it("keeps a full 24h demand's hours", () => {
+    expect(days(splitByDay(stored("2026-12-12T08:00:00", "2026-12-13T08:00:00", 1440)))).toEqual([
+      ["2026-12-12", 480, 960],
+      ["2026-12-13", 0, 480],
+    ])
+  })
+
+  it("keeps one part for the same day, an end at 00:00 or no times", () => {
+    expect(days(splitByDay(stored("2026-12-12T08:00:00", "2026-12-12T09:30:00", 90)))).toEqual([["2026-12-12", 480, 90]])
+    expect(days(splitByDay(stored("2026-12-12T20:00:00", "2026-12-13T00:00:00", 240)))).toEqual([["2026-12-12", 1200, 240]])
+    expect(
+      days(splitByDay({ date: new Date("2026-12-12T00:00:00Z"), startTime: null, endTime: null, durationMinutes: 60 }))
+    ).toEqual([["2026-12-12", 0, 60]])
   })
 })

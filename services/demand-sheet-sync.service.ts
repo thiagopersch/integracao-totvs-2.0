@@ -9,6 +9,7 @@ import type { ErrorKind } from "@/lib/error-kind";
 import { resolveMonthPeriod, resolveReportPeriod } from "@/lib/report-period";
 import { computeNextReportRunAt, REPORT_SCHEDULES } from "@/lib/report-schedule";
 import { safeOrderBy } from "@/lib/sort";
+import { splitByDay } from "@/lib/demand-schedule";
 import { auditService } from "@/services/audit.service";
 import { notificationService } from "@/services/notification.service";
 import { googleSettingsService } from "@/services/google-settings.service";
@@ -32,18 +33,23 @@ export interface SheetSyncResult {
   message: string;
 }
 
-function timesheetRow(d: DemandForExport): TimesheetRow {
+/**
+ * The rows of a demand: one per day it covers, so one that goes past midnight (12/12 20:00 → 13/12 00:30)
+ * fills 12/12 with 4h and 13/12 with 0,5h. Each row carries its start minute for the date ordering.
+ */
+function timesheetRows(d: DemandForExport): (TimesheetRow & { startMinutes: number })[] {
   const row = toExportRow(d);
-  return {
-    date: d.date,
+  return splitByDay(d).map((part) => ({
+    date: part.date,
+    startMinutes: part.startMinutes,
     analyst: row["Nome do analista"],
-    hours: row["Horas executadas"],
+    hours: Math.round((part.minutes / 60) * 100) / 100,
     name: row["Nome da demanda"],
     description: row["Descrição da demanda"],
     requester: row.Solicitante,
     department: row.Setor,
     client: row.Cliente,
-  };
+  }));
 }
 
 /** The month a sync fills on its own. Syncs saved with a non-month period fill the current month. */
@@ -186,8 +192,13 @@ export const demandSheetSyncService = {
       sheet: {
         month: { year: period.gte.getUTCFullYear(), month: period.gte.getUTCMonth() + 1 },
         periodLabel: `${period.startLabel} a ${period.endLabel}`,
-        rows: demands.map(timesheetRow),
+        rows: demands
+          .flatMap(timesheetRows)
+          // Stable: rows of the same date and start keep the query order.
+          .sort((a, b) => a.date.getTime() - b.date.getTime() || a.startMinutes - b.startMinutes)
+          .map(({ startMinutes, ...row }) => (void startMinutes, row)),
       },
+      demandCount: demands.length,
     };
   },
 
@@ -210,11 +221,11 @@ export const demandSheetSyncService = {
     let failure: unknown = null;
     try {
       const { client } = await googleSettingsService.getClient(organizationId);
-      const { period, sheet } = await this.buildTimesheet(sync, now, options.reference);
+      const { period, sheet, demandCount } = await this.buildTimesheet(sync, now, options.reference);
       const { tabTitle, created } = await client.writeMonthlyTimesheet(sync.spreadsheetId, sheet);
       result = {
         status: "SUCCESS",
-        message: `${sheet.rows.length} demanda(s) na aba ${tabTitle}${created ? " (criada)" : ""} — ${period.label}`,
+        message: `${demandCount} demanda(s) na aba ${tabTitle}${created ? " (criada)" : ""} — ${period.label}`,
       };
     } catch (error) {
       failure = error;

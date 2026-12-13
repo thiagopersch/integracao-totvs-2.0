@@ -86,3 +86,28 @@ export function splitAtMonthEnd(schedule: Schedule): SchedulePart[] {
 export function partsOn(date: string, { startTime, endTime, dayOffset }: DemandHours): SchedulePart[] {
   return splitAtMonthEnd({ date, startTime, endDate: addDays(date.slice(0, 10), dayOffset), endTime })
 }
+
+export type DayPart = { date: Date; startMinutes: number; minutes: number }
+
+/**
+ * A stored demand cut at midnight, one part per day — the rows of a timesheet (Planilhas Google).
+ * One part when it has no times, ends the same day or ends exactly at 00:00; otherwise the first
+ * part runs to 24:00 and the second from 00:00 to the end, so the parts add up to its duration.
+ */
+export function splitByDay(demand: {
+  date: Date
+  startTime: Date | null
+  endTime: Date | null
+  durationMinutes: number
+}): DayPart[] {
+  const startTime = toTimeValue(demand.startTime)
+  const endTime = toTimeValue(demand.endTime)
+  const startMinutes = startTime ? timeToMinutes(startTime) : 0
+  const whole = [{ date: demand.date, startMinutes, minutes: demand.durationMinutes }]
+  if (!startTime || !endTime || endTime === "00:00" || endDayOffset(demand.date, demand.endTime) < 1) return whole
+  const firstDay = MAX_DEMAND_MINUTES - startMinutes
+  return [
+    { date: demand.date, startMinutes, minutes: firstDay },
+    { date: parseYmd(addDays(toYmd(demand.date), 1)), startMinutes: 0, minutes: timeToMinutes(endTime) },
+  ]
+}
