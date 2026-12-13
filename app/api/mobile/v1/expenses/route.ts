@@ -7,18 +7,21 @@ import { mobileRoute, pageFromQuery, readJson, toFormData, unwrapAction } from "
 
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/
 
-/** Expenses (general + of the user's clients). `?period=YYYY-MM`, `?search=`. */
+/** Expenses (general + of the user's clients). `?period=YYYY-MM`, `?search=`, `?sort=field:asc|desc`. */
 export const GET = mobileRoute(async (request) => {
   const ctx = await requirePermission("expenses", "read")
   const params = request.nextUrl.searchParams
   const { page, pageSize } = pageFromQuery(params)
   const period = params.get("period")
+  // The columns the web table sorts by; anything else keeps the default (month, newest first).
+  const sort = params.get("sort")?.match(/^(period|category|description|amount):(asc|desc)$/)
   const { data, meta } = await listExpenses(
     {
       page,
       pageSize,
       search: params.get("search")?.trim() || undefined,
       filters: period && PERIOD.test(period) ? { period } : undefined,
+      sort: sort ? { field: sort[1], direction: sort[2] as "asc" | "desc" } : undefined,
     },
     ctx.organizationId,
     ctx.allowedClientIds

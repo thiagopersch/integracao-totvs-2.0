@@ -33,10 +33,14 @@ export const GET = mobileRoute(async (request) => {
       tags: filterOptions.tags,
       statuses: filterOptions.statuses,
       priorities: filterOptions.priorities,
+      requesters: filterOptions.requesters,
+      departments: filterOptions.departments,
+      maxDurationMinutes: filterOptions.maxDurationMinutes,
     },
     form: form
       ? {
-          analysts: named(form.catalogs.analysts),
+          // userId picks the assignee's analyst when hours are logged from a project task.
+          analysts: form.catalogs.analysts.map((a) => ({ ...named([a])[0], userId: a.userId })),
           clients: named(form.catalogs.clients),
           requesters: form.catalogs.requesters.map((r) => ({
             id: r.id,
@@ -62,6 +66,9 @@ export const GET = mobileRoute(async (request) => {
       create: canCreate,
       update: hasPermission(ctx.permissions, "demands", "update"),
       delete: hasPermission(ctx.permissions, "demands", "delete"),
+      // The web's "Exportar" (reports:read) and "Importar" (demands:create) of the demands toolbar.
+      export: hasPermission(ctx.permissions, "reports", "read"),
+      import: canCreate,
     },
   }
 })

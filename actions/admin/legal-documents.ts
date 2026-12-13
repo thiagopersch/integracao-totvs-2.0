@@ -1,6 +1,6 @@
 "use server"
 
-import { updateTag } from "next/cache"
+import { updateTag } from "@/lib/cache-invalidate"
 import { legalDocumentService } from "@/services/legal-document.service"
 import { auditService } from "@/services/audit.service"
 import { legalDocumentSchema } from "@/schemas/legal-document.schema"

@@ -3,7 +3,7 @@ import { cookies } from "next/headers"
 import { NextResponse } from "next/server"
 import type { z } from "zod"
 import { DEFAULT_TIME_ZONE, TIME_ZONE_COOKIE } from "@/lib/agenda/dates"
-import { runInTimeZone } from "@/lib/agenda/zone-context"
+import { currentTimeZone, runInTimeZone } from "@/lib/agenda/zone-context"
 import { authorizeRoute } from "@/lib/api-auth"
 import { ClientAccessDeniedError } from "@/lib/client-access"
 import { logger } from "@/lib/logger"
@@ -36,6 +36,8 @@ export function describeAgendaError(error: unknown): { message: string; code: Ca
 
 /** Runs `work` in the time zone the person's screen is using. */
 export async function inRequestTimeZone<T>(work: () => Promise<T>): Promise<T> {
+  // Already chosen by the caller (the mobile RPC runs the action inside the app's zone): keep it.
+  if (currentTimeZone()) return work()
   const zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value ?? DEFAULT_TIME_ZONE
   return runInTimeZone(zone, work)
 }

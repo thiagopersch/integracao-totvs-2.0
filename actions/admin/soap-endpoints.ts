@@ -1,6 +1,6 @@
 "use server"
 
-import { updateTag } from "next/cache";
+import { updateTag } from "@/lib/cache-invalidate";
 import { soapEndpointService } from "@/services/soap-endpoint.service";
 import { auditService } from "@/services/audit.service";
 import { denyUnlessPermitted } from "@/lib/rbac";

@@ -10,12 +10,15 @@ const FILTER_PARAMS = [
   "clientId",
   "projectId",
   "analystId",
+  "requesterId",
+  "departmentId",
   "demandTypeId",
   "tagId",
   "priority",
   "status",
   "dateFrom",
   "dateTo",
+  "minDuration",
 ] as const
 const SORT_FIELDS = new Set(["date", "name", "durationMinutes", "status", "priority", "createdAt"])
 

@@ -1,7 +1,7 @@
 "use server"
 
 import { getCachedDepartments } from "@/queries/registries";
-import { updateTag } from "next/cache";
+import { updateTag } from "@/lib/cache-invalidate";
 import { departmentService } from "@/services/department.service";
 import { auditService } from "@/services/audit.service";
 import { createDepartmentSchema, updateDepartmentSchema } from "@/schemas/department.schema";

@@ -1,7 +1,7 @@
 "use server"
 
 import { getCachedDemandTypes } from "@/queries/registries";
-import { updateTag } from "next/cache";
+import { updateTag } from "@/lib/cache-invalidate";
 import { demandTypeService } from "@/services/demand-type.service";
 import { auditService } from "@/services/audit.service";
 import { createDemandTypeSchema, updateDemandTypeSchema } from "@/schemas/demand-type.schema";

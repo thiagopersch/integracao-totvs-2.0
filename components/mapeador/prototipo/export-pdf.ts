@@ -4,7 +4,8 @@ import { flattenCampos, MAPEADOR_CAMPO_TIPO_LABELS } from "@/types/mapeador"
 import type { MapeadorProjetoDTO } from "@/types/mapeador"
 
 /** Structured PDF (etapas + campos, one section per processo) — a simplified, printable version of the prototype flow, since capturing every screen pixel-perfectly would need one canvas render per screen. */
-export function exportPrototipoPdf(projetos: MapeadorProjetoDTO[], orientation: "landscape" | "portrait" = "landscape") {
+/** The document itself — the web saves it, the mobile API returns it (lib/mobile-rpc). */
+export function buildPrototipoPdf(projetos: MapeadorProjetoDTO[], orientation: "landscape" | "portrait" = "landscape") {
   const doc = new jsPDF({ orientation, unit: "pt" })
 
   projetos.forEach((projeto, index) => {
@@ -36,5 +37,10 @@ export function exportPrototipoPdf(projetos: MapeadorProjetoDTO[], orientation: 
   })
 
   const fileName = `${(projetos[0]?.nome || "prototipo").toLowerCase().replace(/\s+/g, "-")}-prototipo.pdf`
+  return { doc, fileName }
+}
+
+export function exportPrototipoPdf(projetos: MapeadorProjetoDTO[], orientation: "landscape" | "portrait" = "landscape") {
+  const { doc, fileName } = buildPrototipoPdf(projetos, orientation)
   doc.save(fileName)
 }

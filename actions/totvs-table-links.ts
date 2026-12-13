@@ -1,6 +1,6 @@
 "use server"
 
-import { updateTag } from "next/cache"
+import { updateTag } from "@/lib/cache-invalidate"
 import { requirePermission } from "@/lib/rbac"
 import { parseTableLinkKey, type TableLinkRow } from "@/lib/totvs-table-links"
 import { tableLinkEntrySchema } from "@/schemas/totvs-table-links.schema"

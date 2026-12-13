@@ -9,14 +9,42 @@ import { priorityColor, priorityLabel, statusColor, statusLabel } from "@/lib/la
 import { font, spacing, useTheme } from "@/theme/theme"
 import { Badge, Card, ColorDot, Muted, Row } from "./ui"
 
-export const DemandCard = memo(function DemandCard({ demand, onPress }: { demand: Demand; onPress: () => void }) {
+export const DemandCard = memo(function DemandCard({
+  demand,
+  onPress,
+  onLongPress,
+  selected,
+}: {
+  demand: Demand
+  onPress: () => void
+  /** Starts the selection of the list (bulk edit / delete). */
+  onLongPress?: () => void
+  /** Selection mode: undefined = off, else whether this demand is selected. */
+  selected?: boolean
+}) {
   const { colors } = useTheme()
   const time =
     demand.startTime && demand.endTime ? `${demand.startTime}–${demand.endTime}${demand.endDate ? " (+1)" : ""}` : null
   const analysts = demand.analysts.map((a) => a.name).join(", ")
   return (
-    <Card onPress={onPress} accent={statusColor(demand.status)} style={{ paddingLeft: spacing.lg + 4 }}>
+    <Card
+      onPress={onPress}
+      onLongPress={onLongPress}
+      accent={statusColor(demand.status)}
+      style={[
+        { paddingLeft: spacing.lg + 4 },
+        selected ? { borderColor: colors.primary, borderWidth: 2, backgroundColor: colors.primarySoft } : null,
+      ]}
+    >
       <Row style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+        {selected !== undefined ? (
+          <Ionicons
+            name={selected ? "checkmark-circle" : "ellipse-outline"}
+            size={22}
+            color={selected ? colors.primary : colors.subtle}
+            accessibilityLabel={selected ? "Selecionada" : "Não selecionada"}
+          />
+        ) : null}
         <Text style={[font.body, { color: colors.text, fontWeight: "600", flex: 1 }]} numberOfLines={2}>
           {demand.name}
         </Text>

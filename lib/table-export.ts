@@ -82,7 +82,13 @@ export async function exportRowsAsXlsx(
 }
 
 /** Landscape PDF table with a title and a "generated at" line. */
-export async function exportRowsAsPdf({ headers, rows }: ExportTable, fileName: string, title: string, subtitle?: string) {
+export async function exportRowsAsPdf(table: ExportTable, fileName: string, title: string, subtitle?: string) {
+  const doc = await buildRowsPdf(table, title, subtitle)
+  doc.save(fileName.endsWith(".pdf") ? fileName : `${fileName}.pdf`)
+}
+
+/** The same PDF without the browser download (the mobile API sends it to the app). */
+export async function buildRowsPdf({ headers, rows }: ExportTable, title: string, subtitle?: string) {
   const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")])
   const doc = new jsPDF({ orientation: "landscape", unit: "pt" })
   doc.setFontSize(14)
@@ -99,5 +105,5 @@ export async function exportRowsAsPdf({ headers, rows }: ExportTable, fileName: 
     alternateRowStyles: { fillColor: [245, 247, 246] },
     margin: { left: 40, right: 40 },
   })
-  doc.save(fileName.endsWith(".pdf") ? fileName : `${fileName}.pdf`)
+  return doc
 }

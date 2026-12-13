@@ -59,8 +59,12 @@ export default function RootLayout() {
 }
 
 function Navigation() {
-  const { colors, dark } = useTheme()
+  const { colors, dark, setAccent } = useTheme()
   const { status, user } = useSession()
+
+  useEffect(() => {
+    setAccent(user?.themeColor ?? null)
+  }, [user?.themeColor, setAccent])
 
   useEffect(() => {
     if (status !== "booting") SplashScreen.hideAsync().catch(() => undefined)
@@ -122,15 +126,66 @@ function Navigation() {
             name="demand/form"
             options={{ title: "Demanda", presentation: "modal", gestureEnabled: false }}
           />
+          <Stack.Screen name="demand/import" options={{ title: "Importar demandas", presentation: "modal" }} />
+          <Stack.Screen name="agenda/index" options={{ title: "Agenda" }} />
+          <Stack.Screen name="agenda/event" options={{ title: "Evento" }} />
+          <Stack.Screen name="agenda/form" options={{ title: "Evento", presentation: "modal", gestureEnabled: false }} />
           <Stack.Screen name="projects/index" options={{ title: "Projetos" }} />
           <Stack.Screen name="projects/[id]" options={{ title: "Projeto" }} />
+          <Stack.Screen name="projects/form" options={{ title: "Projeto" }} />
+          <Stack.Screen name="projects/task" options={{ title: "Tarefa" }} />
+          <Stack.Screen name="projects/task-form" options={{ title: "Tarefa" }} />
+          <Stack.Screen name="projects/properties" options={{ title: "Propriedades" }} />
+          <Stack.Screen name="projects/mapper/index" options={{ title: "Mapeador de Experiências" }} />
+          <Stack.Screen name="projects/mapper/[id]" options={{ title: "Mapeamento" }} />
           <Stack.Screen name="expenses/index" options={{ title: "Despesas" }} />
           <Stack.Screen
             name="expenses/form"
             options={{ title: "Despesa", presentation: "modal", gestureEnabled: false }}
           />
           <Stack.Screen name="profile" options={{ title: "Meu perfil" }} />
+          <Stack.Screen name="assistant" options={{ title: "Assistente IA" }} />
           <Stack.Screen name="change-password" options={{ title: "Alterar senha" }} />
+          <Stack.Screen name="totvs/tbcs/[id]/checklist" options={{ title: "Checklist" }} />
+          <Stack.Screen name="totvs/tbcs/[id]/permissions" options={{ title: "Permissões" }} />
+          <Stack.Screen name="totvs/backups/[filterId]" options={{ title: "Backups" }} />
+          <Stack.Screen name="totvs/reports" options={{ title: "Relatórios" }} />
+          <Stack.Screen name="integrations/report-schedules" options={{ title: "Envio de relatórios" }} />
+          <Stack.Screen name="integrations/sheet-syncs" options={{ title: "Planilhas Google" }} />
+          <Stack.Screen name="integrations/share-links" options={{ title: "Links compartilhados" }} />
+          <Stack.Screen name="integrations/message-templates/index" options={{ title: "Templates de mensagem" }} />
+          <Stack.Screen name="integrations/message-templates/editor" options={{ title: "Template" }} />
+          <Stack.Screen name="integrations/cielo" options={{ title: "Cielo" }} />
+          <Stack.Screen name="admin/users" options={{ title: "Usuários" }} />
+          <Stack.Screen name="admin/roles/index" options={{ title: "Papéis e permissões" }} />
+          <Stack.Screen name="admin/roles/editor" options={{ title: "Papel" }} />
+          <Stack.Screen name="admin/settings" options={{ title: "Configurações" }} />
+          <Stack.Screen name="integrations/tpi" options={{ title: "TPI TOTVS" }} />
+          <Stack.Screen name="integrations/tpc" options={{ title: "TPC TOTVS" }} />
+          <Stack.Screen name="totvs/soap/builder" options={{ title: "SOAP" }} />
+          <Stack.Screen name="totvs/soap/favorites" options={{ title: "Favoritos SOAP" }} />
+          <Stack.Screen name="totvs/soap/templates" options={{ title: "Templates SOAP" }} />
+          <Stack.Screen name="rubeus/docs" options={{ title: "Gerar documentação" }} />
+          <Stack.Screen name="rubeus/sql-docs" options={{ title: "Documentar consultas" }} />
+          <Stack.Screen name="rubeus/logic-docs" options={{ title: "Trilhas de lógica" }} />
+          <Stack.Screen name="rubeus/compare" options={{ title: "Comparar processos" }} />
+          <Stack.Screen name="rubeus/field-search" options={{ title: "Buscar elementos" }} />
+          <Stack.Screen name="rubeus/log-analysis" options={{ title: "Análise de logs" }} />
+          <Stack.Screen name="rubeus/routine" options={{ title: "Rotina de erros" }} />
+          <Stack.Screen name="rubeus/form-tests" options={{ title: "Testes automatizados" }} />
+          <Stack.Screen name="rubeus/generation" options={{ title: "Geração salva" }} />
+          <Stack.Screen name="totvs/rm-files" options={{ title: "Arquivos" }} />
+          <Stack.Screen name="totvs/import-sentences" options={{ title: "Importar sentenças" }} />
+          <Stack.Screen name="crud/[entity]/index" options={{ title: "" }} />
+          <Stack.Screen name="clients/[id]/index" options={{ title: "Cliente" }} />
+          <Stack.Screen name="clients/[id]/history" options={{ title: "Histórico de gerações" }} />
+          <Stack.Screen name="clients/[id]/meetings" options={{ title: "Reuniões" }} />
+          <Stack.Screen name="clients/[id]/logs" options={{ title: "Logs" }} />
+          <Stack.Screen name="contracts/extra-hours" options={{ title: "Horas extras", presentation: "modal" }} />
+          <Stack.Screen
+            name="crud/[entity]/form"
+            options={{ title: "", presentation: "modal", gestureEnabled: false }}
+          />
         </Stack.Protected>
       </Stack>
     </ThemeProvider>

@@ -1,6 +1,6 @@
 "use server"
 
-import { updateTag } from "next/cache";
+import { updateTag } from "@/lib/cache-invalidate";
 import { prisma } from "@/lib/prisma";
 import { enqueue, hasQueue } from "@/lib/jobs";
 import { filterService } from "@/services/filter.service";

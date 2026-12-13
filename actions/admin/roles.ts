@@ -1,6 +1,6 @@
 "use server"
 
-import { updateTag } from "next/cache";
+import { updateTag } from "@/lib/cache-invalidate";
 import { roleService } from "@/services/role.service";
 import { auditService } from "@/services/audit.service";
 import { createRoleSchema, updateRoleSchema } from "@/schemas/role.schema";

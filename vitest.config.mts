@@ -9,6 +9,7 @@ export default defineConfig({
   test: {
     include: ["**/*.test.ts", "**/*.test.tsx"],
     // .claude/worktrees holds other sessions' checkouts (with their own node_modules).
-    exclude: ["**/node_modules/**", ".next/**", "generated/**", ".claude/**"],
+    // mobile/ has its own runner (node:test, `npm test` there).
+    exclude: ["**/node_modules/**", ".next/**", "generated/**", ".claude/**", "mobile/**"],
   },
 })

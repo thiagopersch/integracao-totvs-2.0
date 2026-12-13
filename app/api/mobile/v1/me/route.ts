@@ -1,5 +1,6 @@
 import { updateProfileAction } from "@/actions/auth/profile"
 import { findLinkedAnalystId } from "@/lib/demand-scope"
+import { canOpenNavItem, navGroups } from "@/lib/nav-items"
 import {
   MobileApiError,
   mobileRoute,
@@ -11,11 +12,24 @@ import {
   unwrapAction,
 } from "@/lib/mobile-api"
 
-/** Current profile + permissions (the app hides what the user can't open) + linked analyst. */
+/** The web sidebar (lib/nav-items.ts) cut to what this permission set opens: the app's module menu. */
+function visibleNav(permissions: string[]) {
+  return navGroups
+    .map((group) => ({
+      label: group.label,
+      icon: group.icon,
+      items: group.items
+        .filter((item) => !item.hidden && canOpenNavItem(item, permissions))
+        .map(({ href, label, icon, subgroup }) => ({ href, label, icon, subgroup: subgroup ?? null })),
+    }))
+    .filter((group) => group.items.length > 0)
+}
+
+/** Current profile + permissions (the app hides what the user can't open) + linked analyst + menu. */
 export const GET = mobileRoute(async (request) => {
   const session = await requireMobileSession(request)
   const analystId = await findLinkedAnalystId(session.user.id)
-  return { user: serializeSession(session), analystId }
+  return { user: serializeSession(session), analystId, nav: visibleNav(session.permissions) }
 })
 
 /** Profile name. */
