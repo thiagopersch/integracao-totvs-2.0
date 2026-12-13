@@ -615,7 +615,7 @@ export function ContractsTab({ clientId, period }: TabProps) {
           pending={loading}
         />
       </ChartGrid>
-      <ChartGrid cols={3}>
+      <ChartGrid>
         <InsightChart
           title="Horas extras por mês"
           data={data.extraHours}
@@ -631,15 +631,6 @@ export function ContractsTab({ clientId, period }: TabProps) {
           series={[{ key: "maior", name: "Limite atingido", color: WARN_COLOR }]}
           valueFormatter={percent}
           defaultKind="bar-v"
-          pending={loading}
-        />
-        <InsightChart
-          title="Situação dos contratos"
-          data={colored(data.status)}
-          nameKey="name"
-          series={COUNT}
-          colorKey="color"
-          defaultKind="donut"
           pending={loading}
         />
       </ChartGrid>

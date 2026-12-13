@@ -381,7 +381,12 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
   const settings = form.watch("settings")
   const backHref = project ? `/operations/projects/${project.id}` : "/operations/projects"
 
-  const clientContracts = useMemo(() => options.contracts.filter((c) => c.clientId === clientId), [options.contracts, clientId])
+  // Options are active contracts only; an inactive contract the project already uses is kept so the select still shows it.
+  const clientContracts = useMemo(() => {
+    const active = options.contracts.filter((c) => c.clientId === clientId)
+    const current = project?.contract
+    return current && project?.client?.id === clientId && !active.some((c) => c.id === current.id) ? [current, ...active] : active
+  }, [options.contracts, clientId, project])
   const usersWithoutAccess = useMemo(() => {
     if (!clientId) return []
     const ids = new Set([...(watchedMemberIds ?? []), ...(managerId ? [managerId] : [])])

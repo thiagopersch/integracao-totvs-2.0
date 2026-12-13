@@ -455,7 +455,8 @@ export const projectService = {
         orderBy: { name: "asc" },
       }),
       prisma.clientContract.findMany({
-        where: { clientId: { in: ctx.allowedClientIds }, client: { organizationId: ctx.organizationId, deletedAt: null } },
+        // Only active contracts are offered; a project already linked to an inactive one keeps it (see assertLinks).
+        where: { status: "ACTIVE", clientId: { in: ctx.allowedClientIds }, client: { organizationId: ctx.organizationId, deletedAt: null } },
         select: { id: true, clientId: true, contractedHours: true, status: true, startDate: true, endDate: true },
         orderBy: { startDate: "desc" },
       }),
@@ -473,7 +474,8 @@ export const projectService = {
   },
 
   /** Validates client/contract/manager/members against tenancy and client access. */
-  async assertLinks(input: ProjectInput, ctx: ProjectCtx) {
+  /** `currentContractId`: the project's contract today — it stays allowed even if no longer active. */
+  async assertLinks(input: ProjectInput, ctx: ProjectCtx, currentContractId: string | null = null) {
     const clientId = input.clientId || null;
     const contractId = input.contractId || null;
     const managerId = input.managerId || null;
@@ -487,6 +489,7 @@ export const projectService = {
     if (contractId) {
       const contract = await prisma.clientContract.findFirst({ where: { id: contractId, clientId: clientId ?? undefined } });
       if (!contract || !clientId) throw new Error("O contrato selecionado não pertence ao cliente do projeto");
+      if (contract.status !== "ACTIVE" && contract.id !== currentContractId) throw new Error("Selecione um contrato ativo do cliente");
     }
     if (memberIds.length) {
       const users = await prisma.user.findMany({
@@ -581,7 +584,7 @@ export const projectService = {
 
   async update(id: string, input: ProjectInput, ctx: ProjectCtx): Promise<{ project: Project; old: Project }> {
     const old = await this.assertAccessible(id, ctx);
-    const links = await this.assertLinks(input, ctx);
+    const links = await this.assertLinks(input, ctx, old.contractId);
     if (old.clientId !== links.clientId) {
       const demands = await prisma.demand.count({ where: { projectId: id, deletedAt: null } });
       if (demands > 0) {

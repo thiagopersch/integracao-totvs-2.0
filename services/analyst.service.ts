@@ -23,7 +23,8 @@ async function withContractsCount<T extends { id: string }>(analysts: T[]) {
     }),
     prisma.clientContract.groupBy({
       by: ["clientId"],
-      where: { client: { demands: { some: { deletedAt: null, demandAnalysts: { some: { analystId: { in: analystIds } } } } } } },
+      // Only active contracts are counted.
+      where: { status: "ACTIVE", client: { demands: { some: { deletedAt: null, demandAnalysts: { some: { analystId: { in: analystIds } } } } } } },
       _count: { id: true },
     }),
   ]);

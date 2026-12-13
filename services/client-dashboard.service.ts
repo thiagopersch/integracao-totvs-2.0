@@ -37,18 +37,6 @@ const DEMAND_STATUS_COLORS: Record<string, string> = {
   COMPLETED: "#22c55e",
   CANCELLED: "#6b7280",
 }
-const CONTRACT_STATUS_LABELS: Record<string, string> = {
-  ACTIVE: "Ativo",
-  SUSPENDED: "Suspenso",
-  EXPIRED: "Expirado",
-  CANCELLED: "Cancelado",
-}
-const CONTRACT_STATUS_COLORS: Record<string, string> = {
-  ACTIVE: "#22c55e",
-  SUSPENDED: "#f59e0b",
-  EXPIRED: "#6b7280",
-  CANCELLED: "#ef4444",
-}
 const OUTCOME_LABELS: Record<string, string> = {
   OK: "Acesso liberado",
   PIN_REQUIRED: "Pediu código",
@@ -340,11 +328,6 @@ export const clientDashboardService = {
         month: shortMonthLabel(key),
         maior: Math.max(0, ...alerts.filter((a) => (a.period.startsWith("scope:") ? a.createdAt.toISOString().slice(0, 7) : a.period) === key).map((a) => a.threshold)),
       })),
-      status: byStatus(
-        contracts.map((c) => c.status),
-        CONTRACT_STATUS_LABELS,
-        CONTRACT_STATUS_COLORS
-      ),
     }
   },
 
