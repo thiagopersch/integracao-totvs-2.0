@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { EditorView, basicSetup } from "codemirror"
 import { EditorState, type Extension } from "@codemirror/state"
 import { oneDark } from "@codemirror/theme-one-dark"
+import { oneLight } from "@/components/shared/one-light-theme"
 import { linter } from "@codemirror/lint"
 import { json, jsonParseLinter } from "@codemirror/lang-json"
 import { xml } from "@codemirror/lang-xml"
@@ -71,8 +72,11 @@ export interface CodeEditorProps {
   /** Applied to the outer wrapper — pass "flex-1 min-h-0 flex flex-col" to make the editor fill a flex parent instead of using a fixed `minHeight`. */
   containerClassName?: string
   minHeight?: string
-  /** "auto" (default) follows the app's light/dark toggle; "dark" always renders One Dark Pro regardless of it. */
-  theme?: "auto" | "dark"
+  /** "auto" (default) follows the app's light/dark toggle; "dark" always renders One Dark Pro
+   *  regardless of it; "one" follows the toggle with the One Light / One Dark pair. */
+  theme?: "auto" | "dark" | "one"
+  /** Wraps long lines instead of scrolling sideways. */
+  wrap?: boolean
   /** language="sql" only — table/field names for autocomplete (`TABLE.FIELD`). May arrive after
    *  the editor is already mounted (e.g. once a GetSchema call resolves); pass a bumped `resetKey`
    *  alongside it if you also want the doc itself refreshed. */
@@ -92,9 +96,11 @@ export function CodeEditor({
   containerClassName,
   minHeight = "180px",
   theme = "auto",
+  wrap = false,
   sqlSchema,
 }: CodeEditorProps) {
-  const { theme: appTheme } = useAppTheme()
+  // The painted theme: with the toggle on "system", the chosen mode says nothing about light or dark.
+  const { resolvedTheme: appTheme } = useAppTheme()
   const [editorEl, setEditorEl] = useState<HTMLDivElement | null>(null)
   const viewRef = useRef<EditorView | null>(null)
   // Stable string form so a same-shaped-but-new sqlSchema object (e.g. re-derived on every render)
@@ -105,7 +111,7 @@ export function CodeEditor({
     if (!editorEl) return
     const isDark = theme === "dark" || appTheme === "dark"
 
-    const extensions: Extension[] = [basicSetup, languageExtension(language, sqlSchema), isDark ? oneDark : []]
+    const extensions: Extension[] = [basicSetup, languageExtension(language, sqlSchema), isDark ? oneDark : theme === "one" ? oneLight : [], wrap ? EditorView.lineWrapping : []]
     if (readOnly) {
       extensions.push(EditorState.readOnly.of(true), EditorView.editable.of(false))
     } else if (onChange) {
@@ -126,7 +132,7 @@ export function CodeEditor({
       viewRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editorEl, resetKey, language, readOnly, theme, appTheme, sqlSchemaKey])
+  }, [editorEl, resetKey, language, readOnly, theme, appTheme, sqlSchemaKey, wrap])
 
   useEffect(() => {
     requestAnimationFrame(() => viewRef.current?.requestMeasure())

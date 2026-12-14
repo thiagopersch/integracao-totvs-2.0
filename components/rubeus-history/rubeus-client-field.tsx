@@ -14,10 +14,12 @@ export function RubeusClientField({
   history,
   onLinkCrm,
   disabled,
+  hint = "A geração fica salva no histórico do cliente (Cadastros › Clientes).",
 }: {
   history: RubeusHistoryField
   onLinkCrm?: (linkCrm: string) => void
   disabled?: boolean
+  hint?: string
 }) {
   const { clients, clientId, selectClient, clientError, restored } = history
   return (
@@ -45,7 +47,7 @@ export function RubeusClientField({
           <History className="size-3.5" /> Reaberto do histórico: {restored.title} ({new Date(restored.createdAt).toLocaleString("pt-BR")})
         </FieldDescription>
       ) : (
-        <FieldDescription>A geração fica salva no histórico do cliente (Cadastros › Clientes).</FieldDescription>
+        <FieldDescription>{hint}</FieldDescription>
       )}
     </Field>
   )

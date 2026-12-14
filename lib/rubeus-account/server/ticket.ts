@@ -10,28 +10,59 @@ import { decryptSecret, encryptSecret, isEncrypted } from "@/lib/secret-box"
  */
 export const TICKET_TTL_MS = 30 * 60_000
 
+const cookieSchema = z.object({ name: z.string(), value: z.string(), domain: z.string(), hostOnly: z.boolean() })
+
 const payloadSchema = z.object({
   kind: z.literal("rubeus-ticket"),
   userId: z.string(),
   expiresAt: z.number(),
-  cookies: z.array(z.object({ name: z.string(), value: z.string(), domain: z.string(), hostOnly: z.boolean() })),
+  cookies: z.array(cookieSchema),
 })
 
 export function sealTicket(userId: string, cookies: StoredCookie[], expiresAt: number = Date.now() + TICKET_TTL_MS): string {
   return encryptSecret(JSON.stringify({ kind: "rubeus-ticket", userId, expiresAt, cookies }))
 }
 
-export function openTicket(ticket: string, userId: string): { cookies: StoredCookie[]; expiresAt: number } {
+function unseal<T extends { userId: string; expiresAt: number }>(sealed: string, userId: string, schema: z.ZodType<T>): T {
   const invalid = () => new RubeusAccountError("expired", "Sua sessão na Rubeus expirou — entre novamente.", { step: "sessão" })
   // `decryptSecret` returns unprefixed values as they are (legacy plain text): without this check
   // a hand-written JSON would be accepted as a ticket.
-  if (!isEncrypted(ticket)) throw invalid()
-  let payload: z.infer<typeof payloadSchema>
+  if (!isEncrypted(sealed)) throw invalid()
+  let payload: T
   try {
-    payload = payloadSchema.parse(JSON.parse(decryptSecret(ticket)))
+    payload = schema.parse(JSON.parse(decryptSecret(sealed)))
   } catch {
     throw invalid()
   }
   if (payload.userId !== userId || payload.expiresAt <= Date.now()) throw invalid()
-  return { cookies: payload.cookies, expiresAt: payload.expiresAt }
+  return payload
+}
+
+export function openTicket(ticket: string, userId: string): { cookies: StoredCookie[]; expiresAt: number } {
+  const { cookies, expiresAt } = unseal(ticket, userId, payloadSchema)
+  return { cookies, expiresAt }
+}
+
+/**
+ * The "Integração TOTVS" session of one client. Sealed like the ticket: the ids inside select whose
+ * logs Rubeus returns, so the browser must not be able to choose them.
+ */
+const integratorSchema = z.object({
+  kind: z.literal("rubeus-integrator"),
+  userId: z.string(),
+  expiresAt: z.number(),
+  clientId: z.string(),
+  identity: z.object({ client: z.string(), user: z.string(), jwt: z.string() }),
+  cookies: z.array(cookieSchema),
+})
+
+export type IntegratorSession = Omit<z.infer<typeof integratorSchema>, "kind" | "userId">
+
+export function sealIntegratorSession(userId: string, session: IntegratorSession): string {
+  return encryptSecret(JSON.stringify({ kind: "rubeus-integrator", userId, ...session }))
+}
+
+export function openIntegratorSession(sealed: string, userId: string): IntegratorSession {
+  const { clientId, identity, cookies, expiresAt } = unseal(sealed, userId, integratorSchema)
+  return { clientId, identity, cookies, expiresAt }
 }

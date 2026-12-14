@@ -10,6 +10,8 @@ import { withSpan } from "@/lib/tracing"
  */
 
 export const LOGIN_ORIGIN = "https://login.rubeus.com.br"
+/** "Integração TOTVS", the CRM app that holds the integration logs. */
+export const INTEGRATOR_ORIGIN = "https://apptotvscrm.rubeus.com.br"
 const MAX_REDIRECTS = 5
 
 export function isAllowedRubeusUrl(url: string): boolean {
@@ -21,7 +23,7 @@ export function isAllowedRubeusUrl(url: string): boolean {
   }
   if (parsed.protocol !== "https:" || parsed.port || parsed.username || parsed.password) return false
   const host = parsed.hostname
-  return host === "login.rubeus.com.br" || host === "admin.portal.apprbs.com.br" || /^[a-z0-9-]+\.apprubeus\.com\.br$/.test(host)
+  return host === "login.rubeus.com.br" || host === "admin.portal.apprbs.com.br" || host === "apptotvscrm.rubeus.com.br" || /^[a-z0-9-]+\.apprubeus\.com\.br$/.test(host)
 }
 
 export interface HttpRequest {

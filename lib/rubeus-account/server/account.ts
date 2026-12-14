@@ -1,11 +1,12 @@
 import { ADMIN_ORIGIN, buildCookieHeader, decodeXsrf, missingCookieNames } from "@/lib/ps-docs/credential"
 import { RubeusAccountError } from "@/lib/rubeus-account/server/errors"
-import { isAllowedRubeusUrl, LOGIN_ORIGIN, type RubeusHttp } from "@/lib/rubeus-account/server/http"
+import { INTEGRATOR_ORIGIN, isAllowedRubeusUrl, LOGIN_ORIGIN, type RubeusHttp } from "@/lib/rubeus-account/server/http"
 import type { RubeusAccount } from "@/lib/rubeus-account/types"
 
 /**
  * The same requests a browser makes from "Rubeus Account" to "Inscrições e matrículas":
- * login → environments → accesslog ("Acessar") → CRM → App/dados → portal admin session.
+ * login → environments → accesslog ("Acessar") → CRM → App/dados → portal admin session
+ * (or "Integração TOTVS" session).
  * Stateless: the only memory is the caller's cookie jar.
  */
 
@@ -129,14 +130,44 @@ async function openCrm(http: RubeusHttp, environment: RubeusEnvironment): Promis
   return new URL(link).origin
 }
 
-/** Asks the CRM for the one-time token of the enrollment portal. */
-async function enrollmentToken(http: RubeusHttp, crmOrigin: string): Promise<{ link: string; token: string }> {
+/** The "Integração TOTVS" entry of the CRM's app catalog, as the CRM posts it to App/dados. */
+function integratorApp(crmOrigin: string) {
+  return {
+    id: "13",
+    titulo: "Integração TOTVS",
+    imagem: `${crmOrigin}/ui/img/integracaototvs.svg`,
+    ativado: "1",
+    contratado: "0",
+    tipo: "1",
+    categoria: "9",
+    categoriaNome: "Sistemas de Gestão",
+    descricao: "Integre a plataforma com TOTVS facilmente. Conecte processos e dados de forma rápida e segura.",
+    linkTermosContrato: null,
+    linkLP: null,
+    detalhesDaCompra: null,
+    periodoTesteGratuito: null,
+    valorMensal: null,
+    autenticacaoPorLinkExterno: "1",
+    linkRedirecionamento: `${INTEGRATOR_ORIGIN}/auth`,
+    linkapi: `${INTEGRATOR_ORIGIN}/api/`,
+    etiquetas: [3, 22, 20, 13],
+    mostrarApp: "1",
+    posicaoApp: "0",
+  }
+}
+
+/** Asks the CRM for the one-time link and token of one of its apps, which must live at `origin`. */
+async function appToken(
+  http: RubeusHttp,
+  crmOrigin: string,
+  app: { payload: unknown; origin: string; name: string }
+): Promise<{ link: string; token: string }> {
   const step = "App/dados"
   const res = await http.request(step, {
     method: "POST",
     url: `${crmOrigin}/api/App/dados`,
     headers: browserHeaders(crmOrigin, "/home"),
-    json: enrollmentApp(crmOrigin),
+    json: app.payload,
   })
   const dados = obj(obj(res.data).dados)
   const link = text(dados.link).replace(/\/+$/, "")
@@ -144,12 +175,46 @@ async function enrollmentToken(http: RubeusHttp, crmOrigin: string): Promise<{ l
   if (!isOk(res.status) || obj(res.data).success !== true || !link || !token) {
     throw new RubeusAccountError(
       "upstream",
-      "O CRM não liberou o acesso a Inscrições e matrículas — confira se o seu usuário tem esse aplicativo neste cliente.",
+      `O CRM não liberou o acesso a ${app.name} — confira se o seu usuário tem esse aplicativo neste cliente.`,
       { step, status: res.status }
     )
   }
-  if (!isAllowedRubeusUrl(link) || new URL(link).origin !== ADMIN_ORIGIN || !/^[\w.-]+$/.test(token)) throw upstream(step, res.status)
+  if (!isAllowedRubeusUrl(link) || new URL(link).origin !== app.origin || !/^[\w.-]+$/.test(token)) throw upstream(step, res.status)
   return { link, token }
+}
+
+/** What "Integração TOTVS" keeps in the browser's localStorage and sends with every request. */
+export interface IntegratorIdentity {
+  client: string
+  user: string
+  jwt: string
+}
+
+/**
+ * Opens "Integração TOTVS" of one environment: its page at `link/token` trades the token at
+ * `GET api/auth` for the client and user ids the log requests need.
+ */
+export async function openIntegrator(http: RubeusHttp, environment: RubeusEnvironment): Promise<IntegratorIdentity> {
+  const crmOrigin = await openCrm(http, environment)
+  const { token } = await appToken(http, crmOrigin, {
+    payload: integratorApp(crmOrigin),
+    origin: INTEGRATOR_ORIGIN,
+    name: "Integração TOTVS",
+  })
+
+  const step = "autenticação no Integrador"
+  const res = await http.request(step, {
+    method: "GET",
+    url: `${INTEGRATOR_ORIGIN}/api/auth?token=${token}`,
+    headers: { Referer: `${INTEGRATOR_ORIGIN}/auth/${token}`, "Content-Type": "application/json" },
+  })
+  const body = obj(res.data)
+  const id = (v: unknown) => (typeof v === "number" || typeof v === "string" ? String(v) : "")
+  const identity = { client: id(body.client), user: id(body.user), jwt: text(body.token) }
+  if (!isOk(res.status) || body.success !== true || body.msg !== "ok" || !identity.client || !identity.user) {
+    throw upstream(step, res.status)
+  }
+  return identity
 }
 
 /**
@@ -158,7 +223,11 @@ async function enrollmentToken(http: RubeusHttp, crmOrigin: string): Promise<{ l
  */
 export async function openEnrollmentPortal(http: RubeusHttp, environment: RubeusEnvironment): Promise<string> {
   const crmOrigin = await openCrm(http, environment)
-  const { link, token } = await enrollmentToken(http, crmOrigin)
+  const { link, token } = await appToken(http, crmOrigin, {
+    payload: enrollmentApp(crmOrigin),
+    origin: ADMIN_ORIGIN,
+    name: "Inscrições e matrículas",
+  })
 
   // `link/token` is the portal's page; in a browser its script then asks for the CSRF cookie and
   // trades the token for the session.

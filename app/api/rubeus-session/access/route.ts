@@ -1,14 +1,16 @@
 import { listRubeusClients } from "@/actions/rubeus-history"
-import { listEnvironments, openEnrollmentPortal } from "@/lib/rubeus-account/server/account"
+import { hasPermission } from "@/lib/permissions"
+import { listEnvironments, openEnrollmentPortal, openIntegrator } from "@/lib/rubeus-account/server/account"
+import { INTEGRATOR_ORIGIN } from "@/lib/rubeus-account/server/http"
 import { findEnvironment } from "@/lib/rubeus-account/server/match"
 import { accountCookies, authorizeRubeus, failure, handleFailure, json, logSuccess, rubeusHttpFor, unauthorized } from "@/lib/rubeus-account/server/route"
-import { openTicket, sealTicket } from "@/lib/rubeus-account/server/ticket"
+import { openTicket, sealIntegratorSession, sealTicket } from "@/lib/rubeus-account/server/ticket"
 import type { RubeusAccessResponse } from "@/lib/rubeus-account/types"
 import { rubeusAccessSchema } from "@/schemas/rubeus-account.schema"
 
 /**
- * "Acessar": opens "Inscrições e matrículas" of one client and returns the portal admin cookie.
- * The environment is looked up here from the client's registered CRM link — no URL from the browser.
+ * "Acessar": opens "Inscrições e matrículas" of one client and returns the portal admin cookie, or
+ * "Integração TOTVS" and returns its session, encrypted. The environment is looked up here from the client's registered CRM link — no URL from the browser.
  */
 export async function POST(request: Request) {
   const ctx = await authorizeRubeus()
@@ -16,7 +18,8 @@ export async function POST(request: Request) {
 
   const parsed = rubeusAccessSchema.safeParse(await request.json().catch(() => undefined))
   if (!parsed.success) return failure("invalid_input", parsed.error.issues[0]?.message ?? "Dados inválidos")
-  const { ticket, clientId } = parsed.data
+  const { ticket, clientId, app } = parsed.data
+  if (app === "integrator" && !hasPermission(ctx.permissions, "ps_log_analysis", "execute")) return unauthorized()
 
   try {
     // `listRubeusClients` is already limited to the user's client scope.
@@ -29,8 +32,16 @@ export async function POST(request: Request) {
     if (!environment) return failure("forbidden", "A sua conta Rubeus não tem acesso ao CRM cadastrado neste cliente")
     if (environment.blocked) return failure("forbidden", "A Rubeus está com o acesso a este ambiente desabilitado")
 
-    const cookie = await openEnrollmentPortal(http, environment)
-    await logSuccess(ctx, "acessar", { clientId })
+    const cookie =
+      app === "integrator"
+        ? sealIntegratorSession(ctx.userId, {
+            clientId,
+            identity: await openIntegrator(http, environment),
+            cookies: http.jar.forUrl(INTEGRATOR_ORIGIN),
+            expiresAt,
+          })
+        : await openEnrollmentPortal(http, environment)
+    await logSuccess(ctx, "acessar", { clientId, app })
     // Same expiry as the login: accessing clients doesn't extend the account session.
     return json({ cookie, ticket: sealTicket(ctx.userId, accountCookies(http.jar), expiresAt) } satisfies RubeusAccessResponse)
   } catch (error) {

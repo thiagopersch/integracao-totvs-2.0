@@ -30,6 +30,9 @@ interface RubeusConnectionProps {
   disabled?: boolean
   /** Picking a client the account can reach, with no cookie yet, runs "Acessar" by itself. */
   autoAccess?: boolean
+  /** Which app "Acessar" opens. For the integrator, `cookie` is its encrypted session and there is
+   *  no manual cookie. */
+  app?: "enrollment" | "integrator"
 }
 
 /**
@@ -40,7 +43,8 @@ interface RubeusConnectionProps {
  * E-mail, password, account session and cookies live only in this component's memory: nothing is
  * stored, and all of it is destroyed when the user leaves the page.
  */
-export function RubeusConnection({ history, cookie, onCookieChange, onClientSwitch, onLinkCrm, disabled, autoAccess }: RubeusConnectionProps) {
+export function RubeusConnection({ history, cookie, onCookieChange, onClientSwitch, onLinkCrm, disabled, autoAccess, app = "enrollment" }: RubeusConnectionProps) {
+  const appName = app === "integrator" ? "Integração TOTVS" : "Inscrições e matrículas"
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [session, setSession] = useState<RubeusLoginResponse | null>(null)
@@ -155,7 +159,7 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
     const current = generation.current
     setAccessing(true)
     setError(null)
-    const res = await rubeusAccess({ ticket: session.ticket, clientId: target })
+    const res = await rubeusAccess({ ticket: session.ticket, clientId: target, app })
     if (current !== generation.current) return
     setAccessing(false)
     if (!res.success) {
@@ -168,7 +172,7 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
     setCookies((c) => ({ ...c, [target]: res.data.cookie }))
     // The client select is disabled while accessing, so `target` is still the selected one.
     onCookieChange(res.data.cookie)
-    toast.success("Conectado a Inscrições e matrículas")
+    toast.success(`Conectado a ${appName}`)
   }
 
   const submitOnEnter = (event: KeyboardEvent) => {
@@ -191,8 +195,8 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
       : selectedAccess.blocked
         ? "A Rubeus está com o acesso a este ambiente desabilitado."
         : connected
-          ? "Conectado a Inscrições e matrículas deste cliente."
-          : "Clique em Acessar para abrir Inscrições e matrículas deste cliente."
+          ? `Conectado a ${appName} deste cliente.`
+          : `Clique em Acessar para abrir ${appName} deste cliente.`
 
   return (
     <div className="space-y-4">
@@ -297,6 +301,7 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
           history={{ ...history, clients: signingIn ? null : options }}
           onLinkCrm={onLinkCrm}
           disabled={busy || (!session && !manual)}
+          hint={app === "integrator" ? "Aparecem os clientes que a sua conta Rubeus acessa." : undefined}
         />
         {!session && !manual && <p className="text-xs text-muted-foreground">Entre na Rubeus para escolher o cliente.</p>}
         {session && !manual && options?.length === 0 && (
@@ -326,23 +331,25 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
           ))}
       </div>
 
-      <div className="space-y-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-expanded={manual}
-          disabled={busy}
-          onClick={() => {
-            // Leaving the manual mode drops what was pasted.
-            if (manual) onCookieChange(cookies[clientId] ?? "")
-            setManual(!manual)
-          }}
-        >
-          {manual ? "Ocultar cookie manual" : "Colar cookie manualmente"}
-        </Button>
-        {manual && <CredentialsFields value={cookie} onChange={onCookieChange} />}
-      </div>
+      {app === "enrollment" && (
+        <div className="space-y-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-expanded={manual}
+            disabled={busy}
+            onClick={() => {
+              // Leaving the manual mode drops what was pasted.
+              if (manual) onCookieChange(cookies[clientId] ?? "")
+              setManual(!manual)
+            }}
+          >
+            {manual ? "Ocultar cookie manual" : "Colar cookie manualmente"}
+          </Button>
+          {manual && <CredentialsFields value={cookie} onChange={onCookieChange} />}
+        </div>
+      )}
     </div>
   )
 }

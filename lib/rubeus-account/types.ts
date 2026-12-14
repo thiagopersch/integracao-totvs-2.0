@@ -21,7 +21,8 @@ export interface RubeusLoginResponse {
 }
 
 export interface RubeusAccessResponse {
-  /** Portal admin `Cookie` string of the accessed client (see `parseCookieString`). */
+  /** Portal admin `Cookie` string of the accessed client (see `parseCookieString`) — or, for the
+   *  integrator, its encrypted session. */
   cookie: string
   ticket: string
 }

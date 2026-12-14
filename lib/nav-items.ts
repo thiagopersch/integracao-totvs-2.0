@@ -296,6 +296,14 @@ export const navGroups: NavGroup[] = [
         subgroup: "Análise",
       },
       {
+        href: "/rubeus/integrator-logs",
+        label: "Logs do Integrador",
+        icon: "ScrollText",
+        resource: "ps_log_analysis",
+        action: "execute",
+        subgroup: "Análise",
+      },
+      {
         href: "/rubeus/routine",
         label: "Rotina de erros",
         icon: "CalendarClock",
