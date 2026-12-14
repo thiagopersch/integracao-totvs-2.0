@@ -580,7 +580,7 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
                   <FieldError errors={[errors.branchId]} />
                 </Field>
               )}
-              <Field>
+              <Field className="md:col-start-1">
                 <FieldLabel htmlFor="departmentIds">Setores</FieldLabel>
                 <MultiSelect
                   items={departmentOptions.map((d) => ({ value: d.id, label: d.name, color: d.color }))}
@@ -594,9 +594,6 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
                 />
                 <FieldError errors={[errors.departmentIds]} />
               </Field>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="requesterIds">Solicitantes</FieldLabel>
                 <MultiSelect
