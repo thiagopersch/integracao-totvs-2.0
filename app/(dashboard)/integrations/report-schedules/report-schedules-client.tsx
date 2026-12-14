@@ -18,6 +18,8 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ClientMultiSelect } from "@/components/shared/client-select"
+import { MultiSelect } from "@/components/ui/multi-select"
+import { branchItems, pruneBranchIds, type BranchOption } from "@/lib/branches"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -46,6 +48,7 @@ export interface ScheduleRow {
   templateAllClients: boolean
   period: string
   clientIds: string[]
+  branchIds: string[]
   toEmails: string[]
   ccEmails: string[]
   sendToClientEmail: boolean
@@ -63,6 +66,7 @@ interface Props {
   schedules: ScheduleRow[]
   templates: ReportTemplate[]
   clients: { id: string; name: string; email: string | null; color: string }[]
+  branches: BranchOption[]
   permissions: { create: boolean; update: boolean; delete: boolean; execute: boolean }
 }
 
@@ -86,6 +90,7 @@ interface FormState {
   templateId: string
   period: string
   clientIds: string[]
+  branchIds: string[]
   toEmails: string[]
   ccEmails: string[]
   sendToClientEmail: boolean
@@ -134,6 +139,7 @@ function emptyForm(templates: Props["templates"]): FormState {
     templateId: templates[0]?.id ?? "",
     period: "currentMonth",
     clientIds: [],
+    branchIds: [],
     toEmails: [],
     ccEmails: [],
     sendToClientEmail: false,
@@ -150,6 +156,7 @@ function toForm(s: ScheduleRow): FormState {
     templateId: s.templateId,
     period: s.period,
     clientIds: s.clientIds,
+    branchIds: s.branchIds,
     toEmails: s.toEmails,
     ccEmails: s.ccEmails,
     sendToClientEmail: s.sendToClientEmail,
@@ -160,7 +167,7 @@ function toForm(s: ScheduleRow): FormState {
   }
 }
 
-export function ReportSchedulesClient({ schedules, templates, clients, permissions }: Props) {
+export function ReportSchedulesClient({ schedules, templates, clients, branches, permissions }: Props) {
   const router = useRouter()
   const [editing, setEditing] = useState<{ open: boolean; id?: string }>({ open: false })
   const [form, setForm] = useState<FormState>(() => emptyForm(templates))
@@ -184,6 +191,8 @@ export function ReportSchedulesClient({ schedules, templates, clients, permissio
   const formAllClients = selectedTemplate?.scope === "ALL_CLIENTS"
   const formUsage = selectedTemplate?.event === "CONTRACT_USAGE"
   const periodKinds = formUsage ? REPORT_PERIOD_KINDS.filter((k) => MONTHLY_PERIODS.includes(k)) : REPORT_PERIOD_KINDS
+
+  const branchOptions = branchItems(branches, clients, form.clientIds)
 
   function changeTemplate(templateId: string) {
     const template = templates.find((t) => t.id === templateId)
@@ -212,6 +221,8 @@ export function ReportSchedulesClient({ schedules, templates, clients, permissio
     setSaving(true)
     const payload = {
       ...form,
+      // The hours consumption email is per client contract: it has no branch filter.
+      branchIds: formUsage ? [] : form.branchIds,
       scheduleTime: form.schedule === "NONE" ? null : form.scheduleTime,
       dayOfMonth: form.dayOfMonth === LAST_DAY ? null : Number(form.dayOfMonth),
     }
@@ -358,6 +369,7 @@ export function ReportSchedulesClient({ schedules, templates, clients, permissio
                           : row.templateEvent === "CONTRACT_USAGE"
                             ? "Todos os clientes com contrato"
                             : "Todos os clientes com demanda"}
+                        {row.branchIds.length > 0 && ` · ${row.branchIds.length} filial(is)`}
                         {row.templateAllClients && " · um único e-mail"}
                       </div>
                     </TableCell>
@@ -519,7 +531,7 @@ export function ReportSchedulesClient({ schedules, templates, clients, permissio
               <ClientMultiSelect
                 clients={clients}
                 value={form.clientIds}
-                onValueChange={(clientIds) => patch({ clientIds })}
+                onValueChange={(clientIds) => patch({ clientIds, branchIds: pruneBranchIds(form.branchIds, branches, clientIds) })}
                 placeholder={formUsage ? "Todos os clientes com contrato vigente" : "Todos os clientes com demandas no período"}
               />
               <FieldDescription>
@@ -530,6 +542,20 @@ export function ReportSchedulesClient({ schedules, templates, clients, permissio
                     : "Um e-mail por cliente. Clientes sem demandas no período são ignorados."}
               </FieldDescription>
             </Field>
+
+            {!formUsage && branchOptions.length > 0 && (
+              <Field>
+                <FieldLabel>Filiais</FieldLabel>
+                <MultiSelect
+                  items={branchOptions}
+                  value={form.branchIds}
+                  onValueChange={(branchIds) => patch({ branchIds })}
+                  placeholder="Todas as filiais"
+                  searchPlaceholder="Buscar filial..."
+                />
+                <FieldDescription>Vazio = todas. Com filiais escolhidas, só entram as demandas delas.</FieldDescription>
+              </Field>
+            )}
 
             <Field>
               <FieldLabel htmlFor="rs-to">Para</FieldLabel>

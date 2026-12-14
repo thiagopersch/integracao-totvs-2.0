@@ -26,6 +26,7 @@ import { listAllAnalysts } from "@/actions/analysts";
 import { listAllClients } from "@/actions/admin/clients";
 import { listAllRequesters } from "@/actions/requesters";
 import { listAllDepartments } from "@/actions/departments";
+import { listAllBranches } from "@/actions/branches";
 import { listAllDemandTypes } from "@/actions/demand-types";
 import { listAllTags } from "@/actions/tags";
 import { formatBlockingReferences } from "@/lib/entity-relations";
@@ -58,7 +59,7 @@ async function getCachedDemandFilterOptions(
 ) {
   "use cache: remote";
   // Departments: the options carry each department's clients, edited on the departments page.
-  cacheTag("demands", "departments");
+  cacheTag("demands", "departments", "branches");
   cacheLife("aggregates");
   return demandService.getFilterOptions(organizationId, allowedClientIds, analystScope, periodToDateRange(period));
 }
@@ -106,6 +107,8 @@ function parseDemandForm(formData: FormData) {
     // Absent list = keep (update); the form always sends the three lists.
     analystIds: formData.has("analystIds") ? (formData.getAll("analystIds") as string[]) : undefined,
     clientId: formData.get("clientId") as string,
+    // Absent field = keep (update); "" = no branch.
+    branchId: formData.has("branchId") ? (formData.get("branchId") as string) : undefined,
     requesterIds: formData.has("requesterIds") ? (formData.getAll("requesterIds") as string[]) : undefined,
     departmentIds: formData.has("departmentIds") ? (formData.getAll("departmentIds") as string[]) : undefined,
     demandTypeIds: formData.has("demandTypeIds") ? (formData.getAll("demandTypeIds") as string[]) : undefined,
@@ -474,16 +477,17 @@ export async function getDemandFormContext() {
  */
 export async function getDemandFormData() {
   await requirePermission("demands", "create");
-  const [analysts, clients, requesters, departments, demandTypes, tags, context] = await Promise.all([
+  const [analysts, clients, branches, requesters, departments, demandTypes, tags, context] = await Promise.all([
     listAllAnalysts(),
     listAllClients(),
+    listAllBranches(),
     listAllRequesters(),
     listAllDepartments(),
     listAllDemandTypes(),
     listAllTags(),
     getDemandFormContext(),
   ]);
-  return { catalogs: { analysts, clients, requesters, departments, demandTypes, tags }, context };
+  return { catalogs: { analysts, clients, branches, requesters, departments, demandTypes, tags }, context };
 }
 
 /**

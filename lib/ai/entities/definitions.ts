@@ -64,6 +64,7 @@ const demand: AiEntityDef = {
   defaults: { priority: "MEDIUM", status: "COMPLETED" },
   fields: [
     { key: "clientId", label: "Cliente", kind: "ref", ref: "clients", required: true },
+    { key: "branchId", label: "Filial", kind: "ref", ref: "branches", parentField: "clientId", hint: "obrigatória se o cliente escolhido tiver filiais" },
     { key: "analystId", label: "Analista", kind: "ref", ref: "analysts", required: true },
     { key: "departmentId", label: "Setor", kind: "ref", ref: "departments", parentField: "clientId", required: true, hint: "setor do cliente escolhido" },
     { key: "requesterId", label: "Solicitante", kind: "ref", ref: "requesters", parentField: ["clientId", "departmentId"], required: true, hint: "solicitante vinculado ao setor escolhido" },
@@ -93,6 +94,7 @@ const demand: AiEntityDef = {
     // The assistant proposes one analyst/requester/department per demand; the form allows several.
     analystIds: v.analystId ? [v.analystId] : [],
     clientId: v.clientId,
+    branchId: opt$(v.branchId),
     requesterIds: v.requesterId ? [v.requesterId] : [],
     departmentIds: v.departmentId ? [v.departmentId] : [],
     demandTypeIds: v.demandTypeId ? [v.demandTypeId] : [],
@@ -178,12 +180,13 @@ const requester: AiEntityDef = {
   fields: [
     { key: "name", label: "Nome", kind: "text", required: true },
     { key: "clientId", label: "Cliente", kind: "ref", ref: "clients", required: true, hint: "mais clientes podem ser vinculados depois no cadastro" },
+    { key: "branchId", label: "Filial", kind: "ref", ref: "branches", parentField: "clientId", hint: "opcional; vazio = todas as filiais do cliente" },
     { key: "email", label: "E-mail", kind: "text" },
     { key: "phone", label: "Telefone", kind: "text" },
     color("aleatória"),
   ],
   schema: createRequesterSchema,
-  toInput: (v) => ({ name: v.name, clientIds: v.clientId ? [v.clientId] : [], email: v.email ?? "", phone: v.phone ?? "", status: true, color: v.color || randomColor() }),
+  toInput: (v) => ({ name: v.name, clientIds: v.clientId ? [v.clientId] : [], branchIds: v.branchId ? [v.branchId] : [], email: v.email ?? "", phone: v.phone ?? "", status: true, color: v.color || randomColor() }),
 };
 
 const department: AiEntityDef = {
@@ -195,6 +198,7 @@ const department: AiEntityDef = {
   fields: [
     { key: "name", label: "Nome", kind: "text", required: true },
     { key: "clientId", label: "Cliente", kind: "ref", ref: "clients", required: true, hint: "mais clientes podem ser vinculados depois no cadastro" },
+    { key: "branchId", label: "Filial", kind: "ref", ref: "branches", parentField: "clientId", hint: "opcional; vazio = todas as filiais do cliente" },
     { key: "requesterId", label: "Solicitante", kind: "ref", ref: "requesters", parentField: "clientId", required: true, hint: "solicitante do cliente escolhido; mais solicitantes podem ser vinculados depois no cadastro" },
     color("aleatória"),
     { key: "description", label: "Descrição", kind: "textarea", wide: true },
@@ -204,6 +208,7 @@ const department: AiEntityDef = {
     name: v.name,
     clientIds: v.clientId ? [v.clientId] : [],
     requesterIds: v.requesterId ? [v.requesterId] : [],
+    branchIds: v.branchId ? [v.branchId] : [],
     description: opt$(v.description),
     color: v.color || randomColor(),
   }),

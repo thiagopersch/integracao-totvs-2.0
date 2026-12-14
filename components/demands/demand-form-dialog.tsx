@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { MultiSelect } from "@/components/ui/multi-select"
+import { branchesOfClient, type BranchLink, type BranchOption } from "@/lib/branches"
 import { autoPickSingle, departmentsForClient, pruneSelection, requestersForDepartments } from "@/lib/demand-cascade"
 import { DatePicker } from "@/components/ui/date-picker"
 import { TimePicker } from "@/components/ui/time-picker"
@@ -66,6 +67,7 @@ const FIELD_LABELS: Record<string, string> = {
   endTime: "Hora de término",
   analystIds: "Analistas",
   clientId: "Cliente",
+  branchId: "Filial",
   departmentIds: "Setores",
   requesterIds: "Solicitantes",
   demandTypeIds: "Tipos",
@@ -80,6 +82,7 @@ const FIELD_TAB: Record<string, string> = {
   projectTaskId: "atribuicao",
   analystIds: "atribuicao",
   clientId: "atribuicao",
+  branchId: "atribuicao",
   departmentIds: "atribuicao",
   requesterIds: "atribuicao",
   demandTypeIds: "atribuicao",
@@ -96,9 +99,10 @@ const FIELD_TAB: Record<string, string> = {
 export type DemandFormCatalogs = {
   analysts: Analyst[]
   clients: Client[]
+  branches: BranchOption[]
   /** `clientId` + `departmentIds`/`requesterIds` drive the Cliente → Setores → Solicitantes cascade. */
-  requesters: (Requester & { clientIds: string[]; departmentIds?: string[] })[]
-  departments: (Department & { clientIds: string[]; requesterIds: string[] })[]
+  requesters: (Requester & { clientIds: string[]; departmentIds?: string[]; branches?: BranchLink[] })[]
+  departments: (Department & { clientIds: string[]; requesterIds: string[]; branches?: BranchLink[] })[]
   demandTypes: DemandType[]
   tags: Tag[]
 }
@@ -120,6 +124,7 @@ export type DemandFormEntity = {
   notes: string | null
   demandAnalysts: { analyst: { id: string } }[]
   client: { id: string } | null
+  branch?: { id: string } | null
   demandRequesters: { requester: { id: string } }[]
   demandDepartments: { department: { id: string } }[]
   demandDemandTypes: { demandType: { id: string } }[]
@@ -170,6 +175,7 @@ function initialValues(demand: DemandFormEntity | null | undefined, defaults: De
       notes: demand.notes ?? "",
       analystIds: demand.demandAnalysts.map((da) => da.analyst.id),
       clientId: demand.client?.id || "",
+      branchId: demand.branch?.id || "",
       requesterIds: demand.demandRequesters.map((dr) => dr.requester.id),
       departmentIds: demand.demandDepartments.map((dd) => dd.department.id),
       demandTypeIds: demand.demandDemandTypes.map((dt) => dt.demandType.id),
@@ -190,6 +196,7 @@ function initialValues(demand: DemandFormEntity | null | undefined, defaults: De
     notes: "",
     analystIds: defaults.analystIds?.length ? defaults.analystIds : myAnalystId ? [myAnalystId] : [],
     clientId: defaults.clientId ?? "",
+    branchId: "",
     requesterIds: [],
     departmentIds: [],
     demandTypeIds: [],
@@ -251,15 +258,17 @@ export function DemandFormDialog(props: DemandFormDialogProps) {
 }
 
 function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}, lockProject, initialTasks, onSaved }: DemandFormDialogProps) {
-  const { analysts, clients, requesters, departments, demandTypes, tags } = catalogs
+  const { analysts, clients, branches, requesters, departments, demandTypes, tags } = catalogs
   const [loading, setLoading] = useState(false)
   const [activeTab, setActiveTab] = useState("identificacao")
   const [today] = useState(() => new Date().toISOString().slice(0, 10))
   const initial = initialValues(demand, defaults, context.myAnalystId, today)
   // A new demand opened with its client already set (e.g. from a project) gets the same single-option fill.
   if (!demand && initial.clientId) {
-    initial.departmentIds = autoPickSingle([], departmentsForClient(departments, initial.clientId))
-    initial.requesterIds = autoPickSingle([], requestersForDepartments(requesters, departments, initial.clientId, initial.departmentIds))
+    const [branchId = ""] = autoPickSingle([], branchesOfClient(branches, initial.clientId))
+    initial.branchId = branchId
+    initial.departmentIds = autoPickSingle([], departmentsForClient(departments, initial.clientId, [], branchId))
+    initial.requesterIds = autoPickSingle([], requestersForDepartments(requesters, departments, initial.clientId, initial.departmentIds, [], branchId))
   }
   const [tasks, setTasks] = useState<{ projectId: string; items: TaskOption[] }>(() => ({
     projectId: initial.projectId ?? "",
@@ -341,30 +350,46 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
     void loadTasks(nextProjectId)
   }
 
-  // Cascade: the client narrows the departments, the client + departments narrow the requesters. Values already
-  // saved on the demand stay listed while its client is unchanged, so legacy (unlinked) links don't vanish.
+  // Cascade: client → branch → departments → requesters. Values already saved on the demand stay listed
+  // while its client and branch are unchanged, so legacy (unlinked) links don't vanish.
   const clientId = form.watch("clientId") || ""
+  const branchId = form.watch("branchId") || ""
   const departmentIds = form.watch("departmentIds") || []
-  const keepSaved = !!demand && clientId === initial.clientId
-  const departmentOptions = departmentsForClient(departments, clientId, keepSaved ? initial.departmentIds : [])
-  const requesterOptions = requestersForDepartments(requesters, departments, clientId, departmentIds, keepSaved ? initial.requesterIds : [])
+  const isSaved = (nextClientId: string, nextBranchId: string) =>
+    !!demand && nextClientId === initial.clientId && nextBranchId === (initial.branchId ?? "")
+  const keepSaved = isSaved(clientId, branchId)
+  const branchOptions = branchesOfClient(branches, clientId, clientId === initial.clientId ? initial.branchId : null)
+  // Demands saved before the client had branches may stay without one.
+  const branchRequired = branchOptions.length > 0 && !(!!demand && clientId === initial.clientId && !initial.branchId)
+  const departmentOptions = departmentsForClient(departments, clientId, keepSaved ? initial.departmentIds : [], branchId)
+  const requesterOptions = requestersForDepartments(requesters, departments, clientId, departmentIds, keepSaved ? initial.requesterIds : [], branchId)
 
   function selectDepartments(nextIds: string[]) {
     form.setValue("departmentIds", nextIds, { shouldValidate: true })
     const keep = keepSaved ? initial.requesterIds : []
-    const options = requestersForDepartments(requesters, departments, form.getValues("clientId") || "", nextIds, keep)
+    const options = requestersForDepartments(requesters, departments, form.getValues("clientId") || "", nextIds, keep, form.getValues("branchId"))
     const nextRequesterIds = autoPickSingle(pruneSelection(form.getValues("requesterIds") || [], options), options)
     form.setValue("requesterIds", nextRequesterIds, { shouldValidate: form.formState.isSubmitted })
   }
 
   function selectClient(nextClientId: string) {
     form.setValue("clientId", nextClientId, { shouldValidate: true })
-    const keep = !!demand && nextClientId === initial.clientId
-    const options = departmentsForClient(departments, nextClientId, keep ? initial.departmentIds : [])
+    const saved = !!demand && nextClientId === initial.clientId
+    const nextBranchId = saved
+      ? (initial.branchId ?? "")
+      : (autoPickSingle([], branchesOfClient(branches, nextClientId))[0] ?? "")
+    selectBranch(nextBranchId, nextClientId)
+  }
+
+  function selectBranch(nextBranchId: string, nextClientId = form.getValues("clientId") || "") {
+    form.setValue("branchId", nextBranchId)
+    form.clearErrors("branchId")
+    const keep = isSaved(nextClientId, nextBranchId)
+    const options = departmentsForClient(departments, nextClientId, keep ? initial.departmentIds : [], nextBranchId)
     // A single department/requester option is filled in; with more than one the user picks.
     const nextDepartmentIds = autoPickSingle(pruneSelection(form.getValues("departmentIds") || [], options), options)
     form.setValue("departmentIds", nextDepartmentIds, { shouldValidate: form.formState.isSubmitted })
-    const requesterOpts = requestersForDepartments(requesters, departments, nextClientId, nextDepartmentIds, keep ? initial.requesterIds : [])
+    const requesterOpts = requestersForDepartments(requesters, departments, nextClientId, nextDepartmentIds, keep ? initial.requesterIds : [], nextBranchId)
     const nextRequesterIds = autoPickSingle(pruneSelection(form.getValues("requesterIds") || [], requesterOpts), requesterOpts)
     form.setValue("requesterIds", nextRequesterIds, { shouldValidate: form.formState.isSubmitted })
   }
@@ -411,6 +436,12 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
   }
 
   async function onSubmit(data: CreateDemandInput) {
+    if (branchRequired && !data.branchId) {
+      form.setError("branchId", { message: "Selecione a filial" })
+      setActiveTab("atribuicao")
+      toast.error("Verifique o campo: Filial")
+      return
+    }
     const error = recurrenceError(recurrence, data.date)
     if (error) {
       setShowRecurrenceErrors(true)
@@ -425,6 +456,11 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
 
   function onInvalid(fieldErrors: FieldErrors<CreateDemandInput>) {
     const missing = Object.keys(fieldErrors).map((key) => FIELD_LABELS[key] || key)
+    // The schema can't know whether the client has branches, so the filial is flagged along with the rest.
+    if (branchRequired && !form.getValues("branchId")) {
+      form.setError("branchId", { message: "Selecione a filial" })
+      missing.push(FIELD_LABELS.branchId)
+    }
     if (missing.length > 0) {
       toast.error(missing.length === 1 ? `Verifique o campo: ${missing[0]}` : `Verifique os campos: ${missing.join(", ")}`)
     }
@@ -531,6 +567,19 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
                 {project && <FieldDescription>Definido pelo projeto.</FieldDescription>}
                 <FieldError errors={[errors.clientId]} />
               </Field>
+              {branchOptions.length > 0 && (
+                <Field>
+                  <FieldLabel htmlFor="branchId">Filial</FieldLabel>
+                  <Combobox
+                    items={branchOptions.map((b) => ({ value: b.id, label: b.name, color: b.color }))}
+                    value={branchId}
+                    onValueChange={(v) => selectBranch(v)}
+                    placeholder="Selecione a filial"
+                    searchPlaceholder="Buscar filial..."
+                  />
+                  <FieldError errors={[errors.branchId]} />
+                </Field>
+              )}
               <Field>
                 <FieldLabel htmlFor="departmentIds">Setores</FieldLabel>
                 <MultiSelect

@@ -8,6 +8,7 @@ import { ArrowLeft } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, ScrollableTabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Combobox } from "@/components/ui/combobox"
 import { PageHeader } from "@/components/shared/page-header"
 import { PeriodSelect } from "@/components/shared/period-select"
 import {
@@ -44,10 +45,12 @@ type TabDef = {
   Content: ComponentType<TabProps>
   visible: (access: ClientDashboardAccess) => boolean
   usesPeriod: boolean
+  /** Its demand figures can be narrowed to one filial. */
+  usesBranch?: boolean
 }
 
 const TABS: TabDef[] = [
-  { value: "overview", label: "Visão geral", Content: OverviewTab, visible: () => true, usesPeriod: false },
+  { value: "overview", label: "Visão geral", Content: OverviewTab, visible: () => true, usesPeriod: false, usesBranch: true },
   { value: "errors", label: "Erros", Content: ErrorsTab, visible: (a) => a.logs, usesPeriod: true },
   {
     value: "integrations",
@@ -56,14 +59,24 @@ const TABS: TabDef[] = [
     visible: (a) => a.integrations,
     usesPeriod: true,
   },
-  { value: "demands", label: "Demandas", Content: DemandsTab, visible: (a) => a.demands, usesPeriod: true },
+  { value: "demands", label: "Demandas", Content: DemandsTab, visible: (a) => a.demands, usesPeriod: true, usesBranch: true },
   { value: "contracts", label: "Contratos", Content: ContractsTab, visible: (a) => a.contracts, usesPeriod: true },
   { value: "projects", label: "Projetos", Content: ProjectsTab, visible: (a) => a.projects, usesPeriod: false },
   { value: "finance", label: "Financeiro", Content: FinanceTab, visible: (a) => a.finance, usesPeriod: true },
   { value: "timeline", label: "Linha do tempo", Content: TimelineTab, visible: () => true, usesPeriod: false },
 ]
 
-export function ClientDashboard({ client, access }: { client: DashboardClient; access: ClientDashboardAccess }) {
+export function ClientDashboard({
+  client,
+  access,
+  branches,
+}: {
+  client: DashboardClient
+  access: ClientDashboardAccess
+  /** Active filiais of the client. */
+  branches: { id: string; name: string }[]
+}) {
+  const [branchId, setBranchId] = useState("")
   const searchParams = useSearchParams()
   const [period, setPeriod] = useState<Period | null>(null)
   const [currentYear] = useState(() => Number(appDayKey(new Date()).slice(0, 4)))
@@ -96,6 +109,16 @@ export function ClientDashboard({ client, access }: { client: DashboardClient; a
         )}
         <span aria-hidden className="h-3 w-3 rounded-full" style={{ backgroundColor: client.color }} />
         <Badge variant={client.status ? "success" : "destructive"}>{client.status ? "Ativo" : "Inativo"}</Badge>
+        {active.usesBranch && branches.length > 0 && (
+          <Combobox
+            items={[{ value: "all", label: "Todas as filiais" }, ...branches.map((b) => ({ value: b.id, label: b.name }))]}
+            value={branchId || "all"}
+            onValueChange={(v) => setBranchId(v === "all" ? "" : v)}
+            placeholder="Todas as filiais"
+            aria-label="Filial"
+            className="w-56"
+          />
+        )}
         {active.usesPeriod && (
           <PeriodSelect
             years={years}
@@ -104,7 +127,7 @@ export function ClientDashboard({ client, access }: { client: DashboardClient; a
             onChange={setPeriod}
           />
         )}
-        <ReportButton clientId={client.id} clientName={client.name} access={access} />
+        <ReportButton clientId={client.id} clientName={client.name} access={access} branches={branches} defaultBranchId={branchId} />
       </PageHeader>
 
       <Tabs value={active.value} onValueChange={selectTab}>
@@ -117,7 +140,7 @@ export function ClientDashboard({ client, access }: { client: DashboardClient; a
         </ScrollableTabsList>
         {/* Only the open tab is mounted, so only it loads data. */}
         <TabsContent value={active.value} className="pt-4">
-          <active.Content clientId={client.id} period={period} access={access} />
+          <active.Content clientId={client.id} period={period} access={access} branchId={branchId} />
         </TabsContent>
       </Tabs>
     </div>

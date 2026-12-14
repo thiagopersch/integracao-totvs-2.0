@@ -7,6 +7,7 @@ export interface SheetSyncRow {
   spreadsheetUrl: string
   period: string
   clientIds: string[]
+  branchIds: string[]
   analystIds: string[]
   schedule: string
   scheduleTime: string | null

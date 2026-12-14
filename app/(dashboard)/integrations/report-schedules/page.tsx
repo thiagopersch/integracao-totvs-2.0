@@ -37,6 +37,7 @@ async function ReportSchedulesContent() {
         templateAllClients: s.template.scope === "ALL_CLIENTS",
         period: s.period,
         clientIds: s.clientIds,
+        branchIds: s.branchIds,
         toEmails: s.toEmails,
         ccEmails: s.ccEmails,
         sendToClientEmail: s.sendToClientEmail,
@@ -51,6 +52,7 @@ async function ReportSchedulesContent() {
       }))}
       templates={data.templates}
       clients={data.clients}
+      branches={data.branches}
       permissions={{
         create: hasPermission(ctx.permissions, "report_schedules", "create"),
         update: hasPermission(ctx.permissions, "report_schedules", "update"),

@@ -19,6 +19,7 @@ import { PickerField, type PickerOption } from "@/components/picker"
 import { SheetModal } from "@/components/sheet-modal"
 import { useToast } from "@/components/toast"
 import { Body, Button, Card, Chip, FieldLabel, LoadingView, Muted, Row, TextField } from "@/components/ui"
+import { branchesOfClient } from "@/lib/cascade"
 import { pickFile, type PickedFile } from "@/lib/files"
 import { formatDate } from "@/lib/format"
 import { DEMAND_STATUSES, PRIORITIES, priorityColor, priorityLabel, statusColor, statusLabel } from "@/lib/labels"
@@ -30,6 +31,7 @@ type ParsedRow = {
   sourceLabel: string
   date: { raw: string; parsed: string | null }
   client: FieldMatch
+  branch: FieldMatch
   analyst: FieldMatch
   requester: FieldMatch
   department: FieldMatch
@@ -45,6 +47,7 @@ type EditableRow = {
   sourceLabel: string
   date: string
   clientId: string
+  branchId: string
   analystId: string
   requesterId: string
   departmentId: string
@@ -55,16 +58,18 @@ type EditableRow = {
   priority: string
   status: string
   clientHint: string
+  branchHint: string
   analystHint: string
 }
-type FillDownField = "clientId" | "analystId" | "requesterId" | "departmentId" | "demandTypeId" | "priority" | "status"
-type PickerKey = "clientId" | "analystId" | "requesterId" | "departmentId" | "demandTypeId"
-type ErrorField = "date" | "hours" | "name" | "description" | "clientId" | "analystId" | "demandTypeId"
-type Catalogs = Record<"clients" | "analysts" | "requesters" | "departments" | "demandTypes", PickerOption[]>
+type FillDownField = "clientId" | "branchId" | "analystId" | "requesterId" | "departmentId" | "demandTypeId" | "priority" | "status"
+type PickerKey = "clientId" | "branchId" | "analystId" | "requesterId" | "departmentId" | "demandTypeId"
+type ErrorField = "date" | "hours" | "name" | "description" | "clientId" | "branchId" | "analystId" | "demandTypeId"
+type Catalogs = Record<"clients" | "branches" | "analysts" | "requesters" | "departments" | "demandTypes", PickerOption[]>
 type Form = NonNullable<DemandOptions["form"]>
 
 const FILL_DOWN_LABELS: Record<FillDownField, string> = {
   clientId: "Cliente",
+  branchId: "Filial",
   analystId: "Analista",
   requesterId: "Solicitante",
   departmentId: "Setor",
@@ -85,12 +90,20 @@ const matched = (m: FieldMatch) => (m.status === "matched" ? (m.matchedId ?? "")
 const parseHours = (text: string) => parseFloat(text.replace(",", "."))
 const normalize = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
 
-function initialRow(row: ParsedRow): EditableRow {
+/** Filial of a row once its client is known: the one the spreadsheet names, or the only one. */
+function branchFor(branches: Form["branches"], clientId: string, hint: string): string {
+  const options = branchesOfClient(branches, clientId)
+  const named = options.find((b) => normalize(b.name) === normalize(hint.trim()))
+  return named?.id ?? (!hint.trim() && options.length === 1 ? options[0].id : "")
+}
+
+function initialRow(row: ParsedRow, branches: Form["branches"]): EditableRow {
   return {
     rowNumber: row.rowNumber,
     sourceLabel: row.sourceLabel,
     date: row.date.parsed ? row.date.parsed.slice(0, 10) : "",
     clientId: matched(row.client),
+    branchId: matched(row.branch) || branchFor(branches, matched(row.client), row.branch.rawValue),
     analystId: matched(row.analyst),
     requesterId: matched(row.requester),
     departmentId: matched(row.department),
@@ -101,12 +114,14 @@ function initialRow(row: ParsedRow): EditableRow {
     priority: row.priority,
     status: row.status,
     clientHint: row.client.rawValue,
+    branchHint: row.branch.rawValue,
     analystHint: row.analyst.rawValue,
   }
 }
 
-function rowFieldErrors(row: EditableRow): Partial<Record<ErrorField, string>> {
+function rowFieldErrors(row: EditableRow, branches: Form["branches"]): Partial<Record<ErrorField, string>> {
   const errors: Partial<Record<ErrorField, string>> = {}
+  if (!row.branchId && branchesOfClient(branches, row.clientId).length) errors.branchId = "Filial é obrigatória"
   if (!row.date) errors.date = "Data inválida"
   const hours = parseHours(row.hours)
   if (!row.hours || Number.isNaN(hours) || hours <= 0) errors.hours = "Horas inválidas"
@@ -210,7 +225,7 @@ function Review({
   const toast = useToast()
   const insets = useSafeAreaInsets()
   const queryClient = useQueryClient()
-  const [rows, setRows] = useState<EditableRow[]>(() => parsedRows.map(initialRow))
+  const [rows, setRows] = useState<EditableRow[]>(() => parsedRows.map((r) => initialRow(r, form.branches)))
   const [serverErrors, setServerErrors] = useState<Record<number, string>>({})
   const [search, setSearch] = useState("")
   const deferredSearch = useDeferredValue(search)
@@ -222,6 +237,7 @@ function Review({
       items.map((i) => ({ id: i.id, name: i.name, color: i.color }))
     return {
       clients: toOptions(form.clients),
+      branches: toOptions(form.branches),
       analysts: toOptions(form.analysts),
       requesters: toOptions(form.requesters),
       departments: toOptions(form.departments),
@@ -237,13 +253,13 @@ function Review({
   const errorsByRow = useMemo(() => {
     const map = new Map<number, { fields: Partial<Record<ErrorField, string>>; messages: string[] }>()
     for (const row of rows) {
-      const fields = rowFieldErrors(row)
+      const fields = rowFieldErrors(row, form.branches)
       const messages = Object.values(fields) as string[]
       if (serverErrors[row.rowNumber]) messages.push(serverErrors[row.rowNumber])
       map.set(row.rowNumber, { fields, messages })
     }
     return map
-  }, [rows, serverErrors])
+  }, [rows, serverErrors, form.branches])
   const readyCount = rows.filter((r) => !errorsByRow.get(r.rowNumber)?.messages.length).length
 
   const filtered = useMemo(() => {
@@ -255,6 +271,7 @@ function Review({
           row.sourceLabel,
           row.date,
           labelOf(row.clientId) ?? row.clientHint,
+          labelOf(row.branchId) ?? row.branchHint,
           labelOf(row.analystId) ?? row.analystHint,
           labelOf(row.requesterId),
           labelOf(row.departmentId),
@@ -271,8 +288,16 @@ function Review({
     )
   }, [rows, deferredSearch, labelOf])
 
+  /** A new client on a row drops the previous one's filial and picks its own when it can. */
+  const withBranch = (row: EditableRow, patch: Partial<EditableRow>): EditableRow => {
+    const next = { ...row, ...patch }
+    if (patch.clientId !== undefined && patch.clientId !== row.clientId) {
+      next.branchId = branchFor(form.branches, next.clientId, next.branchHint)
+    }
+    return next
+  }
   const updateRow = (rowNumber: number, patch: Partial<EditableRow>) =>
-    setRows((prev) => prev.map((r) => (r.rowNumber === rowNumber ? { ...r, ...patch } : r)))
+    setRows((prev) => prev.map((r) => (r.rowNumber === rowNumber ? withBranch(r, patch) : r)))
 
   const fillDown = (field: FillDownField, row: EditableRow) => {
     const value = row[field]
@@ -292,7 +317,12 @@ function Review({
             const visible = new Set(filtered.map((r) => r.rowNumber))
             setRows((prev) => {
               const origin = prev.findIndex((r) => r.rowNumber === row.rowNumber)
-              return prev.map((r, index) => (index > origin && visible.has(r.rowNumber) ? { ...r, [field]: value } : r))
+              return prev.map((r, index) => {
+                if (index <= origin || !visible.has(r.rowNumber)) return r
+                // A filial only fits rows of its client.
+                if (field === "branchId" && !form.branches.some((b) => b.id === value && b.clientId === r.clientId)) return r
+                return withBranch(r, { [field]: value })
+              })
             })
           },
         },
@@ -309,6 +339,7 @@ function Review({
           rowNumber: r.rowNumber,
           date: new Date(`${r.date}T00:00:00.000Z`).toISOString(),
           clientId: r.clientId,
+          branchId: r.branchId || undefined,
           analystId: r.analystId,
           requesterId: r.requesterId || undefined,
           departmentId: r.departmentId || undefined,
@@ -368,6 +399,7 @@ function Review({
             {[
               item.date ? formatDate(item.date) : "sem data",
               labelOf(item.clientId) ?? (item.clientHint ? `${item.clientHint}?` : "sem cliente"),
+              ...(item.branchId ? [labelOf(item.branchId) ?? ""] : []),
               labelOf(item.analystId) ?? (item.analystHint ? `${item.analystHint}?` : "sem analista"),
               `${item.hours || "?"}h`,
             ].join(" · ")}
@@ -401,7 +433,7 @@ function Review({
               {fileName}
             </Body>
             <Muted>
-              Linhas com data, cliente, analista, nome, horas, solicitante e setor iguais aos de uma demanda já
+              Linhas com data, cliente, filial, analista, nome, horas, solicitante e setor iguais aos de uma demanda já
               existente serão atualizadas (sobrescritas) automaticamente ao final da importação.
             </Muted>
             <View
@@ -468,6 +500,7 @@ function Review({
         row={editingRow}
         errors={editingRow ? (errorsByRow.get(editingRow.rowNumber)?.fields ?? {}) : {}}
         catalogs={catalogs}
+        branches={editingRow ? branchesOfClient(form.branches, editingRow.clientId) : []}
         onClose={() => setEditing(null)}
         onChange={(patch) => editingRow && updateRow(editingRow.rowNumber, patch)}
         onFillDown={(field) => editingRow && fillDown(field, editingRow)}
@@ -480,6 +513,7 @@ function RowSheet({
   row,
   errors,
   catalogs,
+  branches,
   onClose,
   onChange,
   onFillDown,
@@ -487,6 +521,8 @@ function RowSheet({
   row: EditableRow | undefined
   errors: Partial<Record<ErrorField, string>>
   catalogs: Catalogs
+  /** Filiais of the row's client. */
+  branches: Form["branches"]
   onClose: () => void
   onChange: (patch: Partial<EditableRow>) => void
   onFillDown: (field: FillDownField) => void
@@ -536,6 +572,7 @@ function RowSheet({
             error={errors.date}
           />
           {picker("clientId", "Cliente", catalogs.clients, row.clientHint || "Selecione...", true)}
+          {branches.length > 0 ? picker("branchId", "Filial", branches, row.branchHint || "Selecione...", true) : null}
           {picker("analystId", "Analista", catalogs.analysts, row.analystHint || "Selecione...", true)}
           {picker("requesterId", "Solicitante", catalogs.requesters, "Nenhum", false)}
           {picker("departmentId", "Setor", catalogs.departments, "Nenhum", false)}

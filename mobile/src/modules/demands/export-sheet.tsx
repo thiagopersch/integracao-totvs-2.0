@@ -9,7 +9,7 @@ import { View } from "react-native"
 import { errorMessage } from "@/api/client"
 import { currentPeriod, type PeriodValue } from "@/api/hooks"
 import { rpc } from "@/api/rpc"
-import type { NamedActive } from "@/api/types"
+import type { Named, NamedActive } from "@/api/types"
 import { DateField } from "@/components/datetime"
 import { PeriodBar, periodLabel } from "@/components/period"
 import { PickerField, PickerSheet } from "@/components/picker"
@@ -39,13 +39,16 @@ export function ExportDemandsSheet({
   visible,
   onClose,
   clients,
+  branches,
 }: {
   visible: boolean
   onClose: () => void
   clients: NamedActive[]
+  branches: (Named & { clientId: string })[]
 }) {
   const toast = useToast()
   const [clientIds, setClientIds] = useState<string[]>([ALL])
+  const [branchIds, setBranchIds] = useState<string[]>([])
   const [preset, setPreset] = useState<Preset>("none")
   const [presetOpen, setPresetOpen] = useState(false)
   const [period, setPeriod] = useState<PeriodValue>(() => currentPeriod())
@@ -60,7 +63,16 @@ export function ExportDemandsSheet({
     if (hasAll && !hadAll) return setClientIds([ALL])
     const ids = next.filter((id) => id !== ALL)
     setClientIds(ids.length ? ids : [ALL])
+    if (ids.length) setBranchIds((current) => current.filter((id) => branches.some((b) => b.id === id && ids.includes(b.clientId))))
   }
+
+  const listed = branches.filter((b) => clientIds.includes(ALL) || clientIds.includes(b.clientId))
+  const manyClients = new Set(listed.map((b) => b.clientId)).size > 1
+  const branchOptions = listed.map((b) => ({
+    id: b.id,
+    color: b.color,
+    name: manyClients ? `${clients.find((c) => c.id === b.clientId)?.name ?? "…"} — ${b.name}` : b.name,
+  }))
 
   const exportPeriod =
     preset === "none"
@@ -87,13 +99,14 @@ export function ExportDemandsSheet({
     try {
       const result =
         kind === "xlsx"
-          ? await rpc<{ base64: string; fileName: string }>("demands.exportXlsx", clientIds, exportPeriod)
+          ? await rpc<{ base64: string; fileName: string }>("demands.exportXlsx", clientIds, exportPeriod, branchIds)
           : await rpc<{ base64: string; fileName: string }>(
               "demands.exportPdf",
               clientIds,
               exportPeriod,
               clientLabel,
-              new Date().toLocaleString("pt-BR")
+              new Date().toLocaleString("pt-BR"),
+              branchIds
             )
       await shareBase64(result.base64, result.fileName)
     } catch (error) {
@@ -114,6 +127,16 @@ export function ExportDemandsSheet({
         placeholder="Selecione o(s) cliente(s)"
         emptyText="Nenhum cliente encontrado."
       />
+      {branchOptions.length > 0 ? (
+        <PickerField
+          label="Filial(is)"
+          multiple
+          options={branchOptions}
+          value={branchIds}
+          onChange={setBranchIds}
+          placeholder="Todas as filiais"
+        />
+      ) : null}
       <SelectField
         label="Período"
         icon="calendar-outline"

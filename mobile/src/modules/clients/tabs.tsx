@@ -40,7 +40,7 @@ export type ClientAccess = {
   agenda: boolean
 }
 
-export type TabProps = { clientId: string; period: PeriodValue; access: ClientAccess }
+export type TabProps = { clientId: string; period: PeriodValue; access: ClientAccess; branchId?: string }
 
 type Named = { name: string; value: number; color?: string | null }
 const COUNT: Series[] = [{ key: "value", name: "Quantidade", color: "cat-1" }]
@@ -155,8 +155,8 @@ function HealthCard({ clientId }: { clientId: string }) {
   )
 }
 
-export function OverviewTab({ clientId, access }: TabProps) {
-  const query = useRpc<Overview>("clients.overview", [clientId])
+export function OverviewTab({ clientId, access, branchId }: TabProps) {
+  const query = useRpc<Overview>("clients.overview", [clientId, branchId ?? null])
   return (
     <View style={{ gap: spacing.md }}>
       <Row wrap gap={spacing.sm}>
@@ -477,8 +477,8 @@ type Demands = {
   analysts: Named[] | null
 }
 
-export function DemandsTab({ clientId, period }: TabProps) {
-  const query = useRpc<Demands>("clients.demands", [clientId, periodArg(period)])
+export function DemandsTab({ clientId, period, branchId }: TabProps) {
+  const query = useRpc<Demands>("clients.demands", [clientId, periodArg(period), branchId ?? null])
   return (
     <TabBody query={query}>
       {(data, pending) => (

@@ -39,7 +39,7 @@ import {
   SwitchRow,
   TextField,
 } from "@/components/ui"
-import { autoPickSingle, departmentsForClient, pruneSelection, requestersForDepartments } from "@/lib/cascade"
+import { autoPickSingle, branchesOfClient, departmentsForClient, pruneSelection, requestersForDepartments } from "@/lib/cascade"
 import { formatDate, formatHours, formatMinutes, todayYmd } from "@/lib/format"
 import { DEMAND_STATUSES, PRIORITIES, priorityColor, priorityLabel, statusColor, statusLabel } from "@/lib/labels"
 import {
@@ -75,6 +75,7 @@ type FormState = {
   priority: string
   status: string
   clientId: string
+  branchId: string
   analystIds: string[]
   requesterIds: string[]
   departmentIds: string[]
@@ -90,6 +91,7 @@ const FIELD_LABELS: Record<string, string> = {
   name: "Nome",
   description: "Descrição",
   clientId: "Cliente",
+  branchId: "Filial",
   departmentIds: "Setores",
   requesterIds: "Solicitantes",
   analystIds: "Analistas",
@@ -116,6 +118,7 @@ function initialForm(demand: Demand | undefined, myAnalystId: string | null): Fo
       priority: demand.priority,
       status: demand.status,
       clientId: demand.client.id,
+      branchId: demand.branch?.id ?? "",
       analystIds: demand.analysts.map((a) => a.id),
       requesterIds: demand.requesters.map((r) => r.id),
       departmentIds: demand.departments.map((d) => d.id),
@@ -137,6 +140,7 @@ function initialForm(demand: Demand | undefined, myAnalystId: string | null): Fo
     priority: "MEDIUM",
     status: "PENDING",
     clientId: "",
+    branchId: "",
     analystIds: myAnalystId ? [myAnalystId] : [],
     requesterIds: [],
     departmentIds: [],
@@ -159,13 +163,16 @@ type DemandDefaults = {
 
 function withDefaults(form: FormState, defaults: DemandDefaults, catalogs: NonNullable<DemandOptions["form"]>): FormState {
   if (!defaults.projectId || !defaults.clientId) return form
-  const departments = departmentsForClient(catalogs.departments, defaults.clientId, [])
+  const branches = branchesOfClient(catalogs.branches, defaults.clientId)
+  const branchId = branches.length === 1 ? branches[0].id : ""
+  const departments = departmentsForClient(catalogs.departments, defaults.clientId, [], branchId)
   const departmentIds = autoPickSingle([], departments)
-  const requesters = requestersForDepartments(catalogs.requesters, catalogs.departments, defaults.clientId, departmentIds, [])
+  const requesters = requestersForDepartments(catalogs.requesters, catalogs.departments, defaults.clientId, departmentIds, [], branchId)
   const analyst = catalogs.analysts.find((a) => a.userId && a.userId === defaults.assigneeUserId)
   return {
     ...form,
     clientId: defaults.clientId,
+    branchId,
     projectId: defaults.projectId,
     projectTaskId: defaults.projectTaskId ?? "",
     name: defaults.name ?? "",
@@ -265,10 +272,21 @@ function DemandForm({
   }
 
   // ----- Cascade (same rules as the web form) -----
-  const keepDepartments = editing && form.clientId === initial.clientId ? initial.departmentIds : []
-  const keepRequesters = editing && form.clientId === initial.clientId ? initial.requesterIds : []
+  // What the saved demand already has stays listed while its client and filial are unchanged.
+  const unchanged = (clientId: string, branchId: string) =>
+    editing && clientId === initial.clientId && branchId === initial.branchId
+  const keepDepartments = unchanged(form.clientId, form.branchId) ? initial.departmentIds : []
+  const keepRequesters = unchanged(form.clientId, form.branchId) ? initial.requesterIds : []
+  const branchOptions = branchesOfClient(
+    catalogs.branches,
+    form.clientId,
+    form.clientId === initial.clientId ? initial.branchId : undefined
+  )
+  // New demands and client changes require the filial; an old demand without one stays as it was.
+  const branchRequired =
+    branchOptions.some((b) => b.active) && (!editing || form.clientId !== initial.clientId || !!initial.branchId)
   const departmentOptions = form.clientId
-    ? departmentsForClient(catalogs.departments, form.clientId, keepDepartments)
+    ? departmentsForClient(catalogs.departments, form.clientId, keepDepartments, form.branchId)
     : []
   const requesterOptions = form.clientId
     ? requestersForDepartments(
@@ -276,21 +294,26 @@ function DemandForm({
         catalogs.departments,
         form.clientId,
         form.departmentIds,
-        keepRequesters
+        keepRequesters,
+        form.branchId
       )
     : []
 
   const selectClient = (clientId: string) => {
     setForm((f) => {
-      const keep = editing && clientId === initial.clientId
-      const deps = departmentsForClient(catalogs.departments, clientId, keep ? initial.departmentIds : [])
+      const branches = branchesOfClient(catalogs.branches, clientId)
+      const branchId =
+        clientId === f.clientId ? f.branchId : clientId === initial.clientId ? initial.branchId : branches.length === 1 ? branches[0].id : ""
+      const keep = unchanged(clientId, branchId)
+      const deps = departmentsForClient(catalogs.departments, clientId, keep ? initial.departmentIds : [], branchId)
       const departmentIds = autoPickSingle(pruneSelection(f.departmentIds, deps), deps)
       const reqs = requestersForDepartments(
         catalogs.requesters,
         catalogs.departments,
         clientId,
         departmentIds,
-        keep ? initial.requesterIds : []
+        keep ? initial.requesterIds : [],
+        branchId
       )
       const requesterIds = autoPickSingle(pruneSelection(f.requesterIds, reqs), reqs)
       const project = catalogs.projects.find((p) => p.id === f.projectId)
@@ -298,24 +321,44 @@ function DemandForm({
       return {
         ...f,
         clientId,
+        branchId,
         departmentIds,
         requesterIds,
         projectId: keepProject ? f.projectId : "",
         projectTaskId: keepProject ? f.projectTaskId : "",
       }
     })
-    setServerErrors((e) => ({ ...e, clientId: undefined }))
+    setServerErrors((e) => ({ ...e, clientId: undefined, branchId: undefined }))
   }
 
-  const selectDepartments = (departmentIds: string[]) => {
+  const selectBranch = (branchId: string) => {
     setForm((f) => {
-      const keep = editing && f.clientId === initial.clientId
+      const keep = unchanged(f.clientId, branchId)
+      const deps = departmentsForClient(catalogs.departments, f.clientId, keep ? initial.departmentIds : [], branchId)
+      const departmentIds = autoPickSingle(pruneSelection(f.departmentIds, deps), deps)
       const reqs = requestersForDepartments(
         catalogs.requesters,
         catalogs.departments,
         f.clientId,
         departmentIds,
-        keep ? initial.requesterIds : []
+        keep ? initial.requesterIds : [],
+        branchId
+      )
+      return { ...f, branchId, departmentIds, requesterIds: autoPickSingle(pruneSelection(f.requesterIds, reqs), reqs) }
+    })
+    setServerErrors((e) => ({ ...e, branchId: undefined }))
+  }
+
+  const selectDepartments = (departmentIds: string[]) => {
+    setForm((f) => {
+      const keep = unchanged(f.clientId, f.branchId)
+      const reqs = requestersForDepartments(
+        catalogs.requesters,
+        catalogs.departments,
+        f.clientId,
+        departmentIds,
+        keep ? initial.requesterIds : [],
+        f.branchId
       )
       return { ...f, departmentIds, requesterIds: autoPickSingle(pruneSelection(f.requesterIds, reqs), reqs) }
     })
@@ -367,6 +410,7 @@ function DemandForm({
     else if (name.length > 155) e.name = "O nome pode ter no máximo 155 caracteres"
     if (!form.description.trim()) e.description = "Informe a descrição"
     if (!form.clientId) e.clientId = "Selecione o cliente"
+    if (branchRequired && !form.branchId) e.branchId = "Selecione a filial"
     if (!form.departmentIds.length) e.departmentIds = "Selecione ao menos um setor"
     if (!form.requesterIds.length) e.requesterIds = "Selecione ao menos um solicitante"
     if (!form.analystIds.length) e.analystIds = "Selecione ao menos um analista"
@@ -390,6 +434,7 @@ function DemandForm({
     priority: form.priority,
     status: form.status,
     clientId: form.clientId,
+    branchId: form.branchId,
     analystIds: form.analystIds,
     requesterIds: form.requesterIds,
     departmentIds: form.departmentIds,
@@ -587,6 +632,16 @@ function DemandForm({
               error={errors.clientId}
               emptyText="Nenhum cliente liberado para você."
             />
+            {branchOptions.length > 0 ? (
+              <PickerField
+                label="Filial"
+                required={branchRequired}
+                options={branchOptions.map((b) => ({ id: b.id, name: b.name, color: b.color, inactive: !b.active }))}
+                value={form.branchId ? [form.branchId] : []}
+                onChange={(ids) => selectBranch(ids[0] ?? "")}
+                error={errors.branchId}
+              />
+            ) : null}
             <PickerField
               label="Setores"
               required

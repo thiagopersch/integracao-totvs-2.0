@@ -8,6 +8,7 @@ import { MultiSelect } from "@/components/ui/multi-select"
 import { ExportPeriodSelect, isExportPeriodPending, toExportPeriod, type ExportPeriodSelection } from "@/components/shared/export-period-select"
 import { exportDemandsXlsx, getDemandExportData } from "@/actions/export"
 import type { Client } from "@/generated/prisma/client"
+import { branchItems, pruneBranchIds, type BranchOption } from "@/lib/branches"
 import { Loader2, FileSpreadsheet, FileText } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -21,6 +22,7 @@ const DemandExportPdfBuilder = dynamic(
 
 interface Props {
   clients: Client[]
+  branches: BranchOption[]
   years: number[]
   monthsByYear: Record<number, number[]>
 }
@@ -30,7 +32,7 @@ const ALL_CLIENTS_LABEL = "Todos os clientes existentes"
 
 type ClientSelection = { mode: "all" } | { mode: "custom"; ids: Set<string> }
 
-export function DemandExportForm({ clients, years, monthsByYear }: Props) {
+export function DemandExportForm({ clients, branches, years, monthsByYear }: Props) {
   const [clientSelection, setClientSelection] = useState<ClientSelection>({ mode: "all" })
   const [periodSelection, setPeriodSelection] = useState<ExportPeriodSelection>({ kind: "none" })
   const [loadingXlsx, setLoadingXlsx] = useState(false)
@@ -40,6 +42,12 @@ export function DemandExportForm({ clients, years, monthsByYear }: Props) {
   const period = toExportPeriod(periodSelection)
   const periodPending = isExportPeriodPending(periodSelection)
   const clientIds = clientSelection.mode === "all" ? [ALL_CLIENTS_VALUE] : Array.from(clientSelection.ids)
+
+  // Branches of the picked clients; none picked = every branch (and demands without one).
+  const [branchSelection, setBranchSelection] = useState<string[]>([])
+  const pickedClientIds = clientSelection.mode === "all" ? [] : clientIds
+  const branchOptions = branchItems(branches, clients, pickedClientIds)
+  const branchIds = pruneBranchIds(branchSelection, branches, pickedClientIds)
 
   const clientMultiSelectItems = [
     { value: ALL_CLIENTS_VALUE, label: ALL_CLIENTS_LABEL },
@@ -62,7 +70,7 @@ export function DemandExportForm({ clients, years, monthsByYear }: Props) {
   async function handleXlsx() {
     setLoadingXlsx(true)
     try {
-      const result = await exportDemandsXlsx(clientIds, period)
+      const result = await exportDemandsXlsx(clientIds, period, branchIds)
       if (!result.success) {
         toast.error(result.error || "Erro ao exportar XLSX")
         return
@@ -84,7 +92,7 @@ export function DemandExportForm({ clients, years, monthsByYear }: Props) {
 
   async function handlePdf() {
     setLoadingPdf(true)
-    const result = await getDemandExportData(clientIds, period)
+    const result = await getDemandExportData(clientIds, period, branchIds)
     if (!result.success) {
       toast.error(result.error || "Erro ao exportar PDF")
       setLoadingPdf(false)
@@ -115,6 +123,19 @@ export function DemandExportForm({ clients, years, monthsByYear }: Props) {
         />
       </Field>
 
+      {branchOptions.length > 0 && (
+        <Field>
+          <FieldLabel>Filial(is)</FieldLabel>
+          <MultiSelect
+            items={branchOptions}
+            value={branchIds}
+            onValueChange={setBranchSelection}
+            placeholder="Todas as filiais"
+            searchPlaceholder="Buscar filial..."
+          />
+        </Field>
+      )}
+
       <div className="space-y-2">
         <Label>Período</Label>
         <ExportPeriodSelect years={years} monthsByYear={monthsByYear} value={periodSelection} onChange={setPeriodSelection} />
@@ -134,7 +155,11 @@ export function DemandExportForm({ clients, years, monthsByYear }: Props) {
       {pdfExportData?.success && (
         <DemandExportPdfBuilder
           data={pdfExportData}
-          clientLabel={selectedClientName}
+          clientLabel={
+            branchIds.length
+              ? `${selectedClientName} — filiais: ${branches.filter((b) => branchIds.includes(b.id)).map((b) => b.name).join(", ")}`
+              : selectedClientName
+          }
           onDone={() => {
             setPdfExportData(null)
             setLoadingPdf(false)

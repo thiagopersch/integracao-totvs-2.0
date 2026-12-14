@@ -7,6 +7,7 @@ import { listAllAnalysts } from "@/actions/analysts";
 import { listAllRequesters } from "@/actions/requesters";
 import { listAllDepartments } from "@/actions/departments";
 import { listAllDemandTypes } from "@/actions/demand-types";
+import { listAllBranches } from "@/actions/branches";
 import { auditService } from "@/services/audit.service";
 import { importService, ImportPartialFailure, type ImportCandidates } from "@/services/import.service";
 import { contractUsageService } from "@/services/contract-usage.service";
@@ -18,16 +19,18 @@ const MAX_IMPORT_FILE_SIZE = 5 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = [".xlsx", ".xls", ".csv"];
 
 async function loadImportCandidates(): Promise<ImportCandidates> {
-  const [clients, analysts, requesters, departments, demandTypes] = await Promise.all([
+  const [clients, analysts, requesters, departments, demandTypes, branches] = await Promise.all([
     listAllClients(),
     listAllAnalysts(),
     listAllRequesters(),
     listAllDepartments(),
     listAllDemandTypes(),
+    listAllBranches(),
   ]);
 
   return {
     clients: clients.map((c) => ({ id: c.id, name: c.name, aliases: [c.legalName] })),
+    branches: branches.filter((b) => b.status).map((b) => ({ id: b.id, clientId: b.clientId, name: b.name })),
     analysts: analysts.map((a) => ({ id: a.id, name: a.name })),
     requesters: requesters.map((r) => ({ id: r.id, name: r.name })),
     departments: departments.map((d) => ({ id: d.id, name: d.name })),

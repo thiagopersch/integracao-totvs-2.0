@@ -9,6 +9,8 @@ import type { CommitDemandImportRow } from "@/schemas/demand-import.schema";
 
 export interface ImportCandidates {
   clients: FuzzyCandidate[];
+  /** Active branches, matched only within the client of the row. */
+  branches?: (FuzzyCandidate & { clientId: string })[];
   analysts: FuzzyCandidate[];
   requesters: FuzzyCandidate[];
   departments: FuzzyCandidate[];
@@ -24,6 +26,7 @@ type CanonicalField =
   | "requester"
   | "department"
   | "client"
+  | "branch"
   | "demandType"
   | "priority"
   | "status";
@@ -43,6 +46,7 @@ const HEADER_ALIASES: Record<CanonicalField, string[]> = {
   requester: ["SOLICITANTE"],
   department: ["SETOR"],
   client: ["CLIENTE"],
+  branch: ["FILIAL"],
   demandType: ["TIPO DE DEMANDA"],
   priority: ["PRIORIDADE"],
   status: ["STATUS"],
@@ -58,6 +62,7 @@ const REQUIRED_FIELD_LABELS: Record<CanonicalField, string> = {
   requester: "Solicitante",
   department: "Setor",
   client: "Cliente",
+  branch: "Filial",
   demandType: "Tipo de Demanda",
   priority: "Prioridade",
   status: "Status",
@@ -173,6 +178,7 @@ function chunk<T>(items: T[], size: number): T[][] {
 function duplicateKey(fields: {
   date: Date;
   clientId: string;
+  branchId?: string | null;
   analystIds: string[];
   name: string;
   durationMinutes: number;
@@ -183,6 +189,7 @@ function duplicateKey(fields: {
   return [
     fields.date.toISOString(),
     fields.clientId,
+    fields.branchId ?? "",
     ids(fields.analystIds),
     fields.name,
     fields.durationMinutes,
@@ -267,6 +274,11 @@ export const importService = {
       const client = fieldMatch(String(v.client ?? ""), candidates.clients);
       if (!client.rawValue) errors.push("Cliente é obrigatório");
 
+      const branch = fieldMatch(
+        String(v.branch ?? ""),
+        (candidates.branches ?? []).filter((b) => b.clientId === client.matchedId)
+      );
+
       const analyst = fieldMatch(String(v.analyst ?? ""), candidates.analysts);
       if (!analyst.rawValue) errors.push("Analista é obrigatório");
 
@@ -289,6 +301,7 @@ export const importService = {
         sourceLabel: `${sheetRow.sheetName} · linha ${sheetRow.sheetRowIndex}`,
         date: { raw: dateRaw, parsed: dateParsed },
         client,
+        branch,
         analyst,
         requester,
         department,
@@ -327,6 +340,7 @@ export const importService = {
         id: true,
         date: true,
         clientId: true,
+        branchId: true,
         name: true,
         durationMinutes: true,
         demandAnalysts: { select: { analystId: true } },
@@ -345,6 +359,17 @@ export const importService = {
         d.id,
       ])
     );
+
+    const branches = await prisma.branch.findMany({
+      where: { organizationId, clientId: { in: [...new Set(rows.map((row) => row.clientId))] }, deletedAt: null, status: true },
+      select: { id: true, clientId: true },
+    });
+    /** Same rule as the demand form: the branch is of the row's client, and required when the client has any. */
+    const assertRowBranch = (row: CommitDemandImportRow) => {
+      const ofClient = branches.filter((b) => b.clientId === row.clientId);
+      if (!row.branchId && ofClient.length) throw new Error("Selecione a filial do cliente");
+      if (row.branchId && !ofClient.some((b) => b.id === row.branchId)) throw new Error("Filial não encontrada neste cliente");
+    };
 
     type PreparedRow = {
       rowNumber: number;
@@ -404,6 +429,7 @@ export const importService = {
       for (const row of batch) {
         try {
           assertClientAllowed(row.clientId, allowedClientIds);
+          assertRowBranch(row);
           const data = {
             organizationId,
             name: row.name,
@@ -413,6 +439,8 @@ export const importService = {
             priority: row.priority,
             status: row.status,
             clientId: row.clientId,
+            // Left out when empty, so re-importing never erases a saved branch.
+            ...(row.branchId ? { branchId: row.branchId } : {}),
           };
           // A spreadsheet row carries one analyst/requester/department cell each.
           const people = {
@@ -420,10 +448,17 @@ export const importService = {
             requesterIds: row.requesterId ? [row.requesterId] : [],
             departmentIds: row.departmentId ? [row.departmentId] : [],
           };
-          const key = duplicateKey({ date: data.date, clientId: row.clientId, name: row.name, durationMinutes: data.durationMinutes, ...people });
+          const identity = { date: data.date, clientId: row.clientId, name: row.name, durationMinutes: data.durationMinutes, ...people };
+          const key = duplicateKey({ ...identity, branchId: row.branchId });
           // Same key twice in one batch: the later row updates the one created by the earlier row.
           const pending = pendingByKey.get(key);
-          const existingId = existingIdByKey.get(key) ?? (pending ? pending.existingId ?? pending.newId : undefined);
+          let existingId = existingIdByKey.get(key) ?? (pending ? pending.existingId ?? pending.newId : undefined);
+          if (!existingId && row.branchId) {
+            // A demand saved before branches existed is the same demand; only one row can claim it.
+            const legacyKey = duplicateKey(identity);
+            existingId = existingIdByKey.get(legacyKey);
+            existingIdByKey.delete(legacyKey);
+          }
           const item: PreparedRow = { rowNumber: row.rowNumber, key, existingId, newId: randomUUID(), data, people, demandTypeId: row.demandTypeId };
           if (pending && !pending.existingId) {
             // Can't update a row that doesn't exist yet in this transaction — fold it into the create.

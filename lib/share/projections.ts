@@ -14,6 +14,7 @@ export type DemandSource = {
   priority: string;
   status: string;
   client: Named | null;
+  branch?: { name: string } | null;
   demandAnalysts: { analyst: Named }[];
   demandRequesters: { requester: Named }[];
   demandDepartments: { department: Named }[];
@@ -31,6 +32,8 @@ export type ShareDemandRow = {
   durationMinutes: number;
   priority: string;
   status: string;
+  /** Filial name; empty when the demand has none. */
+  branch: string;
   analysts: ShareNamed[];
   requesters: ShareNamed[];
   departments: ShareNamed[];
@@ -52,6 +55,7 @@ export function projectShareDemand(demand: DemandSource): ShareDemandRow {
     durationMinutes: demand.durationMinutes,
     priority: demand.priority,
     status: demand.status,
+    branch: demand.branch?.name ?? "",
     analysts: demand.demandAnalysts.map((l) => pickNamed(l.analyst)),
     requesters: demand.demandRequesters.map((l) => pickNamed(l.requester)),
     departments: demand.demandDepartments.map((l) => pickNamed(l.department)),

@@ -6,6 +6,7 @@ import { listAllAnalysts } from "@/actions/analysts"
 import { listAllClients } from "@/actions/admin/clients"
 import { listAllRequesters } from "@/actions/requesters"
 import { listAllDepartments } from "@/actions/departments"
+import { listAllBranches } from "@/actions/branches"
 import { listAllDemandTypes } from "@/actions/demand-types"
 import { listAllTags } from "@/actions/tags"
 import { DemandTable } from "@/components/shared/demand-table"
@@ -17,6 +18,7 @@ import { PERIOD_COOKIE_NAME, resolvePeriod } from "@/lib/period"
 
 const FILTER_PARAMS = [
   "clientId",
+  "branchId",
   "projectId",
   "analystId",
   "requesterId",
@@ -53,7 +55,7 @@ async function DemandsContent({ searchParams }: { searchParams: Promise<Record<s
   const filters = Object.fromEntries(FILTER_PARAMS.filter((key) => params[key]).map((key) => [key, params[key]]))
 
   const canCreate = hasPermission(ctx.permissions, "demands", "create")
-  const [{ data, meta, totalsByClient }, analysts, clients, filterOptions, requesters, departments, demandTypes, tags, periodOptions, formContext] = await Promise.all([
+  const [{ data, meta, totalsByClient }, analysts, clients, filterOptions, requesters, departments, demandTypes, tags, periodOptions, formContext, branches] = await Promise.all([
     listDemands({
       page: Number(params.page) || 1,
       pageSize: Number(params.pageSize) || 10,
@@ -70,6 +72,7 @@ async function DemandsContent({ searchParams }: { searchParams: Promise<Record<s
     listAllTags(),
     getDemandPeriodOptions(),
     canCreate ? getDemandFormContext() : Promise.resolve({ projects: [], myAnalystId: null }),
+    listAllBranches(),
   ])
 
   return (
@@ -78,6 +81,7 @@ async function DemandsContent({ searchParams }: { searchParams: Promise<Record<s
       meta={meta}
       analysts={analysts}
       clients={clients}
+      branches={branches}
       filterOptions={filterOptions}
       requesters={requesters}
       departments={departments}

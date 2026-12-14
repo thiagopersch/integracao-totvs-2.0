@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { safeOrderBy } from "@/lib/sort";
 import { assertClientAllowed } from "@/lib/client-access";
 import { expiresAtFor } from "@/lib/share/durations";
+import { assertBranchesOfClients } from "@/services/branch.service";
 import { isShareFeature, parseShareConfig, type ShareLinkConfig } from "@/lib/share/features";
 import { getShareLinkStatus, type ShareLinkStatus } from "@/lib/share/status";
 import { generatePublicId, generateShareToken, hashPin, hashShareToken } from "@/lib/share/token";
@@ -94,6 +95,7 @@ function statusWhere(status: ShareLinkStatus, now: Date): Prisma.ClientShareLink
 
 /** The TBCs and checklists a link names must belong to its client (and the TBCs must be live). */
 async function assertConfigScope(config: ShareLinkConfig, clientId: string, organizationId: string) {
+  await assertBranchesOfClients(config.branchIds ?? [], [clientId], organizationId);
   if (config.tbcIds.length) {
     const found = await prisma.tbc.count({
       where: { id: { in: config.tbcIds }, clientId, organizationId, deletedAt: null },
@@ -193,7 +195,8 @@ export const shareLinkService = {
       data: {
         name: input.name,
         features: input.features,
-        config: input.config,
+        // A client that does not send the filiais (older mobile app) must not lift the restriction.
+        config: { ...input.config, branchIds: input.config.branchIds ?? parseShareConfig(existing.config).branchIds ?? [] },
         ...(pinHash !== undefined ? { pinHash, pinFailedCount: 0, pinLockedUntil: null } : {}),
         // Changing the code invalidates sessions opened with the old one.
         ...(pinHash !== undefined ? { tokenVersion: { increment: 1 } } : {}),

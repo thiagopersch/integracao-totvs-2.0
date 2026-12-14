@@ -43,5 +43,5 @@ async function ShareLinksContent({ searchParams }: { searchParams: Promise<Recor
     lastAccessAt: link.lastAccessAt?.toISOString() ?? null,
     createdAt: link.createdAt.toISOString(),
   }))
-  return <ShareLinkTable data={rows} meta={data.links.meta} clients={data.clients} tbcs={data.tbcs} />
+  return <ShareLinkTable data={rows} meta={data.links.meta} clients={data.clients} tbcs={data.tbcs} branches={data.branches} />
 }

@@ -5,6 +5,7 @@ import { TableSkeleton } from "@/components/shared/table-skeleton"
 import { getCurrentOrganizationId } from "@/lib/tenant"
 import { listAllClients } from "@/actions/admin/clients"
 import { listAllRequesters } from "@/actions/requesters"
+import { listAllBranches } from "@/actions/branches"
 
 export default function DepartmentsPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   return (
@@ -19,12 +20,12 @@ export default function DepartmentsPage({ searchParams }: { searchParams: Promis
 async function DepartmentsContent({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const params = await searchParams
   const organizationId = await getCurrentOrganizationId()
-  const [{ data, meta }, clients, requesters] = await Promise.all([listDepartments({
+  const [{ data, meta }, clients, requesters, branches] = await Promise.all([listDepartments({
     page: Number(params.page) || 1,
     pageSize: Number(params.pageSize) || 10,
     search: params.search,
     sort: params.sort ? { field: params.sort.split(":")[0], direction: params.sort.split(":")[1] as "asc" | "desc" } : undefined,
-  }, organizationId, params.clientId ? params.clientId.split(",") : []), listAllClients(), listAllRequesters()])
+  }, organizationId, params.clientId ? params.clientId.split(",") : [], params.branchId ? params.branchId.split(",") : []), listAllClients(), listAllRequesters(), listAllBranches()])
 
-  return <DepartmentTable data={data} meta={meta} clients={clients} requesters={requesters} />
+  return <DepartmentTable data={data} meta={meta} clients={clients} requesters={requesters} branches={branches} />
 }

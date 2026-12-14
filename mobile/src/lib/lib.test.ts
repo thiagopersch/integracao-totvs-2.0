@@ -132,6 +132,21 @@ describe("cascade", () => {
     { id: "r3", clientIds: ["c2"] },
   ]
 
+  it("narrows to the filial; none marked for the client = every filial", () => {
+    const list = [
+      { id: "d1", clientIds: ["c1"], requesterIds: [], branches: [{ branchId: "b1", clientId: "c1" }] },
+      { id: "d2", clientIds: ["c1"], requesterIds: [], branches: [{ branchId: "x1", clientId: "c2" }] },
+    ]
+    assert.deepEqual(
+      departmentsForClient(list, "c1", [], "b2").map((d) => d.id),
+      ["d2"]
+    )
+    assert.deepEqual(
+      departmentsForClient(list, "c1", ["d1"], "b2").map((d) => d.id),
+      ["d1", "d2"]
+    )
+  })
+
   it("departments for a client", () => {
     assert.deepEqual(
       departmentsForClient(departments, "c1").map((d) => d.id),

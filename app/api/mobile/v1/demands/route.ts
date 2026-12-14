@@ -8,6 +8,7 @@ import { mobileRoute, pageFromQuery, periodFromQuery, readJson, toFormData, unwr
 
 const FILTER_PARAMS = [
   "clientId",
+  "branchId",
   "projectId",
   "analystId",
   "requesterId",

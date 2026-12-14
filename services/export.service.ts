@@ -44,7 +44,9 @@ export const exportService = {
     allowedClientIds: string[],
     analystScope: string | undefined,
     clientIds: string[],
-    period?: { gte: Date; lt: Date }
+    period?: { gte: Date; lt: Date },
+    /** Empty = every branch (and demands without one). */
+    branchIds: string[] = []
   ) {
     const effectiveClientIds = await this.getEffectiveClientIds(organizationId, allowedClientIds, clientIds);
     const where = {
@@ -54,17 +56,19 @@ export const exportService = {
       // Demands have many analysts now (demand_analysts); the old `analystId` column no longer exists.
       ...(analystScope ? { demandAnalysts: { some: { analystId: analystScope } } } : {}),
       ...(period ? { date: period } : {}),
+      ...(branchIds.length ? { branchId: { in: branchIds } } : {}),
     };
     const demands = await prisma.demand.findMany({ where, orderBy: { date: "asc" as const }, include: demandIncludeRelations });
     return { demands, effectiveClientIds };
   },
 
-  async getExportChartData(organizationId: string, effectiveClientIds: string[], period?: { gte: Date; lt: Date }) {
+  async getExportChartData(organizationId: string, effectiveClientIds: string[], period?: { gte: Date; lt: Date }, branchIds: string[] = []) {
     const where = {
       deletedAt: null,
       organizationId,
       clientId: { in: effectiveClientIds },
       ...(period ? { date: period } : {}),
+      ...(branchIds.length ? { branchId: { in: branchIds } } : {}),
     };
 
     const [statusRaw, analystRaw, clientRaw, contractsRaw, minutesRaw] = await Promise.all([

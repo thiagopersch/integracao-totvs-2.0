@@ -61,6 +61,7 @@ const SORTS = [
 
 const FILTER_KEYS: (keyof DemandFilters)[] = [
   "clientId",
+  "branchId",
   "analystId",
   "projectId",
   "requesterId",
@@ -84,6 +85,14 @@ function departmentsForClients(departments: DemandOptions["filters"]["department
   if (!clientIds.length) return departments
   const selected = new Set(clientIds)
   return departments.filter((d) => d.clientIds.some((id) => selected.has(id)))
+}
+
+/** Filial filter options: the chosen clients' (all when none), named with the client when it helps. */
+function branchFilterOptions(filters: DemandOptions["filters"] | undefined, clientIds: string[]) {
+  const listed = (filters?.branches ?? []).filter((b) => !clientIds.length || clientIds.includes(b.clientId))
+  if (new Set(listed.map((b) => b.clientId)).size < 2) return listed
+  const clients = new Map((filters?.clients ?? []).map((c) => [c.id, c.name]))
+  return listed.map((b) => ({ ...b, name: `${clients.get(b.clientId) ?? "…"} — ${b.name}` }))
 }
 
 function useDebounced<T>(value: T, delay = 350): T {
@@ -335,6 +344,7 @@ export default function DemandsScreen() {
         visible={exportOpen}
         onClose={() => setExportOpen(false)}
         clients={options.data?.form?.clients ?? options.data?.filters.clients ?? []}
+        branches={options.data?.form?.branches ?? options.data?.filters.branches ?? []}
       />
       {options.data?.form ? (
         <BulkEditDemandsSheet
@@ -390,6 +400,7 @@ function ActiveFilters({
     list?.find((x) => x.id === id)?.name ?? "…"
   const chips: { key: keyof DemandFilters; id: string; label: string }[] = []
   for (const id of split(filters.clientId)) chips.push({ key: "clientId", id, label: name(f?.clients, id) })
+  for (const id of split(filters.branchId)) chips.push({ key: "branchId", id, label: name(f?.branches, id) })
   for (const id of split(filters.analystId)) chips.push({ key: "analystId", id, label: name(f?.analysts, id) })
   for (const id of split(filters.projectId)) chips.push({ key: "projectId", id, label: name(f?.projects, id) })
   for (const id of split(filters.demandTypeId)) chips.push({ key: "demandTypeId", id, label: name(f?.demandTypes, id) })
@@ -500,11 +511,26 @@ function FiltersModal({
               setDraft((d) => {
                 // Picking clients narrows the Setor filter: departments of none of them are dropped.
                 const allowed = new Set(departmentsForClients(f?.departments ?? [], ids).map((x) => x.id))
-                return { ...d, clientId: join(ids), departmentId: join(split(d.departmentId).filter((id) => allowed.has(id))) }
+                const ownBranches = new Set(branchFilterOptions(f, ids).map((x) => x.id))
+                return {
+                  ...d,
+                  clientId: join(ids),
+                  branchId: join(split(d.branchId).filter((id) => ownBranches.has(id))),
+                  departmentId: join(split(d.departmentId).filter((id) => allowed.has(id))),
+                }
               })
             }
             emptyText="Nenhum cliente no período."
           />
+          {branchFilterOptions(f, split(draft.clientId)).length > 0 ? (
+            <PickerField
+              label="Filiais"
+              multiple
+              options={branchFilterOptions(f, split(draft.clientId))}
+              value={split(draft.branchId)}
+              onChange={set("branchId")}
+            />
+          ) : null}
           {f && f.projects.length > 0 ? (
             <PickerField
               label="Projetos"

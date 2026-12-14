@@ -1,7 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { sendEmail, type EmailAttachment } from "@/lib/mailer";
-import { toExportRow, type DemandForExport } from "@/lib/export-mappers";
+import { demandBranchWhere } from "@/lib/branches";
+import { keptBranchIds } from "@/services/branch.service";
+import { toExportRows, type DemandForExport } from "@/lib/export-mappers";
 import { demandsByClientXlsxBuffer, demandsXlsxBuffer, XLSX_CONTENT_TYPE } from "@/lib/demands-xlsx";
 import { contractUsageXlsxBuffer } from "@/lib/contract-usage-xlsx";
 import { demandMinutesByStatus, formatMonthLabel, round2 } from "@/lib/contract-usage";
@@ -37,9 +39,9 @@ export interface ScheduleRunResult {
 }
 
 /** Demands of one client in the period, in the "Exportar demandas" order. */
-async function getClientDemands(organizationId: string, clientId: string, period: { gte: Date; lt: Date }) {
+async function getClientDemands(organizationId: string, clientId: string, period: { gte: Date; lt: Date }, branchIds?: string[]) {
   return prisma.demand.findMany({
-    where: { organizationId, clientId, deletedAt: null, date: { gte: period.gte, lt: period.lt } },
+    where: { organizationId, clientId, deletedAt: null, date: { gte: period.gte, lt: period.lt }, ...demandBranchWhere(branchIds) },
     orderBy: { date: "asc" },
     include: demandIncludeRelations,
   });
@@ -61,9 +63,9 @@ export function reportMode(template: Pick<MessageTemplate, "event" | "scope">): 
 const usageMonth = (period: ResolvedReportPeriod) => ({ year: period.gte.getUTCFullYear(), month: period.gte.getUTCMonth() + 1 });
 
 /** Demands of several clients in the period, grouped by client (same order as getClientDemands). */
-export async function getDemandsByClient(organizationId: string, clientIds: string[], period: { gte: Date; lt: Date }) {
+export async function getDemandsByClient(organizationId: string, clientIds: string[], period: { gte: Date; lt: Date }, branchIds?: string[]) {
   const demands = await prisma.demand.findMany({
-    where: { organizationId, clientId: { in: clientIds }, deletedAt: null, date: { gte: period.gte, lt: period.lt } },
+    where: { organizationId, clientId: { in: clientIds }, deletedAt: null, date: { gte: period.gte, lt: period.lt }, ...demandBranchWhere(branchIds) },
     orderBy: { date: "asc" },
     include: demandIncludeRelations,
   });
@@ -108,7 +110,7 @@ function renderAllClientsDemandReport(
           const { executedMinutes, scheduledMinutes, totalMinutes } = demandMinutesByStatus(g.demands);
           return {
             clientName: g.client.name,
-            rows: g.demands.map(toExportRow),
+            rows: toExportRows(g.demands),
             minutes: totalMinutes,
             executedMinutes,
             scheduledMinutes,
@@ -165,7 +167,7 @@ function buildAttachments(template: Pick<MessageTemplate, "attachments">, demand
     if (config.type === "DEMANDS_XLSX") {
       attachments.push({
         filename: resolveAttachmentFileName(config.fileName, vars),
-        content: demandsXlsxBuffer(demands.map(toExportRow)),
+        content: demandsXlsxBuffer(toExportRows(demands)),
         contentType: XLSX_CONTENT_TYPE,
       });
     }
@@ -202,6 +204,7 @@ function toData(input: DemandReportScheduleInput) {
     templateId: input.templateId,
     period: input.period,
     clientIds: input.clientIds,
+    ...(input.branchIds ? { branchIds: input.branchIds } : {}),
     toEmails: input.toEmails,
     ccEmails: input.ccEmails,
     sendToClientEmail: input.sendToClientEmail,
@@ -262,9 +265,11 @@ export const demandReportService = {
   },
 
   async update(id: string, input: DemandReportScheduleInput, organizationId: string) {
-    if (!(await this.getById(id, organizationId))) throw new Error("Regra de envio não encontrada");
+    const existing = await this.getById(id, organizationId);
+    if (!existing) throw new Error("Regra de envio não encontrada");
     await assertTemplate(input, organizationId);
-    return prisma.demandReportSchedule.update({ where: { id }, data: toData(input) });
+    const branchIds = input.branchIds ?? (await keptBranchIds(existing.branchIds, input.clientIds));
+    return prisma.demandReportSchedule.update({ where: { id }, data: toData({ ...input, branchIds }) });
   },
 
   async setActive(id: string, isActive: boolean, organizationId: string) {
@@ -283,14 +288,14 @@ export const demandReportService = {
   },
 
   /** Clients the schedule would email right now (those with demands in the period). */
-  async previewClients(schedule: Pick<ScheduleRecord, "organizationId" | "clientIds" | "period">, now = new Date()) {
+  async previewClients(schedule: Pick<ScheduleRecord, "organizationId" | "clientIds" | "period"> & { branchIds?: string[] }, now = new Date()) {
     const period = resolveReportPeriod(isReportPeriodKind(schedule.period) ? schedule.period : "currentMonth", now);
     const clients = await prisma.client.findMany({
       where: {
         organizationId: schedule.organizationId,
         deletedAt: null,
         ...(schedule.clientIds.length ? { id: { in: schedule.clientIds } } : {}),
-        demands: { some: { deletedAt: null, date: { gte: period.gte, lt: period.lt } } },
+        demands: { some: { deletedAt: null, date: { gte: period.gte, lt: period.lt }, ...demandBranchWhere(schedule.branchIds) } },
       },
       orderBy: { name: "asc" },
     });
@@ -301,7 +306,7 @@ export const demandReportService = {
    * What "Enviar agora" would send: the mode and the clients it covers. In the ALL_CLIENTS modes
    * they all go in a single email; consumption covers the clients with a contract in force.
    */
-  async previewRun(schedule: Pick<ScheduleRecord, "organizationId" | "clientIds" | "period" | "templateId">, now = new Date()) {
+  async previewRun(schedule: Pick<ScheduleRecord, "organizationId" | "clientIds" | "period" | "templateId"> & { branchIds?: string[] }, now = new Date()) {
     const template = await messageTemplateService.getById(schedule.templateId, schedule.organizationId);
     const mode = template ? reportMode(template) : null;
     if (mode === "USAGE_ALL_CLIENTS") {
@@ -389,7 +394,7 @@ export const demandReportService = {
         problems.push(`${client.name}: sem destinatário (cliente sem e-mail cadastrado)`);
         continue;
       }
-      const demands = await getClientDemands(schedule.organizationId, client.id, period);
+      const demands = await getClientDemands(schedule.organizationId, client.id, period, schedule.branchIds);
       const recipients = [...new Set(to)];
       const { rendered, attachments } = await renderClientReport(schedule.organizationId, template, client, period, demands, recipients);
       let sendError = "";
@@ -442,7 +447,7 @@ export const demandReportService = {
       }
       const clientIds = clients.map((c) => c.id);
       const [byClient, usageByClient] = await Promise.all([
-        getDemandsByClient(schedule.organizationId, clientIds, period),
+        getDemandsByClient(schedule.organizationId, clientIds, period, schedule.branchIds),
         getUsageByClient(schedule.organizationId, clientIds, period),
       ]);
       const groups = clients.map((client) => ({ client, demands: byClient.get(client.id) ?? [], usage: usageByClient.get(client.id) }));

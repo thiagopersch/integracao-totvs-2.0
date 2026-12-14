@@ -71,14 +71,17 @@ type Context = {
   instants: { gte: Date; lt: Date }
   month: Month
   access: ReportAccess
+  /** Narrows the demand figures to one filial. */
+  branchId?: string
 }
 
-async function loadFigures({ organizationId, clientId, calendar, instants, month, access }: Context) {
+async function loadFigures({ organizationId, clientId, calendar, instants, month, access, branchId }: Context) {
   const demandWhere = {
     organizationId,
     clientId,
     deletedAt: null,
     date: calendar,
+    ...(branchId ? { branchId } : {}),
     ...(access.analystScope ? { demandAnalysts: { some: { analystId: access.analystScope } } } : {}),
   }
   const previous = toInstantRange(
@@ -324,7 +327,7 @@ export const clientReportService = {
   async build(
     organizationId: string,
     client: { id: string; name: string },
-    options: { month: Month; sections: ReportSectionId[]; samples: boolean },
+    options: { month: Month; sections: ReportSectionId[]; samples: boolean; branch?: { id: string; name: string } | null },
     access: ReportAccess
   ): Promise<ClientReport> {
     const calendar = periodToDateRange(options.month)!
@@ -335,6 +338,7 @@ export const clientReportService = {
       instants: toInstantRange(calendar),
       month: options.month,
       access,
+      branchId: options.branch?.id,
     }
     const figures = await loadFigures(ctx)
     const sections: ReportSection[] = []
@@ -345,7 +349,7 @@ export const clientReportService = {
     }
     return {
       title: `Relatório mensal: ${client.name}`,
-      subtitle: `${MONTH_TITLE.format(calendar.gte)} · gerado em ${formatDate(new Date())}`,
+      subtitle: `${MONTH_TITLE.format(calendar.gte)} · gerado em ${formatDate(new Date())}${options.branch ? ` · demandas da filial ${options.branch.name}` : ""}`,
       sections,
     }
   },

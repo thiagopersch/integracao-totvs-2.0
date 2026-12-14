@@ -24,6 +24,7 @@ import { REPORT_SCHEDULES } from "@/lib/report-schedule"
 import type { PaginationMeta } from "@/types/common"
 import { GoogleSettingsCard } from "./google-settings-card"
 import { SheetSyncFormDialog } from "./sheet-sync-form-dialog"
+import type { BranchOption } from "@/lib/branches"
 import { SheetSyncRunDialog } from "./sheet-sync-run-dialog"
 import {
   SCHEDULE_LABELS,
@@ -77,6 +78,7 @@ interface Props {
   data: SheetSyncRow[]
   meta: PaginationMeta
   clients: ClientOption[]
+  branches: BranchOption[]
   analysts: SelectItemOption[]
   google: GoogleAccount | null
   canManageGoogle: boolean
@@ -84,7 +86,7 @@ interface Props {
   years: number[]
 }
 
-export function SheetSyncTable({ data, meta, clients, analysts, google, canManageGoogle, years }: Props) {
+export function SheetSyncTable({ data, meta, clients, branches, analysts, google, canManageGoogle, years }: Props) {
   const { searchParams, deleteDialog, setDeleteDialog, editDialog, setEditDialog, pushParams, handleDelete, handleToggleStatus, optimisticRows, sort, onSortChange, refresh, isPending } =
     useCrudTable<SheetSyncRow>({
       statusKey: "isActive",
@@ -162,6 +164,7 @@ export function SheetSyncTable({ data, meta, clients, analysts, google, canManag
           <div className="min-w-0 py-1 text-xs">
             <div className="max-w-[480px] truncate" title={clientNames(row.original.clientIds)}>
               {describeClients(row.original.clientIds)}
+              {row.original.branchIds.length > 0 && ` · ${row.original.branchIds.length} filial(is)`}
             </div>
             <div className="truncate text-muted-foreground">
               Período: {isReportPeriodKind(row.original.period) ? REPORT_PERIOD_LABELS[row.original.period] : row.original.period}
@@ -335,6 +338,7 @@ export function SheetSyncTable({ data, meta, clients, analysts, google, canManag
         onOpenChange={(open) => setEditDialog((d) => ({ ...d, open }))}
         sync={editDialog.entity}
         clients={clients}
+        branches={branches}
         analysts={analysts}
         google={google}
         onSaved={refresh}

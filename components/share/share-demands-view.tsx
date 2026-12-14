@@ -22,12 +22,13 @@ const PRIORITY_COLORS: Record<string, string> = { LOW: "#22c55e", MEDIUM: "#3b82
 const hours = (minutes: number) => (minutes / 60).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 
-type Filters = { status: string[]; priority: string[]; analyst: string[]; range: DateRange | undefined }
-const EMPTY: Filters = { status: [], priority: [], analyst: [], range: undefined }
+type Filters = { status: string[]; priority: string[]; branch: string[]; analyst: string[]; range: DateRange | undefined }
+const EMPTY: Filters = { status: [], priority: [], branch: [], analyst: [], range: undefined }
 
 function matches(f: Filters, row: ShareDemandRow): boolean {
   if (f.status.length && !f.status.includes(row.status)) return false
   if (f.priority.length && !f.priority.includes(row.priority)) return false
+  if (f.branch.length && !f.branch.includes(row.branch)) return false
   if (f.analyst.length && !row.analysts.some((a) => f.analyst.includes(a.id))) return false
   if (f.range?.from) {
     const from = ymd(f.range.from)
@@ -113,6 +114,8 @@ const columns: ColumnDef<ShareDemandRow>[] = [
   },
 ]
 
+const branchColumn: ColumnDef<ShareDemandRow> = { accessorKey: "branch", header: "Filial", cell: ({ row }) => row.original.branch || "-" }
+
 /** Read-only demands of a share link: filtered and sorted in the browser over the rows the server sent. */
 export function ShareDemandsView({ rows, total }: { rows: ShareDemandRow[]; total: number }) {
   const [draft, setDraft] = useState<Filters>(EMPTY)
@@ -120,6 +123,15 @@ export function ShareDemandsView({ rows, total }: { rows: ShareDemandRow[]; tota
   const visible = useMemo(() => rows.filter((row) => matches(applied, row)), [rows, applied])
   const totalHours = useMemo(() => visible.reduce((sum, row) => sum + row.durationMinutes, 0), [visible])
 
+  const branchItems = useMemo(
+    () => [...new Set(rows.map((r) => r.branch).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR")).map((name) => ({ value: name, label: name })),
+    [rows]
+  )
+  // The column and its filter only exist for clients whose demands have a filial.
+  const shownColumns = useMemo(
+    () => (branchItems.length ? [...columns.slice(0, 2), branchColumn, ...columns.slice(2)] : columns),
+    [branchItems]
+  )
   const analystItems = useMemo(() => {
     const byId = new Map<string, { value: string; label: string; color: string }>()
     for (const row of rows) for (const a of row.analysts) byId.set(a.id, { value: a.id, label: a.name, color: a.color })
@@ -150,6 +162,12 @@ export function ShareDemandsView({ rows, total }: { rows: ShareDemandRow[]; tota
         <Label>Prioridade</Label>
         <MultiSelect items={priorityItems} value={draft.priority} onValueChange={(priority) => setDraft((d) => ({ ...d, priority }))} placeholder="Todas" searchPlaceholder="Buscar prioridade..." />
       </div>
+      {branchItems.length > 0 && (
+        <div className="space-y-2">
+          <Label>Filial</Label>
+          <MultiSelect items={branchItems} value={draft.branch} onValueChange={(branch) => setDraft((d) => ({ ...d, branch }))} placeholder="Todas" searchPlaceholder="Buscar filial..." />
+        </div>
+      )}
       <div className="space-y-2">
         <Label>Analista</Label>
         <MultiSelect items={analystItems} value={draft.analyst} onValueChange={(analyst) => setDraft((d) => ({ ...d, analyst }))} placeholder="Todos" searchPlaceholder="Buscar analista..." />
@@ -169,7 +187,7 @@ export function ShareDemandsView({ rows, total }: { rows: ShareDemandRow[]; tota
         </p>
       )}
       <DataTable
-        columns={columns}
+        columns={shownColumns}
         data={visible}
         pageSize={25}
         searchPlaceholder="Buscar por qualquer informação..."

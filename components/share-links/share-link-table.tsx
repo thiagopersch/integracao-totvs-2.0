@@ -1,5 +1,6 @@
 "use client"
 
+import type { BranchOption } from "@/lib/branches"
 import { useMemo, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
 import { Clock, History, KeyRound, Plus, ShieldOff } from "lucide-react"
@@ -42,9 +43,10 @@ interface Props {
   meta: PaginationMeta
   clients: ClientOption[]
   tbcs: TbcOption[]
+  branches: BranchOption[]
 }
 
-export function ShareLinkTable({ data, meta, clients, tbcs }: Props) {
+export function ShareLinkTable({ data, meta, clients, tbcs, branches }: Props) {
   const { searchParams, deleteDialog, setDeleteDialog, editDialog, setEditDialog, pushParams, handleDelete, handleToggleStatus, optimisticRows, sort, onSortChange, refresh, isPending } =
     useCrudTable<ShareLinkRow>({
       statusKey: "isActive",
@@ -290,6 +292,7 @@ export function ShareLinkTable({ data, meta, clients, tbcs }: Props) {
         link={editDialog.entity}
         clients={clients}
         tbcs={tbcs}
+        branches={branches}
         onSaved={refresh}
         onCreated={(result) => setCreated(result)}
       />

@@ -9,12 +9,14 @@ import { Input } from "@/components/ui/input"
 import type { ComboboxItem } from "@/components/ui/combobox"
 import { DemandImportReviewDialog } from "@/components/shared/demand-import-review-dialog"
 import { parseDemandImport } from "@/actions/import"
+import type { BranchOption } from "@/lib/branches"
 import type { ParsedDemandRow } from "@/schemas/demand-import.schema"
 import type { Client, Analyst, Requester, Department, DemandType } from "@/generated/prisma/client"
 import { Field, FieldLabel } from "@/components/ui/field"
 
 interface Props {
   clients: Client[]
+  branches: BranchOption[]
   analysts: Analyst[]
   requesters: Requester[]
   departments: Department[]
@@ -28,7 +30,7 @@ function toItems(records: { id: string; name: string }[]): ComboboxItem[] {
   return records.map((r) => ({ value: r.id, label: r.name }))
 }
 
-export function DemandImportForm({ clients, analysts, requesters, departments, demandTypes, onClose }: Props) {
+export function DemandImportForm({ clients, branches, analysts, requesters, departments, demandTypes, onClose }: Props) {
   const router = useRouter()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
@@ -84,7 +86,7 @@ export function DemandImportForm({ clients, analysts, requesters, departments, d
         />
         <p className="text-xs text-muted-foreground">
           Aceita o formato da exportação de demandas ou planilhas de apontamento de horas (ex: modelo de parceiros), com colunas
-          Data, Cliente, Analista, Solicitante, Setor, Demanda, Descrição e Horas. Planilhas com várias abas (uma por mês) são
+          Data, Cliente, Filial (obrigatória se o cliente tiver filiais), Analista, Solicitante, Setor, Demanda, Descrição e Horas. Planilhas com várias abas (uma por mês) são
           combinadas automaticamente.
         </p>
       </Field>
@@ -100,6 +102,7 @@ export function DemandImportForm({ clients, analysts, requesters, departments, d
         fileName={fileName}
         parsedRows={parsedRows}
         clients={clients}
+        branches={branches.filter((b) => b.status)}
         analysts={analystItems}
         requesters={requesterItems}
         departments={departmentItems}

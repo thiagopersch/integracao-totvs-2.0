@@ -15,6 +15,8 @@ export const demandSheetSyncSchema = z.object({
     }),
   period: z.enum(SHEET_SYNC_PERIODS).default("currentMonth"),
   clientIds: z.array(z.string()).default([]),
+  /** Empty = every branch; absent keeps the saved ones. */
+  branchIds: z.array(z.string()).optional(),
   analystIds: z.array(z.string()).default([]),
   schedule: z.enum(["NONE", "DAILY", "WEEKLY", "MONTHLY"]).default("DAILY"),
   scheduleTime: z.string().regex(TIME_REGEX, "Horário inválido").nullable().default("08:00"),

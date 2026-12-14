@@ -49,11 +49,12 @@ export const dashboard: RpcModule = {
   ),
   "dashboard.usageOptions": rpc(view, () => getDashboardUsageOptions()),
   "dashboard.yearlyUsage": rpc(view, (_ctx, input: unknown) => {
-    const value = (input ?? {}) as { clientId?: unknown; year?: unknown; analystId?: unknown }
+    const value = (input ?? {}) as { clientId?: unknown; year?: unknown; analystId?: unknown; branchId?: unknown }
     return getClientYearlyUsage({
       clientId: str(value.clientId) || "all",
       year: Number(value.year),
       analystId: str(value.analystId) || null,
+      branchId: str(value.branchId) || null,
     })
   }),
   "dashboard.clientIntegrations": rpc(view, (_ctx, clientId: unknown, period: unknown) =>

@@ -16,6 +16,8 @@ export const demandReportScheduleSchema = z
     templateId: z.string().min(1, "Selecione o template de e-mail"),
     period: z.enum(REPORT_PERIOD_KINDS as [string, ...string[]]).default("currentMonth"),
     clientIds: z.array(z.string()).default([]),
+    /** Empty = every branch; absent keeps the saved ones. */
+    branchIds: z.array(z.string()).optional(),
     toEmails: emailList("Para"),
     ccEmails: emailList("Cópia (CC)"),
     sendToClientEmail: z.boolean().default(false),

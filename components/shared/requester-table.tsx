@@ -47,6 +47,7 @@ import type { ClientSelectOption } from "@/components/shared/client-select"
 import { MultiSelect } from "@/components/ui/multi-select"
 import { BadgeList } from "@/components/shared/badge-list"
 import { randomColor } from "@/lib/colors"
+import { branchItems, pruneBranchIds, type BranchOption } from "@/lib/branches"
 import type { PaginationMeta } from "@/types/common"
 
 type Requester = RequesterWithClients
@@ -55,11 +56,12 @@ interface RequesterTableProps {
   data: Requester[]
   meta: PaginationMeta
   clients: ClientSelectOption[]
+  branches: BranchOption[]
 }
 
 const SORTABLE_COLUMNS = ["name", "email", "phone", "status"]
 
-export function RequesterTable({ data, meta, clients }: RequesterTableProps) {
+export function RequesterTable({ data, meta, clients, branches }: RequesterTableProps) {
   const {
     searchParams,
     deleteDialog,
@@ -87,6 +89,9 @@ export function RequesterTable({ data, meta, clients }: RequesterTableProps) {
   const [newColor, setNewColor] = useState(randomColor)
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "")
 
+  const [branchFilter, setBranchFilter] = useState<string[]>(() => (searchParams.get("branchId") || "").split(",").filter(Boolean))
+  const filterBranchItems = branchItems(branches, clients)
+
   const form = useForm<CreateRequesterInput>({
     mode: "onChange",
     resolver: zodResolver(
@@ -100,14 +105,19 @@ export function RequesterTable({ data, meta, clients }: RequesterTableProps) {
           status: editDialog.entity.status,
           color: editDialog.entity.color,
           clientIds: editDialog.entity.requesterClients.map((rc) => rc.client.id),
+          branchIds: editDialog.entity.requesterBranches.map((rb) => rb.branch.id),
         }
-      : { name: "", email: "", phone: "", status: true, color: newColor, clientIds: [] },
+      : { name: "", email: "", phone: "", status: true, color: newColor, clientIds: [], branchIds: [] },
   })
   const clientIds = form.watch("clientIds") || []
+  const branchIds = form.watch("branchIds") || []
+  // Only the branches of the picked clients; inactive ones stay listed while still marked.
+  const branchOptions = clientIds.length ? branchItems(branches.filter((b) => b.status || branchIds.includes(b.id)), clients, clientIds) : []
 
   function handleClientsChange(values: string[]) {
     const previousFirst = form.getValues("clientIds")?.[0]
     form.setValue("clientIds", values, { shouldValidate: true })
+    form.setValue("branchIds", values.length ? pruneBranchIds(form.getValues("branchIds") || [], branches, values) : [])
     // Starts from the first client's color (only when that one changes, so adding more clients keeps it);
     // the color field stays editable.
     const first = clients.find((c) => c.id === values[0])
@@ -121,6 +131,8 @@ export function RequesterTable({ data, meta, clients }: RequesterTableProps) {
       if (Array.isArray(value)) value.forEach((v) => formData.append(key, v))
       else if (value !== undefined) formData.append(key, String(value))
     })
+    // Sent even when empty: an absent field means "keep the saved branches" to the server.
+    if (!data.branchIds?.length) formData.append("branchIds", "")
 
     const result = editDialog.entity
       ? await updateRequester(editDialog.entity.id, formData)
@@ -170,6 +182,14 @@ export function RequesterTable({ data, meta, clients }: RequesterTableProps) {
         id: "client",
         header: "Clientes",
         cell: ({ row }) => <BadgeList items={row.original.requesterClients.map(({ client }) => client)} max={3} />,
+      },
+      {
+        id: "branches",
+        header: "Filiais",
+        cell: ({ row }) => {
+          const links = row.original.requesterBranches
+          return links.length ? <BadgeList items={links.map(({ branch }) => branch)} max={3} /> : <span className="text-muted-foreground">Todas</span>
+        },
       },
       { accessorKey: "email", header: "E-mail", cell: ({ row }) => row.getValue("email") || "-" },
       { accessorKey: "phone", header: "Telefone", cell: ({ row }) => row.getValue("phone") || "-" },
@@ -254,6 +274,20 @@ export function RequesterTable({ data, meta, clients }: RequesterTableProps) {
               />
               <FieldError errors={[form.formState.errors.clientIds]} />
             </Field>
+            {branchOptions.length > 0 && (
+              <Field>
+                <FieldLabel htmlFor="branchIds">Filiais{branchIds.length > 0 && <span className="text-muted-foreground font-normal">({branchIds.length})</span>}</FieldLabel>
+                <MultiSelect
+                  items={branchOptions}
+                  value={branchIds}
+                  onValueChange={(v) => form.setValue("branchIds", v, { shouldValidate: true })}
+                  placeholder="Todas as filiais"
+                  searchPlaceholder="Buscar filial..."
+                  emptyText="Nenhuma filial encontrada."
+                />
+                <p className="text-xs text-muted-foreground">Sem nenhuma marcada em um cliente, vale para todas as filiais dele.</p>
+              </Field>
+            )}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="email">E-mail</FieldLabel>
@@ -314,10 +348,11 @@ export function RequesterTable({ data, meta, clients }: RequesterTableProps) {
 
   const filterPanel = (
     <DataTableFilterPanel
-      onApply={() => pushParams({ status: statusFilter || undefined, page: 1 })}
+      onApply={() => pushParams({ status: statusFilter || undefined, branchId: branchFilter.length ? branchFilter.join(",") : undefined, page: 1 })}
       onClear={() => {
         setStatusFilter("")
-        pushParams({ status: undefined, page: 1 })
+        setBranchFilter([])
+        pushParams({ status: undefined, branchId: undefined, page: 1 })
       }}
     >
       <Field>
@@ -341,6 +376,12 @@ export function RequesterTable({ data, meta, clients }: RequesterTableProps) {
           </SelectContent>
         </Select>
       </Field>
+      {filterBranchItems.length > 0 && (
+        <Field>
+          <FieldLabel>Filiais</FieldLabel>
+          <MultiSelect items={filterBranchItems} value={branchFilter} onValueChange={setBranchFilter} placeholder="Todas" searchPlaceholder="Buscar filial..." />
+        </Field>
+      )}
     </DataTableFilterPanel>
   )
 

@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import { notFound } from "next/navigation"
+import { listAllBranches } from "@/actions/branches"
 import { ClientDashboard } from "@/components/clients/dashboard/client-dashboard"
 import { StatCardsSkeleton } from "@/components/shared/skeletons"
 import { hasPermission } from "@/lib/permissions"
@@ -27,11 +28,13 @@ async function DashboardContent({ params }: { params: Promise<{ id: string }> })
   if (!can("client_dashboard", "view") || !allowedClientIds.includes(id)) notFound()
   const client = await getClientById(id, organizationId, allowedClientIds)
   if (!client || client.deletedAt) notFound()
+  const branches = can("demands") ? (await listAllBranches()).filter((b) => b.clientId === client.id && b.status) : []
 
   return (
     <ClientDashboard
       // With cacheComponents a left route stays mounted: another client must not inherit this one's state.
       key={client.id}
+      branches={branches.map((b) => ({ id: b.id, name: b.name }))}
       client={{
         id: client.id,
         name: client.name,

@@ -12,12 +12,13 @@ export async function cachedClientOverview(
   organizationId: string,
   clientId: string,
   access: OverviewAccess,
-  analystScope: string | null
+  analystScope: string | null,
+  branchId: string | null
 ) {
   "use cache: remote"
   cacheTag("dashboard")
   cacheLife("aggregates")
-  return clientDashboardService.getOverview(organizationId, clientId, access, analystScope)
+  return clientDashboardService.getOverview(organizationId, clientId, access, analystScope, branchId)
 }
 
 export async function cachedClientIntegrationsData(
@@ -76,12 +77,13 @@ export async function cachedClientDemands(
   clientId: string,
   months: Month[],
   analystScope: string | null,
-  withAnalysts: boolean
+  withAnalysts: boolean,
+  branchId: string | null
 ) {
   "use cache: remote"
   cacheTag("dashboard")
   cacheLife("aggregates")
-  return clientDashboardService.getDemands(organizationId, clientId, months, analystScope, withAnalysts)
+  return clientDashboardService.getDemands(organizationId, clientId, months, analystScope, withAnalysts, branchId)
 }
 
 export async function cachedClientContracts(organizationId: string, clientId: string, year: number) {

@@ -1,4 +1,5 @@
 /** JSON shapes of /api/mobile/v1 (lib/mobile-*.ts and app/api/mobile/v1 on the web project). */
+import type { BranchLink } from "@/lib/cascade"
 
 export type Named = { id: string; name: string; color: string }
 export type NamedActive = Named & { active: boolean }
@@ -39,6 +40,7 @@ export type Demand = {
   priority: string
   status: string
   client: Named
+  branch: Named | null
   analysts: Named[]
   requesters: Named[]
   departments: Named[]
@@ -71,13 +73,15 @@ export type DemandOptions = {
     priorities: string[]
     requesters: Named[]
     departments: (Named & { clientIds: string[] })[]
+    branches: (Named & { clientId: string })[]
     maxDurationMinutes: number
   }
   form: {
     analysts: (NamedActive & { userId?: string | null })[]
     clients: NamedActive[]
-    requesters: (NamedActive & { clientIds: string[] })[]
-    departments: (Named & { clientIds: string[]; requesterIds: string[] })[]
+    branches: (NamedActive & { clientId: string })[]
+    requesters: (NamedActive & { clientIds: string[]; branches: BranchLink[] })[]
+    departments: (Named & { clientIds: string[]; requesterIds: string[]; branches: BranchLink[] })[]
     demandTypes: NamedActive[]
     tags: NamedActive[]
     projects: FormProject[]
@@ -88,6 +92,7 @@ export type DemandOptions = {
 
 export type DemandFilters = {
   clientId?: string
+  branchId?: string
   projectId?: string
   analystId?: string
   demandTypeId?: string
@@ -129,6 +134,8 @@ export type DemandInput = {
   priority: string
   status: string
   clientId: string
+  /** "" = the client has no filial (or an old demand keeps none). */
+  branchId: string
   analystIds: string[]
   requesterIds: string[]
   departmentIds: string[]

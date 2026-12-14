@@ -1,5 +1,6 @@
 "use server"
 
+import type { BranchOption } from "@/lib/branches";
 import { cacheLife, cacheTag } from "next/cache";
 import { dashboardService } from "@/services/dashboard.service";
 import { analystDashboardService } from "@/services/analyst-dashboard.service";
@@ -44,12 +45,13 @@ async function getCachedDashboardStats(
 export type DashboardUsageOptions = {
   clients: { id: string; name: string; color: string }[]
   analysts: { id: string; name: string; color: string }[]
+  branches: BranchOption[]
 }
 
 /** Clients (in the user's scope) and — with analysts:read — analysts for the per-client charts. */
 export async function getDashboardUsageOptions(): Promise<DashboardUsageOptions> {
   const { organizationId, allowedClientIds, permissions } = await getRequestContext();
-  const [clients, analysts] = await Promise.all([
+  const [clients, analysts, branches] = await Promise.all([
     prisma.client.findMany({
       where: { organizationId, deletedAt: null, id: { in: allowedClientIds } },
       select: { id: true, name: true, color: true },
@@ -58,15 +60,20 @@ export async function getDashboardUsageOptions(): Promise<DashboardUsageOptions>
     hasPermission(permissions, "analysts", "read")
       ? prisma.analyst.findMany({ where: { organizationId, deletedAt: null }, select: { id: true, name: true, color: true }, orderBy: { name: "asc" } })
       : Promise.resolve([]),
+    prisma.branch.findMany({
+      where: { organizationId, deletedAt: null, clientId: { in: allowedClientIds } },
+      select: { id: true, clientId: true, name: true, color: true, status: true },
+      orderBy: { name: "asc" },
+    }),
   ]);
-  return { clients, analysts };
+  return { clients, analysts, branches };
 }
 
 /**
  * Month-by-month hours vs. contract (fixed + extra) in a year, of one client or `"all"` the clients
  * in the user's scope, optionally for one analyst.
  */
-export async function getClientYearlyUsage(input: { clientId: string; year: number; analystId?: string | null }) {
+export async function getClientYearlyUsage(input: { clientId: string; year: number; analystId?: string | null; branchId?: string | null }) {
   const { organizationId, allowedClientIds, permissions } = await requirePermission("dashboard", "view");
   const allClients = input.clientId === "all";
   if (!allClients && !allowedClientIds.includes(input.clientId)) throw new Error("Cliente não permitido");
@@ -74,14 +81,14 @@ export async function getClientYearlyUsage(input: { clientId: string; year: numb
   const year = Number.isInteger(input.year) && input.year > 2000 && input.year < 3000 ? input.year : new Date().getFullYear();
   // Sorted so the same scope always yields the same cache key.
   const clientIds = allClients ? [...allowedClientIds].sort() : [input.clientId];
-  return getCachedYearlyUsage(organizationId, clientIds, year, input.analystId ?? null);
+  return getCachedYearlyUsage(organizationId, clientIds, year, input.analystId ?? null, allClients ? null : (input.branchId ?? null));
 }
 
-async function getCachedYearlyUsage(organizationId: string, clientIds: string[], year: number, analystId: string | null) {
+async function getCachedYearlyUsage(organizationId: string, clientIds: string[], year: number, analystId: string | null, branchId: string | null) {
   "use cache: remote";
   cacheTag("dashboard");
   cacheLife("aggregates");
-  return dashboardClientUsageService.yearlyUsage(organizationId, clientIds, year, analystId);
+  return dashboardClientUsageService.yearlyUsage(organizationId, clientIds, year, analystId, branchId);
 }
 
 /** Integrações tab filtered by one client (SOAP logs of its TBCs) for the selected period. */

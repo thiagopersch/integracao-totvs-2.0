@@ -41,6 +41,7 @@ import { demandAnalysts, demandDepartments, demandRequesters, demandTypesOf } fr
 import type { PaginationMeta } from "@/types/common"
 import type { Period } from "@/lib/period"
 import Link from "next/link"
+import { branchItems, pruneBranchIds } from "@/lib/branches"
 import { DemandFormDialog, type DemandFormCatalogs, type DemandFormContext } from "@/components/demands/demand-form-dialog"
 import { DemandBulkEditDialog } from "@/components/demands/demand-bulk-edit-dialog"
 
@@ -57,6 +58,7 @@ type DemandRow = {
   notes: string | null
   demandAnalysts: { analyst: { id: string; name: string; color: string; userId?: string | null } }[]
   client: { id: string; name: string; color: string } | null
+  branch: { id: string; name: string; color: string } | null
   demandRequesters: { requester: { id: string; name: string; color: string } }[]
   demandDepartments: { department: { id: string; name: string; color: string } }[]
   demandDemandTypes: { demandType: { id: string; name: string; color: string } }[]
@@ -80,6 +82,7 @@ interface DemandTableProps {
   meta: PaginationMeta
   analysts: Analyst[]
   clients: Client[]
+  branches: DemandFormCatalogs["branches"]
   filterOptions: Awaited<ReturnType<typeof getDemandFilterOptions>>
   requesters: DemandFormCatalogs["requesters"]
   departments: DemandFormCatalogs["departments"]
@@ -125,10 +128,10 @@ function formatDurationHours(minutes: number): string {
   return (minutes / 60).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
-const SORTABLE_COLUMNS = ["name", "projectName", "date", "priority"]
+const SORTABLE_COLUMNS = ["name", "branchName", "projectName", "date", "priority"]
 
 /** Multi-select filters, keyed by their URL param (comma-separated ids/enum values). */
-const MULTI_FILTER_KEYS = ["clientId", "projectId", "analystId", "requesterId", "departmentId", "demandTypeId", "priority", "status", "tagId"] as const
+const MULTI_FILTER_KEYS = ["clientId", "branchId", "projectId", "analystId", "requesterId", "departmentId", "demandTypeId", "priority", "status", "tagId"] as const
 type MultiFilterKey = (typeof MULTI_FILTER_KEYS)[number]
 
 const MIN_DURATION_STEP = 15
@@ -145,6 +148,7 @@ export function DemandTable({
   meta,
   analysts,
   clients,
+  branches,
   filterOptions,
   requesters,
   departments,
@@ -240,6 +244,17 @@ export function DemandTable({
           "-"
         ),
     },
+    ...(branches.length
+      ? [
+          {
+            id: "branchName",
+            header: "Filial",
+            meta: { exportValue: (row: DemandRow) => row.branch?.name ?? "" },
+            cell: ({ row }: { row: { original: DemandRow } }) =>
+              row.original.branch ? <ColorBadge label={row.original.branch.name} color={row.original.branch.color} /> : "-",
+          } satisfies ColumnDef<DemandRow>,
+        ]
+      : []),
     {
       accessorKey: "date",
       header: "Data",
@@ -345,7 +360,7 @@ export function DemandTable({
   }
     if (canCreate || canUpdate || canDelete) columns.push(actionsColumn)
     return columns
-  }, [canCreate, canUpdate, canDelete, router, setEditDialog, setDeleteDialog])
+  }, [branches.length, canCreate, canUpdate, canDelete, router, setEditDialog, setDeleteDialog])
 
   const newDialog = (
     <>
@@ -355,7 +370,7 @@ export function DemandTable({
       <DemandFormDialog
         open={editDialog.open}
         onOpenChange={(open) => setEditDialog({ open, entity: open ? editDialog.entity : undefined })}
-        catalogs={{ analysts, clients, requesters, departments, demandTypes, tags }}
+        catalogs={{ analysts, clients, branches, requesters, departments, demandTypes, tags }}
         context={formContext}
         demand={editDialog.entity}
         onSaved={refresh}
@@ -376,7 +391,12 @@ export function DemandTable({
       return (value: string[]) =>
         setMultiFilters((prev) => {
           const allowed = new Set(departmentsForClientFilter(value).map((d) => d.id))
-          return { ...prev, clientId: value, departmentId: prev.departmentId.filter((id) => allowed.has(id)) }
+          return {
+            ...prev,
+            clientId: value,
+            branchId: pruneBranchIds(prev.branchId, filterOptions.branches, value),
+            departmentId: prev.departmentId.filter((id) => allowed.has(id)),
+          }
         })
     }
     return (value: string[]) => setMultiFilters((prev) => ({ ...prev, [key]: value }))
@@ -410,6 +430,7 @@ export function DemandTable({
 
   const multiFilterFields: { key: MultiFilterKey; label: string; items: MultiSelectItem[] }[] = [
     { key: "clientId", label: "Cliente", items: filterOptions.clients.map((c) => ({ value: c.id, label: c.name, color: c.color })) },
+    { key: "branchId", label: "Filial", items: branchItems(filterOptions.branches, filterOptions.clients, multiFilters.clientId) },
     {
       key: "projectId",
       label: "Projeto",
@@ -460,6 +481,7 @@ export function DemandTable({
     <DataTableFilterPanel onApply={applyFilters} onClear={clearFilters}>
       {/* Filter box order: select fields first, then date range and slider. */}
       {renderMultiFilter("clientId")}
+      {(filterOptions.branches.length > 0 || multiFilters.branchId.length > 0) && renderMultiFilter("branchId")}
       {renderMultiFilter("projectId")}
       {renderMultiFilter("analystId")}
       {renderMultiFilter("requesterId")}
@@ -542,6 +564,7 @@ export function DemandTable({
 
       <DemandExportDialog
         clients={filterOptions.clients}
+        branches={branches}
         years={years}
         monthsByYear={monthsByYear}
         open={exportOpen}
@@ -550,6 +573,7 @@ export function DemandTable({
       {canCreate && (
         <DemandImportDialog
           clients={clients}
+          branches={branches}
           analysts={analysts}
           requesters={requesters}
           departments={departments}
@@ -563,7 +587,7 @@ export function DemandTable({
         open={bulkEdit.open}
         onOpenChange={(open) => setBulkEdit((prev) => ({ ...prev, open }))}
         rows={bulkEdit.rows}
-        catalogs={{ analysts, clients, requesters, departments, demandTypes, tags }}
+        catalogs={{ analysts, clients, branches, requesters, departments, demandTypes, tags }}
         context={formContext}
         onSaved={(allUpdated) => {
           if (allUpdated) bulkEdit.clearSelection?.()

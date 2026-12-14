@@ -18,6 +18,7 @@ import { listAllClients } from "@/actions/admin/clients";
 import { listAllAnalysts } from "@/actions/analysts";
 import { listAllRequesters } from "@/actions/requesters";
 import { listAllDepartments } from "@/actions/departments";
+import { listAllBranches } from "@/actions/branches";
 import { listAllDemandTypes } from "@/actions/demand-types";
 import { listAllTags } from "@/actions/tags";
 import { getProjectPickerOptions } from "@/queries/projects";
@@ -48,7 +49,7 @@ async function loadCatalogs(ctx: RequestContext, entities: AiEntityKey[], analys
   for (const key of entities) for (const f of AI_ENTITIES[key].fields) if (f.ref) needed.add(f.ref);
   const want = (k: AiCatalogKey) => needed.has(k);
 
-  const [clients, analysts, requesters, departments, demandTypes, tags, picker, projects] = await Promise.all([
+  const [clients, analysts, requesters, departments, demandTypes, tags, picker, projects, branches] = await Promise.all([
     want("clients") ? listAllClients() : null,
     want("analysts") ? listAllAnalysts() : null,
     want("requesters") ? listAllRequesters() : null,
@@ -69,6 +70,7 @@ async function loadCatalogs(ctx: RequestContext, entities: AiEntityKey[], analys
           orderBy: { name: "asc" },
         })
       : null,
+    want("branches") ? listAllBranches() : null,
   ]);
 
   const catalogs: AiCatalogs = {};
@@ -86,6 +88,7 @@ async function loadCatalogs(ctx: RequestContext, entities: AiEntityKey[], analys
   if (departments) {
     catalogs.departments = departments.filter((d) => visible(d.clientIds)).map((d) => ({ id: d.id, name: d.name, parentId: d.clientIds }));
   }
+  if (branches) catalogs.branches = active(branches).map((b) => ({ id: b.id, name: b.name, parentId: b.clientId }));
   if (demandTypes) catalogs.demandTypes = toItems(demandTypes);
   if (tags) catalogs.tags = toItems(tags);
   if (picker && want("contracts")) {

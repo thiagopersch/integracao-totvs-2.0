@@ -4,6 +4,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { BaseRepository } from "@/repositories/base.repository";
 import { assertClientAllowed } from "@/lib/client-access";
 import { departmentsForClient, requestersForDepartments } from "@/lib/demand-cascade";
+import type { BranchOption } from "@/lib/branches";
 import { applyListChange, resolveBulkSchedule } from "@/lib/demand-bulk";
 import { scheduleError, splitAtMonthEnd, type SchedulePart } from "@/lib/demand-schedule";
 import { type BulkUpdateDemandInput, type CreateDemandInput, type UpdateDemandInput } from "@/schemas/demand.schema";
@@ -78,6 +79,7 @@ type DateRange = { gte: Date; lt: Date };
 export type DemandListFilters = Partial<
   Record<
     | "clientId"
+    | "branchId"
     | "analystId"
     | "requesterId"
     | "departmentId"
@@ -129,6 +131,7 @@ export async function searchDemandIds(search: string, organizationId: string): P
       OR ${matches(Prisma.sql`d.description`)}
       OR ${matches(Prisma.sql`coalesce(d.notes, '')`)}
       OR ${matches(Prisma.sql`coalesce(c.name, '')`)}
+      OR EXISTS (SELECT 1 FROM branches b WHERE b.id = d.branch_id AND ${matches(Prisma.sql`b.name`)})
       OR EXISTS (
         SELECT 1 FROM demand_analysts da JOIN analysts a ON a.id = da.analyst_id
         WHERE da.demand_id = d.id AND ${matches(Prisma.sql`a.name`)}
@@ -186,6 +189,8 @@ async function buildListWhere(
 
   const clientIds = splitList(filters.clientId).filter((id) => allowedClientIds.includes(id));
   if (splitList(filters.clientId).length) and.push({ clientId: { in: clientIds } });
+  const branchIds = splitList(filters.branchId);
+  if (branchIds.length) and.push({ branchId: { in: branchIds } });
 
   const analystIds = splitList(filters.analystId);
   if (analystIds.length) and.push({ demandAnalysts: { some: { analystId: { in: analystIds } } } });
@@ -229,6 +234,7 @@ export const demandIncludeRelations = {
   // orderBy on the join rows keeps the pick order stable (alphabetical) on every read.
   demandAnalysts: { select: { analyst: { select: { id: true, name: true, color: true, userId: true } } }, orderBy: { analyst: { name: "asc" } } },
   client: { select: { id: true, name: true, color: true } },
+  branch: { select: { id: true, name: true, color: true } },
   demandRequesters: { select: { requester: { select: { id: true, name: true, color: true } } }, orderBy: { requester: { name: "asc" } } },
   demandDepartments: { select: { department: { select: { id: true, name: true, color: true } } }, orderBy: { department: { name: "asc" } } },
   demandDemandTypes: { select: { demandType: { select: { id: true, name: true, color: true } } }, orderBy: { demandType: { name: "asc" } } },
@@ -241,6 +247,7 @@ export const demandIncludeRelations = {
 /** Sort fields that live on a relation (DataTable column ids) → Prisma orderBy. */
 function demandOrderBy(sort: { field: string; direction: "asc" | "desc" }): Prisma.DemandOrderByWithRelationInput {
   if (sort.field === "projectName") return { project: { name: sort.direction } };
+  if (sort.field === "branchName") return { branch: { name: sort.direction } };
   return safeOrderBy(sort);
 }
 
@@ -265,6 +272,38 @@ async function assertProjectLink(organizationId: string, allowedClientIds: strin
   }
 }
 
+const branchLinks = {
+  where: { branch: { deletedAt: null } },
+  select: { branchId: true, branch: { select: { clientId: true } } },
+} as const;
+
+function toBranchLinks(links: { branchId: string; branch: { clientId: string } }[]) {
+  return links.map((l) => ({ branchId: l.branchId, clientId: l.branch.clientId }));
+}
+
+/**
+ * The branch must be a live one of the demand's client (deactivated only if the demand already had it).
+ * `required`: a client with active branches can't be saved without one.
+ */
+async function assertDemandBranch(
+  organizationId: string,
+  clientId: string,
+  branchId: string | null,
+  { required, savedId }: { required: boolean; savedId?: string | null },
+) {
+  if (!branchId) {
+    if (required && (await prisma.branch.count({ where: { organizationId, clientId, deletedAt: null, status: true } })) > 0) {
+      throw new Error("Selecione a filial do cliente");
+    }
+    return;
+  }
+  const branch = await prisma.branch.findFirst({
+    where: { id: branchId, organizationId, clientId, deletedAt: null, ...(branchId === savedId ? {} : { status: true }) },
+    select: { id: true },
+  });
+  if (!branch) throw new Error("Filial não encontrada neste cliente");
+}
+
 /**
  * Cliente → Setores → Solicitantes (lib/demand-cascade.ts): departments must apply to the demand's client and
  * requesters must be of that client and linked to one of the chosen departments. Links the demand already had are
@@ -276,10 +315,11 @@ async function assertPeopleLinks(
   requesterIds: string[],
   departmentIds: string[],
   saved: { requesterIds: string[]; departmentIds: string[] } = { requesterIds: [], departmentIds: [] },
+  branchId: string | null = null,
 ) {
   const [requesters, departments] = await Promise.all([
     requesterIds.length
-      ? prisma.requester.findMany({ where: { id: { in: requesterIds }, organizationId, deletedAt: null }, select: { id: true, name: true, requesterClients: { select: { clientId: true } } } })
+      ? prisma.requester.findMany({ where: { id: { in: requesterIds }, organizationId, deletedAt: null }, select: { id: true, name: true, requesterClients: { select: { clientId: true } }, requesterBranches: branchLinks } })
       : [],
     departmentIds.length
       ? prisma.department.findMany({
@@ -289,6 +329,7 @@ async function assertPeopleLinks(
             name: true,
             departmentClients: { select: { clientId: true } },
             departmentRequesters: { select: { requesterId: true } },
+            departmentBranches: branchLinks,
           },
         })
       : [],
@@ -298,17 +339,23 @@ async function assertPeopleLinks(
     name: d.name,
     clientIds: d.departmentClients.map((dc) => dc.clientId),
     requesterIds: d.departmentRequesters.map((dr) => dr.requesterId),
+    branches: toBranchLinks(d.departmentBranches),
   }));
-  const departmentOptions = departmentsForClient(cascadeDepartments, clientId, saved.departmentIds);
+  const departmentOptions = departmentsForClient(cascadeDepartments, clientId, saved.departmentIds, branchId);
   const wrongDepartments = cascadeDepartments.filter((d) => !departmentOptions.includes(d));
   if (wrongDepartments.length) {
-    throw new Error(`Setor(es) não vinculado(s) ao cliente da demanda: ${wrongDepartments.map((d) => d.name).join(", ")}`);
+    throw new Error(`Setor(es) não vinculado(s) ao cliente/filial da demanda: ${wrongDepartments.map((d) => d.name).join(", ")}`);
   }
-  const cascadeRequesters = requesters.map((r) => ({ id: r.id, name: r.name, clientIds: r.requesterClients.map((rc) => rc.clientId) }));
-  const requesterOptions = requestersForDepartments(cascadeRequesters, cascadeDepartments, clientId, departmentIds, saved.requesterIds);
+  const cascadeRequesters = requesters.map((r) => ({
+    id: r.id,
+    name: r.name,
+    clientIds: r.requesterClients.map((rc) => rc.clientId),
+    branches: toBranchLinks(r.requesterBranches),
+  }));
+  const requesterOptions = requestersForDepartments(cascadeRequesters, cascadeDepartments, clientId, departmentIds, saved.requesterIds, branchId);
   const wrongRequesters = cascadeRequesters.filter((r) => !requesterOptions.includes(r));
   if (wrongRequesters.length) {
-    throw new Error(`Solicitante(s) não vinculado(s) ao cliente/setores da demanda: ${wrongRequesters.map((r) => r.name).join(", ")}`);
+    throw new Error(`Solicitante(s) não vinculado(s) ao cliente/filial/setores da demanda: ${wrongRequesters.map((r) => r.name).join(", ")}`);
   }
 }
 
@@ -342,6 +389,7 @@ function copyData(source: Prisma.DemandGetPayload<{ include: typeof demandInclud
     status: source.status,
     notes: source.notes,
     clientId: source.clientId,
+    branchId: source.branchId,
     projectId: source.projectId,
     projectTaskId: source.projectTaskId,
     demandTags: source.demandTags.length ? { create: source.demandTags.map(({ tag }) => ({ tagId: tag.id })) } : undefined,
@@ -405,6 +453,7 @@ export const demandService = {
     const empty = {
       projects: [] as { id: string; code: string; name: string; color: string }[],
       clients: [] as Client[],
+        branches: [] as BranchOption[],
       analysts: [] as { id: string; name: string; color: string }[],
       requesters: [] as { id: string; name: string; color: string }[],
       departments: [] as { id: string; name: string; color: string; clientIds: string[] }[],
@@ -435,7 +484,7 @@ export const demandService = {
             })
           : []
       );
-    const [projects, clientIds, analystIds, requesterIds, departmentIds, demandTypeIds, tagRows, priorityRows, statusRows, maxDuration] =
+    const [projects, clientIds, analystIds, requesterIds, departmentIds, demandTypeIds, tagRows, priorityRows, statusRows, maxDuration, branchRows] =
       await Promise.all([
         projectsPromise,
         distinctIds("clientId"),
@@ -447,6 +496,7 @@ export const demandService = {
         prisma.demand.groupBy({ by: ["priority"], where }),
         prisma.demand.groupBy({ by: ["status"], where }),
         prisma.demand.aggregate({ where, _max: { durationMinutes: true } }),
+        prisma.demand.groupBy({ by: ["branchId"], where }),
       ]);
 
     const byName = { orderBy: { name: "asc" as const } };
@@ -475,12 +525,22 @@ export const demandService = {
         : [],
     ]);
 
+    const branchIds = branchRows.flatMap((r) => (r.branchId ? [r.branchId] : []));
+    const branches = branchIds.length
+      ? await prisma.branch.findMany({
+          where: { id: { in: branchIds } },
+          select: { id: true, clientId: true, name: true, color: true, status: true },
+          ...byName,
+        })
+      : [];
+
     const presentPriorities = new Set(priorityRows.map((p) => p.priority));
     const presentStatuses = new Set(statusRows.map((s) => s.status));
 
     return {
       projects,
       clients,
+      branches,
       analysts,
       requesters,
       departments,
@@ -536,13 +596,15 @@ export const demandService = {
   async create(input: CreateDemandInput, organizationId: string, allowedClientIds: string[]) {
     assertClientAllowed(input.clientId, allowedClientIds);
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- repeat fields are handled by the action (demand-recurrence.service)
-    const { tagIds, analystIds, requesterIds, departmentIds, demandTypeIds, date, startTime, endDate, endTime, projectId, projectTaskId, recurrence, confirmExceed, ...rest } = input;
+    const { tagIds, analystIds, requesterIds, departmentIds, demandTypeIds, date, startTime, endDate, endTime, projectId, projectTaskId, recurrence, confirmExceed, branchId, ...rest } = input;
     await assertProjectLink(organizationId, allowedClientIds, input.clientId, projectId, projectTaskId);
-    await assertPeopleLinks(organizationId, input.clientId, requesterIds ?? [], departmentIds ?? []);
+    await assertDemandBranch(organizationId, input.clientId, branchId || null, { required: true });
+    await assertPeopleLinks(organizationId, input.clientId, requesterIds ?? [], departmentIds ?? [], undefined, branchId || null);
     const createPart = (part: SchedulePart) =>
       prisma.demand.create({
         data: {
           ...rest,
+          branchId: branchId || null,
           projectId: projectId || null,
           projectTaskId: projectTaskId || null,
           ...partColumns(part),
@@ -567,21 +629,35 @@ export const demandService = {
     if (!existing) throw new Error("Demanda não encontrada ou fora do seu escopo de acesso");
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- repeat fields are handled by the action (demand-recurrence.service)
-    const { tagIds, analystIds, requesterIds, departmentIds, demandTypeIds, date, startTime, endDate, endTime, projectId, projectTaskId, recurrence, confirmExceed, seriesScope, ...rest } = input;
+    const { tagIds, analystIds, requesterIds, departmentIds, demandTypeIds, date, startTime, endDate, endTime, projectId, projectTaskId, recurrence, confirmExceed, seriesScope, branchId, ...rest } = input;
     const nextProjectId = projectId === undefined ? existing.projectId : projectId || null;
     const nextTaskId = projectTaskId === undefined ? (projectId === "" ? null : existing.projectTaskId) : projectTaskId || null;
     await assertProjectLink(organizationId, allowedClientIds, input.clientId ?? existing.clientId, nextProjectId, nextTaskId);
-    if (input.clientId || requesterIds || departmentIds) {
+    const clientId = input.clientId ?? existing.clientId;
+    const clientChanged = clientId !== existing.clientId;
+    // A branch belongs to one client: moving the demand drops it unless a new one is given.
+    const nextBranchId = branchId !== undefined ? branchId || null : clientChanged ? null : existing.branchId;
+    const branchChanged = nextBranchId !== existing.branchId;
+    if (clientChanged || branchChanged) {
+      // Demands saved without a branch (older than filiais) may stay that way while the client is kept.
+      await assertDemandBranch(organizationId, clientId, nextBranchId, {
+        required: clientChanged || !!existing.branchId,
+        savedId: existing.branchId,
+      });
+    }
+    if (input.clientId || branchChanged || requesterIds || departmentIds) {
       const saved = {
         requesterIds: existing.demandRequesters.map((dr) => dr.requesterId),
         departmentIds: existing.demandDepartments.map((dd) => dd.departmentId),
       };
       await assertPeopleLinks(
         organizationId,
-        input.clientId ?? existing.clientId,
+        clientId,
         requesterIds ?? saved.requesterIds,
         departmentIds ?? saved.departmentIds,
-        saved,
+        // What was already saved is only accepted as-is while the branch stays the same.
+        branchChanged ? undefined : saved,
+        nextBranchId,
       );
     }
     if (tagIds) {
@@ -595,6 +671,7 @@ export const demandService = {
         where: { id, organizationId },
         data: {
           ...rest,
+          branchId: nextBranchId,
           projectId: nextProjectId,
           projectTaskId: nextTaskId,
           ...(first

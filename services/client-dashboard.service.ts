@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma"
 import { appDayKey, dayLabel, fillDays, lastAppDays, type InstantRange } from "@/lib/app-time"
-import { currentMonth, periodKey, isClosedScope } from "@/lib/contract-usage"
+import { currentMonth, periodKey, isClosedScope, round2, usagePercent } from "@/lib/contract-usage"
 import { shortMonthLabel, type Month } from "@/lib/finance"
 import { periodToDateRange } from "@/lib/period"
 import {
@@ -111,7 +111,7 @@ export type OverviewAccess = {
 }
 
 export const clientDashboardService = {
-  async getOverview(organizationId: string, clientId: string, access: OverviewAccess, analystScope: string | null) {
+  async getOverview(organizationId: string, clientId: string, access: OverviewAccess, analystScope: string | null, branchId: string | null = null) {
     const months = trailingMonths()
     const week = lastAppDays(7)
     const month = lastAppDays(30)
@@ -119,10 +119,11 @@ export const clientDashboardService = {
       organizationId,
       clientId,
       deletedAt: null,
+      ...(branchId ? { branchId } : {}),
       ...(analystScope ? { demandAnalysts: { some: { analystId: analystScope } } } : {}),
     }
 
-    const [demands, usage, projects, soap, backups, logs] = await Promise.all([
+    const [demands, usage, projects, soap, backups, logs, branchHours] = await Promise.all([
       access.demands
         ? Promise.all([
             prisma.demand.count({ where: { ...demandWhere, status: { in: ["PENDING", "IN_PROGRESS"] } } }),
@@ -160,7 +161,16 @@ export const clientDashboardService = {
             errorsPerDay(organizationId, clientId, month),
           ])
         : null,
+      // The contract is the client's; with a filial picked the card shows what that filial used of it.
+      // Not analyst-scoped, like the contract usage itself.
+      access.contracts && branchId
+        ? prisma.demand.aggregate({
+            where: { organizationId, clientId, branchId, deletedAt: null, date: periodToDateRange(currentMonth())! },
+            _sum: { durationMinutes: true },
+          })
+        : null,
     ])
+    const usedByBranch = branchHours ? round2((branchHours._sum.durationMinutes ?? 0) / 60) : null
 
     return {
       openDemands: demands?.[0] ?? null,
@@ -175,7 +185,11 @@ export const clientDashboardService = {
           })
         : null,
       contract: usage?.[0]
-        ? { used: usage[0].usedHours, contracted: usage[0].contractedHours, percent: usage[0].percent }
+        ? {
+            used: usedByBranch ?? usage[0].usedHours,
+            contracted: usage[0].contractedHours,
+            percent: usedByBranch === null ? usage[0].percent : usagePercent(usedByBranch, usage[0].contractedHours),
+          }
         : null,
       activeProjects: projects,
       soap: soap ? { calls: soap.calls, successRate: soap.successRate } : null,
@@ -191,7 +205,8 @@ export const clientDashboardService = {
     clientId: string,
     months: Month[],
     analystScope: string | null,
-    withAnalysts: boolean
+    withAnalysts: boolean,
+    branchId: string | null = null
   ) {
     const demands = await prisma.demand.findMany({
       where: {
@@ -199,6 +214,7 @@ export const clientDashboardService = {
         clientId,
         deletedAt: null,
         date: monthsRange(months),
+        ...(branchId ? { branchId } : {}),
         ...(analystScope ? { demandAnalysts: { some: { analystId: analystScope } } } : {}),
       },
       select: {

@@ -9,7 +9,7 @@ export interface ShareLinkRow {
   name: string
   publicId: string
   features: string[]
-  config: { tbcIds: string[]; checklistIds: string[]; docTools: ShareDocTool[] }
+  config: { tbcIds: string[]; checklistIds: string[]; docTools: ShareDocTool[]; branchIds?: string[] }
   durationPreset: string | null
   expiresAt: string | null
   isActive: boolean

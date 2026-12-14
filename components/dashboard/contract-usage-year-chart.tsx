@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import ToggleButton from "@mui/material/ToggleButton"
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup"
+import { branchesOfClient } from "@/lib/branches"
 import { getClientYearlyUsage, getDashboardUsageOptions, type DashboardUsageOptions } from "@/actions/dashboard"
 import { ChartCard } from "@/components/shared/charts/chart-card"
 import type { ChartKind, ChartSeries } from "@/components/shared/charts/chart-types"
@@ -74,6 +75,9 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
   const [options, setOptions] = useState<DashboardUsageOptions | null>(null)
   const [clientId, setClientId] = useState(ALL)
   const [analystId, setAnalystId] = useState(ALL)
+  // Filial of the chosen client ("" = all); it is dropped whenever the client changes.
+  const [branchId, setBranchId] = useState("")
+  const branches = clientId === ALL ? [] : branchesOfClient(options?.branches ?? [], clientId)
   const [rows, setRows] = useState<YearlyUsageRow[] | null>(null)
   const [loadedKey, setLoadedKey] = useState("")
   const [kind, setKind] = useState<ChartKind>("bar-v")
@@ -83,26 +87,26 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
     let alive = true
     loadOptions()
       .then((o) => alive && setOptions(o))
-      .catch(() => alive && setOptions({ clients: [], analysts: [] }))
+      .catch(() => alive && setOptions({ clients: [], analysts: [], branches: [] }))
     return () => {
       alive = false
     }
   }, [])
 
-  const key = `${clientId}|${year}|${withAnalyst ? analystId : ""}`
+  const key = `${clientId}|${year}|${withAnalyst ? analystId : ""}|${branchId}`
   useEffect(() => {
     let alive = true
-    getClientYearlyUsage({ clientId, year, analystId: withAnalyst && analystId !== ALL ? analystId : null })
+    getClientYearlyUsage({ clientId, year, analystId: withAnalyst && analystId !== ALL ? analystId : null, branchId: branchId || null })
       .then((data) => {
         if (!alive) return
         setRows(data)
-        setLoadedKey(`${clientId}|${year}|${withAnalyst ? analystId : ""}`)
+        setLoadedKey(`${clientId}|${year}|${withAnalyst ? analystId : ""}|${branchId}`)
       })
       .catch(() => alive && setRows([]))
     return () => {
       alive = false
     }
-  }, [clientId, analystId, year, withAnalyst])
+  }, [clientId, analystId, year, withAnalyst, branchId])
 
   const totals = useMemo(() => {
     const horas = (rows ?? []).reduce((s, r) => s + r.horas, 0)
@@ -113,9 +117,10 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
   const chartRows = useMemo(() => (rows ?? []).map((r) => ({ month: r.month, horas: r.horas, contrato: r.contrato, percentual: r.percentual })), [rows])
 
   const clientName = clientId === ALL ? "Todos os clientes" : (options?.clients.find((c) => c.id === clientId)?.name ?? "cliente")
+  const branchName = branches.find((b) => b.id === branchId)?.name
   const analystName = analystId === ALL ? "Todos os analistas" : options?.analysts.find((a) => a.id === analystId)?.name
   const analystItems = [{ value: ALL, label: "Todos os analistas" }, ...(options?.analysts ?? []).map((a) => ({ value: a.id, label: a.name }))]
-  const title = `Consumo do contrato em ${year} — ${clientName}${withAnalyst && analystName ? ` · ${analystName}` : ""} (${formatNumber(Math.round(totals.horas * 10) / 10)}h de ${formatNumber(Math.round(totals.contrato * 10) / 10)}h · ${totals.pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)`
+  const title = `Consumo do contrato em ${year} — ${clientName}${branchName ? ` · ${branchName}` : ""}${withAnalyst && analystName ? ` · ${analystName}` : ""} (${formatNumber(Math.round(totals.horas * 10) / 10)}h de ${formatNumber(Math.round(totals.contrato * 10) / 10)}h · ${totals.pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)`
 
   return (
     <div className="space-y-3">
@@ -123,8 +128,19 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
         <Field className="w-full md:w-72">
           <FieldLabel>Cliente</FieldLabel>
           {/* Clearing the field goes back to "Todos" where that option exists. */}
-          <ClientSelect searchable clients={options?.clients ?? []} value={clientId === ALL ? "" : clientId} onValueChange={(v) => setClientId(v || ALL)} emptyLabel="Todos os clientes" disabled={!options} />
+          <ClientSelect searchable clients={options?.clients ?? []} value={clientId === ALL ? "" : clientId} onValueChange={(v) => { setClientId(v || ALL); setBranchId("") }} emptyLabel="Todos os clientes" disabled={!options} />
         </Field>
+        {branches.length > 0 && (
+          <Field className="w-full md:w-56">
+            <FieldLabel>Filial</FieldLabel>
+            <Combobox
+              items={[{ value: ALL, label: "Todas as filiais" }, ...branches.map((b) => ({ value: b.id, label: b.name }))]}
+              value={branchId || ALL}
+              onValueChange={(v) => setBranchId(v === ALL ? "" : v)}
+              placeholder="Todas as filiais"
+            />
+          </Field>
+        )}
         {withAnalyst && (
           <Field className="w-full md:w-72">
             <FieldLabel>Analista</FieldLabel>

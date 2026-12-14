@@ -28,6 +28,8 @@ export interface ParsedDemandRow {
   sourceLabel: string;
   date: { raw: string; parsed: string | null };
   client: FieldMatch;
+  /** Matched within the client of the row; empty when the sheet has no "Filial". */
+  branch: FieldMatch;
   analyst: FieldMatch;
   requester: FieldMatch;
   department: FieldMatch;
@@ -49,6 +51,7 @@ export const commitDemandImportRowSchema = z.object({
   rowNumber: z.number(),
   date: z.string().min(1, "Data é obrigatória"),
   clientId: z.string().min(1, "Cliente é obrigatório"),
+  branchId: z.string().min(1).optional(),
   analystId: z.string().min(1, "Analista é obrigatório"),
   requesterId: z.string().min(1).optional(),
   departmentId: z.string().min(1).optional(),

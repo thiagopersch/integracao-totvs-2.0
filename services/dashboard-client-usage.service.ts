@@ -33,9 +33,10 @@ export const dashboardClientUsageService = {
    * Month by month for one client in a year: hours of demands launched vs. contract allowance
    * (fixed hours of the contracts in force that month + extra hours registered for the month).
    * Several `clientIds` ("Todos") add up their demands and contracts. With `analystId`, only the
-   * demands that analyst took part in count.
+   * demands that analyst took part in count. With `branchId`, only that branch's demands count —
+   * the allowance (and a closed scope's balance) stays the client's.
    */
-  async yearlyUsage(organizationId: string, clientIds: string[], year: number, analystId?: string | null): Promise<YearlyUsageRow[]> {
+  async yearlyUsage(organizationId: string, clientIds: string[], year: number, analystId?: string | null, branchId?: string | null): Promise<YearlyUsageRow[]> {
     const start = new Date(Date.UTC(year, 0, 1))
     const end = new Date(Date.UTC(year + 1, 0, 1))
     const [demands, contracts, extras] = await Promise.all([
@@ -47,6 +48,7 @@ export const dashboardClientUsageService = {
           deletedAt: null,
           date: { gte: start, lt: end },
           ...(analystId ? { demandAnalysts: { some: { analystId } } } : {}),
+          ...(branchId ? { branchId } : {}),
         },
         select: {
           date: true,

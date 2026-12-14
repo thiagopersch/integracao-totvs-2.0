@@ -20,6 +20,7 @@ export async function createDepartment(formData: FormData) {
     description: (formData.get("description") as string) || undefined,
     color: (formData.get("color") as string) || "#f59e0b",
     clientIds: formData.getAll("clientIds").map(String).filter(Boolean),
+    branchIds: formData.getAll("branchIds").map(String).filter(Boolean),
     requesterIds: formData.getAll("requesterIds").map(String).filter(Boolean),
   };
 
@@ -45,6 +46,7 @@ export async function updateDepartment(id: string, formData: FormData) {
     description: (formData.get("description") as string) || undefined,
     color: (formData.get("color") as string) || undefined,
     clientIds: formData.getAll("clientIds").map(String).filter(Boolean),
+    branchIds: formData.has("branchIds") ? formData.getAll("branchIds").map(String).filter(Boolean) : undefined,
     requesterIds: formData.getAll("requesterIds").map(String).filter(Boolean),
   };
 

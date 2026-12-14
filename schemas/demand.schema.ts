@@ -63,6 +63,8 @@ export const createDemandSchema = z
     notes: z.string().max(2000).optional(),
     analystIds: z.array(z.string().min(1)).min(1, "Selecione ao menos um analista"),
     clientId: z.string().min(1, "Cliente é obrigatório"),
+    /** Required when the client has branches (checked by the service). */
+    branchId: z.string().optional(),
     requesterIds: z.array(z.string().min(1)).min(1, "Selecione ao menos um solicitante"),
     departmentIds: z.array(z.string().min(1)).min(1, "Selecione ao menos um setor"),
     demandTypeIds: z.array(z.string().min(1)).min(1, "Selecione ao menos um tipo"),
@@ -91,6 +93,8 @@ export const updateDemandSchema = z
     notes: z.string().max(2000).optional(),
     analystIds: z.array(z.string().min(1)).min(1, "Selecione ao menos um analista").optional(),
     clientId: z.string().min(1, "Cliente é obrigatório").optional(),
+    /** "" clears it; undefined keeps it. */
+    branchId: z.string().optional(),
     requesterIds: z.array(z.string().min(1)).min(1, "Selecione ao menos um solicitante").optional(),
     departmentIds: z.array(z.string().min(1)).min(1, "Selecione ao menos um setor").optional(),
     demandTypeIds: z.array(z.string().min(1)).min(1, "Selecione ao menos um tipo").optional(),
@@ -124,6 +128,7 @@ export const bulkUpdateDemandSchema = z
     priority: z.enum(PRIORITIES).optional(),
     status: z.enum(STATUSES).optional(),
     clientId: z.string().min(1, "Cliente é obrigatório").optional(),
+    branchId: z.string().optional(),
     analystIds: listChange("analista"),
     requesterIds: listChange("solicitante"),
     departmentIds: listChange("setor"),

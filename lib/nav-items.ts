@@ -78,6 +78,7 @@ export const navGroups: NavGroup[] = [
     icon: "Building2",
     items: [
       { href: "/registry/clients", label: "Clientes", icon: "Building2", resource: "clients", subgroup: "Clientes" },
+      { href: "/registry/branches", label: "Filiais", icon: "Building", resource: "branches", subgroup: "Clientes" },
       { href: "/registry/analysts", label: "Analistas", icon: "UserCog", resource: "analysts", subgroup: "Equipe" },
       {
         href: "/registry/requesters",

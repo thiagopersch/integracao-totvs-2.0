@@ -10,6 +10,7 @@ import { ApiError, getApiBaseUrl } from "@/api/client"
 import type { PeriodValue } from "@/api/hooks"
 import { useRpc } from "@/api/rpc"
 import { PeriodBar } from "@/components/period"
+import { PickerField } from "@/components/picker"
 import {
   Badge,
   Button,
@@ -48,6 +49,7 @@ type ClientDetail = {
     deletedAt: string | null
   }
   access: ClientAccess
+  branches: { id: string; name: string; color: string }[]
 }
 
 type TabDef = {
@@ -56,10 +58,12 @@ type TabDef = {
   Content: ComponentType<TabProps>
   visible: (access: ClientAccess) => boolean
   usesPeriod: boolean
+  /** Narrowed by the filial picked in the header. */
+  usesBranch?: boolean
 }
 
 const TABS: TabDef[] = [
-  { value: "overview", label: "Visão geral", Content: OverviewTab, visible: () => true, usesPeriod: false },
+  { value: "overview", label: "Visão geral", Content: OverviewTab, visible: () => true, usesPeriod: false, usesBranch: true },
   { value: "errors", label: "Erros", Content: ErrorsTab, visible: (a) => a.logs, usesPeriod: true },
   {
     value: "integrations",
@@ -68,7 +72,7 @@ const TABS: TabDef[] = [
     visible: (a) => a.integrations,
     usesPeriod: true,
   },
-  { value: "demands", label: "Demandas", Content: DemandsTab, visible: (a) => a.demands, usesPeriod: true },
+  { value: "demands", label: "Demandas", Content: DemandsTab, visible: (a) => a.demands, usesPeriod: true, usesBranch: true },
   { value: "contracts", label: "Contratos", Content: ContractsTab, visible: (a) => a.contracts, usesPeriod: true },
   { value: "projects", label: "Projetos", Content: ProjectsTab, visible: (a) => a.projects, usesPeriod: false },
   { value: "finance", label: "Financeiro", Content: FinanceTab, visible: (a) => a.finance, usesPeriod: true },
@@ -90,6 +94,7 @@ export default function ClientDashboardScreen() {
   const [active, setActive] = useState<string | undefined>(tab)
   const [reportOpen, setReportOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+  const [branchId, setBranchId] = useState("all")
 
   if (query.isPending) {
     return (
@@ -116,7 +121,8 @@ export default function ClientDashboardScreen() {
     )
   }
 
-  const { client, access } = detail
+  const { client, access, branches } = detail
+  const branch = branches.find((b) => b.id === branchId)
   const tabs = TABS.filter((t) => t.visible(access))
   const current = tabs.find((t) => t.value === active) ?? tabs[0]
   const logo = imageUri(client.image)
@@ -171,9 +177,17 @@ export default function ClientDashboardScreen() {
             />
           ))}
         </ScrollView>
+        {current.usesBranch && branches.length > 0 ? (
+          <PickerField
+            label="Filial"
+            options={[{ id: "all", name: "Todas as filiais" }, ...branches]}
+            value={[branchId]}
+            onChange={(v) => setBranchId(v[0] ?? "all")}
+          />
+        ) : null}
         {current.usesPeriod ? <PeriodBar value={period} onChange={setPeriod} /> : null}
         {/* Only the open tab is mounted, so only it loads data. */}
-        <current.Content key={current.value} clientId={client.id} period={period} access={access} />
+        <current.Content key={current.value} clientId={client.id} period={period} access={access} branchId={branch?.id} />
       </Screen>
       <ReportSheet
         visible={reportOpen}
@@ -181,6 +195,8 @@ export default function ClientDashboardScreen() {
         clientId={client.id}
         clientName={client.name}
         access={access}
+        branches={branches}
+        defaultBranchId={branch?.id}
       />
     </>
   )

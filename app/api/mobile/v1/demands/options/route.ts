@@ -28,6 +28,7 @@ export const GET = mobileRoute(async (request) => {
     filters: {
       clients: named(filterOptions.clients),
       analysts: filterOptions.analysts,
+      branches: filterOptions.branches,
       projects: filterOptions.projects,
       demandTypes: filterOptions.demandTypes,
       tags: filterOptions.tags,
@@ -42,12 +43,14 @@ export const GET = mobileRoute(async (request) => {
           // userId picks the assignee's analyst when hours are logged from a project task.
           analysts: form.catalogs.analysts.map((a) => ({ ...named([a])[0], userId: a.userId })),
           clients: named(form.catalogs.clients),
+          branches: form.catalogs.branches.map((b) => ({ ...named([b])[0], clientId: b.clientId })),
           requesters: form.catalogs.requesters.map((r) => ({
             id: r.id,
             name: r.name,
             color: r.color,
             active: r.status !== false,
             clientIds: r.clientIds,
+            branches: r.branches,
           })),
           departments: form.catalogs.departments.map((d) => ({
             id: d.id,
@@ -55,6 +58,7 @@ export const GET = mobileRoute(async (request) => {
             color: d.color,
             clientIds: d.clientIds,
             requesterIds: d.requesterIds,
+            branches: d.branches,
           })),
           demandTypes: named(form.catalogs.demandTypes),
           tags: named(form.catalogs.tags),

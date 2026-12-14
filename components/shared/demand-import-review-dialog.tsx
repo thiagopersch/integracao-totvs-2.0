@@ -26,6 +26,7 @@ import { DatePicker } from "@/components/ui/date-picker"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { cn } from "@/lib/utils"
 import { commitDemandImport } from "@/actions/import"
+import { branchesOfClient, type BranchOption } from "@/lib/branches"
 import type { ParsedDemandRow } from "@/schemas/demand-import.schema"
 import { WithTooltip } from "@/components/shared/with-tooltip"
 
@@ -49,10 +50,11 @@ const PRIORITY_LABEL_BY_VALUE: Record<string, string> = Object.fromEntries(
 const STATUS_LABEL_BY_VALUE: Record<string, string> = Object.fromEntries(STATUS_OPTIONS.map((o) => [o.value, o.label]))
 
 /** Columns that support "apply this cell's value to every row below it in the same column". */
-type FillDownField = "clientId" | "analystId" | "requesterId" | "departmentId" | "demandTypeId" | "priority" | "status"
+type FillDownField = "clientId" | "branchId" | "analystId" | "requesterId" | "departmentId" | "demandTypeId" | "priority" | "status"
 
 const FILL_DOWN_COLUMN_LABELS: Record<FillDownField, string> = {
   clientId: "Cliente",
+  branchId: "Filial",
   analystId: "Analista",
   requesterId: "Solicitante",
   departmentId: "Setor",
@@ -61,7 +63,7 @@ const FILL_DOWN_COLUMN_LABELS: Record<FillDownField, string> = {
   status: "Status",
 }
 
-type ErrorField = "date" | "hours" | "name" | "description" | "clientId" | "analystId" | "demandTypeId"
+type ErrorField = "date" | "hours" | "name" | "description" | "clientId" | "branchId" | "analystId" | "demandTypeId"
 
 const INVALID_CELL_CLASS = "bg-red-100/70 dark:bg-red-900/30"
 
@@ -70,6 +72,7 @@ interface EditableRow {
   sourceLabel: string
   date: string // yyyy-mm-dd, for DatePicker
   clientId: string
+  branchId: string
   analystId: string
   requesterId: string
   departmentId: string
@@ -80,6 +83,7 @@ interface EditableRow {
   priority: string
   status: string
   clientHint: string
+  branchHint: string
   analystHint: string
 }
 
@@ -87,12 +91,23 @@ function toDateInputValue(iso: string | null): string {
   return iso ? iso.slice(0, 10) : ""
 }
 
-function initialRow(row: ParsedDemandRow): EditableRow {
+/** Branch of a row when its client is set: the only one, or the one the spreadsheet names. */
+function branchFor(branches: BranchOption[], clientId: string, hint: string): string {
+  const options = branchesOfClient(branches, clientId)
+  const named = options.find((b) => normalize(b.name) === normalize(hint.trim()))
+  if (named) return named.id
+  return !hint.trim() && options.length === 1 ? options[0].id : ""
+}
+
+function initialRow(row: ParsedDemandRow, branches: BranchOption[]): EditableRow {
+  const clientId = row.client.status === "matched" ? (row.client.matchedId ?? "") : ""
   return {
     rowNumber: row.rowNumber,
     sourceLabel: row.sourceLabel,
     date: toDateInputValue(row.date.parsed),
-    clientId: row.client.status === "matched" ? (row.client.matchedId ?? "") : "",
+    clientId,
+    branchId:
+      row.branch.status === "matched" ? (row.branch.matchedId ?? "") : branchFor(branches, clientId, row.branch.rawValue),
     analystId: row.analyst.status === "matched" ? (row.analyst.matchedId ?? "") : "",
     requesterId: row.requester.status === "matched" ? (row.requester.matchedId ?? "") : "",
     departmentId: row.department.status === "matched" ? (row.department.matchedId ?? "") : "",
@@ -104,11 +119,13 @@ function initialRow(row: ParsedDemandRow): EditableRow {
     status: row.status,
     clientHint: row.client.rawValue,
     analystHint: row.analyst.rawValue,
+    branchHint: row.branch.rawValue,
   }
 }
 
-function rowFieldErrors(row: EditableRow): Partial<Record<ErrorField, string>> {
+function rowFieldErrors(row: EditableRow, branches: BranchOption[]): Partial<Record<ErrorField, string>> {
   const errors: Partial<Record<ErrorField, string>> = {}
+  if (!row.branchId && branchesOfClient(branches, row.clientId).length) errors.branchId = "Filial é obrigatória"
   if (!row.date) errors.date = "Data inválida"
   const hours = parseFloat(row.hours.replace(",", "."))
   if (!row.hours || Number.isNaN(hours) || hours <= 0) errors.hours = "Horas inválidas"
@@ -130,6 +147,7 @@ interface Props {
   fileName: string
   parsedRows: ParsedDemandRow[]
   clients: ClientSelectOption[]
+  branches: BranchOption[]
   analysts: ComboboxItem[]
   requesters: ComboboxItem[]
   departments: ComboboxItem[]
@@ -143,13 +161,14 @@ export function DemandImportReviewDialog({
   fileName,
   parsedRows,
   clients,
+  branches,
   analysts,
   requesters,
   departments,
   demandTypes,
   onImported,
 }: Props) {
-  const [rows, setRows] = useState<EditableRow[]>(() => parsedRows.map(initialRow))
+  const [rows, setRows] = useState<EditableRow[]>(() => parsedRows.map((r) => initialRow(r, branches)))
   const [wasOpen, setWasOpen] = useState(open)
   const [submitting, setSubmitting] = useState(false)
   const [serverRowErrors, setServerRowErrors] = useState<Record<number, string>>({})
@@ -167,7 +186,7 @@ export function DemandImportReviewDialog({
   if (open !== wasOpen) {
     setWasOpen(open)
     if (open) {
-      setRows(parsedRows.map(initialRow))
+      setRows(parsedRows.map((r) => initialRow(r, branches)))
       setServerRowErrors({})
       setSearch("")
     } else {
@@ -180,6 +199,13 @@ export function DemandImportReviewDialog({
     setRows((prev) => prev.map((r) => (r.rowNumber === rowNumber ? { ...r, ...patch } : r)))
   }
 
+  /** Changing the client of a row also resets its branch. */
+  function clientPatch(row: EditableRow, clientId: string): Partial<EditableRow> {
+    return clientId === row.clientId ? {} : { clientId, branchId: branchFor(branches, clientId, row.branchHint) }
+  }
+
+  const branchLabels = useMemo(() => new Map(branches.map((b) => [b.id, b.name])), [branches])
+  const hasBranches = branches.length > 0
   const clientLabels = useMemo(() => new Map(clients.map((c) => [c.id, c.name])), [clients])
   const analystLabels = useMemo(() => new Map(analysts.map((a) => [a.value, a.label])), [analysts])
   const requesterLabels = useMemo(() => new Map(requesters.map((r) => [r.value, r.label])), [requesters])
@@ -189,14 +215,14 @@ export function DemandImportReviewDialog({
   const errorsByRow = useMemo(() => {
     const map = new Map<number, { fields: Partial<Record<ErrorField, string>>; messages: string[] }>()
     for (const row of rows) {
-      const fields = rowFieldErrors(row)
+      const fields = rowFieldErrors(row, branches)
       const messages = Object.values(fields) as string[]
       const serverError = serverRowErrors[row.rowNumber]
       if (serverError) messages.push(serverError)
       map.set(row.rowNumber, { fields, messages })
     }
     return map
-  }, [rows, serverRowErrors])
+  }, [rows, serverRowErrors, branches])
 
   const readyCount = rows.filter((r) => (errorsByRow.get(r.rowNumber)?.messages ?? []).length === 0).length
   const hasBlockingErrors = readyCount < rows.length
@@ -213,6 +239,7 @@ export function DemandImportReviewDialog({
         requesterLabels.get(row.requesterId),
         departmentLabels.get(row.departmentId),
         demandTypeLabels.get(row.demandTypeId),
+        branchLabels.get(row.branchId),
         row.name,
         row.description,
         row.hours,
@@ -223,7 +250,7 @@ export function DemandImportReviewDialog({
         .join(" ")
       return normalize(haystack).includes(term)
     })
-  }, [rows, deferredSearch, clientLabels, analystLabels, requesterLabels, departmentLabels, demandTypeLabels])
+  }, [rows, deferredSearch, branchLabels, clientLabels, analystLabels, requesterLabels, departmentLabels, demandTypeLabels])
 
   // Big spreadsheets: only the rows on screen are rendered (each row holds several comboboxes).
   const tableScrollRef = useRef<HTMLDivElement>(null)
@@ -278,7 +305,7 @@ export function DemandImportReviewDialog({
               searchable
               clients={clients}
               value={row.clientId}
-              onValueChange={(v) => updateRow(row.rowNumber, { clientId: v })}
+              onValueChange={(v) => updateRow(row.rowNumber, clientPatch(row, v))}
               placeholder={row.clientHint || "Selecione..."}
               invalid={!!fields.clientId}
               className="flex-1 min-w-0"
@@ -286,6 +313,25 @@ export function DemandImportReviewDialog({
             {renderFillDownButton("clientId", row)}
           </div>
         </TableCell>
+        {hasBranches && (
+          <TableCell className={fields.branchId ? INVALID_CELL_CLASS : undefined} title={fields.branchId}>
+            {branchesOfClient(branches, row.clientId).length > 0 ? (
+              <div className="flex items-center gap-1">
+                <Combobox
+                  items={branchesOfClient(branches, row.clientId).map((b) => ({ value: b.id, label: b.name }))}
+                  value={row.branchId}
+                  onValueChange={(v) => updateRow(row.rowNumber, { branchId: v })}
+                  placeholder={row.branchHint || "Selecione..."}
+                  aria-invalid={!!fields.branchId}
+                  className="flex-1 min-w-0"
+                />
+                {renderFillDownButton("branchId", row)}
+              </div>
+            ) : (
+              <span className="text-muted-foreground">—</span>
+            )}
+          </TableCell>
+        )}
         <TableCell className={fields.analystId ? INVALID_CELL_CLASS : undefined} title={fields.analystId}>
           <div className="flex items-center gap-1">
             <Combobox
@@ -413,6 +459,7 @@ export function DemandImportReviewDialog({
     if (!value) return
     const labelMaps: Record<FillDownField, Map<string, string> | Record<string, string>> = {
       clientId: clientLabels,
+      branchId: branchLabels,
       analystId: analystLabels,
       requesterId: requesterLabels,
       departmentId: departmentLabels,
@@ -431,9 +478,14 @@ export function DemandImportReviewDialog({
     const visibleRowNumbers = new Set(filteredRows.map((r) => r.rowNumber))
     setRows((prev) => {
       const originIndex = prev.findIndex((r) => r.rowNumber === rowNumber)
-      return prev.map((r, index) =>
-        index > originIndex && visibleRowNumbers.has(r.rowNumber) ? { ...r, [field]: value } : r
-      )
+      const branchClientId = field === "branchId" ? branches.find((b) => b.id === value)?.clientId : undefined
+      return prev.map((r, index) => {
+        if (index <= originIndex || !visibleRowNumbers.has(r.rowNumber)) return r
+        if (field === "clientId") return { ...r, ...clientPatch(r, value) }
+        // A branch only applies to rows of its own client.
+        if (field === "branchId" && r.clientId !== branchClientId) return r
+        return { ...r, [field]: value }
+      })
     })
     setFillDownRequest(null)
   }
@@ -465,6 +517,7 @@ export function DemandImportReviewDialog({
           rowNumber: r.rowNumber,
           date: new Date(`${r.date}T00:00:00.000Z`).toISOString(),
           clientId: r.clientId,
+          branchId: r.branchId || undefined,
           analystId: r.analystId,
           requesterId: r.requesterId || undefined,
           departmentId: r.departmentId || undefined,
@@ -523,7 +576,7 @@ export function DemandImportReviewDialog({
           <DialogBody className="flex flex-col gap-3">
             <p className="text-sm text-muted-foreground flex items-start gap-1.5">
               <Info className="h-4 w-4 mt-0.5 shrink-0" />
-              Linhas com data, cliente, analista, nome, horas, solicitante e setor iguais aos de uma demanda já
+              Linhas com data, cliente, filial, analista, nome, horas, solicitante e setor iguais aos de uma demanda já
               existente serão atualizadas (sobrescritas) automaticamente ao final da importação.
             </p>
             <div className="relative w-full max-w-sm">
@@ -543,6 +596,7 @@ export function DemandImportReviewDialog({
                     <TableHead className="min-w-32">Origem</TableHead>
                     <TableHead>Data</TableHead>
                     <TableHead className="min-w-48">Cliente</TableHead>
+                    {hasBranches && <TableHead className="min-w-48">Filial</TableHead>}
                     <TableHead className="min-w-48">Analista</TableHead>
                     <TableHead className="min-w-48">Solicitante</TableHead>
                     <TableHead className="min-w-48">Setor</TableHead>
@@ -563,7 +617,7 @@ export function DemandImportReviewDialog({
                       renderRow={(index) => renderRow(filteredRows[index])}
                       renderSpacer={(height, key) => (
                         <tr key={key} aria-hidden style={{ height }}>
-                          <td colSpan={13} style={{ padding: 0, border: 0 }} />
+                          <td colSpan={hasBranches ? 14 : 13} style={{ padding: 0, border: 0 }} />
                         </tr>
                       )}
                     />

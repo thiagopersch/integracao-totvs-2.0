@@ -22,6 +22,7 @@ export async function createRequester(formData: FormData) {
     status: formData.get("status") === "true",
     color: (formData.get("color") as string) || "#0ea5e9",
     clientIds: formData.getAll("clientIds").map(String).filter(Boolean),
+    branchIds: formData.getAll("branchIds").map(String).filter(Boolean),
   };
 
   const parsed = createRequesterSchema.safeParse(data);
@@ -48,6 +49,7 @@ export async function updateRequester(id: string, formData: FormData) {
     status: formData.get("status") === "true",
     color: (formData.get("color") as string) || undefined,
     clientIds: formData.getAll("clientIds").map(String).filter(Boolean),
+    branchIds: formData.has("branchIds") ? formData.getAll("branchIds").map(String).filter(Boolean) : undefined,
   };
 
   const parsed = updateRequesterSchema.safeParse(data);

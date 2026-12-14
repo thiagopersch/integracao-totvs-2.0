@@ -34,6 +34,8 @@ import { listClients, getClientById } from "@/queries/admin/clients"
 import { listClientIdsMissingContractType } from "@/queries/contracts"
 import { hasPermission } from "@/lib/permissions"
 import type { Period } from "@/lib/period"
+import { branchesOfClient } from "@/lib/branches"
+import { listAllBranches } from "@/actions/branches"
 import { listParams, rpc, str, strList, type RpcModule } from "../define"
 
 const period = (value: unknown): Period | null => (value && typeof value === "object" ? (value as Period) : null)
@@ -57,6 +59,8 @@ export const clients: RpcModule = {
     const can = (resource: string, action = "read") => hasPermission(ctx.permissions, resource, action)
     return {
       client,
+      // Filial picker of the dashboard header (overview, demands and the monthly report).
+      branches: branchesOfClient(await listAllBranches(), client.id).map((b) => ({ id: b.id, name: b.name, color: b.color })),
       access: {
         dashboard: can("client_dashboard", "view"),
         demands: can("demands"),
@@ -82,13 +86,15 @@ export const clients: RpcModule = {
   "clients.bulkDelete": rpc(["clients", "delete"], (_ctx, ids: unknown) => bulkDeleteClients(strList(ids))),
 
   // Dashboard tabs (each action re-checks client_dashboard:view + client scope + the tab's grant).
-  "clients.overview": rpc(["clients", "read"], (_ctx, id: unknown) => getClientDashboardOverview(str(id))),
+  "clients.overview": rpc(["clients", "read"], (_ctx, id: unknown, branchId: unknown) =>
+    getClientDashboardOverview(str(id), str(branchId) || null)
+  ),
   "clients.health": rpc(["clients", "read"], (_ctx, id: unknown) => getClientDashboardHealth(str(id))),
   "clients.integrations": rpc(["clients", "read"], (_ctx, id: unknown, p: unknown) =>
     getClientDashboardIntegrations(str(id), period(p))
   ),
-  "clients.demands": rpc(["clients", "read"], (_ctx, id: unknown, p: unknown) =>
-    getClientDashboardDemands(str(id), period(p))
+  "clients.demands": rpc(["clients", "read"], (_ctx, id: unknown, p: unknown, branchId: unknown) =>
+    getClientDashboardDemands(str(id), period(p), str(branchId) || null)
   ),
   "clients.contracts": rpc(["clients", "read"], (_ctx, id: unknown, p: unknown) =>
     getClientDashboardContracts(str(id), period(p))

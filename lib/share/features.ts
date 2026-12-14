@@ -42,6 +42,8 @@ export const shareConfigSchema = z.object({
   checklistIds: idList,
   /** Saved Rubeus tools the DOCS module lists. Empty = every tool in SHARE_DOC_TOOLS. */
   docTools: z.array(z.enum(SHARE_DOC_TOOLS)).max(SHARE_DOC_TOOLS.length).default([]),
+  /** Filiais the DEMANDS module is limited to. Empty = every demand of the client; absent keeps the saved ones. */
+  branchIds: z.array(z.string().uuid()).max(50).optional(),
 });
 export type ShareLinkConfig = z.output<typeof shareConfigSchema>;
 

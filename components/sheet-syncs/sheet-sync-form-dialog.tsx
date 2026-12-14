@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { MultiSelect } from "@/components/ui/multi-select"
 import { ClientMultiSelect } from "@/components/shared/client-select"
+import { branchItems, pruneBranchIds, type BranchOption } from "@/lib/branches"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { TimePicker } from "@/components/ui/time-picker"
@@ -24,6 +25,7 @@ interface FormState {
   spreadsheetUrl: string
   period: string
   clientIds: string[]
+  branchIds: string[]
   analystIds: string[]
   schedule: string
   scheduleTime: string
@@ -43,6 +45,7 @@ function emptyForm(): FormState {
     spreadsheetUrl: "",
     period: "currentMonth",
     clientIds: [],
+    branchIds: [],
     analystIds: [],
     schedule: "DAILY",
     scheduleTime: DEFAULT_REPORT_TIME,
@@ -58,6 +61,7 @@ function toForm(s: SheetSyncRow): FormState {
     spreadsheetUrl: s.spreadsheetUrl,
     period: s.period === "previousMonth" ? "previousMonth" : "currentMonth",
     clientIds: s.clientIds,
+    branchIds: s.branchIds,
     analystIds: s.analystIds,
     schedule: s.schedule,
     scheduleTime: s.scheduleTime ?? DEFAULT_REPORT_TIME,
@@ -73,17 +77,19 @@ interface Props {
   /** Record being edited; absent when creating. The parent remounts the dialog (`key`) per record. */
   sync?: SheetSyncRow
   clients: ClientOption[]
+  branches: BranchOption[]
   analysts: SelectItemOption[]
   google: GoogleAccount | null
   onSaved: () => void
 }
 
-export function SheetSyncFormDialog({ open, onOpenChange, sync, clients, analysts, google, onSaved }: Props) {
+export function SheetSyncFormDialog({ open, onOpenChange, sync, clients, branches, analysts, google, onSaved }: Props) {
   const [form, setForm] = useState<FormState>(() => (sync ? toForm(sync) : emptyForm()))
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
 
   const patch = (p: Partial<FormState>) => setForm((f) => ({ ...f, ...p }))
+  const branchOptions = branchItems(branches, clients, form.clientIds)
   const analystItems = analysts.map((a) => ({ value: a.id, label: a.name }))
 
   async function handleTest() {
@@ -157,7 +163,7 @@ export function SheetSyncFormDialog({ open, onOpenChange, sync, clients, analyst
               <ClientMultiSelect
                 clients={clients}
                 value={form.clientIds}
-                onValueChange={(clientIds) => patch({ clientIds })}
+                onValueChange={(clientIds) => patch({ clientIds, branchIds: pruneBranchIds(form.branchIds, branches, clientIds) })}
                 placeholder="Todos os clientes com demandas no período"
               />
               <FieldDescription>
@@ -185,6 +191,20 @@ export function SheetSyncFormDialog({ open, onOpenChange, sync, clients, analyst
               <FieldDescription>Define a aba preenchida (mês atual = aba do mês da atualização).</FieldDescription>
             </Field>
           </div>
+
+          {branchOptions.length > 0 && (
+            <Field>
+              <FieldLabel>Filiais</FieldLabel>
+              <MultiSelect
+                items={branchOptions}
+                value={form.branchIds}
+                onValueChange={(branchIds) => patch({ branchIds })}
+                placeholder="Todas as filiais"
+                searchPlaceholder="Buscar filial..."
+              />
+              <FieldDescription>Vazio = todas. Com filiais escolhidas, só entram as demandas delas.</FieldDescription>
+            </Field>
+          )}
 
           <Field>
             <FieldLabel>Analistas</FieldLabel>

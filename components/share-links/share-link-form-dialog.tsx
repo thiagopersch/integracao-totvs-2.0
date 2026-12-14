@@ -15,6 +15,7 @@ import { MultiSelect } from "@/components/ui/multi-select"
 import { PasswordInput } from "@/components/ui/password-input"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/lib/toast"
+import { branchesOfClient, type BranchOption } from "@/lib/branches"
 import type { ShareDurationKey } from "@/lib/share/durations"
 import { SHARE_DOC_TOOLS, SHARE_DOC_TOOL_LABELS, SHARE_FEATURES, SHARE_FEATURE_LABELS, type ShareDocTool, type ShareFeature } from "@/lib/share/features"
 import { DurationSelect } from "./duration-select"
@@ -27,6 +28,7 @@ interface FormState {
   tbcIds: string[]
   checklistIds: string[]
   docTools: ShareDocTool[]
+  branchIds: string[]
   duration: ShareDurationKey
   pin: string
   removePin: boolean
@@ -47,6 +49,7 @@ function toForm(link?: ShareLinkRow): FormState {
     tbcIds: link?.config.tbcIds ?? [],
     checklistIds: link?.config.checklistIds ?? [],
     docTools: link?.config.docTools ?? [],
+    branchIds: link?.config.branchIds ?? [],
     duration: "1w",
     pin: "",
     removePin: false,
@@ -60,16 +63,18 @@ interface Props {
   link?: ShareLinkRow
   clients: ClientOption[]
   tbcs: TbcOption[]
+  branches: BranchOption[]
   onSaved: () => void
   /** Create only: receives the secret token — the one and only time it is available. */
   onCreated: (result: { name: string; token: string }) => void
 }
 
-export function ShareLinkFormDialog({ open, onOpenChange, link, clients, tbcs, onSaved, onCreated }: Props) {
+export function ShareLinkFormDialog({ open, onOpenChange, link, clients, tbcs, branches, onSaved, onCreated }: Props) {
   const [form, setForm] = useState<FormState>(() => toForm(link))
   const [saving, setSaving] = useState(false)
   const patch = (p: Partial<FormState>) => setForm((f) => ({ ...f, ...p }))
 
+  const clientBranches = branchesOfClient(branches, form.clientId)
   const clientTbcs = useMemo(() => tbcs.filter((t) => t.clientId === form.clientId), [tbcs, form.clientId])
   const checklistItems = useMemo(
     () =>
@@ -89,6 +94,7 @@ export function ShareLinkFormDialog({ open, onOpenChange, link, clients, tbcs, o
       tbcIds: form.features.includes("CHECKLIST") ? form.tbcIds : [],
       checklistIds: form.features.includes("CHECKLIST") ? form.checklistIds.filter((id) => checklistItems.some((c) => c.value === id)) : [],
       docTools: form.features.includes("DOCS") ? form.docTools : [],
+      branchIds: form.features.includes("DEMANDS") ? form.branchIds : [],
     }
     if (link) {
       const result = await updateShareLink(link.id, {
@@ -139,7 +145,7 @@ export function ShareLinkFormDialog({ open, onOpenChange, link, clients, tbcs, o
               <ClientSelect
                 clients={clients}
                 value={form.clientId}
-                onValueChange={(clientId) => patch({ clientId, tbcIds: [], checklistIds: [] })}
+                onValueChange={(clientId) => patch({ clientId, tbcIds: [], checklistIds: [], branchIds: [] })}
                 disabled={!!link}
                 searchable
               />
@@ -161,6 +167,19 @@ export function ShareLinkFormDialog({ open, onOpenChange, link, clients, tbcs, o
               ))}
             </div>
           </Field>
+
+          {form.features.includes("DEMANDS") && clientBranches.length > 0 && (
+            <Field>
+              <FieldLabel>Filiais das demandas</FieldLabel>
+              <MultiSelect
+                items={clientBranches.map((b) => ({ value: b.id, label: b.name, color: b.color }))}
+                value={form.branchIds}
+                onValueChange={(branchIds) => patch({ branchIds })}
+                placeholder="Todas as filiais"
+              />
+              <FieldDescription>Vazio = todas. Com filiais escolhidas, o cliente vê só as demandas delas.</FieldDescription>
+            </Field>
+          )}
 
           {form.features.includes("CHECKLIST") && (
             <div className="grid gap-4 md:grid-cols-2">

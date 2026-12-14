@@ -3,9 +3,11 @@
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DemandImportForm } from "@/components/shared/demand-import-form"
 import type { Client, Analyst, Requester, Department, DemandType } from "@/generated/prisma/client"
+import type { BranchOption } from "@/lib/branches"
 
 interface Props {
   clients: Client[]
+  branches: BranchOption[]
   analysts: Analyst[]
   requesters: Requester[]
   departments: Department[]
@@ -15,7 +17,7 @@ interface Props {
 }
 
 /** Opened from the demands table's "Processos" menu. */
-export function DemandImportDialog({ clients, analysts, requesters, departments, demandTypes, open, onOpenChange }: Props) {
+export function DemandImportDialog({ clients, branches, analysts, requesters, departments, demandTypes, open, onOpenChange }: Props) {
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
@@ -26,6 +28,7 @@ export function DemandImportDialog({ clients, analysts, requesters, departments,
           <DialogBody>
             <DemandImportForm
               clients={clients}
+              branches={branches}
               analysts={analysts}
               requesters={requesters}
               departments={departments}

@@ -12,6 +12,7 @@ import { departmentService } from "@/services/department.service"
 import { demandTypeService } from "@/services/demand-type.service"
 import { tagService } from "@/services/tag.service"
 import { tbcService } from "@/services/tbc.service"
+import { branchService } from "@/services/branch.service"
 
 export async function getCachedAnalysts(organizationId: string) {
   "use cache: remote"
@@ -39,16 +40,29 @@ export async function listScopedClients(organizationId: string, allowedClientIds
 
 export async function getCachedRequesters(organizationId: string) {
   "use cache: remote"
-  cacheTag("requesters")
+  cacheTag("requesters", "branches")
   cacheLife("registries")
   return requesterService.listAll(organizationId)
 }
 
 export async function getCachedDepartments(organizationId: string) {
   "use cache: remote"
-  cacheTag("departments")
+  cacheTag("departments", "branches")
   cacheLife("registries")
   return departmentService.listAll(organizationId)
+}
+
+export async function getCachedBranches(organizationId: string) {
+  "use cache: remote"
+  cacheTag("branches")
+  cacheLife("registries")
+  return branchService.listAll(organizationId)
+}
+
+/** Branches of the clients the user may see (scope applied outside the shared cache). */
+export async function listScopedBranches(organizationId: string, allowedClientIds: string[]) {
+  const allowed = new Set(allowedClientIds)
+  return (await getCachedBranches(organizationId)).filter((b) => allowed.has(b.clientId))
 }
 
 export async function getCachedDemandTypes(organizationId: string) {

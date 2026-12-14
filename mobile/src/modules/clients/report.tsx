@@ -9,6 +9,7 @@ import { View } from "react-native"
 
 import { errorMessage } from "@/api/client"
 import { useRpcMutation } from "@/api/rpc"
+import { PickerField } from "@/components/picker"
 import { SheetModal } from "@/components/sheet-modal"
 import { useToast } from "@/components/toast"
 import { Button, Chip, Muted, Row, SegmentedControl, SwitchRow } from "@/components/ui"
@@ -66,12 +67,16 @@ export function ReportSheet({
   clientId,
   clientName,
   access,
+  branches,
+  defaultBranchId,
 }: {
   visible: boolean
   onClose: () => void
   clientId: string
   clientName: string
   access: ClientAccess
+  branches: { id: string; name: string; color: string }[]
+  defaultBranchId?: string
 }) {
   const toast = useToast()
   const [months] = useState(monthOptions)
@@ -81,12 +86,15 @@ export function ReportSheet({
   const [sections, setSections] = useState<Section[]>(() => available.filter((s) => s !== "finance"))
   const [codeStyle, setCodeStyle] = useState<"claro" | "escuro">("claro")
   const [samples, setSamples] = useState(false)
+  // Follows the header's filial until another is chosen here.
+  const [branchChoice, setBranchChoice] = useState<string | null>(null)
+  const branchId = branchChoice ?? defaultBranchId ?? "all"
   const [report, setReport] = useState<Rendered | null>(null)
   const generate = useRpcMutation<Rendered | { success: false; error: string }>("clients.report")
   const fileBase = safeFileName(`relatorio-${slugify(clientName) || "cliente"}-${month}`)
 
   const run = (style = codeStyle) =>
-    generate.mutate([clientId, { month, sections, samples: samples && sections.includes("errors") }, style], {
+    generate.mutate([clientId, { month, sections, samples: samples && sections.includes("errors"), branchId: branchId === "all" ? undefined : branchId }, style], {
       onSuccess: (result) => (result.success ? setReport(result) : toast(result.error, "error")),
       onError: (error) => toast(errorMessage(error), "error"),
     })
@@ -145,6 +153,14 @@ export function ReportSheet({
           </>
         ) : (
           <>
+            {branches.length > 0 ? (
+              <PickerField
+                label="Filial"
+                options={[{ id: "all", name: "Todas as filiais" }, ...branches]}
+                value={[branchId]}
+                onChange={(v) => setBranchChoice(v[0] ?? "all")}
+              />
+            ) : null}
             <View style={{ gap: spacing.sm }}>
               <Muted>Mês</Muted>
               <Row wrap gap={spacing.sm}>

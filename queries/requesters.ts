@@ -7,8 +7,8 @@ import { cacheTag } from "next/cache";
 import { requesterService } from "@/services/requester.service";
 import type { ListParams } from "@/types/common";
 
-export async function listRequesters(params: ListParams, organizationId: string) {
+export async function listRequesters(params: ListParams, organizationId: string, branchIds: string[] = []) {
   "use cache";
-  cacheTag("requesters");
-  return requesterService.list(params, organizationId);
+  cacheTag("requesters", "branches");
+  return requesterService.list(params, organizationId, branchIds);
 }

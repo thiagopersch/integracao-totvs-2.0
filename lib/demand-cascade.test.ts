@@ -76,3 +76,33 @@ describe("autoPickSingle", () => {
     expect(autoPickSingle(["B"], [{ id: "A" }])).toEqual(["B"]);
   });
 });
+
+describe("branch narrowing", () => {
+  const link = (branchId: string) => ({ branchId, clientId: "X" });
+  const people = [
+    { id: "A", clientIds: ["X"], branches: [link("f1")] },
+    { id: "B", clientIds: ["X"], branches: [link("f2")] },
+    { id: "N", clientIds: ["X"], branches: [] },
+  ];
+  const sectors = [
+    { id: "d1", clientIds: ["X"], requesterIds: ["A", "B", "N"], branches: [link("f1")] },
+    { id: "d2", clientIds: ["X"], requesterIds: ["B"], branches: [link("f2")] },
+    { id: "all", clientIds: ["X"], requesterIds: [] },
+  ];
+
+  it("keeps the departments of the branch and the ones without any branch", () => {
+    expect(departmentsForClient(sectors, "X", [], "f1").map((d) => d.id)).toEqual(["d1", "all"]);
+  });
+
+  it("does not narrow without a branch", () => {
+    expect(departmentsForClient(sectors, "X", [], "").map((d) => d.id)).toEqual(["d1", "d2", "all"]);
+  });
+
+  it("narrows requesters the same way", () => {
+    expect(requestersForDepartments(people, sectors, "X", ["d1"], [], "f1").map((r) => r.id)).toEqual(["A", "N"]);
+  });
+
+  it("keeps ids already saved on the demand", () => {
+    expect(departmentsForClient(sectors, "X", ["d2"], "f1").map((d) => d.id)).toEqual(["d1", "d2", "all"]);
+  });
+});

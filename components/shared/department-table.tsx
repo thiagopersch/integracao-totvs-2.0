@@ -37,6 +37,7 @@ import type { RequesterOption } from "@/services/requester.service"
 import type { ClientSelectOption } from "@/components/shared/client-select"
 import { MultiSelect } from "@/components/ui/multi-select"
 import { randomColor } from "@/lib/colors"
+import { branchItems, pruneBranchIds, type BranchOption } from "@/lib/branches"
 import type { PaginationMeta } from "@/types/common"
 
 type Department = DepartmentWithLinks
@@ -46,11 +47,12 @@ interface DepartmentTableProps {
   meta: PaginationMeta
   clients: ClientSelectOption[]
   requesters: RequesterOption[]
+  branches: BranchOption[]
 }
 
 const SORTABLE_COLUMNS = ["name", "description"]
 
-export function DepartmentTable({ data, meta, clients, requesters }: DepartmentTableProps) {
+export function DepartmentTable({ data, meta, clients, requesters, branches }: DepartmentTableProps) {
   const {
     searchParams,
     deleteDialog,
@@ -76,6 +78,9 @@ export function DepartmentTable({ data, meta, clients, requesters }: DepartmentT
   const [newColor, setNewColor] = useState(randomColor)
   const [clientFilter, setClientFilter] = useState<string[]>(() => (searchParams.get("clientId") || "").split(",").filter(Boolean))
 
+  const [branchFilter, setBranchFilter] = useState<string[]>(() => (searchParams.get("branchId") || "").split(",").filter(Boolean))
+  const filterBranchItems = branchItems(branches, clients, clientFilter)
+
   const form = useForm<CreateDepartmentInput>({
     mode: "onChange",
     resolver: zodResolver(editDialog.entity ? updateDepartmentSchema : createDepartmentSchema) as Resolver<CreateDepartmentInput>,
@@ -86,11 +91,15 @@ export function DepartmentTable({ data, meta, clients, requesters }: DepartmentT
           color: editDialog.entity.color,
           clientIds: editDialog.entity.departmentClients.map((dc) => dc.client.id),
           requesterIds: editDialog.entity.departmentRequesters.map((dr) => dr.requester.id),
+          branchIds: editDialog.entity.departmentBranches.map((db) => db.branch.id),
         }
-      : { name: "", description: "", color: newColor, clientIds: [], requesterIds: [] },
+      : { name: "", description: "", color: newColor, clientIds: [], requesterIds: [], branchIds: [] },
   })
   const clientIds = form.watch("clientIds") || []
   const requesterIds = form.watch("requesterIds") || []
+  const branchIds = form.watch("branchIds") || []
+  // Only the branches of the picked clients; inactive ones stay listed while still marked.
+  const branchOptions = clientIds.length ? branchItems(branches.filter((b) => b.status || branchIds.includes(b.id)), clients, clientIds) : []
   const selectedClients = new Set(clientIds)
   const clientRequesters = requesters.filter((r) => r.clientIds.some((id) => selectedClients.has(id)))
   const clientNames = new Map(clients.map((c) => [c.id, c.name]))
@@ -103,6 +112,7 @@ export function DepartmentTable({ data, meta, clients, requesters }: DepartmentT
   function handleClientsChange(values: string[]) {
     const previousFirst = form.getValues("clientIds")?.[0]
     form.setValue("clientIds", values, { shouldValidate: true })
+    form.setValue("branchIds", values.length ? pruneBranchIds(form.getValues("branchIds") || [], branches, values) : [])
     // Keep only requesters of at least one of the clients still picked.
     const selected = new Set(values)
     const allowed = new Set(requesters.filter((r) => r.clientIds.some((id) => selected.has(id))).map((r) => r.id))
@@ -121,6 +131,8 @@ export function DepartmentTable({ data, meta, clients, requesters }: DepartmentT
       if (Array.isArray(value)) value.forEach((v) => formData.append(key, v))
       else if (value !== undefined) formData.append(key, String(value))
     })
+    // Sent even when empty: an absent field means "keep the saved branches" to the server.
+    if (!data.branchIds?.length) formData.append("branchIds", "")
 
     const result = editDialog.entity
       ? await updateDepartment(editDialog.entity.id, formData)
@@ -150,6 +162,14 @@ export function DepartmentTable({ data, meta, clients, requesters }: DepartmentT
       id: "client",
       header: "Clientes",
       cell: ({ row }) => <BadgeList items={row.original.departmentClients.map(({ client }) => client)} max={3} />,
+    },
+    {
+      id: "branches",
+      header: "Filiais",
+      cell: ({ row }) => {
+        const links = row.original.departmentBranches
+        return links.length ? <BadgeList items={links.map(({ branch }) => branch)} max={3} /> : <span className="text-muted-foreground">Todas</span>
+      },
     },
     {
       id: "requesters",
@@ -203,6 +223,20 @@ export function DepartmentTable({ data, meta, clients, requesters }: DepartmentT
             />
             <FieldError errors={[form.formState.errors.clientIds]} />
           </Field>
+          {branchOptions.length > 0 && (
+            <Field>
+              <FieldLabel htmlFor="branchIds">Filiais{branchIds.length > 0 && <span className="text-muted-foreground font-normal">({branchIds.length})</span>}</FieldLabel>
+              <MultiSelect
+                items={branchOptions}
+                value={branchIds}
+                onValueChange={(v) => form.setValue("branchIds", v, { shouldValidate: true })}
+                placeholder="Todas as filiais"
+                searchPlaceholder="Buscar filial..."
+                emptyText="Nenhuma filial encontrada."
+              />
+              <p className="text-xs text-muted-foreground">Sem nenhuma marcada em um cliente, vale para todas as filiais dele.</p>
+            </Field>
+          )}
           <Field>
             <FieldLabel htmlFor="requesterIds">Solicitantes{requesterIds.length > 0 && <span className="text-muted-foreground font-normal">({requesterIds.length})</span>}</FieldLabel>
             <MultiSelect
@@ -242,10 +276,17 @@ export function DepartmentTable({ data, meta, clients, requesters }: DepartmentT
 
   const filterPanel = (
     <DataTableFilterPanel
-      onApply={() => pushParams({ clientId: clientFilter.length ? clientFilter.join(",") : undefined, page: 1 })}
+      onApply={() =>
+        pushParams({
+          clientId: clientFilter.length ? clientFilter.join(",") : undefined,
+          branchId: pruneBranchIds(branchFilter, branches, clientFilter).join(",") || undefined,
+          page: 1,
+        })
+      }
       onClear={() => {
         setClientFilter([])
-        pushParams({ clientId: undefined, page: 1 })
+        setBranchFilter([])
+        pushParams({ clientId: undefined, branchId: undefined, page: 1 })
       }}
     >
       <Field>
@@ -258,6 +299,12 @@ export function DepartmentTable({ data, meta, clients, requesters }: DepartmentT
           searchPlaceholder="Buscar cliente..."
         />
       </Field>
+      {filterBranchItems.length > 0 && (
+        <Field>
+          <FieldLabel>Filiais</FieldLabel>
+          <MultiSelect items={filterBranchItems} value={branchFilter} onValueChange={setBranchFilter} placeholder="Todas" searchPlaceholder="Buscar filial..." />
+        </Field>
+      )}
     </DataTableFilterPanel>
   )
 

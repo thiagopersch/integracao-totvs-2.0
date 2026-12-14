@@ -25,6 +25,7 @@ export function serializeDemand(demand: DemandWithRelations) {
     priority: demand.priority,
     status: demand.status,
     client: demand.client,
+    branch: demand.branch,
     analysts: demand.demandAnalysts.map(({ analyst }) => ({
       id: analyst.id,
       name: analyst.name,
@@ -69,6 +70,8 @@ export function demandFormFields(body: Record<string, unknown>) {
     notes: str("notes"),
     analystIds: list("analystIds"),
     clientId: str("clientId"),
+    // "" = no filial; absent (older app) = keep the saved one.
+    branchId: str("branchId"),
     requesterIds: list("requesterIds"),
     departmentIds: list("departmentIds"),
     demandTypeIds: list("demandTypeIds"),

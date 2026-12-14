@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rbac";
 import { assertClientListScope } from "@/lib/client-scope";
+import { assertBranchesOfClients } from "@/services/branch.service";
 import { auditService } from "@/services/audit.service";
 import { demandReportService } from "@/services/demand-report.service";
 import { messageTemplateService } from "@/services/message-template.service";
@@ -17,7 +18,7 @@ function parse(input: unknown) {
 
 export async function getReportSchedulesPageData() {
   const ctx = await requirePermission("report_schedules", "read");
-  const [schedules, templates, clients] = await Promise.all([
+  const [schedules, templates, clients, branches] = await Promise.all([
     demandReportService.list(ctx.organizationId),
     messageTemplateService.listReportScheduleTemplates(ctx.organizationId),
     prisma.client.findMany({
@@ -25,8 +26,13 @@ export async function getReportSchedulesPageData() {
       orderBy: { name: "asc" },
       select: { id: true, name: true, email: true, color: true },
     }),
+    prisma.branch.findMany({
+      where: { organizationId: ctx.organizationId, deletedAt: null, clientId: { in: ctx.allowedClientIds } },
+      orderBy: { name: "asc" },
+      select: { id: true, clientId: true, name: true, color: true, status: true },
+    }),
   ]);
-  return { schedules, templates, clients };
+  return { schedules, templates, clients, branches };
 }
 
 export async function createReportSchedule(input: unknown) {
@@ -35,6 +41,7 @@ export async function createReportSchedule(input: unknown) {
   if (!data) return { success: false, error };
   try {
     await assertClientListScope(data.clientIds, ctx);
+    await assertBranchesOfClients(data.branchIds ?? [], data.clientIds.length ? data.clientIds : ctx.allowedClientIds, ctx.organizationId);
     const entity = await demandReportService.create(data, ctx.organizationId);
     await auditService.log({
       action: "CREATE",
@@ -54,6 +61,7 @@ export async function updateReportSchedule(id: string, input: unknown) {
   if (!data) return { success: false, error };
   try {
     await assertClientListScope(data.clientIds, ctx);
+    await assertBranchesOfClients(data.branchIds ?? [], data.clientIds.length ? data.clientIds : ctx.allowedClientIds, ctx.organizationId);
     const entity = await demandReportService.update(id, data, ctx.organizationId);
     await auditService.log({
       action: "UPDATE",

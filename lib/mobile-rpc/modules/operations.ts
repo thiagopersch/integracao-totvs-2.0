@@ -83,13 +83,13 @@ export const operations: RpcModule = {
     bulkUpdateDemands(strList(ids), (input && typeof input === "object" ? input : {}) as BulkUpdateDemandInput)
   ),
   "demands.bulkDelete": rpc(["demands", "delete"], (_ctx, ids: unknown) => bulkDeleteDemands(strList(ids))),
-  "demands.exportXlsx": rpc(["reports", "read"], (_ctx, clientIds: unknown, period: unknown) =>
-    exportDemandsXlsx(strList(clientIds), exportPeriodArg(period))
+  "demands.exportXlsx": rpc(["reports", "read"], (_ctx, clientIds: unknown, period: unknown, branchIds: unknown) =>
+    exportDemandsXlsx(strList(clientIds), exportPeriodArg(period), strList(branchIds))
   ),
   "demands.exportPdf": rpc(
     ["reports", "read"],
-    async (_ctx, clientIds: unknown, period: unknown, label: unknown, generatedAt: unknown) => {
-      const result = await getDemandExportData(strList(clientIds), exportPeriodArg(period))
+    async (_ctx, clientIds: unknown, period: unknown, label: unknown, generatedAt: unknown, branchIds: unknown) => {
+      const result = await getDemandExportData(strList(clientIds), exportPeriodArg(period), strList(branchIds))
       if (!result.success) return result
       return {
         success: true as const,

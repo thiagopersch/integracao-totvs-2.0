@@ -40,7 +40,7 @@ export type ClientDashboardAccess = {
   agenda: boolean
 }
 
-export type TabProps = { clientId: string; period: Period | null; access: ClientDashboardAccess }
+export type TabProps = { clientId: string; period: Period | null; access: ClientDashboardAccess; branchId: string }
 
 const COUNT = [{ key: "value", name: "Quantidade", color: "var(--cat-1)" }]
 const HOURS = [{ key: "value", name: "Horas", color: "var(--cat-1)" }]
@@ -67,9 +67,9 @@ export function fetcherFor<T>(key: string, create: () => Fetcher<T>): Fetcher<T>
 
 // ── Visão geral ────────────────────────────────────────────────────────────────────────────────
 
-export function OverviewTab({ clientId, access }: TabProps) {
+export function OverviewTab({ clientId, access, branchId }: TabProps) {
   const { data, loading, failed } = useInsights(
-    fetcherFor(`overview:${clientId}`, () => () => getClientDashboardOverview(clientId)),
+    fetcherFor(`overview:${clientId}:${branchId}`, () => () => getClientDashboardOverview(clientId, branchId || null)),
     null
   )
   if (failed) return <InsightsError />
@@ -452,9 +452,9 @@ export function IntegrationsTab({ clientId, period }: TabProps) {
 
 // ── Demandas ───────────────────────────────────────────────────────────────────────────────────
 
-export function DemandsTab({ clientId, period }: TabProps) {
+export function DemandsTab({ clientId, period, branchId }: TabProps) {
   const { data, loading, failed } = useInsights(
-    fetcherFor(`demands:${clientId}`, () => (p: Period | null) => getClientDashboardDemands(clientId, p)),
+    fetcherFor(`demands:${clientId}:${branchId}`, () => (p: Period | null) => getClientDashboardDemands(clientId, p, branchId || null)),
     period
   )
   if (failed) return <InsightsError />

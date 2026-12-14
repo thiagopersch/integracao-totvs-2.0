@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/rbac";
 import { assertClientListScope } from "@/lib/client-scope";
+import { assertBranchesOfClients } from "@/services/branch.service";
 import { hasPermission } from "@/lib/permissions";
 import { auditService } from "@/services/audit.service";
 import { demandSheetSyncService } from "@/services/demand-sheet-sync.service";
@@ -20,12 +21,17 @@ function parse(input: unknown) {
 export async function getSheetSyncsPageData(params: ListParams) {
   const ctx = await requirePermission("sheet_syncs", "read");
   // Not cached: scheduled and demand-triggered runs change the status columns outside any action.
-  const [syncs, clients, analysts, settings] = await Promise.all([
+  const [syncs, clients, branches, analysts, settings] = await Promise.all([
     demandSheetSyncService.list(params, ctx.organizationId),
     prisma.client.findMany({
       where: { organizationId: ctx.organizationId, deletedAt: null, id: { in: ctx.allowedClientIds } },
       orderBy: { name: "asc" },
       select: { id: true, name: true, color: true },
+    }),
+    prisma.branch.findMany({
+      where: { organizationId: ctx.organizationId, deletedAt: null, clientId: { in: ctx.allowedClientIds } },
+      orderBy: { name: "asc" },
+      select: { id: true, clientId: true, name: true, color: true, status: true },
     }),
     prisma.analyst.findMany({
       where: { organizationId: ctx.organizationId, deletedAt: null, status: true },
@@ -37,6 +43,7 @@ export async function getSheetSyncsPageData(params: ListParams) {
   return {
     syncs,
     clients,
+    branches,
     analysts,
     // Everyone who sees the page needs the e-mail to share the spreadsheet with; the key never leaves the server.
     google: settings ? { serviceAccountEmail: settings.serviceAccountEmail, enabled: settings.enabled } : null,
@@ -50,6 +57,7 @@ export async function createSheetSync(input: unknown) {
   if (!data) return { success: false, error };
   try {
     await assertClientListScope(data.clientIds, ctx);
+    await assertBranchesOfClients(data.branchIds ?? [], data.clientIds.length ? data.clientIds : ctx.allowedClientIds, ctx.organizationId);
     const entity = await demandSheetSyncService.create(data, ctx.organizationId);
     await auditService.log({
       action: "CREATE",
@@ -69,6 +77,7 @@ export async function updateSheetSync(id: string, input: unknown) {
   if (!data) return { success: false, error };
   try {
     await assertClientListScope(data.clientIds, ctx);
+    await assertBranchesOfClients(data.branchIds ?? [], data.clientIds.length ? data.clientIds : ctx.allowedClientIds, ctx.organizationId);
     const entity = await demandSheetSyncService.update(id, data, ctx.organizationId);
     await auditService.log({
       action: "UPDATE",

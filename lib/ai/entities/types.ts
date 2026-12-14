@@ -20,6 +20,7 @@ export type AiEntityKey = (typeof AI_ENTITY_KEYS)[number];
 /** Lookup lists sent to the model (as `id | name`) and used by the reference comboboxes. */
 export type AiCatalogKey =
   | "clients"
+  | "branches"
   | "analysts"
   | "requesters"
   | "departments"

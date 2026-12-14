@@ -30,7 +30,7 @@ function sanitizePeriod(period: Period | null | undefined): Period | null {
   return { year: period.year, month }
 }
 
-export async function getClientDashboardOverview(clientId: string) {
+export async function getClientDashboardOverview(clientId: string, branchId: string | null = null) {
   const ctx = await requireClientDashboard(clientId)
   const can = (resource: string, action = "read") => hasPermission(ctx.permissions, resource, action)
   const analystScope = can("demands") ? ((await getDemandAnalystScope(ctx)) ?? null) : null
@@ -45,7 +45,8 @@ export async function getClientDashboardOverview(clientId: string) {
       backups: can("backups"),
       logs: can("ps_log_analysis", "execute"),
     },
-    analystScope
+    analystScope,
+    branchId || null
   )
 }
 
@@ -65,7 +66,7 @@ export async function getClientDashboardIntegrations(clientId: string, periodInp
   return { ...data, windowLabel: period ? null : `Últimos ${DEFAULT_WINDOW_DAYS} dias` }
 }
 
-export async function getClientDashboardDemands(clientId: string, periodInput: Period | null) {
+export async function getClientDashboardDemands(clientId: string, periodInput: Period | null, branchId: string | null = null) {
   const ctx = await requireClientDashboard(clientId, ["demands", "read"])
   const period = sanitizePeriod(periodInput)
   const months = period ? monthsOfPeriod(period, currentMonth()) : trailingMonths()
@@ -75,7 +76,8 @@ export async function getClientDashboardDemands(clientId: string, periodInput: P
     clientId,
     months,
     analystScope,
-    hasPermission(ctx.permissions, "analysts", "read")
+    hasPermission(ctx.permissions, "analysts", "read"),
+    branchId || null
   )
 }
 

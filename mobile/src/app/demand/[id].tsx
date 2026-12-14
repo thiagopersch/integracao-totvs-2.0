@@ -178,6 +178,11 @@ export default function DemandDetailScreen() {
               <Body>{demand.client.name}</Body>
             </Row>
           </InfoRow>
+          {demand.branch ? (
+            <InfoRow icon="git-network-outline" label="Filial">
+              <Body>{demand.branch.name}</Body>
+            </InfoRow>
+          ) : null}
           {demand.project ? (
             <InfoRow icon="briefcase-outline" label="Projeto">
               <Body>

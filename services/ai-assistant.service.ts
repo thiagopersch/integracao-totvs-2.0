@@ -108,6 +108,7 @@ function proposeRecordsTool(entities: AiEntityKey[], description: string): AiToo
 
 const CATALOG_TITLES: Record<AiCatalogKey, string> = {
   clients: "CLIENTES",
+  branches: "FILIAIS (id | nome | clienteId)",
   analysts: "ANALISTAS",
   requesters: "SOLICITANTES (id | nome | clienteIds)",
   departments: "SETORES (id | nome | solicitanteIds vinculados)",

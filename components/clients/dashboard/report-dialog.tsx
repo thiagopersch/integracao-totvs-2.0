@@ -68,11 +68,18 @@ export function ReportButton({
   clientId,
   clientName,
   access,
+  branches,
+  defaultBranchId,
 }: {
   clientId: string
   clientName: string
   access: ClientDashboardAccess
+  branches: { id: string; name: string }[]
+  /** Filial picked on the dashboard ("" = all). */
+  defaultBranchId: string
 }) {
+  const [branchId, setBranchId] = useState("")
+  const branchItems = [{ value: "all", label: "Todas as filiais" }, ...branches.map((b) => ({ value: b.id, label: b.name }))]
   const [open, setOpen] = useState(false)
   const [months] = useState(monthOptions)
   const [month, setMonth] = useState(months[1].value)
@@ -93,7 +100,7 @@ export function ReportButton({
   async function generate() {
     setLoading(true)
     try {
-      const result = await generateClientReport(clientId, { month, sections, samples })
+      const result = await generateClientReport(clientId, { month, sections, samples, branchId: branchId || undefined })
       if (result.success) setReport(result.report)
       else toast.error(result.error)
     } catch {
@@ -132,7 +139,7 @@ export function ReportButton({
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+      <Button variant="outline" size="sm" onClick={() => { setBranchId(defaultBranchId); setOpen(true) }}>
         <FileText className="mr-2 h-4 w-4" /> Relatório mensal
       </Button>
       <Dialog
@@ -173,6 +180,23 @@ export function ReportButton({
                     </SelectContent>
                   </Select>
                 </Field>
+                {branches.length > 0 && (
+                  <Field>
+                    <FieldLabel>Filial</FieldLabel>
+                    <Select items={branchItems} value={branchId || "all"} onValueChange={(v) => v && setBranchId(v === "all" ? "" : v)}>
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {branchItems.map((b) => (
+                          <SelectItem key={b.value} value={b.value}>
+                            {b.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                )}
                 <fieldset className="space-y-1">
                   <legend className="text-sm font-medium">Seções</legend>
                   {available.map((section) => (

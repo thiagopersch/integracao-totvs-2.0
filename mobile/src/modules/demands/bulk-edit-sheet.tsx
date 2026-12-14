@@ -16,7 +16,7 @@ import { PickerField, type PickerOption } from "@/components/picker"
 import { SheetModal } from "@/components/sheet-modal"
 import { useToast } from "@/components/toast"
 import { Button, Card, Chip, Muted, Row, SegmentedControl, SwitchRow, TextField } from "@/components/ui"
-import { departmentsForClient, requestersForDepartments } from "@/lib/cascade"
+import { branchesOfClient, departmentsForClient, requestersForDepartments } from "@/lib/cascade"
 import { DEMAND_STATUSES, PRIORITIES, priorityColor, priorityLabel, statusColor, statusLabel } from "@/lib/labels"
 import { spacing } from "@/theme/theme"
 
@@ -32,6 +32,7 @@ type FieldKey =
   | "priority"
   | "status"
   | "clientId"
+  | "branchId"
   | "project"
   | ListKey
 
@@ -83,6 +84,7 @@ function Body({
     priority: "MEDIUM",
     status: "PENDING",
     clientId: "",
+    branchId: "",
     projectId: "",
     projectTaskId: "",
   })
@@ -106,7 +108,17 @@ function Body({
     ? undefined
     : "As demandas selecionadas são de clientes diferentes. Altere o cliente para editar este campo."
 
-  const departmentOptions = departmentsForClient(form.departments, targetClientId)
+  const branchOptions = branchesOfClient(form.branches, targetClientId)
+  // The filial the demands will have: the new one, or the one every selected demand shares.
+  const rowBranchIds = [...new Set(rows.map((r) => r.branch?.id ?? ""))]
+  const targetBranchId = enabled.branchId
+    ? values.branchId
+    : !peopleLocked && rowBranchIds.length === 1
+      ? rowBranchIds[0]
+      : ""
+  // A new client that has filiais needs one of them.
+  const branchForced = !!enabled.clientId && branchOptions.some((b) => b.active)
+  const departmentOptions = departmentsForClient(form.departments, targetClientId, [], targetBranchId)
   const cascadeDepartmentIds =
     enabled.departmentIds && lists.departmentIds.mode === "replace"
       ? lists.departmentIds.ids
@@ -120,7 +132,9 @@ function Body({
     form.requesters,
     form.departments,
     targetClientId,
-    cascadeDepartmentIds
+    cascadeDepartmentIds,
+    [],
+    targetBranchId
   )
   const projectOptions: PickerOption[] = form.projects
     .filter((p) => p.clientId === targetClientId)
@@ -137,6 +151,7 @@ function Body({
       if (key === "clientId") {
         next.requesterIds = on
         next.departmentIds = on
+        next.branchId = false
       }
       return next
     })
@@ -153,7 +168,7 @@ function Body({
   const setList = (key: ListKey, change: Partial<{ mode: Mode; ids: string[] }>) =>
     setLists((prev) => ({ ...prev, [key]: { ...prev[key], ...change } }))
   const selectClient = (clientId: string) => {
-    setValues((prev) => ({ ...prev, clientId, projectId: "", projectTaskId: "" }))
+    setValues((prev) => ({ ...prev, clientId, branchId: "", projectId: "", projectTaskId: "" }))
     setLists((prev) => ({
       ...prev,
       requesterIds: { mode: "replace", ids: [] },
@@ -180,12 +195,15 @@ function Body({
       input.projectId = values.projectId
       input.projectTaskId = values.projectTaskId
     }
+    // A new client brings its own filial (required by the server when it has any).
+    if (enabled.branchId || branchForced) input.branchId = values.branchId
     for (const key of Object.keys(lists) as ListKey[]) {
       if (enabled[key]) input[key] = lists[key]
     }
     return input
   }
   const anyEnabled = Object.values(enabled).some(Boolean)
+  const missingBranch = branchForced && !values.branchId
 
   const apply = () => {
     save.mutate([rows.map((r) => r.id), buildInput()], {
@@ -279,6 +297,25 @@ function Body({
           hint="Ao trocar o cliente, setores e solicitantes são substituídos e o projeto de outro cliente é removido."
         />
       </BulkField>
+      {branchOptions.length > 0 || !targetClientId ? (
+        <BulkField
+          label="Filial"
+          checked={branchForced || !!enabled.branchId}
+          locked={branchForced}
+          onChange={(on) => toggle("branchId", on)}
+          disabledReason={noClientReason}
+        >
+          <PickerField
+            label="Filial"
+            options={named(branchOptions)}
+            value={values.branchId ? [values.branchId] : []}
+            onChange={(ids) => {
+              setValue("branchId", ids[0] ?? "")
+              toggle("branchId", true)
+            }}
+          />
+        </BulkField>
+      ) : null}
       {listField("departmentIds", "Setores", named(departmentOptions), {
         disabledReason: noClientReason,
         modes: peopleLocked ? ["replace"] : undefined,
@@ -363,7 +400,7 @@ function Body({
         <Button
           title="Aplicar"
           icon="checkmark"
-          disabled={!anyEnabled || save.isPending}
+          disabled={!anyEnabled || missingBranch || save.isPending}
           loading={save.isPending}
           onPress={apply}
         />

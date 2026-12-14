@@ -17,7 +17,7 @@ import { formatCurrency, formatDate, formatHours, formatNumber, parseDecimal } f
 import { formatPhone } from "@/lib/masks"
 
 import { backupFilters, sentenceCategories, sentences, soapEndpointMethods, soapEndpointTypes, tbcs } from "./totvs"
-import type { CrudConfig, Item } from "./types"
+import type { CrudConfig, FieldDef, Item } from "./types"
 
 const sortsOf = (columns: [field: string, label: string][]) =>
   columns.flatMap(([field, label]) => [
@@ -85,6 +85,73 @@ const demandTypes: CrudConfig = {
   row: { title: (item) => text(item.name), subtitle: (item) => text(item.description) || undefined, color: colorOf },
 }
 
+/** Cadastros › Clientes › Filiais — branch-table.tsx. The client of a filial never changes. */
+const branches: CrudConfig = {
+  key: "branches",
+  title: "Filiais",
+  singular: "filial",
+  icon: "git-network-outline",
+  resource: "branches",
+  rpc: {
+    list: "branches.list",
+    create: "branches.create",
+    update: "branches.update",
+    remove: "branches.delete", bulkRemove: "branches.bulkDelete",
+    setStatus: "branches.setStatus",
+  },
+  listArgs: (filters) => [filters.clientId ? filters.clientId.split(",") : []],
+  sorts: sortsOf([
+    ["name", "Nome"],
+    ["code", "Código"],
+    ["client", "Cliente"],
+    ["status", "Status"],
+  ]),
+  filters: [
+    { key: "clientId", label: "Clientes", type: "select", multiple: true, options: { rpc: "branches.clientOptions" } },
+  ],
+  fields: [
+    { key: "status", label: "Filial ativa", type: "switch", defaultValue: true },
+    {
+      key: "clientId",
+      label: "Cliente",
+      type: "select",
+      required: true,
+      only: "create",
+      options: { rpc: "branches.clientOptions" },
+    },
+    { key: "name", label: "Nome", type: "text", required: true, placeholder: "Nome da filial" },
+    { key: "code", label: "Código", type: "text", placeholder: "Ex.: 1 (CODFILIAL)" },
+    { key: "color", label: "Cor", type: "color", defaultValue: "random" },
+  ],
+  toValues: (item) => ({ ...item, code: text(item.code) }),
+  row: {
+    title: (item) => text(item.name),
+    subtitle: (item) => {
+      const client = (item.client as { name?: string } | undefined)?.name
+      return [client, text(item.code) && `Código ${text(item.code)}`].filter(Boolean).join(" · ") || undefined
+    },
+    color: colorOf,
+    active: statusOf,
+  },
+}
+
+/** Only the filiais of the chosen clients (same rule as the web forms). */
+const branchField = (rpcName: string): FieldDef => ({
+  key: "branchIds",
+  label: "Filiais",
+  type: "multiselect",
+  counted: true,
+  hint: "Nenhuma marcada = todas as filiais do cliente.",
+  options: { rpc: rpcName },
+  filterOptions: (row, values) => Array.isArray(values.clientIds) && values.clientIds.includes(row.clientId),
+})
+
+/** [] would be left out of the body and read as "keep"; "" clears, and other clients' filiais are dropped. */
+const withBranchIds = (values: Record<string, unknown>) => {
+  const ids = Array.isArray(values.branchIds) ? values.branchIds : []
+  return { ...values, branchIds: ids.length ? ids : "" }
+}
+
 /** Cadastros › Equipe › Setores — department-table.tsx (clients → requesters cascade). */
 const departments: CrudConfig = {
   key: "departments",
@@ -99,7 +166,10 @@ const departments: CrudConfig = {
     remove: "departments.delete", bulkRemove: "departments.bulkDelete",
   },
   // The page reads the client filter as its own argument (not inside ListParams.filters).
-  listArgs: (filters) => [filters.clientId ? filters.clientId.split(",") : []],
+  listArgs: (filters) => [
+    filters.clientId ? filters.clientId.split(",") : [],
+    filters.branchId ? filters.branchId.split(",") : [],
+  ],
   sorts: sortsOf([
     ["name", "Nome"],
     ["description", "Descrição"],
@@ -112,6 +182,7 @@ const departments: CrudConfig = {
       multiple: true,
       options: { rpc: "departments.clientOptions" },
     },
+    { key: "branchId", label: "Filiais", type: "select", multiple: true, options: { rpc: "departments.branchOptions" } },
   ],
   fields: [
     { key: "name", label: "Nome", type: "text", required: true, placeholder: "Nome do setor" },
@@ -122,6 +193,7 @@ const departments: CrudConfig = {
       counted: true,
       options: { rpc: "departments.clientOptions" },
     },
+    branchField("departments.branchOptions"),
     {
       key: "requesterIds",
       label: "Solicitantes",
@@ -145,7 +217,9 @@ const departments: CrudConfig = {
     requesterIds: ((item.departmentRequesters as { requester: { id: string } }[] | undefined) ?? []).map(
       (dr) => dr.requester.id
     ),
+    branchIds: ((item.departmentBranches as { branch: { id: string } }[] | undefined) ?? []).map((db) => db.branch.id),
   }),
+  toBody: withBranchIds,
   row: {
     title: (item) => text(item.name),
     subtitle: (item) => {
@@ -179,7 +253,11 @@ const requesters: CrudConfig = {
     ["phone", "Telefone"],
     ["status", "Status"],
   ]),
-  filters: [{ key: "status", label: "Status", type: "status" }],
+  listArgs: (filters) => [filters.branchId ? filters.branchId.split(",") : []],
+  filters: [
+    { key: "branchId", label: "Filiais", type: "select", multiple: true, options: { rpc: "requesters.branchOptions" } },
+    { key: "status", label: "Status", type: "status" },
+  ],
   fields: [
     { key: "status", label: "Solicitante ativo", type: "switch", defaultValue: true },
     { key: "name", label: "Nome", type: "text", required: true, placeholder: "Nome do solicitante" },
@@ -190,6 +268,7 @@ const requesters: CrudConfig = {
       counted: true,
       options: { rpc: "requesters.clientOptions" },
     },
+    branchField("requesters.branchOptions"),
     { key: "email", label: "E-mail", type: "email", placeholder: "email@exemplo.com" },
     { key: "phone", label: "Telefone", type: "phone", placeholder: "(00) 00000-0000" },
     { key: "color", label: "Cor", type: "color", defaultValue: "random" },
@@ -199,7 +278,9 @@ const requesters: CrudConfig = {
     email: text(item.email),
     phone: formatPhone(text(item.phone)),
     clientIds: ((item.requesterClients as { client: { id: string } }[] | undefined) ?? []).map((rc) => rc.client.id),
+    branchIds: ((item.requesterBranches as { branch: { id: string } }[] | undefined) ?? []).map((rb) => rb.branch.id),
   }),
+  toBody: withBranchIds,
   row: {
     title: (item) => text(item.name),
     subtitle: (item) => [text(item.email), formatPhone(text(item.phone))].filter(Boolean).join(" · ") || undefined,
@@ -687,6 +768,7 @@ const knowledge = [dataservers, processes, systems, dictionary, tableLinks, data
 
 export const CRUD_CONFIGS: Record<string, CrudConfig> = {
   [clients.key]: clients,
+  [branches.key]: branches,
   [contracts.key]: contracts,
   [tags.key]: tags,
   [demandTypes.key]: demandTypes,
@@ -707,6 +789,7 @@ export const CRUD_CONFIGS: Record<string, CrudConfig> = {
 export const CRUD_BY_HREF: Record<string, string> = {
   "/operations/contracts": contracts.key,
   "/registry/clients": clients.key,
+  "/registry/branches": branches.key,
   "/registry/tags": tags.key,
   "/registry/demand-types": demandTypes.key,
   "/registry/departments": departments.key,

@@ -56,6 +56,7 @@ export const DemandCard = memo(function DemandCard({
         <ColorDot color={demand.client.color} />
         <Muted numberOfLines={1} style={{ flex: 1 }}>
           {demand.client.name}
+          {demand.branch ? ` · ${demand.branch.name}` : ""}
           {demand.project ? ` · ${demand.project.code}` : ""}
         </Muted>
       </Row>

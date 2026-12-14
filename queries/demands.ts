@@ -17,6 +17,6 @@ export async function listDemands(
   period?: Period | null
 ) {
   "use cache";
-  cacheTag("demands");
+  cacheTag("demands", "branches");
   return demandService.list(params, organizationId, allowedClientIds, analystScope, periodToDateRange(period ?? null));
 }

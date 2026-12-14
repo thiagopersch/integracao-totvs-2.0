@@ -4,15 +4,18 @@ import type { CreateRequesterInput, UpdateRequesterInput } from "@/schemas/reque
 import type { Prisma, Requester } from "@/generated/prisma/client";
 import type { BlockingReference } from "@/lib/entity-labels";
 import { ENTITY_LABELS } from "@/lib/entity-labels";
+import { assertBranchesOfClients, branchIdsOfClients } from "@/services/branch.service";
+import type { BranchLink } from "@/lib/branches";
 
 const listInclude = {
   requesterClients: { select: { client: { select: { id: true, name: true, color: true } } }, orderBy: { client: { name: "asc" } } },
+  requesterBranches: { where: { branch: { deletedAt: null } }, select: { branch: { select: { id: true, name: true, color: true, clientId: true } } }, orderBy: { branch: { name: "asc" } } },
 } satisfies Prisma.RequesterInclude;
 
 export type RequesterWithClients = Prisma.RequesterGetPayload<{ include: typeof listInclude }>;
 
 /** Requester as used by the demand form cascade: its clients and the departments it belongs to. */
-export type RequesterOption = Requester & { clientIds: string[]; departmentIds: string[] };
+export type RequesterOption = Requester & { clientIds: string[]; departmentIds: string[]; branches: BranchLink[] };
 
 class RequesterRepository extends BaseRepository<Requester> {
   constructor() {
@@ -30,7 +33,7 @@ class RequesterRepository extends BaseRepository<Requester> {
   // Client links are part of the requester itself; department links are checked below so a
   // soft-deleted department doesn't keep blocking.
   protected override ownedModels() {
-    return ["RequesterClient", "DepartmentRequester"];
+    return ["RequesterClient", "DepartmentRequester", "RequesterBranch"];
   }
 
   protected override async extraBlockingReferences(id: string): Promise<BlockingReference[]> {
@@ -52,8 +55,10 @@ async function assertClientsInOrganization(ids: string[], organizationId: string
 }
 
 export const requesterService = {
-  async list(params: Parameters<typeof requesterRepository.findAll>[0], organizationId: string) {
-    return requesterRepository.findAll(params, organizationId) as Promise<{
+  /** `branchIds` narrows to requesters marked in any of those branches. */
+  async list(params: Parameters<typeof requesterRepository.findAll>[0], organizationId: string, branchIds: string[] = []) {
+    const extraWhere = branchIds.length ? { requesterBranches: { some: { branchId: { in: branchIds } } } } : undefined;
+    return requesterRepository.findAll(params, organizationId, extraWhere) as Promise<{
       data: RequesterWithClients[];
       meta: Awaited<ReturnType<typeof requesterRepository.findAll>>["meta"];
     }>;
@@ -63,12 +68,13 @@ export const requesterService = {
     const rows = await prisma.requester.findMany({
       where: { organizationId, deletedAt: null },
       orderBy: { name: "asc" },
-      include: { requesterClients: { select: { clientId: true } }, departmentRequesters: { select: { departmentId: true } } },
+      include: { requesterClients: { select: { clientId: true } }, departmentRequesters: { select: { departmentId: true } }, requesterBranches: { where: { branch: { deletedAt: null } }, select: { branchId: true, branch: { select: { clientId: true } } } } },
     });
-    return rows.map(({ requesterClients, departmentRequesters, ...r }) => ({
+    return rows.map(({ requesterClients, departmentRequesters, requesterBranches, ...r }) => ({
       ...r,
       clientIds: requesterClients.map((c) => c.clientId),
       departmentIds: departmentRequesters.map((d) => d.departmentId),
+      branches: requesterBranches.map((l) => ({ branchId: l.branchId, clientId: l.branch.clientId })),
     }));
   },
 
@@ -77,16 +83,24 @@ export const requesterService = {
   },
 
   async create(input: CreateRequesterInput, organizationId: string) {
-    const { clientIds: ids, ...data } = input;
+    const { clientIds: ids, branchIds: branches, ...data } = input;
     const clientIds = await assertClientsInOrganization(ids, organizationId);
+    const branchIds = await assertBranchesOfClients(branches, clientIds, organizationId);
     return prisma.requester.create({
-      data: { ...data, organizationId, requesterClients: { create: clientIds.map((clientId) => ({ clientId })) } },
+      data: {
+        ...data,
+        organizationId,
+        requesterClients: { create: clientIds.map((clientId) => ({ clientId })) },
+        requesterBranches: { create: branchIds.map((branchId) => ({ branchId })) },
+      },
     });
   },
 
   async update(id: string, input: UpdateRequesterInput, organizationId: string) {
-    const { clientIds: ids, ...data } = input;
+    const { clientIds: ids, branchIds: branches, ...data } = input;
     const clientIds = await assertClientsInOrganization(ids, organizationId);
+    const branchIds = branches && (await assertBranchesOfClients(branches, clientIds, organizationId));
+    const keptBranchIds = branches ? [] : await branchIdsOfClients(clientIds);
     const current = await requesterRepository.findById(id, organizationId);
     if (!current) throw new Error("Solicitante não encontrado");
     return prisma.$transaction(async (tx) => {
@@ -96,7 +110,13 @@ export const requesterService = {
       });
       return tx.requester.update({
         where: { id, organizationId },
-        data: { ...data, requesterClients: { deleteMany: {}, create: clientIds.map((clientId) => ({ clientId })) } },
+        data: {
+          ...data,
+          requesterClients: { deleteMany: {}, create: clientIds.map((clientId) => ({ clientId })) },
+          requesterBranches: branchIds
+          ? { deleteMany: {}, create: branchIds.map((branchId) => ({ branchId })) }
+          : { deleteMany: { branchId: { notIn: keptBranchIds } } },
+        },
       });
     });
   },

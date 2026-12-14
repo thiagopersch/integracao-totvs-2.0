@@ -44,6 +44,7 @@ async function SheetSyncsContent({ searchParams }: { searchParams: Promise<Recor
         spreadsheetUrl: s.spreadsheetUrl,
         period: s.period,
         clientIds: s.clientIds,
+        branchIds: s.branchIds,
         analystIds: s.analystIds,
         schedule: s.schedule,
         scheduleTime: s.scheduleTime,
@@ -58,6 +59,7 @@ async function SheetSyncsContent({ searchParams }: { searchParams: Promise<Recor
       }))}
       meta={data.syncs.meta}
       clients={data.clients}
+      branches={data.branches}
       analysts={data.analysts}
       google={data.google}
       canManageGoogle={data.canManageGoogle}

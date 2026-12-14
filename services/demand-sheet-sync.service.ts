@@ -1,6 +1,8 @@
 import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import { demandBranchWhere } from "@/lib/branches";
+import { keptBranchIds } from "@/services/branch.service";
 import { toExportRow, type DemandForExport } from "@/lib/export-mappers";
 import { GoogleSheetsError, parseSpreadsheetId } from "@/lib/google-sheets";
 import type { TimesheetRow, YearMonth } from "@/lib/sheet-timesheet";
@@ -63,6 +65,7 @@ function toData(input: DemandSheetSyncInput) {
     spreadsheetId: parseSpreadsheetId(input.spreadsheetUrl)!,
     period: input.period,
     clientIds: input.clientIds,
+    ...(input.branchIds ? { branchIds: input.branchIds } : {}),
     analystIds: input.analystIds,
     schedule: input.schedule as BackupSchedule,
     scheduleTime: input.schedule === "NONE" ? null : input.scheduleTime,
@@ -126,9 +129,11 @@ export const demandSheetSyncService = {
   },
 
   async update(id: string, input: DemandSheetSyncInput, organizationId: string) {
-    if (!(await this.getById(id, organizationId))) throw new Error("Planilha não encontrada");
+    const existing = await this.getById(id, organizationId);
+    if (!existing) throw new Error("Planilha não encontrada");
     await this.assertAnalysts(input.analystIds, organizationId);
-    return prisma.demandSheetSync.update({ where: { id }, data: toData(input) });
+    const branchIds = input.branchIds ?? (await keptBranchIds(existing.branchIds, input.clientIds));
+    return prisma.demandSheetSync.update({ where: { id }, data: toData({ ...input, branchIds }) });
   },
 
   async setActive(id: string, isActive: boolean, organizationId: string) {
@@ -171,7 +176,7 @@ export const demandSheetSyncService = {
    * otherwise the sync's own period.
    */
   async buildTimesheet(
-    sync: Pick<SyncRecord, "organizationId" | "clientIds" | "analystIds" | "period">,
+    sync: Pick<SyncRecord, "organizationId" | "clientIds" | "analystIds" | "period"> & { branchIds?: string[] },
     now: Date,
     reference?: YearMonth
   ) {
@@ -182,6 +187,7 @@ export const demandSheetSyncService = {
         deletedAt: null,
         date: { gte: period.gte, lt: period.lt },
         ...(sync.clientIds.length ? { clientId: { in: sync.clientIds } } : {}),
+        ...demandBranchWhere(sync.branchIds),
         ...(sync.analystIds.length ? { demandAnalysts: { some: { analystId: { in: sync.analystIds } } } } : {}),
       },
       orderBy: [{ date: "asc" }, { startTime: "asc" }, { createdAt: "asc" }],

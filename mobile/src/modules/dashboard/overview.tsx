@@ -406,6 +406,7 @@ type YearRow = {
 type UsageOptions = {
   clients: { id: string; name: string; color: string }[]
   analysts: { id: string; name: string; color: string }[]
+  branches: { id: string; clientId: string; name: string; color: string; status: boolean }[]
 }
 
 /** Month by month of one year; the web tooltip's breakdown is the list of the chosen month below. */
@@ -413,14 +414,16 @@ export function YearlyUsageChart({ year, withAnalyst }: { year: number; withAnal
   const { colors } = useTheme()
   const [clientId, setClientId] = useState("all")
   const [analystId, setAnalystId] = useState("all")
+  const [branchId, setBranchId] = useState("all")
   const [measure, setMeasure] = useState<"percent" | "hours">("percent")
   const [month, setMonth] = useState<string | null>(null)
   const options = useRpc<UsageOptions>("dashboard.usageOptions", [], { staleTime: 5 * 60_000 })
   const query = useRpc<YearRow[]>(
     "dashboard.yearlyUsage",
-    [{ clientId, year, analystId: withAnalyst && analystId !== "all" ? analystId : null }],
+    [{ clientId, year, analystId: withAnalyst && analystId !== "all" ? analystId : null, branchId: branchId !== "all" ? branchId : null }],
     { placeholderData: keepPreviousData }
   )
+  const branches = (options.data?.branches ?? []).filter((b) => b.clientId === clientId && (b.status || b.id === branchId))
   const rows = query.data ?? []
   const horas = rows.reduce((sum, r) => sum + r.horas, 0)
   const contrato = rows.reduce((sum, r) => sum + r.contrato, 0)
@@ -437,8 +440,19 @@ export function YearlyUsageChart({ year, withAnalyst }: { year: number; withAnal
         label="Cliente"
         options={[{ id: "all", name: "Todos os clientes" }, ...(options.data?.clients ?? [])]}
         value={[clientId]}
-        onChange={(v) => setClientId(v[0] ?? "all")}
+        onChange={(v) => {
+          setClientId(v[0] ?? "all")
+          setBranchId("all")
+        }}
       />
+      {branches.length > 0 ? (
+        <PickerField
+          label="Filial"
+          options={[{ id: "all", name: "Todas as filiais" }, ...branches]}
+          value={[branchId]}
+          onChange={(v) => setBranchId(v[0] ?? "all")}
+        />
+      ) : null}
       {withAnalyst ? (
         <PickerField
           label="Analista"

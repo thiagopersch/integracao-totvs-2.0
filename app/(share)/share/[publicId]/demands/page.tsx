@@ -3,6 +3,7 @@ import { ShareFeatureOff, ShareUnavailable } from "@/components/share/share-unav
 import { ShareDemandsView } from "@/components/share/share-demands-view"
 import { PageHeader } from "@/components/shared/page-header"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
+import { demandBranchWhere } from "@/lib/branches"
 import { prisma } from "@/lib/prisma"
 import { tryGetShareContext } from "@/lib/share/context"
 import { projectShareDemand } from "@/lib/share/projections"
@@ -17,7 +18,7 @@ async function Demands({ params }: { params: Promise<{ publicId: string }> }) {
   if (!ctx.features.includes("DEMANDS")) return <ShareFeatureOff />
 
   // Scoped to the link's tenant and client only; the internal analyst scope does not apply here.
-  const where = { deletedAt: null, organizationId: ctx.organizationId, clientId: ctx.clientId }
+  const where = { deletedAt: null, organizationId: ctx.organizationId, clientId: ctx.clientId, ...demandBranchWhere(ctx.config.branchIds) }
   const [demands, total] = await Promise.all([
     prisma.demand.findMany({
       where,

@@ -45,6 +45,7 @@ export async function insertOccurrences(tx: Tx, source: DemandWithRelations, rec
     status: source.status,
     notes: source.notes,
     clientId: source.clientId,
+    branchId: source.branchId,
     projectId: source.projectId,
     projectTaskId: source.projectTaskId,
   }));

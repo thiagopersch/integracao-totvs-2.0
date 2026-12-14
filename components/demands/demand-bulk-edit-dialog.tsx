@@ -17,6 +17,7 @@ import { MultiSelect } from "@/components/ui/multi-select"
 import { DatePicker } from "@/components/ui/date-picker"
 import { TimePicker } from "@/components/ui/time-picker"
 import { departmentsForClient, requestersForDepartments } from "@/lib/demand-cascade"
+import { branchesOfClient } from "@/lib/branches"
 import type { BulkListChange, BulkListMode } from "@/lib/demand-bulk"
 import { bulkUpdateDemands } from "@/actions/demands"
 import { listProjectTasksForDemand } from "@/actions/project-tasks"
@@ -31,10 +32,10 @@ import {
 } from "@/components/demands/demand-form-dialog"
 
 /** What the dialog needs from each selected row: its client and its departments (for the requester cascade). */
-export type DemandBulkEditRow = { id: string; client: { id: string } | null; demandDepartments: { department: { id: string } }[] }
+export type DemandBulkEditRow = { id: string; client: { id: string } | null; branch?: { id: string } | null; demandDepartments: { department: { id: string } }[] }
 
 type ListKey = "analystIds" | "requesterIds" | "departmentIds" | "demandTypeIds" | "tagIds"
-type SimpleKey = "name" | "description" | "notes" | "date" | "startTime" | "endTime" | "priority" | "status" | "clientId" | "project"
+type SimpleKey = "name" | "description" | "notes" | "date" | "startTime" | "endTime" | "priority" | "status" | "clientId" | "branchId" | "project"
 type FieldKey = ListKey | SimpleKey
 
 const MODE_LABELS: Record<BulkListMode, string> = { add: "Adicionar", replace: "Substituir", remove: "Remover" }
@@ -60,7 +61,7 @@ export function DemandBulkEditDialog(props: DemandBulkEditDialogProps) {
 }
 
 function DemandBulkEditBody({ onOpenChange, rows, catalogs, context, onSaved }: DemandBulkEditDialogProps) {
-  const { analysts, clients, requesters, departments, demandTypes, tags } = catalogs
+  const { analysts, clients, branches, requesters, departments, demandTypes, tags } = catalogs
   const [loading, setLoading] = useState(false)
   const [enabled, setEnabled] = useState<Partial<Record<FieldKey, boolean>>>({})
   const [values, setValues] = useState({
@@ -73,6 +74,7 @@ function DemandBulkEditBody({ onOpenChange, rows, catalogs, context, onSaved }: 
     priority: "MEDIUM",
     status: "PENDING",
     clientId: "",
+    branchId: "",
     projectId: "",
     projectTaskId: "",
   })
@@ -92,13 +94,19 @@ function DemandBulkEditBody({ onOpenChange, rows, catalogs, context, onSaved }: 
   const targetClientId = enabled.clientId ? values.clientId : commonClientId
   const peopleLocked = !!enabled.clientId
 
-  const departmentOptions = departmentsForClient(departments, targetClientId)
+  // Same idea for the branch: the new one, or the one every selected demand shares.
+  const rowBranchIds = [...new Set(rows.map((r) => r.branch?.id ?? ""))]
+  const targetBranchId = enabled.branchId ? values.branchId : !peopleLocked && rowBranchIds.length === 1 ? rowBranchIds[0] : ""
+  const branchOptions = branchesOfClient(branches, targetClientId)
+  // A new client that has branches needs one of them.
+  const branchForced = !!enabled.clientId && branchOptions.length > 0
+  const departmentOptions = departmentsForClient(departments, targetClientId, [], targetBranchId)
   // Requesters follow the departments the demands will have: the chosen ones (replace) or the current + added.
   const cascadeDepartmentIds =
     enabled.departmentIds && lists.departmentIds.mode === "replace"
       ? lists.departmentIds.ids
       : [...new Set([...rows.flatMap((r) => r.demandDepartments.map((dd) => dd.department.id)), ...(enabled.departmentIds ? lists.departmentIds.ids : [])])]
-  const requesterOptions = requestersForDepartments(requesters, departments, targetClientId, cascadeDepartmentIds)
+  const requesterOptions = requestersForDepartments(requesters, departments, targetClientId, cascadeDepartmentIds, [], targetBranchId)
   const projectItems = context.projects.filter((p) => p.clientId === targetClientId).map((p) => ({ value: p.id, label: `${p.code} — ${p.name}` }))
 
   function toggle(key: FieldKey, on: boolean) {
@@ -108,6 +116,7 @@ function DemandBulkEditBody({ onOpenChange, rows, catalogs, context, onSaved }: 
       if (key === "clientId") {
         next.requesterIds = on
         next.departmentIds = on
+        next.branchId = on
       }
       return next
     })
@@ -125,9 +134,14 @@ function DemandBulkEditBody({ onOpenChange, rows, catalogs, context, onSaved }: 
   }
 
   function selectClient(clientId: string) {
-    setValues((prev) => ({ ...prev, clientId, projectId: "", projectTaskId: "" }))
+    setValues((prev) => ({ ...prev, clientId, branchId: "", projectId: "", projectTaskId: "" }))
     setTasks([])
     setLists((prev) => ({ ...prev, requesterIds: { mode: "replace", ids: [] }, departmentIds: { mode: "replace", ids: [] } }))
+  }
+
+  function selectBranch(branchId: string) {
+    setValue("branchId", branchId)
+    setLists((prev) => ({ ...prev, requesterIds: { ...prev.requesterIds, ids: [] }, departmentIds: { ...prev.departmentIds, ids: [] } }))
   }
 
   async function selectProject(projectId: string) {
@@ -144,6 +158,7 @@ function DemandBulkEditBody({ onOpenChange, rows, catalogs, context, onSaved }: 
     for (const key of ["name", "description", "notes", "date", "startTime", "endTime", "priority", "status", "clientId"] as const) {
       if (enabled[key]) input[key] = values[key]
     }
+    if (enabled.branchId && branchOptions.length) input.branchId = values.branchId
     if (enabled.project) {
       input.projectId = values.projectId
       input.projectTaskId = values.projectTaskId
@@ -157,6 +172,10 @@ function DemandBulkEditBody({ onOpenChange, rows, catalogs, context, onSaved }: 
   const anyEnabled = Object.values(enabled).some(Boolean)
 
   async function handleSave() {
+    if ((branchForced || (enabled.branchId && branchOptions.length > 0)) && !values.branchId) {
+      toast.error("Selecione a filial")
+      return
+    }
     const parsed = bulkUpdateDemandSchema.safeParse(buildInput())
     if (!parsed.success) {
       toast.error(parsed.error.issues[0]?.message ?? "Dados inválidos")
@@ -248,6 +267,23 @@ function DemandBulkEditBody({ onOpenChange, rows, catalogs, context, onSaved }: 
           <ClientSelect clients={clients} value={values.clientId} onValueChange={selectClient} />
           <FieldDescription>Ao trocar o cliente, setores e solicitantes são substituídos e o projeto de outro cliente é removido.</FieldDescription>
         </BulkField>
+        {(branchOptions.length > 0 || !targetClientId) && (
+          <BulkField
+            label="Filial"
+            checked={!!enabled.branchId}
+            onCheckedChange={(on) => toggle("branchId", on)}
+            locked={branchForced}
+            disabledReason={targetClientId ? undefined : "As demandas selecionadas são de clientes diferentes. Altere o cliente para editar este campo."}
+          >
+            <Combobox
+              items={branchOptions.map((b) => ({ value: b.id, label: b.name, color: b.color }))}
+              value={values.branchId}
+              onValueChange={selectBranch}
+              placeholder="Selecione a filial"
+              searchPlaceholder="Buscar filial..."
+            />
+          </BulkField>
+        )}
         {listField(
           "departmentIds",
           "Setores",

@@ -31,12 +31,17 @@ function firstIssue(error: { issues: { message: string }[] }) {
 /** Listing + what the form needs, scoped to the clients the user can see. Not cached (and so no tag to invalidate): the effective status depends on the clock and the access counters change outside any action. */
 export async function getShareLinksPageData(params: ListParams) {
   const ctx = await requirePermission("share_links", "read");
-  const [links, clients, tbcs] = await Promise.all([
+  const [links, clients, branches, tbcs] = await Promise.all([
     shareLinkService.list(params, ctx.organizationId, ctx.allowedClientIds),
     prisma.client.findMany({
       where: { organizationId: ctx.organizationId, deletedAt: null, id: { in: ctx.allowedClientIds } },
       orderBy: { name: "asc" },
       select: { id: true, name: true, color: true },
+    }),
+    prisma.branch.findMany({
+      where: { organizationId: ctx.organizationId, deletedAt: null, clientId: { in: ctx.allowedClientIds } },
+      orderBy: { name: "asc" },
+      select: { id: true, clientId: true, name: true, color: true, status: true },
     }),
     prisma.tbc.findMany({
       where: { organizationId: ctx.organizationId, deletedAt: null, status: true, clientId: { in: ctx.allowedClientIds } },
@@ -49,7 +54,7 @@ export async function getShareLinksPageData(params: ListParams) {
       },
     }),
   ]);
-  return { links, clients, tbcs };
+  return { links, clients, branches, tbcs };
 }
 
 export async function createShareLink(input: unknown) {

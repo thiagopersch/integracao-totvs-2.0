@@ -14,6 +14,8 @@ export interface ExportRow {
   Solicitante: string;
   Setor: string;
   Cliente: string;
+  /** Only present when some demand of the export has a branch. */
+  Filial?: string;
 }
 
 /** ExportRow keys in column order — the header when there are no rows. */
@@ -40,6 +42,12 @@ export function decodeExcelEscapedText(value: string): string {
     .replace(/[ \t]*\n[ \t]*/g, "\n")
     .replace(/\n{2,}/g, "\n")
     .trim();
+}
+
+/** Rows of an export; the "Filial" column (last) only shows up when some demand has a branch. */
+export function toExportRows(demands: DemandForExport[]): ExportRow[] {
+  const withBranch = demands.some((d) => d.branch);
+  return demands.map((d) => (withBranch ? { ...toExportRow(d), Filial: d.branch?.name ?? "" } : toExportRow(d)));
 }
 
 /** Column order matches the required export spec exactly — reused by both XLSX and PDF so the two
