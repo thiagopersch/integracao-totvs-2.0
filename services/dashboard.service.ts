@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { contractUsageService } from "@/services/contract-usage.service";
 import { formatMonthLabel } from "@/lib/contract-usage";
 import { periodToDateRange } from "@/lib/period";
+import { getDemandBranchUsage } from "@/services/client-branch-usage.service";
 import { lastAppDays, toInstantRange } from "@/lib/app-time";
 import { dashboardIntegrationsService } from "@/services/dashboard-integrations.service";
 
@@ -196,6 +197,20 @@ export const dashboardService = {
         level,
       }));
 
+    // Branch split of the same demands each widget sums: the contracts' month (or, for a closed
+    // scope, everything since it started) and the selected period's.
+    const month = periodToDateRange(attentionMonth)!;
+    const closedScopes = monthlyUsage.filter((u) => u.closedScope && u.since);
+    const monthClientIds = monthlyUsage.filter((u) => !closedScopes.includes(u)).map((u) => u.clientId);
+    const [demandBranches, monthBranches, ...scopeBranches] = await Promise.all([
+      getDemandBranchUsage(demandWhere),
+      getDemandBranchUsage({ deletedAt: null, organizationId, clientId: { in: monthClientIds }, date: month }),
+      ...closedScopes.map((u) =>
+        getDemandBranchUsage({ deletedAt: null, organizationId, clientId: u.clientId, date: { gte: u.since!, lt: month.lt } })
+      ),
+    ]);
+    const contractBranches = Object.assign({}, monthBranches, ...scopeBranches) as typeof monthBranches;
+
     const chartData = dailyStats.map((row) => ({ date: row.day, calls: row.ok + row.fail }));
 
     const clientStatusData = [
@@ -301,6 +316,7 @@ export const dashboardService = {
     const clientNameById = new Map(clientsForDemands.map((c) => [c.id, c.name]));
     const clientColorById = new Map(clientsForDemands.map((c) => [c.id, c.color]));
     const demandsByClient = demandsByClientRaw.map((d) => ({
+      clientId: d.clientId,
       name: clientNameById.get(d.clientId) || "Desconhecido",
       value: d._count.id,
       color: clientColorById.get(d.clientId) || "#22c55e",
@@ -310,6 +326,7 @@ export const dashboardService = {
     const rankingClientColorById = new Map(rankingClients.map((c) => [c.id, c.color]));
     const clientHoursRanking = rankingClientIds
       .map((clientId) => ({
+        clientId,
         name: rankingClientNameById.get(clientId) || "Desconhecido",
         contratadas: Math.round((contractedHoursByClientId.get(clientId) || 0) * 100) / 100,
         gastas: Math.round(((spentMinutesByClientId.get(clientId) || 0) / 60) * 100) / 100,
@@ -347,6 +364,7 @@ export const dashboardService = {
       clientHoursRanking,
       contractsUsage,
       contractsUsageMonthLabel: formatMonthLabel(attentionMonth),
+      clientBranchUsage: { demands: demandBranches, contracts: contractBranches },
     };
   },
 };

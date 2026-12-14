@@ -27,11 +27,15 @@ import { PendingRegion } from "@/components/shared/pending-region"
 import { ProjectDashboardTab, ProjectKpiCards } from "@/components/projects/dashboard/project-dashboard-tab"
 import type { ProjectPortfolio } from "@/services/project-portfolio.service"
 import { AnalystDashboardTab } from "@/components/analysts/dashboard/analyst-dashboard-tab"
-import { ContractUsageYearChart, loadOptions as loadDashboardOptions } from "@/components/dashboard/contract-usage-year-chart"
+import { ContractUsageYearChart } from "@/components/dashboard/contract-usage-year-chart"
+import { loadOptions as loadDashboardOptions } from "@/components/dashboard/dashboard-options"
 import { getClientIntegrations } from "@/actions/dashboard"
 import { ClientSelect, type ClientSelectOption } from "@/components/shared/client-select"
 import type { AnalystUsageRow } from "@/services/analyst-dashboard.service"
 import dynamic from "next/dynamic"
+import { ClientHover, branchDemands, branchHours, branchTooltip } from "@/components/dashboard/client-tooltip"
+import type { ClientBranchUsage } from "@/lib/client-branch-split"
+import { formatHours } from "@/lib/contract-usage"
 import { Skeleton } from "@/components/ui/skeleton"
 
 // The new tabs are separate chunks: their code is only downloaded when the tab is opened.
@@ -80,8 +84,8 @@ interface DashboardClientProps {
   demandsByType: Array<NamedValue & { color: string }>
   demandsByTag: Array<NamedValue & { color: string }>
   demandsByAnalyst: NamedValue[]
-  demandsByClient: Array<NamedValue & { color: string }>
-  clientHoursRanking: Array<{ name: string; contratadas: number; gastas: number; color: string }>
+  demandsByClient: Array<NamedValue & { color: string; clientId: string }>
+  clientHoursRanking: Array<{ clientId: string; name: string; contratadas: number; gastas: number; color: string }>
   contractsUsage: Array<{
     clientId: string
     clientName: string
@@ -94,6 +98,8 @@ interface DashboardClientProps {
     level: UsageLevel
   }>
   contractsUsageMonthLabel: string
+  /** Demand figures per client and branch: of the selected period and of the contracts' month. */
+  clientBranchUsage: { demands: ClientBranchUsage; contracts: ClientBranchUsage }
   analystsUsage: AnalystUsageRow[]
   /** False (and `analystsUsage` empty) when the user can't see the Analistas module. */
   canSeeAnalystsDashboard: boolean
@@ -134,6 +140,7 @@ export function DashboardClient({
   clientHoursRanking,
   contractsUsage,
   contractsUsageMonthLabel,
+  clientBranchUsage,
   analystsUsage,
   canSeeAnalystsDashboard,
   canSeeFinance,
@@ -362,8 +369,23 @@ export function DashboardClient({
                 ) : (
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
                     {contractsUsage.map((c) => (
-                      <Link
+                      <ClientHover
                         key={c.clientId}
+                        clientId={c.clientId}
+                        name={c.clientName}
+                        color={c.clientColor}
+                        metrics={[
+                          ["Usado", formatHours(c.usedHours)],
+                          ["Contratado", formatHours(c.contractedHours)],
+                          ["Consumo", formatPercent(c.percent)],
+                          ...(c.extraHours ? ([["Franquia", formatHours(c.baseHours)], ["Extras", formatHours(c.extraHours)]] as [string, string][]) : []),
+                        ]}
+                        usage={clientBranchUsage.contracts[c.clientId] ?? []}
+                        format={(slice) =>
+                          c.contractedHours > 0 ? `${branchHours(slice)} · ${formatPercent((slice.minutes / 60 / c.contractedHours) * 100)}` : branchHours(slice)
+                        }
+                      >
+                      <Link
                         href="/operations/contracts"
                         className={cn(
                           "flex flex-col gap-2 surface p-3 transition-opacity hover:opacity-80",
@@ -377,12 +399,11 @@ export function DashboardClient({
                         <ContractUsageBar
                           usedHours={c.usedHours}
                           contractedHours={c.contractedHours}
-                          baseHours={c.baseHours}
-                          extraHours={c.extraHours}
                           percent={c.percent}
                           level={c.level}
                         />
                       </Link>
+                      </ClientHover>
                     ))}
                   </div>
                 )}
@@ -507,6 +528,7 @@ export function DashboardClient({
             pending={isPending}
             title="Ranking de Clientes — Horas Gastas x Horas Contratadas"
             data={clientHoursRanking}
+            tooltipDetails={branchTooltip(clientHoursRanking, (r) => clientBranchUsage.demands[r.clientId] ?? [])}
             nameKey="name"
             series={RANKING_SERIES}
             kind={rankingKind}
@@ -586,6 +608,7 @@ export function DashboardClient({
               pending={isPending}
               title="Demandas por Cliente"
               data={demandsByClient}
+              tooltipDetails={branchTooltip(demandsByClient, (r) => clientBranchUsage.demands[r.clientId] ?? [], branchDemands)}
               nameKey="name"
               series={clientSeries}
               kind={demandsClientKind}

@@ -16,7 +16,7 @@ const MultiTypeChart = dynamic<MultiTypeChartProps>(
 )
 
 export interface ChartCardProps {
-  title: string
+  title: React.ReactNode
   data: Record<string, string | number | null>[]
   nameKey: string
   series: ChartSeries[]

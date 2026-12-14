@@ -1,11 +1,11 @@
 "use client"
 
+import { ClientBadge, branchTooltip } from "@/components/dashboard/client-tooltip"
 import { useMemo } from "react"
 import Link from "next/link"
 import { getFinanceInsights } from "@/actions/dashboard-insights"
 import type { Period } from "@/lib/period"
 import type { ChartSeries } from "@/components/shared/charts/chart-types"
-import { ColorBadge } from "@/components/shared/color-badge"
 import { InsightChart, ChartGrid, KpiCard, KpiGrid, SectionTitle, InsightsError } from "./insight-parts"
 import { InsightTable } from "./insight-table"
 import { useInsights } from "./use-insights"
@@ -34,9 +34,9 @@ export function FinanceTab({ period, periodLabel }: { period: Period | null; per
 
   const netByClient = useMemo(() => {
     if (!data) return []
-    const byClient = new Map<string, { name: string; color: string; net: number; gross: number; tax: number }>()
+    const byClient = new Map<string, { clientId: string; name: string; color: string; net: number; gross: number; tax: number }>()
     for (const row of data.analystClients) {
-      const entry = byClient.get(row.clientId) ?? { name: row.clientName, color: row.clientColor, net: 0, gross: 0, tax: 0 }
+      const entry = byClient.get(row.clientId) ?? { clientId: row.clientId, name: row.clientName, color: row.clientColor, net: 0, gross: 0, tax: 0 }
       entry.net += row.net
       entry.gross += row.gross
       entry.tax += row.tax
@@ -47,12 +47,14 @@ export function FinanceTab({ period, periodLabel }: { period: Period | null; per
 
   // Chart rows hold only strings/numbers (a null ROI or tax rate would not be a valid datum).
   const clientsChart = useMemo(
-    () => (data?.clients ?? []).map((c) => ({ name: c.name, color: c.color, revenue: c.revenue, cost: c.cost, expenses: c.expenses, margin: c.margin })),
+    () => (data?.clients ?? []).map((c) => ({ clientId: c.clientId, name: c.name, color: c.color, revenue: c.revenue, cost: c.cost, expenses: c.expenses, margin: c.margin })),
     [data]
   )
   const analystsChart = useMemo(() => (data?.analysts ?? []).map((a) => ({ name: a.name, gross: a.gross, tax: a.tax, net: a.net })), [data])
 
   if (failed) return <InsightsError />
+  const hoursOf = (row: { clientId: string }) => data?.clientBranches[row.clientId] ?? []
+  const roiChart = (data?.clients ?? []).filter((c) => c.roi != null).map((c) => ({ clientId: c.clientId, name: c.name, roi: c.roi ?? 0 }))
   const kpis = data?.kpis
   const money = (v: number) => brlCompact(v)
   const noRevenue = !!kpis && !kpis.hasRevenue
@@ -169,6 +171,7 @@ export function FinanceTab({ period, periodLabel }: { period: Period | null; per
           pending={loading}
           title="Receita x custo x despesas por cliente"
           data={clientsChart}
+          tooltipDetails={branchTooltip(clientsChart, hoursOf)}
           nameKey="name"
           series={MONEY_SERIES}
           defaultKind="bar-h"
@@ -181,7 +184,8 @@ export function FinanceTab({ period, periodLabel }: { period: Period | null; per
         <InsightChart
           pending={loading}
           title="ROI por cliente (%)"
-          data={(data?.clients ?? []).filter((c) => c.roi != null).map((c) => ({ name: c.name, roi: c.roi ?? 0 }))}
+          data={roiChart}
+          tooltipDetails={branchTooltip(roiChart, hoursOf)}
           nameKey="name"
           series={ROI_SERIES}
           defaultKind="bar-h"
@@ -196,6 +200,7 @@ export function FinanceTab({ period, periodLabel }: { period: Period | null; per
           pending={loading}
           title="O que os analistas recebem por cliente (líquido)"
           data={netByClient}
+          tooltipDetails={branchTooltip(netByClient, hoursOf)}
           nameKey="name"
           series={NET_SERIES}
           defaultKind="bar-h"
@@ -243,7 +248,19 @@ export function FinanceTab({ period, periodLabel }: { period: Period | null; per
           initialSort={{ key: "gross", direction: "desc" }}
           columns={[
             { key: "analystName", label: "Analista" },
-            { key: "clientName", label: "Cliente", render: (r) => <ColorBadge label={r.clientName} color={r.clientColor} solid /> },
+            {
+              key: "clientName",
+              label: "Cliente",
+              render: (r) => (
+                <ClientBadge
+                  clientId={r.clientId}
+                  name={r.clientName}
+                  color={r.clientColor}
+                  metrics={[["Analista", r.analystName], ["Horas", hoursLabel(r.hours)], ["Líquido", brl(r.net)]]}
+                  usage={data?.pairBranches[`${r.analystId}|${r.clientId}`] ?? []}
+                />
+              ),
+            },
             { key: "hours", label: "Horas", numeric: true, render: (r) => hoursLabel(r.hours) },
             { key: "gross", label: "Bruto", numeric: true, render: (r) => brl(r.gross) },
             { key: "tax", label: "Imposto", numeric: true, render: (r) => brl(r.tax) },
@@ -257,7 +274,19 @@ export function FinanceTab({ period, periodLabel }: { period: Period | null; per
         rows={data?.clients ?? []}
         initialSort={{ key: "margin", direction: "desc" }}
         columns={[
-          { key: "name", label: "Cliente", render: (r) => <ColorBadge label={r.name} color={r.color} solid /> },
+          {
+            key: "name",
+            label: "Cliente",
+            render: (r) => (
+              <ClientBadge
+                clientId={r.clientId}
+                name={r.name}
+                color={r.color}
+                metrics={[["Receita", brl(r.revenue)], ["Custo", brl(r.cost)], ["Despesas", brl(r.expenses)], ["Margem", r.revenue > 0 ? brl(r.margin) : "—"], ["ROI", percent(r.roi)]]}
+                usage={hoursOf(r)}
+              />
+            ),
+          },
           { key: "revenue", label: "Receita", numeric: true, render: (r) => (r.revenue > 0 ? brl(r.revenue) : contractLink(r.clientId)) },
           { key: "cost", label: "Custo", numeric: true, render: (r) => brl(r.cost) },
           { key: "expenses", label: "Despesas", numeric: true, render: (r) => brl(r.expenses) },

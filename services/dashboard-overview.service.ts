@@ -1,3 +1,4 @@
+import { addBranchUsage, type ClientBranchUsage } from "@/lib/client-branch-split";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { periodKey, round2 } from "@/lib/contract-usage";
@@ -27,7 +28,7 @@ export type NamedColored = { name: string; value: number; color: string };
 export type ClientsInsights = {
   newClientsByMonth: { month: string; value: number }[];
   statusByMonthTotal: number;
-  tbcsByClient: NamedColored[];
+  tbcsByClient: (NamedColored & { clientId: string })[];
   tbcLicense: { name: string; value: number }[];
   filtersLastBackup: { name: string; value: number }[];
   filtersBySchedule: { name: string; value: number }[];
@@ -39,6 +40,8 @@ export type DemandsInsights = {
   /** One row per month, one key per series id in `clientSeries`, plus `month`. */
   hoursByClientMonthly: Record<string, string | number>[];
   clientSeries: { key: string; name: string; color: string }[];
+  /** Same months as `hoursByClientMonthly`: demand figures per client and branch. */
+  branchUsageByMonth: ClientBranchUsage[];
   backlogByPriority: NamedColored[];
   hoursByType: NamedColored[];
   hoursByTag: NamedColored[];
@@ -75,7 +78,7 @@ export const dashboardOverviewService = {
       newClientsByMonth: [...buckets].map(([key, value]) => ({ month: shortMonthLabel(key), value })),
       statusByMonthTotal: newClients.length,
       tbcsByClient: tbcs
-        .map((t) => ({ name: clientById.get(t.clientId)?.name ?? "—", color: clientById.get(t.clientId)?.color ?? "#6b7280", value: t._count }))
+        .map((t) => ({ clientId: t.clientId, name: clientById.get(t.clientId)?.name ?? "—", color: clientById.get(t.clientId)?.color ?? "#6b7280", value: t._count }))
         .sort((a, b) => b.value - a.value)
         .slice(0, 12),
       tbcLicense: licenses.map((l) => ({ name: l.notRequiredLicense ? "Sem licença" : "Com licença", value: l._count })),
@@ -93,9 +96,9 @@ export const dashboardOverviewService = {
     const scope = Prisma.sql`d.organization_id = ${organizationId} AND d.deleted_at IS NULL AND d.client_id = ANY(${allowedClientIds}::text[]) AND d.date >= ${range.gte} AND d.date < ${range.lt}`;
 
     const [perClientMonth, byType, byTag, backlog, extras, clients] = await Promise.all([
-      prisma.$queryRaw<{ ym: string; cid: string; cnt: Num; mins: Num }[]>(Prisma.sql`
-        SELECT to_char(d.date, 'YYYY-MM') AS ym, d.client_id AS cid, COUNT(*) AS cnt, COALESCE(SUM(d.duration_minutes), 0) AS mins
-        FROM demands d WHERE ${scope} GROUP BY 1, 2`),
+      prisma.$queryRaw<{ ym: string; cid: string; bid: string | null; cnt: Num; mins: Num }[]>(Prisma.sql`
+        SELECT to_char(d.date, 'YYYY-MM') AS ym, d.client_id AS cid, d.branch_id AS bid, COUNT(*) AS cnt, COALESCE(SUM(d.duration_minutes), 0) AS mins
+        FROM demands d WHERE ${scope} GROUP BY 1, 2, 3`),
       prisma.$queryRaw<{ name: string; color: string; mins: Num }[]>(Prisma.sql`
         SELECT t.name AS name, t.color AS color, COALESCE(SUM(d.duration_minutes), 0) AS mins
         FROM demands d JOIN demand_demand_types l ON l.demand_id = d.id JOIN demand_types t ON t.id = l.demand_type_id
@@ -134,8 +137,9 @@ export const dashboardOverviewService = {
       if (hasOthers) row.others = 0;
       for (const r of perClientMonth.filter((x) => x.ym === key)) {
         const target = topSet.has(r.cid) ? r.cid : "others";
-        row[target] = round2(Number(row[target] ?? 0) + n(r.mins) / 60);
+        row[target] = Number(row[target] ?? 0) + n(r.mins) / 60;
       }
+      for (const id of Object.keys(row)) if (id !== "month") row[id] = round2(Number(row[id]));
       return row;
     });
 
@@ -146,6 +150,11 @@ export const dashboardOverviewService = {
       months: keys.map(shortMonthLabel),
       monthly,
       hoursByClientMonthly,
+      branchUsageByMonth: keys.map((key) => {
+        const usage: ClientBranchUsage = {};
+        for (const r of perClientMonth) if (r.ym === key) addBranchUsage(usage, r.cid, r.bid, n(r.mins), n(r.cnt));
+        return usage;
+      }),
       clientSeries: [
         ...top.map((id) => ({ key: id, name: clientById.get(id)?.name ?? "—", color: clientById.get(id)?.color ?? "#6b7280" })),
         ...(hasOthers ? [{ key: "others", name: "Outros clientes", color: OTHERS_COLOR }] : []),

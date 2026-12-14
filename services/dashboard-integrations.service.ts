@@ -50,10 +50,10 @@ export type NamedColored = Named & { color: string };
 export type TotvsInsights = {
   kpis: SoapSummary;
   /** The slowest calls of the range, so an outlier can be opened instead of only moving the average. */
-  slowest: { id: string; createdAt: string; client: string; color: string; service: string; method: string; durationMs: number; error: string | null }[];
+  slowest: { id: string; createdAt: string; clientId: string; client: string; color: string; service: string; method: string; durationMs: number; error: string | null }[];
   daily: DayOkFail[];
   latency: DayLatency[];
-  byClient: (NamedColored & { fail: number })[];
+  byClient: (NamedColored & { clientId: string; fail: number })[];
   byTbc: Named[];
   byService: Named[];
   byMethod: Named[];
@@ -66,9 +66,9 @@ export type TotvsInsights = {
 export type BackupInsights = {
   kpis: { runs: number; errors: number; avgMinutes: number; overdueFilters: number };
   daily: { day: string; done: number; error: number; running: number }[];
-  errorsByClient: NamedColored[];
+  errorsByClient: (NamedColored & { clientId: string })[];
   byTrigger: Named[];
-  overdue: { client: string; color: string; filter: string; lastBackupAt: string | null }[];
+  overdue: { clientId: string; client: string; color: string; filter: string; lastBackupAt: string | null }[];
 };
 
 export type BackgroundInsights = {
@@ -83,10 +83,10 @@ export type RubeusInsights = {
   latency: { day: string; avg: number | null }[];
   byIntegration: { name: string; ok: number; fail: number }[];
   generationsByTool: Named[];
-  generationsByClient: NamedColored[];
+  generationsByClient: (NamedColored & { clientId: string })[];
   generationsDaily: { day: string; total: number }[];
   logsByCategory: (Named & { avgMs: number })[];
-  logsByClient: NamedColored[];
+  logsByClient: (NamedColored & { clientId: string })[];
   logsByPortal: Named[];
 };
 
@@ -238,6 +238,7 @@ export const dashboardIntegrationsService = {
       slowest: slowest.map((r) => ({
         id: r.id,
         createdAt: r.created_at.toISOString(),
+        clientId: r.cid,
         client: clientById.get(r.cid)?.name ?? "—",
         color: clientById.get(r.cid)?.color ?? "#6b7280",
         service: WS_NAME_LABELS[r.process as keyof typeof WS_NAME_LABELS] ?? r.process,
@@ -252,6 +253,7 @@ export const dashboardIntegrationsService = {
         { avg: null, p95: null }
       ),
       byClient: byClient.map((r) => ({
+        clientId: r.cid,
         name: clientById.get(r.cid)?.name ?? "—",
         color: clientById.get(r.cid)?.color ?? "#6b7280",
         value: n(r.total),
@@ -325,12 +327,13 @@ export const dashboardIntegrationsService = {
         range,
         { done: 0, error: 0, running: 0 }
       ),
-      errorsByClient: errors.map((r) => ({ name: clientById.get(r.cid)?.name ?? "—", color: clientById.get(r.cid)?.color ?? "#6b7280", value: n(r.total) })),
+      errorsByClient: errors.map((r) => ({ clientId: r.cid, name: clientById.get(r.cid)?.name ?? "—", color: clientById.get(r.cid)?.color ?? "#6b7280", value: n(r.total) })),
       byTrigger: [
         { name: "Manual", value: n(triggers[0]?.manual) },
         { name: "Agendado", value: n(triggers[0]?.scheduled) },
       ],
       overdue: overdue.map((f) => ({
+        clientId: f.clientId,
         client: clientById.get(f.clientId)?.name ?? "—",
         color: clientById.get(f.clientId)?.color ?? "#6b7280",
         filter: f.filter,
@@ -421,7 +424,8 @@ export const dashboardIntegrationsService = {
 
     const clients = await prisma.client.findMany({ where: { organizationId, id: { in: allowedClientIds } }, select: { id: true, name: true, color: true } });
     const clientById = new Map(clients.map((c) => [c.id, c]));
-    const colored = (clientId: string, value: number): NamedColored => ({
+    const colored = (clientId: string, value: number): NamedColored & { clientId: string } => ({
+      clientId,
       name: clientById.get(clientId)?.name ?? "—",
       color: clientById.get(clientId)?.color ?? "#6b7280",
       value,

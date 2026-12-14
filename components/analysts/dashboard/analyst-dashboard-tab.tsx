@@ -1,5 +1,6 @@
 "use client"
 
+import { ClientBadge, branchTooltip } from "@/components/dashboard/client-tooltip"
 import { ChartCard } from "@/components/shared/charts/chart-card"
 import type { ChartSeries } from "@/components/shared/charts/chart-types"
 import { ColorBadge } from "@/components/shared/color-badge"
@@ -37,7 +38,16 @@ function ContractValuesSummary({ contracts, totals }: Pick<AnalystUsageRow, "con
   const rows = [
     ...contracts.map((c) => ({
       id: c.contractId,
-      label: <ColorBadge label={c.clientName} color={c.clientColor} />,
+      label: (
+        <ClientBadge
+          solid={false}
+          clientId={c.clientId}
+          name={c.clientName}
+          color={c.clientColor}
+          metrics={[["Horas normais", formatHours(c.hoursNormal)], ["Horas excedentes", formatHours(c.hoursExcess)], ["Total", formatCurrency(c.valueTotal)]]}
+          usage={c.branches}
+        />
+      ),
       values: c as ContractValues,
       isTotal: false,
     })),
@@ -144,6 +154,7 @@ export function AnalystDashboardTab({ data, periodLabel, pending }: AnalystDashb
                 <ChartCard
                   title={`Horas normais x excedentes por contrato (${periodLabel})`}
                   data={hoursByContract}
+                  tooltipDetails={branchTooltip(analyst.contracts, (c) => c.branches)}
                   nameKey="name"
                   series={HOURS_SERIES}
                   kind="bar-v"
@@ -157,6 +168,7 @@ export function AnalystDashboardTab({ data, periodLabel, pending }: AnalystDashb
                 <ChartCard
                   title={`Valor normal x excedente por contrato (${periodLabel})`}
                   data={valueByContract}
+                  tooltipDetails={branchTooltip(analyst.contracts, (c) => c.branches)}
                   nameKey="name"
                   series={VALUE_SERIES}
                   kind="bar-h"

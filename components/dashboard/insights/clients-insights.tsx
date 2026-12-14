@@ -1,5 +1,6 @@
 "use client"
 
+import { branchTooltip } from "@/components/dashboard/client-tooltip"
 import { useEffect, useState } from "react"
 import { getClientsInsights } from "@/actions/dashboard-insights"
 import type { ChartSeries } from "@/components/shared/charts/chart-types"
@@ -31,7 +32,7 @@ export function ClientsInsights() {
       <SectionTitle hint="Situação atual dos cadastros dos clientes que você acessa">Clientes, TBCs e filtros</SectionTitle>
       <ChartGrid cols={3}>
         <InsightChart pending={loading} title="Clientes novos por mês (12 meses)" data={data?.newClientsByMonth ?? []} nameKey="month" series={VALUE} defaultKind="bar-v" allowedKinds={["bar-v", "line"]} area emptyMessage="Nenhum cliente cadastrado" valueFormatter={formatNumber} />
-        <InsightChart pending={loading} title="TBCs ativos por cliente" data={data?.tbcsByClient ?? []} nameKey="name" series={VALUE} defaultKind="bar-h" colorKey="color" emptyMessage="Nenhum TBC ativo" valueFormatter={formatNumber} />
+        <InsightChart pending={loading} title="TBCs ativos por cliente" data={data?.tbcsByClient ?? []} tooltipDetails={branchTooltip(data?.tbcsByClient ?? [])} nameKey="name" series={VALUE} defaultKind="bar-h" colorKey="color" emptyMessage="Nenhum TBC ativo" valueFormatter={formatNumber} />
         <InsightChart pending={loading} title="TBCs com e sem licença" data={data?.tbcLicense ?? []} nameKey="name" series={VALUE} defaultKind="donut" colorByIndex emptyMessage="Nenhum TBC ativo" valueFormatter={formatNumber} />
         <InsightChart pending={loading} title="Filtros por resultado do último backup" data={data?.filtersLastBackup ?? []} nameKey="name" series={VALUE} defaultKind="donut" colorByIndex emptyMessage="Nenhum filtro ativo" valueFormatter={formatNumber} />
         <InsightChart pending={loading} title="Filtros por agendamento" data={data?.filtersBySchedule ?? []} nameKey="name" series={VALUE} defaultKind="bar-h" emptyMessage="Nenhum filtro ativo" valueFormatter={formatNumber} />

@@ -1,10 +1,10 @@
 "use client"
 
+import { ClientBadge, branchTooltip } from "@/components/dashboard/client-tooltip"
 import { getBackgroundInsights, getBackupInsights, getOtherIntegrationsInsights, getRubeusInsights, getTotvsSoapInsights } from "@/actions/dashboard-insights"
 import type { Period } from "@/lib/period"
 import type { ChartSeries } from "@/components/shared/charts/chart-types"
 import { HeatmapCard } from "@/components/shared/charts/heatmap-card"
-import { ColorBadge } from "@/components/shared/color-badge"
 import { formatDate, formatNumber, formatPercent } from "@/utils/format"
 import { InsightChart, ChartGrid, KpiCard, KpiGrid, LazySection, SectionTitle, InsightsError } from "./insight-parts"
 import { InsightTable } from "./insight-table"
@@ -90,8 +90,8 @@ function TotvsSection({ period }: { period: Period | null }) {
           decimal
           valueFormatter={ms}
         />
-        <InsightChart pending={loading} title="Chamadas por cliente" data={totvs?.byClient ?? []} nameKey="name" series={VALUE} defaultKind="bar-h" colorKey="color" emptyMessage="Nenhuma chamada por cliente (logs antigos sem TBC identificado ficam de fora)" height={320} valueFormatter={formatNumber} />
-        <InsightChart pending={loading} title="Falhas por cliente" data={(totvs?.byClient ?? []).map((c) => ({ name: c.name, color: c.color, value: c.fail }))} nameKey="name" series={[{ key: "value", name: "Falhas", color: FAIL_COLOR }]} defaultKind="bar-h" colorKey="color" emptyMessage="Nenhuma falha no período" height={320} valueFormatter={formatNumber} />
+        <InsightChart pending={loading} title="Chamadas por cliente" data={totvs?.byClient ?? []} tooltipDetails={branchTooltip(totvs?.byClient ?? [])} nameKey="name" series={VALUE} defaultKind="bar-h" colorKey="color" emptyMessage="Nenhuma chamada por cliente (logs antigos sem TBC identificado ficam de fora)" height={320} valueFormatter={formatNumber} />
+        <InsightChart pending={loading} title="Falhas por cliente" tooltipDetails={branchTooltip(totvs?.byClient ?? [])} data={(totvs?.byClient ?? []).map((c) => ({ name: c.name, color: c.color, value: c.fail }))} nameKey="name" series={[{ key: "value", name: "Falhas", color: FAIL_COLOR }]} defaultKind="bar-h" colorKey="color" emptyMessage="Nenhuma falha no período" height={320} valueFormatter={formatNumber} />
         <InsightChart pending={loading} title="Chamadas por TBC" data={totvs?.byTbc ?? []} nameKey="name" series={VALUE} defaultKind="bar-h" emptyMessage="Nenhuma chamada no período" height={320} valueFormatter={formatNumber} />
         <InsightChart pending={loading} title="Chamadas por serviço (Web Service)" data={totvs?.byService ?? []} nameKey="name" series={VALUE} defaultKind="donut" colorByIndex emptyMessage="Nenhuma chamada no período" height={320} valueFormatter={formatNumber} />
         <InsightChart pending={loading} title="Chamadas por método SOAP" data={totvs?.byMethod ?? []} nameKey="name" series={VALUE} defaultKind="bar-h" emptyMessage="Nenhuma chamada no período" height={320} valueFormatter={formatNumber} />
@@ -105,7 +105,7 @@ function TotvsSection({ period }: { period: Period | null }) {
           columns={[
             { key: "durationMs", label: "Duração", render: (r) => <span className="whitespace-nowrap font-medium">{ms(r.durationMs)}</span>, sortValue: (r) => r.durationMs },
             { key: "createdAt", label: "Quando", render: (r) => <span className="whitespace-nowrap">{formatDate(r.createdAt)}</span>, sortValue: (r) => r.createdAt },
-            { key: "client", label: "Cliente", render: (r) => <ColorBadge label={r.client} color={r.color} solid /> },
+            { key: "client", label: "Cliente", render: (r) => <ClientBadge clientId={r.clientId} name={r.client} color={r.color} metrics={[["Duração", ms(r.durationMs)], ["Quando", formatDate(r.createdAt)], ["Método", r.method]]} /> },
             { key: "method", label: "Método", render: (r) => <span title={r.service}>{r.method}</span> },
             { key: "error", label: "Resultado", render: (r) => <span className="inline-block max-w-[16rem] truncate align-bottom" title={r.error ?? undefined}>{r.error ?? "Sucesso"}</span>, sortValue: (r) => r.error ?? "" },
           ]}
@@ -148,7 +148,7 @@ function BackupsSection({ period }: { period: Period | null }) {
           height={300}
           valueFormatter={formatNumber}
         />
-        <InsightChart pending={loading} title="Backups com erro por cliente" data={backups?.errorsByClient ?? []} nameKey="name" series={[{ key: "value", name: "Erros", color: FAIL_COLOR }]} defaultKind="bar-h" colorKey="color" emptyMessage="Nenhum backup com erro" height={300} valueFormatter={formatNumber} />
+        <InsightChart pending={loading} title="Backups com erro por cliente" data={backups?.errorsByClient ?? []} tooltipDetails={branchTooltip(backups?.errorsByClient ?? [])} nameKey="name" series={[{ key: "value", name: "Erros", color: FAIL_COLOR }]} defaultKind="bar-h" colorKey="color" emptyMessage="Nenhum backup com erro" height={300} valueFormatter={formatNumber} />
         <InsightChart pending={loading} title="Backups: manuais x agendados" data={backups?.byTrigger ?? []} nameKey="name" series={VALUE} defaultKind="donut" colorByIndex emptyMessage="Nenhum backup no período" height={300} valueFormatter={formatNumber} />
         <InsightTable
           pending={loading}
@@ -156,7 +156,7 @@ function BackupsSection({ period }: { period: Period | null }) {
           rows={backups?.overdue ?? []}
           emptyMessage="Nenhum filtro atrasado"
           columns={[
-            { key: "client", label: "Cliente", render: (r) => <ColorBadge label={r.client} color={r.color} solid /> },
+            { key: "client", label: "Cliente", render: (r) => <ClientBadge clientId={r.clientId} name={r.client} color={r.color} metrics={[["Filtro", r.filter], ["Último backup", r.lastBackupAt ? formatDate(r.lastBackupAt) : "Nunca"]]} /> },
             { key: "filter", label: "Filtro", render: (r) => <span className="inline-block max-w-[16rem] truncate align-bottom" title={r.filter}>{r.filter}</span> },
             { key: "lastBackupAt", label: "Último backup", render: (r) => (r.lastBackupAt ? formatDate(r.lastBackupAt) : "Nunca"), sortValue: (r) => r.lastBackupAt ?? "" },
           ]}
@@ -234,11 +234,11 @@ function RubeusSection({ period }: { period: Period | null }) {
         <InsightChart pending={loading} title="Rubeus: sucesso x falha por dia" data={rubeus?.daily ?? []} nameKey="day" series={OK_FAIL} defaultKind="bar-v" allowedKinds={["bar-v", "line"]} stacked area emptyMessage="Nenhuma chamada ao Rubeus no período" height={300} valueFormatter={formatNumber} />
         <InsightChart pending={loading} title="Rubeus: latência média por dia" data={rubeus?.latency ?? []} nameKey="day" series={[{ key: "avg", name: "Média", color: "var(--chart-2)" }]} defaultKind="line" allowedKinds={["line", "bar-v"]} emptyMessage="Sem medições de tempo" height={300} decimal valueFormatter={ms} />
         <InsightChart pending={loading} title="Gerações por ferramenta" data={rubeus?.generationsByTool ?? []} nameKey="name" series={VALUE} defaultKind="donut" colorByIndex emptyMessage="Nenhuma geração no período" height={300} valueFormatter={formatNumber} />
-        <InsightChart pending={loading} title="Gerações por cliente" data={rubeus?.generationsByClient ?? []} nameKey="name" series={VALUE} defaultKind="bar-h" colorKey="color" emptyMessage="Nenhuma geração no período" height={300} valueFormatter={formatNumber} />
+        <InsightChart pending={loading} title="Gerações por cliente" data={rubeus?.generationsByClient ?? []} tooltipDetails={branchTooltip(rubeus?.generationsByClient ?? [])} nameKey="name" series={VALUE} defaultKind="bar-h" colorKey="color" emptyMessage="Nenhuma geração no período" height={300} valueFormatter={formatNumber} />
         <InsightChart pending={loading} title="Gerações por dia" data={rubeus?.generationsDaily ?? []} nameKey="day" series={[{ key: "total", name: "Gerações", color: "var(--chart-2)" }]} defaultKind="bar-v" allowedKinds={["bar-v", "line"]} emptyMessage="Nenhuma geração no período" height={300} valueFormatter={formatNumber} />
         <InsightChart pending={loading} title="Logs do Rubeus por categoria" data={rubeus?.logsByCategory ?? []} nameKey="name" series={VALUE} defaultKind="bar-h" emptyMessage="Nenhum log sincronizado no período" height={300} valueFormatter={formatNumber} />
         <InsightChart pending={loading} title="Duração média por categoria (logs)" data={rubeus?.logsByCategory ?? []} nameKey="name" series={[{ key: "avgMs", name: "Duração média", color: WARN_COLOR }]} defaultKind="bar-h" emptyMessage="Nenhum log sincronizado no período" height={300} decimal valueFormatter={ms} />
-        <InsightChart pending={loading} title="Logs do Rubeus por cliente" data={rubeus?.logsByClient ?? []} nameKey="name" series={VALUE} defaultKind="bar-h" colorKey="color" emptyMessage="Nenhum log sincronizado no período" height={300} valueFormatter={formatNumber} />
+        <InsightChart pending={loading} title="Logs do Rubeus por cliente" data={rubeus?.logsByClient ?? []} tooltipDetails={branchTooltip(rubeus?.logsByClient ?? [])} nameKey="name" series={VALUE} defaultKind="bar-h" colorKey="color" emptyMessage="Nenhum log sincronizado no período" height={300} valueFormatter={formatNumber} />
         <InsightChart pending={loading} title="Logs do Rubeus por portal" data={rubeus?.logsByPortal ?? []} nameKey="name" series={VALUE} defaultKind="bar-h" emptyMessage="Nenhum log sincronizado no período" height={300} valueFormatter={formatNumber} />
         <InsightChart pending={loading} title="API: sucesso x falha por integração Rubeus" data={rubeus?.byIntegration ?? []} nameKey="name" series={OK_FAIL} defaultKind="bar-v" stacked emptyMessage="Nenhuma chamada no período" height={300} valueFormatter={formatNumber} />
       </ChartGrid>

@@ -1,11 +1,11 @@
 "use client"
 
+import { ClientBadge } from "@/components/dashboard/client-tooltip"
 import { useState } from "react"
 import Link from "next/link"
 import { AlertTriangle, ArrowRight, CalendarClock, FolderKanban, ListTodo, UserCheck } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { ColorBadge } from "@/components/shared/color-badge"
 import { ChartCard } from "@/components/shared/charts/chart-card"
 import type { ChartKind, ChartSeries } from "@/components/shared/charts/chart-types"
 import { ProgressCell, ProjectHealthBadge, ProjectNotices, StageBadge } from "@/components/projects/project-badges"
@@ -229,7 +229,15 @@ export function ProjectDashboardTab({ data, today }: { data: ProjectPortfolio; t
                   </div>
                   <ProgressCell value={p.progress} color={p.color} />
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                    {p.client && <ColorBadge label={p.client.name} color={p.client.color} />}
+                    {p.client && (
+                      <ClientBadge
+                        solid={false}
+                        clientId={p.client.id}
+                        name={p.client.name}
+                        color={p.client.color}
+                        metrics={[["Projeto", p.code], ["Tarefas", `${p.doneCount}/${p.taskCount}`], ["Atrasadas", p.overdueCount]]}
+                      />
+                    )}
                     <span>
                       {p.doneCount}/{p.taskCount} tarefas
                     </span>

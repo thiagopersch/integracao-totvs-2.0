@@ -50,7 +50,7 @@ export type DashboardUsageOptions = {
 
 /** Clients (in the user's scope) and — with analysts:read — analysts for the per-client charts. */
 export async function getDashboardUsageOptions(): Promise<DashboardUsageOptions> {
-  const { organizationId, allowedClientIds, permissions } = await getRequestContext();
+  const { organizationId, allowedClientIds, permissions, userId } = await getRequestContext();
   const [clients, analysts, branches] = await Promise.all([
     prisma.client.findMany({
       where: { organizationId, deletedAt: null, id: { in: allowedClientIds } },
@@ -61,7 +61,15 @@ export async function getDashboardUsageOptions(): Promise<DashboardUsageOptions>
       ? prisma.analyst.findMany({ where: { organizationId, deletedAt: null }, select: { id: true, name: true, color: true }, orderBy: { name: "asc" } })
       : Promise.resolve([]),
     prisma.branch.findMany({
-      where: { organizationId, deletedAt: null, clientId: { in: allowedClientIds } },
+      // Also of the clients the user's analyst logged demands for: the contract cards include them.
+      where: {
+        organizationId,
+        deletedAt: null,
+        OR: [
+          { clientId: { in: allowedClientIds } },
+          { client: { demands: { some: { deletedAt: null, demandAnalysts: { some: { analyst: { userId } } } } } } },
+        ],
+      },
       select: { id: true, clientId: true, name: true, color: true, status: true },
       orderBy: { name: "asc" },
     }),

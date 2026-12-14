@@ -49,6 +49,7 @@ async function DashboardData({ searchParams }: { searchParams: Promise<Record<st
       contractsUsage,
       contractsUsageMonthLabel,
       analystsUsage,
+      clientBranchUsage,
     },
     periodOptions,
     projectPortfolio,
@@ -75,6 +76,7 @@ async function DashboardData({ searchParams }: { searchParams: Promise<Record<st
       demandsByClient={demandsByClient}
       clientHoursRanking={clientHoursRanking}
       contractsUsage={contractsUsage}
+      clientBranchUsage={clientBranchUsage}
       contractsUsageMonthLabel={contractsUsageMonthLabel}
       analystsUsage={canSeeAnalystsDashboard ? analystsUsage : []}
       canSeeAnalystsDashboard={canSeeAnalystsDashboard}

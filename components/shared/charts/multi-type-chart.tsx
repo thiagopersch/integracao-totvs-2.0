@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useState } from "react";
 import { BarChart } from "@mui/x-charts/BarChart";
-import { ChartsTooltipContainer, useAxesTooltip } from "@mui/x-charts/ChartsTooltip";
+import { ChartsTooltipContainer, useAxesTooltip, useItemTooltip } from "@mui/x-charts/ChartsTooltip";
 import { LineChart } from "@mui/x-charts/LineChart";
 import { PieChart } from "@mui/x-charts/PieChart";
 import type { ChartKind, ChartSeries } from "./chart-types";
@@ -47,7 +47,7 @@ export interface MultiTypeChartProps {
   emptyMessage?: string;
   height?: number;
   valueFormatter?: (value: number) => string;
-  /** Extra content under the hovered category's values (bar and line charts). */
+  /** Extra content under the hovered category's values. */
   tooltipDetails?: (dataIndex: number) => React.ReactNode;
   /** Bars: stack every series in one column (e.g. sucesso + falha). */
   stacked?: boolean;
@@ -88,6 +88,31 @@ function DetailedAxisTooltipContent() {
         ))}
       </div>
       {details?.(axis.dataIndex)}
+    </div>
+  );
+}
+
+/** The item tooltip of pies and donuts (hovered slice) followed by the chart's `tooltipDetails`. */
+function DetailedItemTooltip() {
+  return (
+    <ChartsTooltipContainer trigger="item">
+      <DetailedItemTooltipContent />
+    </ChartsTooltipContainer>
+  );
+}
+
+function DetailedItemTooltipContent() {
+  const details = useContext(TooltipDetailsContext);
+  const item = useItemTooltip<"pie">();
+  if (!item || item.identifier.dataIndex === undefined) return null;
+  return (
+    <div className="pointer-events-none w-max min-w-44 max-w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-lg border bg-popover text-sm text-popover-foreground shadow-lg">
+      <p className="flex items-center gap-2 px-3 py-1.5">
+        <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ backgroundColor: item.color }} />
+        <span className="font-medium">{item.label}</span>
+        <span className="ml-auto pl-3 font-medium tabular-nums">{item.formattedValue}</span>
+      </p>
+      {details?.(item.identifier.dataIndex)}
     </div>
   );
 }
@@ -280,8 +305,9 @@ export function MultiTypeChart({
     return { id: `${name}-${i}`, label: name, value: Number(entry[measureKey]) || 0, color: resolvePieColor(name, i, statusColorMap, rowColor, fixedColor) };
   });
 
-  return (
+  return withDetails(
     <PieChart
+      slots={tooltipDetails ? { tooltip: DetailedItemTooltip } : undefined}
       height={narrow ? height + 60 : height}
       series={[
         {

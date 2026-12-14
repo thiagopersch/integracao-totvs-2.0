@@ -1,5 +1,7 @@
 "use client"
 
+import { ClientBranches, useDashboardBranches } from "@/components/dashboard/client-tooltip"
+import type { ClientBranchUsage } from "@/lib/client-branch-split"
 import { useMemo } from "react"
 import { getDemandsInsights } from "@/actions/dashboard-insights"
 import type { Period } from "@/lib/period"
@@ -11,6 +13,23 @@ import { useInsights } from "./use-insights"
 import { hoursLabel } from "./format"
 
 const HOURS: ChartSeries[] = [{ key: "value", name: "Horas", color: "var(--chart-2)" }]
+
+/** Branches of each client with hours in the hovered month (clients without branches are left out). */
+function MonthBranches({ usage, series }: { usage: ClientBranchUsage; series: ChartSeries[] }) {
+  const branches = useDashboardBranches()
+  const clients = series.filter((s) => usage[s.key]?.some((u) => u.minutes > 0) && branches.some((b) => b.clientId === s.key))
+  if (clients.length === 0) return null
+  return (
+    <div className="space-y-2 border-t px-3 py-2">
+      {clients.map((s) => (
+        <div key={s.key} className="space-y-1">
+          <p className="text-xs font-medium">{s.name}</p>
+          <ClientBranches clientId={s.key} usage={usage[s.key]} hideIdle className="pl-2" />
+        </div>
+      ))}
+    </div>
+  )
+}
 
 /** Demand volume and hours over the months, backlog and where the hours go (type/tag/client). */
 export function DemandsInsights({ period, contractLevels }: { period: Period | null; contractLevels: UsageLevel[] }) {
@@ -31,7 +50,7 @@ export function DemandsInsights({ period, contractLevels }: { period: Period | n
       <ChartGrid>
         <InsightChart pending={loading} title="Demandas por mês" data={data?.monthly ?? []} nameKey="month" series={[{ key: "demandas", name: "Demandas", color: "var(--chart-2)" }]} defaultKind="bar-v" allowedKinds={["bar-v", "line"]} area emptyMessage="Nenhuma demanda no período" height={300} valueFormatter={formatNumber} />
         <InsightChart pending={loading} title="Horas lançadas por mês" data={data?.monthly ?? []} nameKey="month" series={[{ key: "horas", name: "Horas", color: "var(--chart-6)" }]} defaultKind="line" allowedKinds={["line", "bar-v"]} area emptyMessage="Nenhuma hora lançada" height={300} decimal valueFormatter={hoursLabel} />
-        <InsightChart pending={loading} title="Horas por cliente por mês" data={data?.hoursByClientMonthly ?? []} nameKey="month" series={clientSeries} defaultKind="bar-v" allowedKinds={["bar-v", "line"]} stacked area emptyMessage="Nenhuma hora lançada" height={320} decimal valueFormatter={hoursLabel} />
+        <InsightChart pending={loading} title="Horas por cliente por mês" data={data?.hoursByClientMonthly ?? []} tooltipDetails={(index) => <MonthBranches usage={data?.branchUsageByMonth[index] ?? {}} series={clientSeries} />} nameKey="month" series={clientSeries} defaultKind="bar-v" allowedKinds={["bar-v", "line"]} stacked area emptyMessage="Nenhuma hora lançada" height={320} decimal valueFormatter={hoursLabel} />
         <InsightChart pending={loading} title="Horas extras compradas por mês" data={data?.extraHoursMonthly ?? []} nameKey="month" series={[{ key: "horas", name: "Horas extras", color: "var(--chart-warning)" }]} defaultKind="bar-v" allowedKinds={["bar-v", "line"]} emptyMessage="Nenhuma hora extra" height={320} decimal valueFormatter={hoursLabel} />
       </ChartGrid>
 

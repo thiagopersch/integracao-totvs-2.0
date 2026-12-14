@@ -1,3 +1,4 @@
+import { addBranchUsage, type BranchUsage, type ClientBranchUsage } from "@/lib/client-branch-split"
 import type { InstantRange } from "@/lib/app-time"
 import { dashboardIntegrationsService } from "@/services/dashboard-integrations.service"
 import { prisma } from "@/lib/prisma"
@@ -19,6 +20,9 @@ export type YearlyUsageRow = {
 }
 
 export type ClientMonthUsage = {
+  clientId: string
+  /** Demand figures of the month per branch. */
+  branches: BranchUsage[]
   client: string
   color: string
   horas: number
@@ -53,6 +57,7 @@ export const dashboardClientUsageService = {
         select: {
           date: true,
           durationMinutes: true,
+          branchId: true,
           client: { select: { id: true, name: true, color: true } },
           demandAnalysts: { select: { analyst: { select: { id: true, name: true } } } },
         },
@@ -113,12 +118,14 @@ export const dashboardClientUsageService = {
         return created
       }
 
+      const branches: ClientBranchUsage = {}
       let minutes = 0
       for (const demand of demands) {
         if (demand.date.getUTCMonth() !== m) continue
         minutes += demand.durationMinutes
         const totals = totalsOf(demand.client)
         totals.minutes += demand.durationMinutes
+        addBranchUsage(branches, demand.client.id, demand.branchId, demand.durationMinutes)
         // With an analyst chosen, only that one is listed (co-analysts of the demand are not).
         const analysts = demand.demandAnalysts.map((link) => link.analyst).filter((a) => !analystId || a.id === analystId)
         for (const analyst of analysts.length ? analysts : [{ id: "", name: "Sem analista" }]) {
@@ -153,10 +160,12 @@ export const dashboardClientUsageService = {
 
       const horas = round2(minutes / 60)
       const contrato = round2([...byClient.values()].reduce((sum, t) => sum + t.contrato, unlisted))
-      const breakdown = [...byClient.values()]
-        .map((t) => {
+      const breakdown = [...byClient]
+        .map(([clientId, t]) => {
           const clientHours = round2(t.minutes / 60)
           return {
+            clientId,
+            branches: branches[clientId] ?? [],
             client: t.client,
             color: t.color,
             horas: clientHours,

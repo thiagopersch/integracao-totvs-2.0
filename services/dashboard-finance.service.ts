@@ -1,3 +1,4 @@
+import { addBranchUsage, type ClientBranchUsage } from "@/lib/client-branch-split";
 import { prisma } from "@/lib/prisma";
 import { periodKey, isClosedScope, scopeBalanceBefore } from "@/lib/contract-usage";
 import { periodToDateRange } from "@/lib/period";
@@ -63,6 +64,9 @@ export type FinanceInsights = {
   analystClients: FinanceAnalystClientRow[];
   clients: FinanceClientRow[];
   expensesByCategory: { name: string; value: number }[];
+  /** Analyst hours per branch: by client id, and by `analystId|clientId`. */
+  clientBranches: ClientBranchUsage;
+  pairBranches: ClientBranchUsage;
 };
 
 export const dashboardFinanceService = {
@@ -140,7 +144,7 @@ export const dashboardFinanceService = {
                 OR: [{ clientId: { in: contractClientIds }, projectId: null }, ...(projectIds.length ? [{ projectId: { in: projectIds } }] : [])],
               },
             },
-            select: { analystId: true, demand: { select: { clientId: true, projectId: true, durationMinutes: true, date: true } } },
+            select: { analystId: true, demand: { select: { clientId: true, projectId: true, branchId: true, durationMinutes: true, date: true } } },
           })
         : [],
     ]);
@@ -154,12 +158,19 @@ export const dashboardFinanceService = {
       if (!m) minutesBy.set(key, (m = new Map()));
       return m;
     };
+    // The same hours split by branch (money is never split).
+    const branchesBy = new Map<string, { analystId: string; branchId: string | null; minutes: number }[]>();
+    const clientBranches: ClientBranchUsage = {};
+    const pairBranches: ClientBranchUsage = {};
     for (const link of demandLinks) {
       const d = link.demand;
       const month = periodKey({ year: d.date.getUTCFullYear(), month: d.date.getUTCMonth() + 1 });
       const scope = d.projectId ? `p:${d.projectId}` : `c:${d.clientId}`;
       const m = bucket(`${month}|${scope}`);
       m.set(link.analystId, (m.get(link.analystId) ?? 0) + d.durationMinutes);
+      const rows = branchesBy.get(`${month}|${scope}`) ?? [];
+      rows.push({ analystId: link.analystId, branchId: d.branchId, minutes: d.durationMinutes });
+      branchesBy.set(`${month}|${scope}`, rows);
     }
 
     const monthly = new Map<string, FinanceMonthRow>(
@@ -222,6 +233,13 @@ export const dashboardFinanceService = {
           minutesByAnalyst: minutes,
         });
         const client = clientById.get(contract.clientId);
+        for (const scope of scopes) {
+          for (const row of branchesBy.get(`${key}|${scope}`) ?? []) {
+            if (!shares.has(row.analystId)) continue;
+            addBranchUsage(clientBranches, contract.clientId, row.branchId, row.minutes);
+            addBranchUsage(pairBranches, `${row.analystId}|${contract.clientId}`, row.branchId, row.minutes);
+          }
+        }
 
         for (const [analystId, share] of shares) {
           const analyst = analystById.get(analystId);
@@ -285,6 +303,8 @@ export const dashboardFinanceService = {
 
     return {
       months: keys,
+      clientBranches,
+      pairBranches,
       kpis: {
         revenue,
         cost,

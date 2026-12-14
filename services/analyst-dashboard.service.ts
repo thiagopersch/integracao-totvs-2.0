@@ -3,6 +3,7 @@ import { periodKey, round2, isClosedScope, monthOf, scopeBalanceBefore } from "@
 import { periodToDateRange } from "@/lib/period";
 import { demandMinutesByAnalyst } from "@/services/demand-analyst-hours.service";
 import { splitContractHours } from "@/lib/contract-excess";
+import { addBranchUsage, type BranchUsage, type ClientBranchUsage } from "@/lib/client-branch-split";
 
 type Month = { year: number; month: number };
 
@@ -11,6 +12,8 @@ export type AnalystContractBreakdown = {
   clientId: string;
   clientName: string;
   clientColor: string;
+  /** This analyst's demand figures on the contract, per branch. */
+  branches: BranchUsage[];
   hoursNormal: number;
   hoursExcess: number;
   valueNormal: number;
@@ -144,6 +147,22 @@ async function getMonthlyAnalystUsage(organizationId: string, allowedClientIds: 
   for (const contract of contracts) {
     const excessByAnalyst = await getContractAnalystExcess(organizationId, contract, range);
     const linkedIds = new Set(contract.contractAnalysts.map((ca) => ca.analystId));
+    const projectIds = contract.projects.map((p) => p.id);
+    // Same demands as the hours above, keyed by analyst, to show which branch they were for.
+    const links = await prisma.demandAnalyst.findMany({
+      where: {
+        analystId: { in: [...linkedIds] },
+        demand: {
+          deletedAt: null,
+          organizationId,
+          date: range,
+          OR: [{ clientId: contract.clientId, projectId: null }, ...(projectIds.length ? [{ projectId: { in: projectIds } }] : [])],
+        },
+      },
+      select: { analystId: true, demand: { select: { branchId: true, durationMinutes: true } } },
+    });
+    const branchesByAnalyst: ClientBranchUsage = {};
+    for (const link of links) addBranchUsage(branchesByAnalyst, link.analystId, link.demand.branchId, link.demand.durationMinutes);
 
     for (const analystId of linkedIds) {
       const { hoursWorked: analystHours, excessHours } = excessByAnalyst.get(analystId) ?? { hoursWorked: 0, excessHours: 0 };
@@ -158,6 +177,7 @@ async function getMonthlyAnalystUsage(organizationId: string, allowedClientIds: 
         clientId: contract.clientId,
         clientName: contract.client.name,
         clientColor: contract.client.color,
+        branches: branchesByAnalyst[analystId] ?? [],
         hoursNormal: normalHours,
         hoursExcess: excessHours,
         valueNormal,

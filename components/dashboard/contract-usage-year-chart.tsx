@@ -1,10 +1,13 @@
 "use client"
 
+import { ClientBranches } from "@/components/dashboard/client-tooltip"
+import { ColorBadge } from "@/components/shared/color-badge"
 import { useEffect, useMemo, useState } from "react"
 import ToggleButton from "@mui/material/ToggleButton"
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup"
 import { branchesOfClient } from "@/lib/branches"
-import { getClientYearlyUsage, getDashboardUsageOptions, type DashboardUsageOptions } from "@/actions/dashboard"
+import { getClientYearlyUsage, type DashboardUsageOptions } from "@/actions/dashboard"
+import { loadOptions } from "@/components/dashboard/dashboard-options"
 import { ChartCard } from "@/components/shared/charts/chart-card"
 import type { ChartKind, ChartSeries } from "@/components/shared/charts/chart-types"
 import { ClientSelect } from "@/components/shared/client-select"
@@ -18,16 +21,6 @@ const HOURS_SERIES: ChartSeries[] = [
   { key: "contrato", name: "Horas do contrato (fixas + excedentes)", color: "var(--chart-1)" },
   { key: "horas", name: "Horas de demandas", color: "var(--chart-2)" },
 ]
-
-let optionsPromise: Promise<DashboardUsageOptions> | null = null
-/** Shared by the dashboard's per-client pickers — one request per page load. */
-export function loadOptions() {
-  optionsPromise ??= getDashboardUsageOptions().catch((e) => {
-    optionsPromise = null
-    throw e
-  })
-  return optionsPromise
-}
 
 const ALL = "all"
 
@@ -53,6 +46,7 @@ function MonthBreakdown({ clients }: { clients: ClientMonthUsage[] }) {
               {c.contrato > 0 ? `${decimal(c.horas)}h de ${decimal(c.contrato)}h · ${percentage(c.percentual)}` : `${decimal(c.horas)}h · sem contrato`}
             </span>
           </p>
+          <ClientBranches clientId={c.clientId} usage={c.branches} hideIdle className="py-1 pl-4" />
           {c.analysts.map((a) => (
             <p key={a.name} className="flex gap-2 pl-4 text-muted-foreground">
               <span className="truncate">{a.name}</span>
@@ -117,10 +111,18 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
   const chartRows = useMemo(() => (rows ?? []).map((r) => ({ month: r.month, horas: r.horas, contrato: r.contrato, percentual: r.percentual })), [rows])
 
   const clientName = clientId === ALL ? "Todos os clientes" : (options?.clients.find((c) => c.id === clientId)?.name ?? "cliente")
-  const branchName = branches.find((b) => b.id === branchId)?.name
+  const branch = branches.find((b) => b.id === branchId)
   const analystName = analystId === ALL ? "Todos os analistas" : options?.analysts.find((a) => a.id === analystId)?.name
   const analystItems = [{ value: ALL, label: "Todos os analistas" }, ...(options?.analysts ?? []).map((a) => ({ value: a.id, label: a.name }))]
-  const title = `Consumo do contrato em ${year} — ${clientName}${branchName ? ` · ${branchName}` : ""}${withAnalyst && analystName ? ` · ${analystName}` : ""} (${formatNumber(Math.round(totals.horas * 10) / 10)}h de ${formatNumber(Math.round(totals.contrato * 10) / 10)}h · ${totals.pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)`
+  const titleStart = `Consumo do contrato em ${year} — ${clientName}`
+  const titleEnd = `${withAnalyst && analystName ? ` · ${analystName}` : ""} (${formatNumber(Math.round(totals.horas * 10) / 10)}h de ${formatNumber(Math.round(totals.contrato * 10) / 10)}h · ${totals.pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)`
+  const title = branch ? (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      {titleStart} <ColorBadge label={branch.name} color={branch.color} /> {titleEnd.trim()}
+    </span>
+  ) : (
+    `${titleStart}${titleEnd}`
+  )
 
   return (
     <div className="space-y-3">
@@ -134,7 +136,7 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
           <Field className="w-full md:w-56">
             <FieldLabel>Filial</FieldLabel>
             <Combobox
-              items={[{ value: ALL, label: "Todas as filiais" }, ...branches.map((b) => ({ value: b.id, label: b.name }))]}
+              items={[{ value: ALL, label: "Todas as filiais" }, ...branches.map((b) => ({ value: b.id, label: b.name, color: b.color }))]}
               value={branchId || ALL}
               onValueChange={(v) => setBranchId(v === ALL ? "" : v)}
               placeholder="Todas as filiais"
