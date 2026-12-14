@@ -119,7 +119,7 @@ export function SqlQueryInputCard({ item, index, total, sentences, canUseSentenc
   const fileRef = useRef<HTMLInputElement>(null)
   // Bumped when the SQL is replaced from outside the editor (file / sentence) so CodeMirror reloads it.
   const [editorKey, setEditorKey] = useState(0)
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(!item.collapsed)
   const [sqlOpen, setSqlOpen] = useState(true)
   const [rulesOpen, setRulesOpen] = useState(true)
 
@@ -239,7 +239,7 @@ export function SqlQueryInputCard({ item, index, total, sentences, canUseSentenc
               <SentencePicker
                 id={`sentence-${item.id}`}
                 label="Sentenças cadastradas"
-                items={sentences.map((s) => ({ value: s.id, label: `${s.code} - ${s.name}${s.category ? ` (${s.category})` : ""}` }))}
+                items={sentences.map((s) => ({ value: s.id, code: s.code, label: `${s.code} - ${s.name}${s.category ? ` (${s.category})` : ""}` }))}
                 emptyText="Nenhuma sentença ativa encontrada."
                 disabled={disabled}
                 load={getSentenceSqls}

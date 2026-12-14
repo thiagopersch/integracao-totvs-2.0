@@ -12,6 +12,8 @@ export interface QueryItem {
   source: SqlDocSource
   fileName?: string
   sentenceId?: string
+  /** Card starts closed — set on big imports, so dozens of SQL editors don't mount at once. */
+  collapsed?: boolean
   code: string
   title: string
   sql: string

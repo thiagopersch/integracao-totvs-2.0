@@ -60,7 +60,18 @@ export function SentencePicker({ id, label, items, emptyText, disabled, load, on
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <div className="flex flex-wrap items-start gap-2">
         <div className="min-w-60 flex-1">
-          <MultiSelect id={id} items={items} value={selected} onValueChange={setSelected} maxVisible={3} disabled={disabled || loading} emptyText={emptyText} />
+          <MultiSelect
+            id={id}
+            items={items}
+            value={selected}
+            onValueChange={setSelected}
+            tree
+            selectAll
+            selectAllLabel="Selecionar todas"
+            maxVisible={3}
+            disabled={disabled || loading}
+            emptyText={emptyText}
+          />
         </div>
         <Button type="button" variant="outline" disabled={disabled || loading || selected.length === 0 || tooMany} onClick={() => void handleImport()}>
           {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Plus className="h-4 w-4 mr-2" />}
@@ -105,7 +116,7 @@ export function BackupSentencePicker({ id, clientId, disabled, onImport }: Backu
     void listBackupSentencesForDocs(filterId).then((res) => {
       if (!alive) return
       if (!res.success) toast.error(res.error)
-      setLoaded({ filterId, items: res.success ? res.sentences.map((s) => ({ value: s.id, label: s.label })) : [] })
+      setLoaded({ filterId, items: res.success ? res.sentences.map((s) => ({ value: s.id, code: s.code, label: s.label })) : [] })
     })
     return () => {
       alive = false

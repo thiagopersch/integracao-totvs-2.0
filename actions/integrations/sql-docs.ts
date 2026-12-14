@@ -104,7 +104,7 @@ export async function listBackupSentencesForDocs(filterId: string) {
     })
     return {
       success: true as const,
-      sentences: sentences.map((s) => ({ id: s.id, label: `${s.codColigada ?? "-"}/${s.codSystem ?? "-"} · ${s.codeSentence ?? ""} - ${s.nameSentence ?? ""}` })),
+      sentences: sentences.map((s) => ({ id: s.id, code: s.codeSentence ?? "", label: `${s.codColigada ?? "-"}/${s.codSystem ?? "-"} · ${s.codeSentence ?? ""} - ${s.nameSentence ?? ""}` })),
     }
   } catch (error) {
     return { success: false as const, error: (error as Error).message }

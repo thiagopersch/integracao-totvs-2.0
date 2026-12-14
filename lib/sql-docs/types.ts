@@ -6,7 +6,7 @@ import type { CodeStyle } from "@/lib/ps-docs/types";
 export type SqlDocSource = "upload" | "paste" | "sentence" | "backup";
 
 /** Each imported sentence becomes its own query (and its own AI analysis). */
-export const MAX_SENTENCES_PER_IMPORT = 50;
+export const MAX_SENTENCES_PER_IMPORT = 500;
 
 /** One query as the user provided it. */
 export interface SqlDocInput {

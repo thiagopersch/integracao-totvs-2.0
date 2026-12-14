@@ -109,7 +109,7 @@ function SqlDocsPage() {
         if (item.id !== id) return [item]
         return sentences.map(({ id: sentenceId, code, name, sql }, n) => {
           const patch = { sentenceId, code, title: name, sql }
-          if (n > 0) return newQueryItem(item.source, patch)
+          if (n > 0) return newQueryItem(item.source, { ...patch, collapsed: sentences.length > 5 })
           return { ...item, ...patch, fileName: undefined, status: "idle" as const, entry: undefined, rulesText: "", error: undefined }
         })
       })
