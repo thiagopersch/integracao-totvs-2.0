@@ -3,7 +3,10 @@ import type { CodeStyle } from "@/lib/ps-docs/types";
 /** SQL query documentation (RB-34 "Mapeamento de consultas"). Plain types — shared by the client
  *  page, the API route and the renderers. */
 
-export type SqlDocSource = "upload" | "paste" | "sentence";
+export type SqlDocSource = "upload" | "paste" | "sentence" | "backup";
+
+/** Each imported sentence becomes its own query (and its own AI analysis). */
+export const MAX_SENTENCES_PER_IMPORT = 50;
 
 /** One query as the user provided it. */
 export interface SqlDocInput {

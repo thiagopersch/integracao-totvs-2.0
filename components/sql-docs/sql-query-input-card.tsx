@@ -5,6 +5,7 @@ import ToggleButton from "@mui/material/ToggleButton"
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup"
 import {
   AlertCircle,
+  Archive,
   ArrowDown,
   ArrowUp,
   CheckCircle2,
@@ -19,14 +20,14 @@ import {
   RotateCcw,
   Trash2,
 } from "lucide-react"
-import { getSentenceSql } from "@/actions/integrations/sql-docs"
+import { getSentenceSqls } from "@/actions/integrations/sql-docs"
+import { BackupSentencePicker, SentencePicker, type ImportedSentence } from "@/components/sql-docs/sentence-picker"
 import { CodeEditor } from "@/components/shared/code-editor"
 import { WithTooltip } from "@/components/shared/with-tooltip"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Collapsible } from "@/components/ui/collapsible"
-import { Combobox } from "@/components/ui/combobox"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -42,6 +43,11 @@ interface SqlQueryInputCardProps {
   total: number
   sentences: SentenceOption[]
   canUseSentences: boolean
+  canUseBackups: boolean
+  /** Client of the document — backup filters are limited to it. */
+  clientId: string
+  /** The first sentence fills this query; the others become new ones right after it. */
+  onImport: (sentences: ImportedSentence[]) => void
   disabled: boolean
   onChange: (patch: Partial<QueryItem>) => void
   onRemove: () => void
@@ -49,7 +55,7 @@ interface SqlQueryInputCardProps {
   onRetry: () => void
 }
 
-const SOURCE_LABEL: Record<SqlDocSource, string> = { upload: "Anexo .sql", paste: "SQL colado", sentence: "Sentença cadastrada" }
+const SOURCE_LABEL: Record<SqlDocSource, string> = { upload: "Anexo .sql", paste: "SQL colado", sentence: "Sentença cadastrada", backup: "Backup de sentenças" }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
@@ -109,9 +115,8 @@ function CollapsibleSection({
 
 /** One query: pick how it is provided (attach / paste / registered sentence), its code and title,
  *  and — once analysed — the generated rules, editable one per line. */
-export function SqlQueryInputCard({ item, index, total, sentences, canUseSentences, disabled, onChange, onRemove, onMove, onRetry }: SqlQueryInputCardProps) {
+export function SqlQueryInputCard({ item, index, total, sentences, canUseSentences, canUseBackups, clientId, onImport, disabled, onChange, onRemove, onMove, onRetry }: SqlQueryInputCardProps) {
   const fileRef = useRef<HTMLInputElement>(null)
-  const [loadingSentence, setLoadingSentence] = useState(false)
   // Bumped when the SQL is replaced from outside the editor (file / sentence) so CodeMirror reloads it.
   const [editorKey, setEditorKey] = useState(0)
   const [open, setOpen] = useState(true)
@@ -135,15 +140,8 @@ export function SqlQueryInputCard({ item, index, total, sentences, canUseSentenc
     setSqlOpen(true)
   }
 
-  async function handleSentence(id: string) {
-    setLoadingSentence(true)
-    const res = await getSentenceSql(id)
-    setLoadingSentence(false)
-    if (!res.success) {
-      toast.error(res.error)
-      return
-    }
-    onChange({ sentenceId: id, sql: res.content, code: res.code, title: res.name, status: "idle", entry: undefined, rulesText: "", error: undefined })
+  function handleImport(imported: ImportedSentence[]) {
+    onImport(imported)
     setEditorKey((k) => k + 1)
     setSqlOpen(true)
   }
@@ -220,6 +218,11 @@ export function SqlQueryInputCard({ item, index, total, sentences, canUseSentenc
                   <Database className="h-4 w-4" /> Sentença cadastrada
                 </ToggleButton>
               )}
+              {canUseBackups && (
+                <ToggleButton value="backup">
+                  <Archive className="h-4 w-4" /> Backup de sentenças
+                </ToggleButton>
+              )}
             </ToggleButtonGroup>
 
             {item.source === "upload" && (
@@ -233,18 +236,23 @@ export function SqlQueryInputCard({ item, index, total, sentences, canUseSentenc
             )}
 
             {item.source === "sentence" && (
-              <Field>
-                <FieldLabel htmlFor={`sentence-${item.id}`}>Sentença cadastrada</FieldLabel>
-                <Combobox
-                  id={`sentence-${item.id}`}
-                  items={sentences.map((s) => ({ value: s.id, label: `${s.code} - ${s.name}${s.category ? ` (${s.category})` : ""}` }))}
-                  value={item.sentenceId ?? null}
-                  onValueChange={(v) => void handleSentence(v)}
-                  disabled={disabled || loadingSentence}
-                  emptyText="Nenhuma sentença ativa encontrada."
-                />
-              </Field>
+              <SentencePicker
+                id={`sentence-${item.id}`}
+                label="Sentenças cadastradas"
+                items={sentences.map((s) => ({ value: s.id, label: `${s.code} - ${s.name}${s.category ? ` (${s.category})` : ""}` }))}
+                emptyText="Nenhuma sentença ativa encontrada."
+                disabled={disabled}
+                load={getSentenceSqls}
+                onImport={handleImport}
+              />
             )}
+
+            {item.source === "backup" &&
+              (clientId ? (
+                <BackupSentencePicker key={clientId} id={`backup-${item.id}`} clientId={clientId} disabled={disabled} onImport={handleImport} />
+              ) : (
+                <p className="text-sm text-muted-foreground">Selecione o cliente no campo “Documento” para ver os filtros de backup dele.</p>
+              ))}
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
               <Field>
@@ -257,10 +265,7 @@ export function SqlQueryInputCard({ item, index, total, sentences, canUseSentenc
               </Field>
             </div>
 
-            {loadingSentence ? (
-              <Skeleton className="h-[180px] w-full rounded-md" />
-            ) : (
-              (item.source === "paste" || item.sql) && (
+            {(item.source === "paste" || item.sql) && (
                 <CollapsibleSection
                   label={item.source === "paste" ? "Cole o SQL da consulta" : `SQL (${SOURCE_LABEL[item.source].toLowerCase()}) — pode ser ajustado antes de gerar`}
                   summary={sqlLines ? plural(sqlLines, "linha", "linhas") : "vazio"}
@@ -277,7 +282,6 @@ export function SqlQueryInputCard({ item, index, total, sentences, canUseSentenc
                     onChange={(sql) => onChange({ sql, ...(item.status === "done" ? {} : { status: "idle" as const }) })}
                   />
                 </CollapsibleSection>
-              )
             )}
 
             {item.status === "analyzing" && (

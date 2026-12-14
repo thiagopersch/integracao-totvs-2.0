@@ -2,13 +2,14 @@
 
 import Link from "next/link"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { AlertTriangle, ClipboardPaste, Database, FileUp, Loader2, RotateCcw, Sparkles } from "lucide-react"
+import { AlertTriangle, Archive, ClipboardPaste, Database, FileUp, Loader2, RotateCcw, Sparkles } from "lucide-react"
 import { getSqlDocsPageData } from "@/actions/integrations/sql-docs"
 import { StylePanel } from "@/components/ps-docs/style-panel"
 import { SqlDocResult } from "@/components/sql-docs/sql-doc-result"
 import { RubeusClientField } from "@/components/rubeus-history/rubeus-client-field"
 import { useRubeusHistory } from "@/components/rubeus-history/use-rubeus-history"
 import { SqlQueryInputCard } from "@/components/sql-docs/sql-query-input-card"
+import type { ImportedSentence } from "@/components/sql-docs/sentence-picker"
 import { newQueryItem, readSqlFile, SQL_FILE_ACCEPT, type QueryItem, type SentenceOption } from "@/components/sql-docs/types"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -91,15 +92,28 @@ function SqlDocsPage() {
   )
   // Set when a run starts; the effect below saves the document once the run finishes.
   const saveAfterRun = useRef(false)
-  const [pageData, setPageData] = useState<{ sentences: SentenceOption[]; dictionaryRows: number } | null>(null)
+  const [pageData, setPageData] = useState<{ sentences: SentenceOption[]; dictionaryRows: number; canReadBackups: boolean } | null>(null)
   const [pageError, setPageError] = useState<string | null>(null)
   const filesRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    getSqlDocsPageData().then((res) => (res.success ? setPageData({ sentences: res.sentences, dictionaryRows: res.dictionaryRows }) : setPageError(res.error)))
+    getSqlDocsPageData().then((res) => (res.success ? setPageData({ sentences: res.sentences, dictionaryRows: res.dictionaryRows, canReadBackups: res.canReadBackups }) : setPageError(res.error)))
   }, [])
 
   const patchItem = (id: string, patch: Partial<QueryItem>) => setItems((list) => list.map((i) => (i.id === id ? { ...i, ...patch } : i)))
+
+  /** The first picked sentence fills the query it was picked on; the others become new ones after it. */
+  const importSentences = (id: string, sentences: ImportedSentence[]) =>
+    setItems((list) =>
+      list.flatMap((item) => {
+        if (item.id !== id) return [item]
+        return sentences.map(({ id: sentenceId, code, name, sql }, n) => {
+          const patch = { sentenceId, code, title: name, sql }
+          if (n > 0) return newQueryItem(item.source, patch)
+          return { ...item, ...patch, fileName: undefined, status: "idle" as const, entry: undefined, rulesText: "", error: undefined }
+        })
+      })
+    )
 
   async function addFiles(files: FileList | null) {
     if (!files?.length) return
@@ -175,6 +189,8 @@ function SqlDocsPage() {
   const regenerate = doneCount > 0 && pending.length === 0
   const canUseSentences = (pageData?.sentences.length ?? 0) > 0
 
+  const canUseBackups = pageData?.canReadBackups ?? false
+
   return (
     <div className="p-4 md:p-6 space-y-4">
       <div>
@@ -182,7 +198,7 @@ function SqlDocsPage() {
           <Database className="h-5 w-5" /> Documentar consultas
         </h1>
         <p className="text-sm text-muted-foreground">
-          Anexe arquivos .sql ou .TotvsSQL (exportação de consultas do RM), cole o SQL ou escolha sentenças cadastradas. A IA identifica as tabelas, os campos e as regras de cada consulta, usando o
+          Anexe arquivos .sql ou .TotvsSQL (exportação de consultas do RM), cole o SQL ou escolha sentenças cadastradas ou dos backups. A IA identifica as tabelas, os campos e as regras de cada consulta, usando o
           dicionário de dados TOTVS, e gera a documentação técnica no padrão do mapeamento de consultas.
         </p>
       </div>
@@ -261,6 +277,9 @@ function SqlDocsPage() {
             total={items.length}
             sentences={pageData?.sentences ?? []}
             canUseSentences={canUseSentences || item.source === "sentence"}
+            canUseBackups={canUseBackups || item.source === "backup"}
+            clientId={history.clientId}
+            onImport={(sentences) => importSentences(item.id, sentences)}
             disabled={running}
             onChange={(patch) => patchItem(item.id, patch)}
             onRemove={() => setItems((list) => (list.length > 1 ? list.filter((i) => i.id !== item.id) : [newQueryItem("upload")]))}
@@ -289,6 +308,11 @@ function SqlDocsPage() {
         {canUseSentences && (
           <Button type="button" variant="outline" size="sm" disabled={running} onClick={() => setItems((l) => [...l, newQueryItem("sentence")])}>
             <Database className="h-4 w-4 mr-2" /> Sentença cadastrada
+          </Button>
+        )}
+        {canUseBackups && (
+          <Button type="button" variant="outline" size="sm" disabled={running} onClick={() => setItems((l) => [...l, newQueryItem("backup")])}>
+            <Archive className="h-4 w-4 mr-2" /> Backup de sentenças
           </Button>
         )}
       </div>
