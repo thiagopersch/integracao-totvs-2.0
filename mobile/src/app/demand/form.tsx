@@ -3,7 +3,7 @@
  * screen: Cliente → Setores → Solicitantes cascade, project → task, start/end (next day allowed),
  * repeat, contract-hours confirmation (409) and the server's field errors (422).
  */
-import { router, Stack, useLocalSearchParams, useNavigation, usePreventRemove } from "expo-router"
+import { router, Stack, useLocalSearchParams, usePreventRemove } from "expo-router"
 import { useEffect, useMemo, useRef, useState } from "react"
 import {
   Alert,
@@ -32,6 +32,7 @@ import {
   ErrorState,
   FieldLabel,
   FieldMessage,
+  HeaderTextButton,
   Muted,
   Row,
   SectionTitle,
@@ -234,7 +235,6 @@ function DemandForm({
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
   const toast = useToast()
-  const navigation = useNavigation()
   const scrollRef = useRef<ScrollViewInstance>(null)
   const catalogs = options.form!
   const editing = !!demand
@@ -259,10 +259,10 @@ function DemandForm({
   const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(initial), [form, initial])
 
   // Leaving with unsaved changes asks first (header back, swipe, Android back button).
-  usePreventRemove(dirty && !doneTarget, ({ data }) => {
+  usePreventRemove(dirty && !doneTarget, ({ repeat }) => {
     Alert.alert("Descartar alterações?", "As alterações feitas nesta demanda serão perdidas.", [
       { text: "Continuar editando", style: "cancel" },
-      { text: "Descartar", style: "destructive", onPress: () => navigation.dispatch(data.action) },
+      { text: "Descartar", style: "destructive", onPress: repeat },
     ])
   })
 
@@ -549,11 +549,7 @@ function DemandForm({
       <Stack.Screen
         options={{
           title: editing ? "Editar demanda" : "Nova demanda",
-          headerLeft: () => (
-            <Pressable onPress={cancel} hitSlop={10} accessibilityRole="button" style={{ paddingRight: spacing.md }}>
-              <Text style={[font.body, { color: colors.primary }]}>Cancelar</Text>
-            </Pressable>
-          ),
+          headerLeft: () => <HeaderTextButton title="Cancelar" onPress={cancel} />,
         }}
       />
       <KeyboardAvoidingView

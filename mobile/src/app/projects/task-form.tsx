@@ -1,5 +1,5 @@
 /** New / edit task (web task-form-dialog): Detalhes, Planejamento, Acompanhamento and Propriedades. */
-import { router, Stack, useLocalSearchParams, useNavigation, usePreventRemove } from "expo-router"
+import { router, Stack, useLocalSearchParams, usePreventRemove } from "expo-router"
 import { useEffect, useMemo, useState } from "react"
 import { Alert, ScrollView, View } from "react-native"
 
@@ -93,7 +93,6 @@ const SECTION_OF: Record<string, Section> = {
 
 function TaskForm({ workspace, task, params }: { workspace: Workspace; task?: TaskDetail; params: Params }) {
   const toast = useToast()
-  const navigation = useNavigation()
   const { project, taskDefs, taskOptions, users } = workspace
   const [initial] = useState(() => initialForm(workspace, task, params))
   const [form, setForm] = useState<Form>(initial)
@@ -103,10 +102,10 @@ function TaskForm({ workspace, task, params }: { workspace: Workspace; task?: Ta
   const save = useRpcMutation<{ warning?: string }>(task ? "projects.updateTask" : "projects.createTask")
 
   const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(initial), [form, initial])
-  usePreventRemove(dirty && !done, ({ data }) => {
+  usePreventRemove(dirty && !done, ({ repeat }) => {
     Alert.alert("Descartar alterações?", "As alterações feitas nesta tarefa serão perdidas.", [
       { text: "Continuar editando", style: "cancel" },
-      { text: "Descartar", style: "destructive", onPress: () => navigation.dispatch(data.action) },
+      { text: "Descartar", style: "destructive", onPress: repeat },
     ])
   })
   // Navigating waits for the render that releases the discard guard.

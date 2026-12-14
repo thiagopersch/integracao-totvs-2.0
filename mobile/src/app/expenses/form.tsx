@@ -1,7 +1,7 @@
 /** New / edit expense — the web expense dialog (category, description, amount, month, client). */
-import { router, Stack, useLocalSearchParams, useNavigation, usePreventRemove } from "expo-router"
+import { router, Stack, useLocalSearchParams, usePreventRemove } from "expo-router"
 import { useEffect, useMemo, useState } from "react"
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native"
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { ApiError, errorMessage } from "@/api/client"
@@ -9,9 +9,9 @@ import { useDeleteExpense, useExpenseOptions, useSaveExpense } from "@/api/hooks
 import { MonthField } from "@/components/datetime"
 import { PickerField } from "@/components/picker"
 import { useToast } from "@/components/toast"
-import { Banner, Button, Card, Chip, FieldLabel, Muted, Row, TextField } from "@/components/ui"
+import { Banner, Button, Card, Chip, FieldLabel, HeaderTextButton, Muted, Row, TextField } from "@/components/ui"
 import { formatNumber, monthKey, parseDecimal } from "@/lib/format"
-import { font, spacing, useTheme } from "@/theme/theme"
+import { spacing, useTheme } from "@/theme/theme"
 
 type Params = {
   id?: string
@@ -37,7 +37,6 @@ export default function ExpenseFormScreen() {
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
   const toast = useToast()
-  const navigation = useNavigation()
   const options = useExpenseOptions()
   const save = useSaveExpense(params.id)
   const remove = useDeleteExpense()
@@ -61,10 +60,10 @@ export default function ExpenseFormScreen() {
   const [done, setDone] = useState(false)
   const dirty = JSON.stringify(form) !== JSON.stringify(initial)
 
-  usePreventRemove(dirty && !done, ({ data }) => {
+  usePreventRemove(dirty && !done, ({ repeat }) => {
     Alert.alert("Descartar alterações?", "As alterações nesta despesa serão perdidas.", [
       { text: "Continuar editando", style: "cancel" },
-      { text: "Descartar", style: "destructive", onPress: () => navigation.dispatch(data.action) },
+      { text: "Descartar", style: "destructive", onPress: repeat },
     ])
   })
 
@@ -168,16 +167,7 @@ export default function ExpenseFormScreen() {
       <Stack.Screen
         options={{
           title: editing ? "Editar despesa" : "Nova despesa",
-          headerLeft: () => (
-            <Pressable
-              onPress={() => router.back()}
-              hitSlop={10}
-              accessibilityRole="button"
-              style={{ paddingRight: spacing.md }}
-            >
-              <Text style={[font.body, { color: colors.primary }]}>Cancelar</Text>
-            </Pressable>
-          ),
+          headerLeft: () => <HeaderTextButton title="Cancelar" onPress={() => router.back()} />,
         }}
       />
       <KeyboardAvoidingView

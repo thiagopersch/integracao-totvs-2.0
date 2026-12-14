@@ -46,7 +46,7 @@ import type { PaginationMeta } from "@/types/common"
 import { zodResolver } from "@hookform/resolvers/zod"
 import type { Client } from "@/generated/prisma/client"
 import type { ColumnDef } from "@tanstack/react-table"
-import { CalendarDays, FileSignature, History, Loader2, Pencil, Plus, ScrollText, Star } from "lucide-react"
+import { Building, CalendarDays, FileSignature, History, Loader2, Pencil, Plus, ScrollText, Star } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { useMemo, useRef, useState } from "react"
@@ -97,6 +97,7 @@ export function ClientTable({ data, meta, pendingContractClientIds = NO_PENDING 
   const canDelete = useHasPermission("clients", "delete")
   const router = useRouter()
   const canViewLogs = useHasPermission("ps_log_analysis", "execute")
+  const canViewBranches = useHasPermission("branches", "read")
   const canViewContracts = useHasPermission("contracts", "read")
   const canUpdateContracts = useHasPermission("contracts", "update")
   const canViewAgenda = useHasPermission("agenda", "read")
@@ -301,6 +302,11 @@ export function ClientTable({ data, meta, pendingContractClientIds = NO_PENDING 
               <DropdownMenuItem onClick={() => router.push(`/registry/clients/${row.original.id}/history`)}>
                 <History className="mr-2 h-4 w-4" /> Histórico de gerações
               </DropdownMenuItem>
+              {canViewBranches && (
+                <DropdownMenuItem onClick={() => router.push(`/registry/branches?clientId=${row.original.id}`)}>
+                  <Building className="mr-2 h-4 w-4" /> Filiais
+                </DropdownMenuItem>
+              )}
               {canViewContracts && (
                 <DropdownMenuItem onClick={() => router.push(`/operations/contracts?client=${row.original.id}`)}>
                   <FileSignature className="mr-2 h-4 w-4" /> Contratos
@@ -325,7 +331,7 @@ export function ClientTable({ data, meta, pendingContractClientIds = NO_PENDING 
     // Always present: the per-client pages (history, logs, contracts) are available to readers too.
     columns.push(actionsColumn)
     return columns
-  }, [canUpdate, canDelete, setEditDialog, setDeleteDialog, handleToggleStatus, router, canViewLogs, canViewContracts, canViewAgenda, canViewDashboard, canUpdateContracts, pendingContractClientIds])
+  }, [canUpdate, canDelete, setEditDialog, setDeleteDialog, handleToggleStatus, router, canViewLogs, canViewBranches, canViewContracts, canViewAgenda, canViewDashboard, canUpdateContracts, pendingContractClientIds])
 
   const newDialog = (
     <Dialog

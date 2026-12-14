@@ -3,7 +3,7 @@
  * Nothing is written without a confirmation; validation and creation happen on the server.
  */
 import { keepPreviousData, useQueryClient } from "@tanstack/react-query"
-import { Stack, useNavigation, usePreventRemove } from "expo-router"
+import { Stack, usePreventRemove } from "expo-router"
 import { useEffect, useRef, useState } from "react"
 import {
   ActivityIndicator,
@@ -51,7 +51,6 @@ const bare = ({ key, tempId, entity, values }: Proposal) => ({ key, tempId, enti
 export default function AssistantScreen() {
   const { colors } = useTheme()
   const insets = useSafeAreaInsets()
-  const navigation = useNavigation()
   const toast = useToast()
   const client = useQueryClient()
   const info = useRpc<{ enabled: boolean; entities: string[] }>("assistant.enabled")
@@ -86,7 +85,7 @@ export default function AssistantScreen() {
   }).length
   const busy = confirmingAll || !!saving
 
-  usePreventRemove(thinking, ({ data }) => {
+  usePreventRemove(thinking, ({ repeat }) => {
     Alert.alert(
       "Sair do assistente?",
       "O assistente ainda está respondendo. Se sair agora, essa resposta será perdida.",
@@ -97,7 +96,7 @@ export default function AssistantScreen() {
           style: "destructive",
           onPress: () => {
             requestRef.current++
-            navigation.dispatch(data.action)
+            repeat()
           },
         },
       ]

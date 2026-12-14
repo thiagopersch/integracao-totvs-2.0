@@ -81,7 +81,7 @@ export function BranchTable({ data, meta, clients }: BranchTableProps) {
           color: editDialog.entity.color,
           status: editDialog.entity.status,
         }
-      : { clientId: "", name: "", code: "", color: newColor, status: true },
+      : { clientId: clientFilter.length === 1 ? clientFilter[0] : "", name: "", code: "", color: newColor, status: true },
   })
 
   async function onSubmit(data: CreateBranchInput) {

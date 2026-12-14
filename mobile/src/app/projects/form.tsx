@@ -2,7 +2,7 @@
  * New project / Configurações (web project-settings-form): the same seven sections and rules —
  * Geral, Escopo, Prazos e orçamento, Equipe, Etapas, Visualizações and Propriedades.
  */
-import { router, Stack, useLocalSearchParams, useNavigation, usePreventRemove } from "expo-router"
+import { router, Stack, useLocalSearchParams, usePreventRemove } from "expo-router"
 import { useEffect, useMemo, useState } from "react"
 import { Alert, ScrollView, View } from "react-native"
 
@@ -291,7 +291,6 @@ export default function ProjectFormScreen() {
 
 function ProjectForm({ options, project }: { options: ProjectOptions; project?: ProjectRow }) {
   const toast = useToast()
-  const navigation = useNavigation()
   const [initial] = useState(() => initialForm(project))
   const [form, setForm] = useState<Form>(initial)
   const [section, setSection] = useState<Section>("geral")
@@ -302,10 +301,10 @@ function ProjectForm({ options, project }: { options: ProjectOptions; project?: 
   })
 
   const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(initial), [form, initial])
-  usePreventRemove(dirty && !done, ({ data }) => {
+  usePreventRemove(dirty && !done, ({ repeat }) => {
     Alert.alert("Descartar alterações?", "As alterações feitas neste projeto serão perdidas.", [
       { text: "Continuar editando", style: "cancel" },
-      { text: "Descartar", style: "destructive", onPress: () => navigation.dispatch(data.action) },
+      { text: "Descartar", style: "destructive", onPress: repeat },
     ])
   })
 

@@ -518,6 +518,9 @@ const clients: CrudConfig = {
   },
   links: (item, can) => [
     { label: "Histórico de gerações", href: { pathname: "/clients/[id]/history", params: { id: item.id } } },
+    ...(can("branches")
+      ? [{ label: "Filiais", href: { pathname: "/crud/[entity]", params: { entity: "branches", filter_clientId: item.id } } as const }]
+      : []),
     ...(can("contracts")
       ? [{ label: "Contratos", href: { pathname: "/crud/[entity]", params: { entity: "contracts", filter_clientId: item.id } } as const }]
       : []),

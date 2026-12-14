@@ -3,9 +3,9 @@
  * to the same create/update action; the action's field errors come back under each field.
  */
 import { useQueryClient } from "@tanstack/react-query"
-import { router, Stack, useLocalSearchParams, useNavigation, usePreventRemove } from "expo-router"
+import { router, Stack, useLocalSearchParams, usePreventRemove } from "expo-router"
 import { useEffect, useMemo, useState } from "react"
-import { Alert, Pressable, ScrollView, Text, View } from "react-native"
+import { Alert, ScrollView, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { ApiError, errorMessage } from "@/api/client"
@@ -13,13 +13,13 @@ import { moduleOf, rpc, rpcWithTimeout, useRpcMutation } from "@/api/rpc"
 import { imageBodyValue } from "@/components/image-field"
 import { EntityFields, type FormErrors, type FormValues } from "@/components/entity-form"
 import { useToast } from "@/components/toast"
-import { Banner, Button, EmptyState } from "@/components/ui"
+import { Banner, Button, EmptyState, HeaderTextButton } from "@/components/ui"
 import { CRUD_CONFIGS } from "@/crud/configs"
 import { takeHandOff } from "@/crud/handoff"
 import type { CrudConfig, FieldDef, Item } from "@/crud/types"
 import { randomColor } from "@/lib/colors"
 import { todayYmd } from "@/lib/format"
-import { font, spacing, useTheme } from "@/theme/theme"
+import { spacing } from "@/theme/theme"
 
 export default function CrudFormScreen() {
   const { entity, id, ...params } = useLocalSearchParams<{ entity: string; id?: string } & Record<string, string>>()
@@ -49,10 +49,8 @@ function initialValue(field: FieldDef) {
 function CrudForm({ config, item, presets = {} }: { config: CrudConfig; item?: Item; presets?: Record<string, string> }) {
   const editing = !!item
   const insets = useSafeAreaInsets()
-  const { colors } = useTheme()
   const toast = useToast()
   const queryClient = useQueryClient()
-  const navigation = useNavigation()
 
   const initial = useMemo<FormValues>(() => {
     if (item) {
@@ -71,10 +69,10 @@ function CrudForm({ config, item, presets = {} }: { config: CrudConfig; item?: I
 
   const save = useRpcMutation(editing ? (config.rpc.update ?? "none") : (config.rpc.create ?? "none"))
 
-  usePreventRemove(dirty && !done, ({ data }) => {
+  usePreventRemove(dirty && !done, ({ repeat }) => {
     Alert.alert("Descartar alterações?", "As alterações serão perdidas.", [
       { text: "Continuar editando", style: "cancel" },
-      { text: "Descartar", style: "destructive", onPress: () => navigation.dispatch(data.action) },
+      { text: "Descartar", style: "destructive", onPress: repeat },
     ])
   })
 
@@ -150,16 +148,7 @@ function CrudForm({ config, item, presets = {} }: { config: CrudConfig; item?: I
       <Stack.Screen
         options={{
           title: editing ? `Editar ${config.singular}` : `Novo(a) ${config.singular}`,
-          headerLeft: () => (
-            <Pressable
-              onPress={() => router.back()}
-              hitSlop={10}
-              accessibilityRole="button"
-              style={{ paddingRight: spacing.md }}
-            >
-              <Text style={[font.body, { color: colors.primary }]}>Cancelar</Text>
-            </Pressable>
-          ),
+          headerLeft: () => <HeaderTextButton title="Cancelar" onPress={() => router.back()} />,
         }}
       />
       <ScrollView

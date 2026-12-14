@@ -265,7 +265,7 @@ export function Button({ title, onPress, variant = "primary", icon, loading, dis
       ) : icon ? (
         <Ionicons name={icon} size={18} color={p.fg} />
       ) : null}
-      <Text style={[font.body, { color: p.fg, fontWeight: "600" }]} numberOfLines={1}>
+      <Text style={[font.body, styles.buttonText, { color: p.fg }]} numberOfLines={1}>
         {title}
       </Text>
     </Pressable>
@@ -301,6 +301,16 @@ export function IconButton({
     >
       <Ionicons name={icon} size={size} color={color ?? colors.text} />
       {badge ? <View style={[styles.dotBadge, { backgroundColor: colors.error }]} /> : null}
+    </Pressable>
+  )
+}
+
+/** Text action of the native header ("Cancelar"). Symmetric padding keeps the label centred in the iOS 26 capsule. */
+export function HeaderTextButton({ title, onPress }: { title: string; onPress: () => void }) {
+  const { colors } = useTheme()
+  return (
+    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" style={styles.headerButton}>
+      <Text style={[font.body, { color: colors.primary }]}>{title}</Text>
     </Pressable>
   )
 }
@@ -916,6 +926,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     overflow: "hidden",
   },
+  buttonText: { fontWeight: "600", textAlign: "center", flexShrink: 1 },
+  headerButton: { minWidth: 44, minHeight: 34, paddingHorizontal: spacing.sm, alignItems: "center", justifyContent: "center" },
   iconButton: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   dotBadge: { position: "absolute", top: 9, right: 9, width: 9, height: 9, borderRadius: 5 },
   fab: {
@@ -983,6 +995,7 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     gap: 6,
     paddingHorizontal: 12,
     minHeight: 34,

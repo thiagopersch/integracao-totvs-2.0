@@ -63,7 +63,7 @@ function KpiCard({
 export function ProjectKpiCards({ data }: { data: ProjectPortfolio }) {
   const { kpis } = data
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
       <KpiCard
         title="Projetos Ativos"
         value={kpis.activeProjects}
@@ -202,7 +202,7 @@ export function ProjectDashboardTab({ data, today }: { data: ProjectPortfolio; t
             <CardTitle className="text-sm font-medium">Projetos em atenção</CardTitle>
             <p className="text-xs text-muted-foreground">Projetos ativos, dos mais críticos para os saudáveis</p>
           </div>
-          <Link href={PROJECTS_HREF} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+          <Link href={PROJECTS_HREF} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-muted-foreground hover:text-foreground">
             Ver todos <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </CardHeader>
@@ -210,13 +210,13 @@ export function ProjectDashboardTab({ data, today }: { data: ProjectPortfolio; t
           {data.attentionProjects.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">Nenhum projeto ativo</p>
           ) : (
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {data.attentionProjects.map((p) => (
                 <Link
                   key={p.id}
                   href={`${PROJECTS_HREF}/${p.id}`}
                   className={cn(
-                    "flex flex-col gap-2 rounded-lg border p-3 transition-colors hover:bg-muted/40",
+                    "flex min-w-0 flex-col gap-2 rounded-lg border p-3 transition-colors hover:bg-muted/40",
                     p.health === "RED" && "border-destructive/50"
                   )}
                 >
@@ -249,7 +249,7 @@ export function ProjectDashboardTab({ data, today }: { data: ProjectPortfolio; t
         </CardContent>
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <TaskListCard
           title="Minhas tarefas"
           icon={UserCheck}
@@ -268,7 +268,7 @@ export function ProjectDashboardTab({ data, today }: { data: ProjectPortfolio; t
         />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         <ChartCard
           title="Projetos por Status"
           data={charts.projectsByStatus}
@@ -308,7 +308,7 @@ export function ProjectDashboardTab({ data, today }: { data: ProjectPortfolio; t
         Horas por projeto somam só as demandas vinculadas a um projeto ativo, de todo o período. Demandas lançadas no contrato sem projeto não entram.
       </p>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <ChartCard
           title="Tarefas Abertas por Responsável"
           data={charts.tasksByAssignee}
