@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { openIntegrator } from "@/lib/rubeus-account/server/account"
 import { CookieJar } from "@/lib/rubeus-account/server/cookie-jar"
 import { createRubeusHttp, type HttpRequest, type HttpResponse, type Send } from "@/lib/rubeus-account/server/http"
-import { formatCreatedAt, methodLabel, readPayload } from "@/lib/rubeus-integrator/format"
+import { formatCreatedAt, methodLabel, readPayload, sentenceModule } from "@/lib/rubeus-integrator/format"
 import { integratorFilterSchema } from "@/schemas/rubeus-integrator.schema"
 import { listIntegratorLogs, methodOptions, sentenceOptions } from "./api"
 
@@ -107,6 +107,7 @@ describe("Integração TOTVS", () => {
   })
 
   it("formats rows as the table shows them", () => {
+    expect([sentenceModule("RB.INT.CAP.001.1"), sentenceModule("RB.INT.INAD.002"), sentenceModule("RB")]).toEqual(["RB.INT.CAP", "RB.INT.INAD", "Outras"])
     expect(methodLabel(`${CRM}//api/Contato/cadastro`)).toBe("api/Contato/cadastro")
     expect(methodLabel("https://storage.googleapis.com/rb-arquivos/x.log")).toBe("Consulta TOTVS")
     expect(formatCreatedAt("2026-12-14 15:31:40")).toBe("14/12/2026 às 15:31:40")

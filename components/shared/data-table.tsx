@@ -55,6 +55,8 @@ declare module "@tanstack/react-table" {
     minWidth?: number
     flex?: number
     align?: "left" | "right" | "center"
+    /** Takes the width left on screen instead of being measured from its content (long, truncated text). */
+    fill?: boolean
     /** Column that only holds an icon button (e.g. open/close a row): narrow, no sort, menu or export. */
     compact?: boolean
     /** Plain value for columns that only render a cell (badges, links): used by CSV/Excel export and client search. */
@@ -613,6 +615,9 @@ export function DataTable<TData, TValue>({
   // A width dragged by the user stays until other rows are shown.
   const userResized = useRef(false)
   const busy = loading || refreshing
+  // Columns sized by the screen (`meta.fill`): never measured nor frozen at a width.
+  const fillKey = cols.filter((c) => c.meta?.fill).map(columnId).join("|")
+  const fillFields = useMemo(() => new Set(fillKey.split("|")), [fillKey])
 
   const rememberWidths = useCallback(() => {
     for (const column of apiRef.current?.getAllColumns() ?? []) measuredWidths.current.set(column.field, column.computedWidth)
@@ -623,22 +628,23 @@ export function DataTable<TData, TValue>({
   useEffect(() => {
     const api = apiRef.current
     if (!api) return
-    const autoFields = new Set(gridColumns.filter((c) => c.flex != null).map((c) => c.field))
+    const autoFields = new Set(gridColumns.filter((c) => c.flex != null && !fillFields.has(c.field)).map((c) => c.field))
     const restored = api.getAllColumns().flatMap((column) => {
       const width = autoFields.has(column.field) ? measuredWidths.current.get(column.field) : undefined
       return width ? [{ ...column, width, computedWidth: width, flex: 0 }] : []
     })
     if (restored.length > 0) api.updateColumns(restored)
-  }, [apiRef, gridColumns])
+  }, [apiRef, gridColumns, fillFields])
 
   const autosize = useCallback(() => {
     cancelAnimationFrame(autosizeFrame.current)
     autosizeFrame.current = requestAnimationFrame(() => {
       if (userResized.current) return
-      const fields = gridColumns.filter((c) => c.flex != null).map((c) => c.field)
+      const fields = gridColumns.filter((c) => c.flex != null && !fillFields.has(c.field)).map((c) => c.field)
+      if (fields.length === 0) return
       void apiRef.current?.autosizeColumns({ columns: fields, includeHeaders: true, includeOutliers: true, expand: true }).then(rememberWidths)
     })
-  }, [apiRef, gridColumns, rememberWidths])
+  }, [apiRef, gridColumns, fillFields, rememberWidths])
 
   useEffect(() => {
     userResized.current = false

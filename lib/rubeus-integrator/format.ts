@@ -10,6 +10,12 @@ export function formatCreatedAt(value: string): string {
   return year ? `${day}/${month}/${year} às ${time}` : value
 }
 
+/** Group of a sentence code: "RB.INT.CAP.001.1" → "RB.INT.CAP". */
+export function sentenceModule(code: string): string {
+  const base = code.replace(/(\.\d+)+$/, "")
+  return base === code ? "Outras" : base
+}
+
 /** Rows that only reached TOTVS carry no payload: Rubeus sends null, 0 or 1 instead. */
 const isBlank = (value: string | null) => value === null || value === "" || value === "0" || value === "1"
 

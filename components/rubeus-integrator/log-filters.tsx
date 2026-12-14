@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { DateRangePicker, type DateRange } from "@/components/ui/date-range-picker"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { MultiSelect } from "@/components/ui/multi-select"
+import { sentenceModule } from "@/lib/rubeus-integrator/format"
 import type { IntegratorFilter, IntegratorOptions } from "@/lib/rubeus-integrator/types"
 
 export interface FilterDraft {
@@ -54,7 +55,7 @@ export function IntegratorLogFilters({
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Field>
           <FieldLabel>SQL</FieldLabel>
-          <MultiSelect items={options.sentences} value={value.sentences} onValueChange={(sentences) => onChange({ ...value, sentences })} placeholder="Todas" maxVisible={2} selectAll />
+          <MultiSelect items={options.sentences.map((s) => ({ ...s, group: sentenceModule(s.label) }))} value={value.sentences} onValueChange={(sentences) => onChange({ ...value, sentences })} placeholder="Todas" maxVisible={2} selectAll />
         </Field>
         <Field>
           <FieldLabel>Método</FieldLabel>

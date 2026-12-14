@@ -10,19 +10,20 @@ function payloadColumn(key: "request" | "response", header: string): ColumnDef<I
     id: key,
     accessorFn: (r) => payloadPreview(r[key]),
     header,
-    meta: { minWidth: 220, exportValue: (r: IntegratorLogRow) => r[key] ?? "" },
-    cell: ({ row }) => <TruncatedText text={payloadPreview(row.original[key])} className="max-w-[320px]" />,
+    // The payloads take whatever width the screen leaves after the other columns.
+    meta: { fill: true, minWidth: 260, exportValue: (r: IntegratorLogRow) => r[key] ?? "" },
+    cell: ({ row }) => <TruncatedText text={payloadPreview(row.original[key])} className="max-w-full" />,
   }
 }
 
 export const integratorLogColumns: ColumnDef<IntegratorLogRow>[] = [
-  { accessorKey: "id", header: "ID", meta: { width: 130 } },
+  { accessorKey: "id", header: "ID", meta: { width: 120 } },
   { accessorKey: "sentence", header: "SQL", meta: { width: 170 } },
   {
     id: "method",
     accessorFn: (r) => methodLabel(r.uri),
     header: "Método",
-    meta: { minWidth: 220, exportValue: (r: IntegratorLogRow) => methodLabel(r.uri) },
+    meta: { width: 240, exportValue: (r: IntegratorLogRow) => methodLabel(r.uri) },
   },
   {
     accessorKey: "created_at",
