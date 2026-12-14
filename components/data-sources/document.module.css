@@ -1,0 +1,34 @@
+/* The page being written: always a white sheet, like a word processor, in either theme. */
+.sheet {
+  background: #fff;
+  color: #171717;
+  font-size: 15px;
+  line-height: 1.65;
+}
+.content { min-height: 60vh; padding: clamp(1rem, 6vw, 4rem); outline: none; overflow-wrap: anywhere; }
+.content > :first-child { margin-top: 0; }
+.content h1 { margin: 1.2em 0 0.5em; font-size: 28px; font-weight: 700; line-height: 1.25; }
+.content h2 { margin: 1.2em 0 0.4em; font-size: 22px; font-weight: 700; line-height: 1.3; }
+.content h3 { margin: 1em 0 0.4em; font-size: 18px; font-weight: 700; }
+.content h4, .content h5, .content h6 { margin: 1em 0 0.3em; font-weight: 700; }
+.content p { margin: 0 0 0.75em; }
+.content ul { margin: 0 0 0.75em; padding-left: 1.4em; list-style: disc; }
+.content ol { margin: 0 0 0.75em; padding-left: 1.6em; list-style: decimal; }
+.content li > p { margin-bottom: 0.25em; }
+.content a { color: #2563eb; text-decoration: underline; }
+.content blockquote { margin: 0 0 0.75em; padding-left: 12px; border-left: 3px solid #e5e5e5; color: #525252; }
+.content code { border-radius: 4px; background: #f4f4f5; padding: 1px 4px; font-family: ui-monospace, monospace; font-size: 0.9em; }
+.content pre { margin: 0 0 0.75em; border-radius: 6px; background: #f4f4f5; padding: 12px; overflow-x: auto; }
+.content pre code { background: none; padding: 0; }
+.content hr { margin: 1.5em 0; border: 0; border-top: 1px solid #e5e5e5; }
+.content img { display: block; max-width: 100%; height: auto; margin: 0.75em 0; border-radius: 4px; }
+.content img[data-align="center"] { margin-inline: auto; }
+.content img[data-align="right"] { margin-left: auto; }
+.content img:global(.ProseMirror-selectednode) { outline: 2px solid #2563eb; outline-offset: 2px; }
+.content table { width: 100%; margin: 0 0 0.75em; border-collapse: collapse; table-layout: fixed; }
+.content td, .content th { position: relative; border: 1px solid #d4d4d4; padding: 6px 8px; vertical-align: top; }
+.content th { background: #f4f4f5; font-weight: 700; text-align: left; }
+.content td > p, .content th > p { margin: 0; }
+.content :global(.selectedCell) { background: #dbeafe; }
+.content :global(.column-resize-handle) { position: absolute; top: 0; right: -2px; bottom: 0; width: 4px; background: #2563eb; pointer-events: none; }
+.content:global(.resize-cursor) { cursor: col-resize; }

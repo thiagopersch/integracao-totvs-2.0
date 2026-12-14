@@ -1,9 +1,12 @@
 import {
+  AlignmentType,
   BorderStyle,
   Document,
   HeadingLevel,
+  ImageRun,
   Packer,
   Paragraph,
+  type ParagraphChild,
   ShadingType,
   Table,
   TableCell,
@@ -61,6 +64,10 @@ export interface RunOptions {
   mono?: boolean
   shade?: string
   caps?: boolean
+  underline?: boolean
+  strike?: boolean
+  /** Keep `**` as typed (hand-written documents mark bold themselves). */
+  literal?: boolean
 }
 
 export type HeadingDepth = 3 | 4 | 5 | 6
@@ -82,6 +89,8 @@ export function rb33DocxKit(style: StyleConfig, codeStyle: CodeStyle = "claro") 
       bold: o.bold,
       italics: o.italics,
       allCaps: o.caps,
+      underline: o.underline ? {} : undefined,
+      strike: o.strike,
       font: o.mono ? "Consolas" : font,
       color: o.color ?? hex(style.textColor),
       size: o.size ?? RB33_SIZE.body,
@@ -90,7 +99,7 @@ export function rb33DocxKit(style: StyleConfig, codeStyle: CodeStyle = "claro") 
 
   /** One run per piece, so markdown bold shows as bold; mono (code) text is kept as written. */
   const run = (text: string, o: RunOptions = {}, lineBreak = false): TextRun[] => {
-    const parts = o.mono ? [] : boldSegments(text)
+    const parts = o.mono || o.literal ? [] : boldSegments(text)
     if (parts.length === 0) return [textRun(text, o, lineBreak)]
     return parts.map((p, i) => textRun(p.text, p.bold ? { ...o, bold: true } : o, lineBreak && i === 0))
   }
@@ -153,10 +162,23 @@ export function rb33DocxKit(style: StyleConfig, codeStyle: CodeStyle = "claro") 
     new Paragraph({ spacing: { after: 80 }, children: [...run(text, { italics: true, color: RB33_DOCX.muted })] })
   const mono = (text: string) =>
     new Paragraph({ spacing: { after: 100 }, children: [...run(text, { mono: true, size: RB33_SIZE.internalId, color: RB33_DOCX.muted })] })
-  const bullet = (children: TextRun[], level = 0, after = 80) =>
+  const bullet = (children: ParagraphChild[], level = 0, after = 80) =>
     new Paragraph({ bullet: { level }, spacing: { after, line: BODY_LINE }, children })
 
-  const cell = (children: TextRun[], fill: string | undefined, width: number | undefined) =>
+  /** Body paragraph from ready runs; `align`/`indent` (twips) as written by hand. */
+  const rich = (children: ParagraphChild[], o: { align?: "left" | "center" | "right" | "justify"; indent?: number } = {}) =>
+    new Paragraph({
+      spacing: { after: 80, line: BODY_LINE },
+      alignment: o.align === "justify" ? AlignmentType.JUSTIFIED : o.align,
+      indent: o.indent ? { left: o.indent } : undefined,
+      children,
+    })
+
+  /** `width`/`height` in pixels of the final size on the page. */
+  const image = (data: Uint8Array, type: "png" | "jpg" | "gif", width: number, height: number) =>
+    new ImageRun({ type, data, transformation: { width, height } })
+
+  const cell = (children: ParagraphChild[], fill: string | undefined, width: number | undefined) =>
     new TableCell({
       width: width ? { size: width, type: WidthType.PERCENTAGE } : undefined,
       shading: fill ? { type: ShadingType.CLEAR, fill, color: "auto" } : undefined,
@@ -167,17 +189,21 @@ export function rb33DocxKit(style: StyleConfig, codeStyle: CodeStyle = "claro") 
   const line = { style: BorderStyle.SINGLE, size: 4, color: RB33_DOCX.border }
 
   /** Header row shaded, zebra body. `widths` are percentages. */
-  const table = (head: readonly string[], rows: TextRun[][][], widths?: number[]) =>
+  const table = (head: readonly string[], rows: ParagraphChild[][][], widths?: number[]) =>
     new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
       borders: { top: line, bottom: line, left: line, right: line, insideHorizontal: line, insideVertical: line },
       rows: [
-        new TableRow({
-          tableHeader: true,
-          children: head.map((h, i) =>
-            cell([...run(h, { bold: true, caps: true, size: RB33_SIZE.th, color: RB33_DOCX.textSecondary })], RB33_DOCX.headerFill, widths?.[i])
-          ),
-        }),
+        ...(head.length
+          ? [
+              new TableRow({
+                tableHeader: true,
+                children: head.map((h, i) =>
+                  cell([...run(h, { bold: true, caps: true, size: RB33_SIZE.th, color: RB33_DOCX.textSecondary })], RB33_DOCX.headerFill, widths?.[i])
+                ),
+              }),
+            ]
+          : []),
         ...rows.map(
           (r, idx) =>
             new TableRow({ children: r.map((c, i) => cell(c, idx % 2 ? RB33_DOCX.zebra : undefined, widths?.[i])) })
@@ -238,6 +264,8 @@ export function rb33DocxKit(style: StyleConfig, codeStyle: CodeStyle = "claro") 
     muted,
     mono,
     bullet,
+    rich,
+    image,
     table,
     code,
   }

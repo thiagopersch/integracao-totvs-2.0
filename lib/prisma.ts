@@ -17,6 +17,8 @@ export const GLOBAL_OMIT = {
   backup: { contentSentence: true },
   sentence: { content: true },
   dataSourcePage: { content: true },
+  dataSourceDocument: { content: true },
+  dataSourceImage: { data: true, description: true },
   mapeadorProjeto: { prototipoConfig: true },
   mapeadorEtapa: { camposPorEtapa: true },
   auditLog: { oldData: true, newData: true },

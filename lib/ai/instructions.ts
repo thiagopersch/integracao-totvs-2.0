@@ -32,9 +32,10 @@ export function renderPlaceholders(text: string, vars: InstructionVars = {}): st
 export const canDeactivate = (block: AiInstructionBlock) => block.kind === "behavior" || block.kind === "guardrail"
 
 /** Which usages feed which feature: general instructions go to every feature
- *  but the web search (that call only carries a technical subject, no organization text). */
+ *  but the web search (that call only carries a technical subject, no organization text) and the
+ *  image transcription (it only describes what is in the picture). */
 function appliesTo(rowUsage: AiInstructionUsageId, feature: AiInstructionUsageId) {
-  return rowUsage === feature || (rowUsage === "GENERAL" && feature !== "WEB_SEARCH")
+  return rowUsage === feature || (rowUsage === "GENERAL" && feature !== "WEB_SEARCH" && feature !== "DOCUMENT_IMAGES")
 }
 
 export interface InstructionSet {
@@ -107,6 +108,7 @@ export function previewPrompt(set: InstructionSet, feature: AiInstructionUsageId
     ])
   }
   if (feature === "WEB_SEARCH") return join([set.text("web_search.system", { notFound: "NADA_ENCONTRADO" }), custom])
+  if (feature === "DOCUMENT_IMAGES") return join([set.text("data_sources.image_description"), custom, "[A imagem vai na mensagem do usuário]"])
   return join([
     join([set.text("assistant.persona"), set.text("assistant.questions"), set.text("assistant.records")]),
     join(

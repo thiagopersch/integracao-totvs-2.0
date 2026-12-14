@@ -3,6 +3,7 @@ import { BlockedDownloadError, fetchDocPage } from "@/lib/data-sources/fetch-doc
 import { extractPage } from "@/lib/data-sources/extract";
 import { pickChildLinks } from "@/lib/data-sources/children";
 import { storeDataSourcePages } from "@/services/data-source-content.service";
+import { dataSourceDocumentService } from "@/services/data-source-document.service";
 
 const DELAY_BETWEEN_PAGES_MS = 400;
 
@@ -27,6 +28,8 @@ export const dataSourceSyncService = {
   async sync(organizationId: string, id: string): Promise<SyncResult> {
     const source = await prisma.dataSource.findFirst({ where: { id, organizationId, deletedAt: null } });
     if (!source) return { success: false, pageCount: 0, warnings: [], error: "Fonte de dados não encontrada" };
+    // A document written in the app has nothing to download: transcribe its new images and re-index.
+    if (source.origin === "DOCUMENT") return dataSourceDocumentService.index(organizationId, id);
     const warnings: string[] = [];
     try {
       const rootHtml = await fetchDocPage(source.link);

@@ -1,5 +1,7 @@
 "use client"
 
+import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useCallback, useMemo, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
 import { useForm, useWatch, Controller, type Resolver } from "react-hook-form"
@@ -21,7 +23,8 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { Plus, Loader2, RefreshCw } from "lucide-react"
+import { Plus, Loader2, RefreshCw, FileText } from "lucide-react"
+import { documentPath } from "@/lib/data-sources/document"
 import {
   deleteDataSource,
   restoreDataSource,
@@ -86,6 +89,7 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
   const canUpdate = useHasPermission("data_sources", "update")
   const canDelete = useHasPermission("data_sources", "delete")
   const [loading, setLoading] = useState(false)
+  const router = useRouter()
   const [syncing, setSyncing] = useState<Set<string>>(new Set())
   const [categoryFilter, setCategoryFilter] = useState(searchParams.get("categoryId") || "")
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "")
@@ -96,16 +100,18 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
     resolver: zodResolver(editDialog.entity ? updateDataSourceSchema : createDataSourceSchema) as Resolver<CreateDataSourceInput>,
     values: editDialog.entity
       ? {
+          origin: editDialog.entity.origin === "DOCUMENT" ? "DOCUMENT" : "LINK",
           categoryId: editDialog.entity.categoryId,
           title: editDialog.entity.title,
           link: editDialog.entity.link,
           includeChildren: editDialog.entity.includeChildren,
           status: editDialog.entity.status,
         }
-      : { categoryId: "", title: "", link: "", includeChildren: true, status: true },
+      : { origin: "LINK", categoryId: "", title: "", link: "", includeChildren: true, status: true },
   })
 
   const selectedCategoryId = useWatch({ control: form.control, name: "categoryId" })
+  const isDocument = useWatch({ control: form.control, name: "origin" }) === "DOCUMENT"
 
   // Re-downloads the documentation. Only the affected row shows a loading state.
   const syncSource = useCallback(
@@ -155,6 +161,8 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
         // A new or changed link leaves the snapshot stale (server marks it PENDING): download it now.
         const saved = result.data as DataSource | undefined
         if (saved && saved.origin === "LINK" && saved.syncStatus === "PENDING") void syncSource(saved.id)
+        // A new document is empty: go straight to writing it.
+        else if (saved && saved.origin === "DOCUMENT" && !editDialog.entity) router.push(documentPath(saved.id))
       } else {
         toast.error(result.error || "Erro ao salvar")
       }
@@ -188,7 +196,11 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
         accessorKey: "link",
         header: "Link",
         meta: { flex: 2, minWidth: 280 },
-        cell: ({ row }) => (
+        cell: ({ row }) => row.original.origin === "DOCUMENT" ? (
+          <Link href={row.original.link} className="inline-flex items-center gap-1 text-primary underline-offset-2 hover:underline">
+            <FileText className="h-4 w-4" /> Abrir documento
+          </Link>
+        ) : (
           <a
             href={row.original.link}
             target="_blank"
@@ -208,6 +220,19 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
           const source = row.original
           if (syncing.has(source.id)) return <Skeleton className="h-8 w-40" />
           // Content provided by hand before the app only took links; "Sincronizar agora" replaces it.
+          if (source.origin === "DOCUMENT") {
+            const state = source.syncStatus === "OK"
+              ? { label: "Documento", variant: "success" as const, hint: `Atualizado em ${formatDate(source.syncedAt)}` }
+              : source.syncStatus === "ERROR"
+                ? { label: "Erro", variant: "destructive" as const, hint: source.syncError ?? "" }
+                : { label: "Pendente", variant: "secondary" as const, hint: source.syncedAt ? "Documento vazio ou imagens sem transcrição" : "Documento ainda não escrito" }
+            return (
+              <div className="flex w-full min-w-0 flex-col gap-0.5">
+                <Badge variant={state.variant} className="w-fit">{state.label}</Badge>
+                <span className="max-w-[480px] truncate text-xs text-muted-foreground" title={state.hint}>{state.hint}</span>
+              </div>
+            )
+          }
           const info =
             source.origin === "MANUAL" && source.syncStatus === "OK"
               ? { label: "Conteúdo manual", variant: "success" as const }
@@ -243,7 +268,7 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
             extraItems={
               canUpdate ? (
                 <DropdownMenuItem onClick={() => void syncSource(row.original.id)} disabled={syncing.has(row.original.id)}>
-                  <RefreshCw className="h-4 w-4 mr-2" /> Sincronizar agora
+                  <RefreshCw className="h-4 w-4 mr-2" /> {row.original.origin === "DOCUMENT" ? "Transcrever imagens" : "Sincronizar agora"}
                 </DropdownMenuItem>
               ) : undefined
             }
@@ -273,6 +298,24 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
               />
               <Label htmlFor="status">Disponível para o assistente de IA</Label>
             </div>
+            {!editDialog.entity && (
+              <Field>
+                <FieldLabel htmlFor="origin">Tipo</FieldLabel>
+                <Select
+                  items={[{ value: "LINK", label: "Link de um site" }, { value: "DOCUMENT", label: "Documento escrito aqui" }]}
+                  value={isDocument ? "DOCUMENT" : "LINK"}
+                  onValueChange={(v) => form.setValue("origin", v === "DOCUMENT" ? "DOCUMENT" : "LINK", { shouldValidate: true })}
+                >
+                  <SelectTrigger id="origin" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="LINK">Link de um site</SelectItem>
+                    <SelectItem value="DOCUMENT">Documento escrito aqui</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+            )}
             <Field>
               <FieldLabel htmlFor="categoryId">Categoria</FieldLabel>
               <Select
@@ -296,6 +339,12 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
               <Input id="title" maxLength={255} {...form.register("title")} placeholder="Ex.: Framework TOTVS - Consulta SQL" aria-invalid={!!form.formState.errors.title} />
               <FieldError errors={[form.formState.errors.title]} />
             </Field>
+            {isDocument ? (
+              <p className="text-sm text-muted-foreground">
+                Escreva como em um editor de texto, com imagens e tabelas, ou importe um arquivo Word.
+              </p>
+            ) : (
+            <>
             <Field>
               <FieldLabel htmlFor="link">Link</FieldLabel>
               <Input id="link" maxLength={2000} {...form.register("link")} placeholder="https://tdn.totvs.com/..." aria-invalid={!!form.formState.errors.link} />
@@ -314,6 +363,8 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
             <p className="text-sm text-muted-foreground">
               Basta o link. Se o site não permitir download, o assistente o consulta pela busca web do provedor de IA.
             </p>
+            </>
+            )}
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={handleCancel} disabled={loading}>Cancelar</Button>
@@ -406,7 +457,7 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
 
   return (
     <>
-      <PageHeader title="Fontes de dados" description="Links de documentação (TDN, manuais, APIs) que o assistente de IA consulta ao gerar cadastros e documentação" />
+      <PageHeader title="Fontes de dados" description="Links de documentação (TDN, manuais, APIs) e documentos escritos aqui, que o assistente de IA consulta ao gerar cadastros e documentação" />
 
       <DataTable
         refreshing={isPending}

@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { documentPath } from "@/lib/data-sources/document";
 import { BaseRepository } from "@/repositories/base.repository";
 import type { SortParams } from "@/types/common";
 import { safeOrderBy } from "@/lib/sort";
@@ -26,7 +28,7 @@ class DataSourceRepository extends BaseRepository<DataSource> {
 
   /** Pages are owned by the source (deleted with it), so they never block its delete/deactivation. */
   protected ownedModels() {
-    return ["DataSourcePage"];
+    return ["DataSourcePage", "DataSourceDocument", "DataSourceImage"];
   }
 }
 
@@ -59,14 +61,39 @@ export const dataSourceService = {
 
   async create(input: CreateDataSourceInput, organizationId: string) {
     await assertCategory(input.categoryId, organizationId);
-    await assertUniqueLink(input.link, input.categoryId, organizationId);
+    if (input.origin === "DOCUMENT") {
+      // The "link" of a document is its own page, so the assistant's references stay clickable.
+      const id = randomUUID();
+      return dataSourceRepository.create({
+        ...input,
+        id,
+        link: documentPath(id),
+        includeChildren: false,
+        organizationId,
+        syncStatus: "PENDING",
+      });
+    }
+    await assertUniqueLink(input.link!, input.categoryId, organizationId);
     return dataSourceRepository.create({ ...input, organizationId, syncStatus: "PENDING" });
   },
 
-  async update(id: string, input: UpdateDataSourceInput, organizationId: string) {
+  async update(id: string, data: UpdateDataSourceInput, organizationId: string) {
+    // The type of a source never changes after creation.
+    const input = { ...data };
+    delete input.origin;
     const current = await dataSourceRepository.findById(id, organizationId);
     if (!current) throw new Error("Fonte de dados não encontrada");
     if (input.categoryId) await assertCategory(input.categoryId, organizationId);
+    if (current.origin === "DOCUMENT") {
+      const fields = { ...input };
+      delete fields.link;
+      delete fields.includeChildren;
+      const entity = await dataSourceRepository.update(id, fields, organizationId);
+      if (fields.title && fields.title !== current.title) {
+        await prisma.dataSourcePage.updateMany({ where: { dataSourceId: id }, data: { title: fields.title } });
+      }
+      return entity;
+    }
     const link = input.link ?? current.link;
     const categoryId = input.categoryId ?? current.categoryId;
     if (input.link || input.categoryId) await assertUniqueLink(link, categoryId, organizationId, id);

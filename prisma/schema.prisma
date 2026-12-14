@@ -89,6 +89,7 @@ enum AiInstructionUsage {
   SQL_DOCS
   PERMISSION_SQL
   WEB_SEARCH
+  DOCUMENT_IMAGES
 }
 
 enum ContractStatus {
@@ -703,6 +704,8 @@ enum DataSourceSyncStatus {
 enum DataSourceOrigin {
   LINK
   MANUAL
+  /// Written in the app (DataSourceDocument); `link` points at its own page.
+  DOCUMENT
 }
 
 model DataSourceCategory {
@@ -742,6 +745,8 @@ model DataSource {
   organization Organization       @relation(fields: [organizationId], references: [id])
   category     DataSourceCategory @relation(fields: [categoryId], references: [id])
   pages        DataSourcePage[]
+  document     DataSourceDocument?
+  images       DataSourceImage[]
 
   @@index([categoryId])
   @@index([organizationId, status])
@@ -761,6 +766,38 @@ model DataSourcePage {
 
   @@unique([dataSourceId, url])
   @@map("data_source_pages")
+}
+
+/// The rich-text document of a `DOCUMENT` data source (editor JSON).
+model DataSourceDocument {
+  id           String   @id @default(uuid())
+  dataSourceId String   @unique @map("data_source_id")
+  content      Json
+  version      Int      @default(1)
+  updatedById  String?  @map("updated_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  dataSource DataSource @relation(fields: [dataSourceId], references: [id], onDelete: Cascade)
+
+  @@map("data_source_documents")
+}
+
+/// An image placed in a data source document. Private: served only through the authorized route.
+model DataSourceImage {
+  id           String   @id @default(uuid())
+  dataSourceId String   @map("data_source_id")
+  hash         String
+  mimeType     String   @map("mime_type")
+  data         Bytes
+  /// AI transcription of the image, so its content is searchable.
+  description  String?  @db.Text
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  dataSource DataSource @relation(fields: [dataSourceId], references: [id], onDelete: Cascade)
+
+  @@unique([dataSourceId, hash])
+  @@map("data_source_images")
 }
 
 model TotvsSystem {

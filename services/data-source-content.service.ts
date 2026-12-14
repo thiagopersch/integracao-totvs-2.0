@@ -11,7 +11,11 @@ const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 /**
  * Replaces a data source's snapshot with these downloaded pages and marks it synced. The caller has already checked that the source belongs to the organization.
  */
-export async function storeDataSourcePages(dataSourceId: string, pages: DocPage[]) {
+export async function storeDataSourcePages(
+  dataSourceId: string,
+  pages: DocPage[],
+  state: { origin?: "LINK" | "DOCUMENT"; syncStatus?: "OK" | "PENDING" | "ERROR"; syncError?: string | null } = {},
+) {
   const now = new Date();
   await prisma.$transaction(
     async (tx) => {
@@ -27,7 +31,7 @@ export async function storeDataSourcePages(dataSourceId: string, pages: DocPage[
       await tx.dataSourcePage.deleteMany({ where: { dataSourceId, url: { notIn: pages.map((p) => p.url) } } });
       await tx.dataSource.update({
         where: { id: dataSourceId },
-        data: { origin: "LINK", syncStatus: "OK", syncError: null, syncedAt: now, pageCount: pages.length },
+        data: { origin: "LINK", syncStatus: "OK", syncError: null, ...state, syncedAt: now, pageCount: pages.length },
       });
     },
     { timeout: TRANSACTION_TIMEOUT_MS },

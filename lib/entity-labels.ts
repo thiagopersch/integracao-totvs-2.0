@@ -31,6 +31,8 @@ export const ENTITY_LABELS: Record<string, string> = {
   DataSourceCategory: "Categorias de Fonte de dados",
   DataSource: "Fontes de dados",
   DataSourcePage: "Páginas de Fonte de dados",
+  DataSourceDocument: "Documentos de Fonte de dados",
+  DataSourceImage: "Imagens de Fonte de dados",
   TotvsSystem: "Sistemas TOTVS",
   User: "Usuários",
   Role: "Papéis",

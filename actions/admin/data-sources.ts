@@ -9,9 +9,10 @@ import { formatBlockingReferences } from "@/lib/entity-relations";
 
 function readForm(formData: FormData) {
   return {
+    origin: (formData.get("origin") as string | null) ?? undefined,
     categoryId: formData.get("categoryId") as string,
     title: formData.get("title") as string,
-    link: formData.get("link") as string,
+    link: (formData.get("link") as string | null) ?? undefined,
     includeChildren: formData.get("includeChildren") !== "false",
     status: formData.get("status") === "true",
   };
@@ -48,14 +49,16 @@ export async function createDataSource(formData: FormData) {
 
 export async function updateDataSource(id: string, formData: FormData) {
   const { organizationId } = await requirePermission("data_sources", "update");
-  const parsed = updateDataSourceSchema.safeParse(readForm(formData));
+  const old = await dataSourceService.getById(id, organizationId);
+  if (!old) return { success: false, error: "Fonte de dados não encontrada" };
+  const form = readForm(formData);
+  // A document's address isn't typed by anyone (older clients, like the app, send it back).
+  const parsed = updateDataSourceSchema.safeParse(old.origin === "DOCUMENT" ? { ...form, origin: "DOCUMENT", link: undefined } : form);
   if (!parsed.success) {
     return { success: false, error: "Dados inválidos", errors: parsed.error.flatten().fieldErrors };
   }
 
   try {
-    const old = await dataSourceService.getById(id, organizationId);
-    if (!old) return { success: false, error: "Fonte de dados não encontrada" };
     const entity = await dataSourceService.update(id, parsed.data, organizationId);
     await auditService.log({
       action: "UPDATE",

@@ -165,6 +165,7 @@ export const dataSources: CrudConfig = {
       options: { rpc: "dataSources.categoryOptions" },
     },
     { key: "title", label: "Título", type: "text", required: true, placeholder: "Ex.: Framework TOTVS - Consulta SQL" },
+    // Documents (written on the web) have a generated address here: the server keeps it as is.
     { key: "link", label: "Link", type: "url", required: true, placeholder: "https://tdn.totvs.com/..." },
     {
       key: "includeChildren",
@@ -191,10 +192,10 @@ export const dataSources: CrudConfig = {
     title: (item) => text(item.title),
     subtitle: (item) => text((item.category as { name?: string } | null)?.name),
     active: statusOf,
-    lines: (item) => [text(item.link), text(item.syncError)].filter(Boolean),
+    lines: (item) => [item.origin === "DOCUMENT" ? "Documento escrito na web" : text(item.link), text(item.syncError)].filter(Boolean),
     badges: (item) => [
-      item.origin === "MANUAL" && item.syncStatus === "OK"
-        ? { label: "Conteúdo manual", color: "#22c55e" }
+      (item.origin === "MANUAL" || item.origin === "DOCUMENT") && item.syncStatus === "OK"
+        ? { label: item.origin === "DOCUMENT" ? "Documento" : "Conteúdo manual", color: "#22c55e" }
         : (SYNC[text(item.syncStatus)] ?? SYNC.PENDING),
     ],
   },
