@@ -360,6 +360,8 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
   const keepSaved = isSaved(clientId, branchId)
   const branchOptions = branchesOfClient(branches, clientId, clientId === initial.clientId ? initial.branchId : null)
   // Demands saved before the client had branches may stay without one.
+  // Without a filial, Setores sits beside Cliente and Solicitantes/Tipos share the next row.
+  const lastRowSpan = branchOptions.length > 0 ? "md:col-span-2" : "md:col-span-3"
   const branchRequired = branchOptions.length > 0 && !(!!demand && clientId === initial.clientId && !initial.branchId)
   const departmentOptions = departmentsForClient(departments, clientId, keepSaved ? initial.departmentIds : [], branchId)
   const requesterOptions = requestersForDepartments(requesters, departments, clientId, departmentIds, keepSaved ? initial.requesterIds : [], branchId)
@@ -539,8 +541,8 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
               </FieldDescription>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              <Field>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-6">
+              <Field className="md:col-span-2">
                 <FieldLabel htmlFor="analystIds">Analistas</FieldLabel>
                 <MultiSelect
                   items={analysts.map((a) => ({ value: a.id, label: a.name, color: a.color }))}
@@ -553,7 +555,7 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
                 />
                 <FieldError errors={[errors.analystIds]} />
               </Field>
-              <Field>
+              <Field className="md:col-span-2">
                 <FieldLabel htmlFor="clientId">Cliente</FieldLabel>
                 <ClientSelect
                   id="clientId"
@@ -568,7 +570,7 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
                 <FieldError errors={[errors.clientId]} />
               </Field>
               {branchOptions.length > 0 && (
-                <Field>
+                <Field className="md:col-span-2">
                   <FieldLabel htmlFor="branchId">Filial</FieldLabel>
                   <Combobox
                     items={branchOptions.map((b) => ({ value: b.id, label: b.name, color: b.color }))}
@@ -580,7 +582,7 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
                   <FieldError errors={[errors.branchId]} />
                 </Field>
               )}
-              <Field className="md:col-start-1">
+              <Field className="md:col-span-2">
                 <FieldLabel htmlFor="departmentIds">Setores</FieldLabel>
                 <MultiSelect
                   items={departmentOptions.map((d) => ({ value: d.id, label: d.name, color: d.color }))}
@@ -594,7 +596,7 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
                 />
                 <FieldError errors={[errors.departmentIds]} />
               </Field>
-              <Field>
+              <Field className={lastRowSpan}>
                 <FieldLabel htmlFor="requesterIds">Solicitantes</FieldLabel>
                 <MultiSelect
                   items={requesterOptions.map((r) => ({ value: r.id, label: r.name, color: r.color }))}
@@ -608,7 +610,7 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
                 />
                 <FieldError errors={[errors.requesterIds]} />
               </Field>
-              <Field>
+              <Field className={lastRowSpan}>
                 <FieldLabel htmlFor="demandTypeIds">Tipos</FieldLabel>
                 <MultiSelect
                   items={demandTypes.map((d) => ({ value: d.id, label: d.name, color: d.color }))}
