@@ -160,6 +160,20 @@ export const PERMISSIONS: PermissionDef[] = [
     module: "integrations",
   },
   {
+    resource: "tpc",
+    action: "execute",
+    name: "Usar TPC TOTVS",
+    description: "Consultar os dados de pagamento por cartão da integração TPC no portal do processo seletivo",
+    module: "integrations",
+  },
+  {
+    resource: "integrator_logs",
+    action: "read",
+    name: "Visualizar Logs do Integrador",
+    description: "Abrir os logs da Integração TOTVS de um cliente (sentença, método, envio e retorno)",
+    module: "integrations",
+  },
+  {
     resource: "cielo",
     action: "execute",
     name: "Usar Cielo",
@@ -374,6 +388,8 @@ Object.assign(resourceLabels, {
   tbc_checklist: "Checklist do TBC",
   ps_logic_docs: "Trilhas de lógica",
   tpi: "TPI TOTVS",
+  tpc: "TPC TOTVS",
+  integrator_logs: "Logs do Integrador",
   cielo: "Cielo",
   ai_settings: "Assistente IA",
   email_settings: "E-mail (SMTP)",
@@ -438,6 +454,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<"ADMIN" | "MANAGER" | "USER", stri
               "tbc_checklist",
               "ps_logic_docs",
               "tpi",
+              "tpc",
+              "integrator_logs",
               "cielo",
               "ai_settings",
               "email_settings",
@@ -478,7 +496,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<"ADMIN" | "MANAGER" | "USER", stri
   USER: PERMISSIONS.filter(
     (p) =>
       // Share links, saved Rubeus accounts and the daily routine are managed by the team, not listed to every user.
-      (p.action === "read" && !["share_links", "rubeus_credentials", "rubeus_routine"].includes(p.resource)) ||
+      (p.action === "read" &&
+        !["share_links", "rubeus_credentials", "rubeus_routine", "integrator_logs"].includes(p.resource)) ||
       (p.resource === "soap" && (p.action === "execute" || p.action === "history")) ||
       (p.resource === "dashboard" && p.action === "view") ||
       (p.resource === "notifications" && p.action === "read") ||

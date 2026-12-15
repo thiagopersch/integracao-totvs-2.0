@@ -3,29 +3,37 @@
 // trusted arguments (a requirement of "use cache", which can't read the session) — exposing them
 // would let a caller read another tenant's data. Callers resolve the request context first.
 
-import { cacheTag } from "next/cache";
-import { userService } from "@/services/user.service";
-import type { ListParams } from "@/types/common";
+import { cacheTag } from "next/cache"
+import { userService } from "@/services/user.service"
+import type { ListParams } from "@/types/common"
 
 /** Not cached: users change their own record (forced reset, name, password) and the edit form saves
  *  what this list shows — a stale row would put old values back. */
 export async function listUsers(params: ListParams, organizationId: string) {
-  const result = await userService.list(params, organizationId);
-  const allowedClientsByUser = await userService.getAllowedClientsForUsers(result.data.map((u) => u.id));
+  const result = await userService.list(params, organizationId)
+  const ids = result.data.map((u) => u.id)
+  const [allowedClientsByUser, extraRolesByUser] = await Promise.all([
+    userService.getAllowedClientsForUsers(ids),
+    userService.getExtraRolesForUsers(ids),
+  ])
   return {
     ...result,
-    data: result.data.map((u) => ({ ...u, allowedClients: allowedClientsByUser[u.id] ?? [] })),
-  };
+    data: result.data.map((u) => ({
+      ...u,
+      allowedClients: allowedClientsByUser[u.id] ?? [],
+      extraRoles: extraRolesByUser[u.id] ?? [],
+    })),
+  }
 }
 
 export async function getUserById(id: string, organizationId: string) {
-  "use cache";
-  cacheTag(`user-${id}`);
-  return userService.getById(id, organizationId);
+  "use cache"
+  cacheTag(`user-${id}`)
+  return userService.getById(id, organizationId)
 }
 
 export async function getUserClientIds(userId: string) {
-  "use cache";
-  cacheTag(`user-clients-${userId}`);
-  return userService.getAllowedClientIds(userId);
+  "use cache"
+  cacheTag(`user-clients-${userId}`)
+  return userService.getAllowedClientIds(userId)
 }

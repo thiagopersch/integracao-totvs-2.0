@@ -3,10 +3,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const prismaMock = vi.hoisted(() => ({
   user: { findMany: vi.fn(), findUnique: vi.fn() },
   userClient: { findMany: vi.fn() },
+  userRole: { findMany: vi.fn() },
+  rolePermission: { findMany: vi.fn() },
 }))
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }))
 
-import { denyPeerPasswordReset, denySelfClientWidening, denyUserManagement } from "./user-management"
+import {
+  denyPeerPasswordReset,
+  denyRoleEscalation,
+  denySelfClientWidening,
+  denyUserManagement,
+  permissionsBeyond,
+} from "./user-management"
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -59,6 +67,44 @@ describe("denyPeerPasswordReset", () => {
   it("a plain USER cannot reset anyone else", async () => {
     prismaMock.user.findUnique.mockResolvedValue({ role: "USER" })
     expect((await denyPeerPasswordReset("USER", "me", "other"))?.success).toBe(false)
+  })
+})
+
+describe("denyRoleEscalation", () => {
+  const grant = (resource: string, action: string) => ({ permission: { resource, action } })
+
+  it("tells which permissions the caller lacks", () => {
+    expect(permissionsBeyond(["a:read", "b:read", "b:read"], ["a:read"])).toEqual(["b:read"])
+    expect(permissionsBeyond(["a:read"], ["a:read", "b:read"])).toEqual([])
+  })
+
+  it("lets an admin assign any role, without looking anything up", async () => {
+    expect(await denyRoleEscalation("ADMIN", [], ["r1"], "org")).toBeNull()
+    expect(prismaMock.rolePermission.findMany).not.toHaveBeenCalled()
+  })
+
+  it("blocks a non-admin from adding a role that holds permissions they lack", async () => {
+    prismaMock.userRole.findMany.mockResolvedValue([])
+    prismaMock.rolePermission.findMany.mockResolvedValue([grant("clients", "read"), grant("users", "delete")])
+    const result = await denyRoleEscalation("MANAGER", ["clients:read"], ["r1"], "org", "target")
+    expect(result?.success).toBe(false)
+  })
+
+  it("allows a role made only of permissions the caller holds", async () => {
+    prismaMock.userRole.findMany.mockResolvedValue([])
+    prismaMock.rolePermission.findMany.mockResolvedValue([grant("clients", "read")])
+    expect(await denyRoleEscalation("MANAGER", ["clients:read", "clients:update"], ["r1"], "org", "target")).toBeNull()
+  })
+
+  it("keeps roles the target already holds, even beyond the caller", async () => {
+    prismaMock.userRole.findMany.mockResolvedValue([{ roleId: "r1" }])
+    expect(await denyRoleEscalation("MANAGER", [], ["r1"], "org", "target")).toBeNull()
+    expect(prismaMock.rolePermission.findMany).not.toHaveBeenCalled()
+  })
+
+  it("does nothing when the form did not send roles", async () => {
+    expect(await denyRoleEscalation("MANAGER", [], undefined, "org")).toBeNull()
+    expect(await denyRoleEscalation("MANAGER", [], [], "org")).toBeNull()
   })
 })
 

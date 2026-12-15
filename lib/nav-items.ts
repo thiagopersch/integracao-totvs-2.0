@@ -78,7 +78,14 @@ export const navGroups: NavGroup[] = [
     icon: "Building2",
     items: [
       { href: "/registry/clients", label: "Clientes", icon: "Building2", resource: "clients", subgroup: "Clientes" },
-      { href: "/registry/branches", label: "Filiais", icon: "Building", resource: "branches", subgroup: "Clientes", hidden: true },
+      {
+        href: "/registry/branches",
+        label: "Filiais",
+        icon: "Building",
+        resource: "branches",
+        subgroup: "Clientes",
+        hidden: true,
+      },
       { href: "/registry/analysts", label: "Analistas", icon: "UserCog", resource: "analysts", subgroup: "Equipe" },
       {
         href: "/registry/requesters",
@@ -182,7 +189,7 @@ export const navGroups: NavGroup[] = [
         href: "/integrations/tpc",
         label: "TPC TOTVS",
         icon: "CreditCard",
-        resource: "tpi",
+        resource: "tpc",
         action: "execute",
         subgroup: "APIs TOTVS",
       },
@@ -299,8 +306,8 @@ export const navGroups: NavGroup[] = [
         href: "/rubeus/integrator-logs",
         label: "Logs do Integrador",
         icon: "ScrollText",
-        resource: "ps_log_analysis",
-        action: "execute",
+        resource: "integrator_logs",
+        action: "read",
         subgroup: "Análise",
       },
       {

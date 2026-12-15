@@ -48,7 +48,7 @@ function baseUrl(portalLink: string): string | null {
 
 /** Logs in to the Processo Seletivo portal and reads the card payment data. Never pays. */
 export async function testTpcPayment(input: TpcInput): Promise<TpcResult> {
-  const { organizationId, userId } = await requirePermission("tpi", "execute")
+  const { organizationId, userId } = await requirePermission("tpc", "execute")
 
   const path = CONSULTA_PATHS[input.consulta]
   const base = baseUrl(input.portalLink)

@@ -15,11 +15,15 @@ export async function integratorRequest<T extends { session: string }>(
   request: Request,
   step: string,
   schema: z.ZodType<T>,
-  run: (http: RubeusHttp, identity: IntegratorIdentity, input: T) => Promise<{ data: unknown; summary: Record<string, number> }>
+  run: (
+    http: RubeusHttp,
+    identity: IntegratorIdentity,
+    input: T
+  ) => Promise<{ data: unknown; summary: Record<string, number> }>
 ) {
   let ctx: RequestContext
   try {
-    ctx = await requirePermission("ps_log_analysis", "execute")
+    ctx = await requirePermission("integrator_logs", "read")
   } catch {
     return unauthorized()
   }

@@ -8,6 +8,7 @@ import { testTpiLogin, testTpiPix } from "@/actions/integrations/tpi"
 import { rpc, type RpcModule } from "../define"
 
 const GRANT = ["tpi", "execute"] as const
+const TPC_GRANT = ["tpc", "execute"] as const
 
 export const totvsApis: RpcModule = {
   "tpi.login": rpc(GRANT, async (_ctx, input: unknown) => ({
@@ -16,7 +17,7 @@ export const totvsApis: RpcModule = {
   "tpi.pix": rpc(GRANT, async (_ctx, input: unknown) => ({
     result: await testTpiPix(input as Parameters<typeof testTpiPix>[0]),
   })),
-  "tpc.consult": rpc(GRANT, async (_ctx, input: unknown) => ({
+  "tpc.consult": rpc(TPC_GRANT, async (_ctx, input: unknown) => ({
     result: await testTpcPayment(input as Parameters<typeof testTpcPayment>[0]),
   })),
 }

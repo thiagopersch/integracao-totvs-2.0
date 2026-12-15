@@ -10,14 +10,27 @@ import { useToast } from "@/components/toast"
 import { Button, Card, Muted, Screen, SectionTitle, SwitchRow, TextField } from "@/components/ui"
 import { Loaded } from "@/modules/integrations/shared"
 
-type Permission = { id: string; resource: string; resourceLabel: string; action: string; name: string; module: string }
+type Permission = {
+  id: string
+  resource: string
+  resourceLabel: string
+  action: string
+  name: string
+  module: string
+  /** Sidebar module and page (same tree as the web menu). */
+  moduleLabel: string
+  subgroup: string | null
+  pageLabel: string
+}
 type Data = {
-  role: { name: string; description: string | null; isSystem: boolean; rolePermissions: { permissionId: string }[] } | null
+  role: {
+    name: string
+    description: string | null
+    isSystem: boolean
+    rolePermissions: { permissionId: string }[]
+  } | null
   permissions: Permission[]
 }
-
-const ACTION_ORDER = ["read", "view", "history", "create", "update", "delete"]
-const rank = (action: string) => (ACTION_ORDER.indexOf(action) + 1 || ACTION_ORDER.length + 1)
 
 export default function RoleEditorScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>()
@@ -50,14 +63,20 @@ function Editor({ id, role, permissions }: Data & { id?: string }) {
   const set = (ids: string[], on: boolean) =>
     setSelected((current) => {
       const next = new Set(current)
-      for (const x of ids) if (on) next.add(x)
+      for (const x of ids)
+        if (on) next.add(x)
         else next.delete(x)
       return next
     })
 
   const term = search.trim().toLowerCase()
-  const visible = permissions.filter((p) => !term || `${p.module} ${p.resourceLabel} ${p.name}`.toLowerCase().includes(term))
-  const modules = [...new Set(visible.map((p) => p.module))]
+  const visible = permissions.filter(
+    (p) =>
+      !term ||
+      `${p.moduleLabel} ${p.subgroup ?? ""} ${p.pageLabel} ${p.resourceLabel} ${p.name}`.toLowerCase().includes(term)
+  )
+  // Rows arrive in sidebar order, so first appearance keeps the menu's order.
+  const modules = [...new Set(visible.map((p) => p.moduleLabel))]
 
   const save = async () => {
     setBusy(true)
@@ -78,7 +97,13 @@ function Editor({ id, role, permissions }: Data & { id?: string }) {
     <Screen keyboard>
       <Stack.Screen options={{ title: role ? role.name : "Novo papel" }} />
       <Card>
-        <TextField label="Nome" value={name} onChangeText={setName} editable={canSave && !role?.isSystem} autoCapitalize="none" />
+        <TextField
+          label="Nome"
+          value={name}
+          onChangeText={setName}
+          editable={canSave && !role?.isSystem}
+          autoCapitalize="none"
+        />
         <TextField label="Descrição" value={description} onChangeText={setDescription} editable={canSave} />
       </Card>
       <SectionTitle>
@@ -86,28 +111,58 @@ function Editor({ id, role, permissions }: Data & { id?: string }) {
       </SectionTitle>
       {canSave ? (
         <>
-          <Button title="Selecionar todas" compact variant="secondary" onPress={() => set(permissions.map((p) => p.id), true)} />
+          <Button
+            title="Selecionar todas"
+            compact
+            variant="secondary"
+            onPress={() =>
+              set(
+                permissions.map((p) => p.id),
+                true
+              )
+            }
+          />
           <Button title="Limpar seleção" compact variant="ghost" onPress={() => setSelected(new Set())} />
         </>
       ) : null}
       <TextField label="Buscar permissão" value={search} onChangeText={setSearch} autoCorrect={false} />
       {modules.map((module) => {
-        const items = visible.filter((p) => p.module === module)
+        const items = visible.filter((p) => p.moduleLabel === module)
         const count = items.filter((p) => selected.has(p.id)).length
         const expanded = !!term || open === module
         return (
           <Card key={module}>
             <SectionTitle>{module}</SectionTitle>
-            <SwitchRow label={`Módulo inteiro (${count}/${items.length})`} value={count === items.length} onChange={(on) => canSave && set(items.map((p) => p.id), on)} />
-            <Button title={expanded ? "Recolher" : "Ver permissões"} compact variant="ghost" onPress={() => setOpen(open === module ? null : module)} />
+            <SwitchRow
+              label={`Módulo inteiro (${count}/${items.length})`}
+              value={count === items.length}
+              onChange={(on) =>
+                canSave &&
+                set(
+                  items.map((p) => p.id),
+                  on
+                )
+              }
+            />
+            <Button
+              title={expanded ? "Recolher" : "Ver permissões"}
+              compact
+              variant="ghost"
+              onPress={() => setOpen(open === module ? null : module)}
+            />
             {expanded
-              ? [...new Set(items.map((p) => p.resource))].map((resource) => {
-                  const actions = items.filter((p) => p.resource === resource).sort((a, b) => rank(a.action) - rank(b.action))
+              ? [...new Set(items.map((p) => p.pageLabel))].map((page) => {
+                  const actions = items.filter((p) => p.pageLabel === page)
                   return (
-                    <Card key={resource}>
-                      <Muted>{actions[0].resourceLabel}</Muted>
+                    <Card key={page}>
+                      <Muted>{actions[0].subgroup ? `${actions[0].subgroup} › ${page}` : page}</Muted>
                       {actions.map((p) => (
-                        <SwitchRow key={p.id} label={p.name} value={selected.has(p.id)} onChange={(on) => canSave && set([p.id], on)} />
+                        <SwitchRow
+                          key={p.id}
+                          label={p.name}
+                          value={selected.has(p.id)}
+                          onChange={(on) => canSave && set([p.id], on)}
+                        />
                       ))}
                     </Card>
                   )

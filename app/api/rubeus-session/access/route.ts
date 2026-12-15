@@ -3,7 +3,16 @@ import { hasPermission } from "@/lib/permissions"
 import { listEnvironments, openEnrollmentPortal, openIntegrator } from "@/lib/rubeus-account/server/account"
 import { INTEGRATOR_ORIGIN } from "@/lib/rubeus-account/server/http"
 import { findEnvironment } from "@/lib/rubeus-account/server/match"
-import { accountCookies, authorizeRubeus, failure, handleFailure, json, logSuccess, rubeusHttpFor, unauthorized } from "@/lib/rubeus-account/server/route"
+import {
+  accountCookies,
+  authorizeRubeus,
+  failure,
+  handleFailure,
+  json,
+  logSuccess,
+  rubeusHttpFor,
+  unauthorized,
+} from "@/lib/rubeus-account/server/route"
 import { openTicket, sealIntegratorSession, sealTicket } from "@/lib/rubeus-account/server/ticket"
 import type { RubeusAccessResponse } from "@/lib/rubeus-account/types"
 import { rubeusAccessSchema } from "@/schemas/rubeus-account.schema"
@@ -19,7 +28,7 @@ export async function POST(request: Request) {
   const parsed = rubeusAccessSchema.safeParse(await request.json().catch(() => undefined))
   if (!parsed.success) return failure("invalid_input", parsed.error.issues[0]?.message ?? "Dados inválidos")
   const { ticket, clientId, app } = parsed.data
-  if (app === "integrator" && !hasPermission(ctx.permissions, "ps_log_analysis", "execute")) return unauthorized()
+  if (app === "integrator" && !hasPermission(ctx.permissions, "integrator_logs", "read")) return unauthorized()
 
   try {
     // `listRubeusClients` is already limited to the user's client scope.
@@ -43,7 +52,10 @@ export async function POST(request: Request) {
         : await openEnrollmentPortal(http, environment)
     await logSuccess(ctx, "acessar", { clientId, app })
     // Same expiry as the login: accessing clients doesn't extend the account session.
-    return json({ cookie, ticket: sealTicket(ctx.userId, accountCookies(http.jar), expiresAt) } satisfies RubeusAccessResponse)
+    return json({
+      cookie,
+      ticket: sealTicket(ctx.userId, accountCookies(http.jar), expiresAt),
+    } satisfies RubeusAccessResponse)
   } catch (error) {
     return handleFailure(ctx, "acessar", error, clientId)
   }

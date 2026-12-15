@@ -10,6 +10,7 @@ import { EntityActionsCell } from "@/components/shared/entity-actions-cell"
 import { buttonVariants } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { TruncatedText } from "@/components/shared/truncated-text"
+import { WithTooltip } from "@/components/shared/with-tooltip"
 import { Plus } from "lucide-react"
 import { deleteRole } from "@/actions/admin/roles"
 import { useCrudTable } from "@/hooks/use-crud-table"
@@ -23,6 +24,8 @@ type RoleRow = {
   description: string | null
   isSystem: boolean
   _count: { rolePermissions: number; userRoles: number }
+  /** Sidebar modules the role reaches, in menu order. */
+  modules: string[]
 }
 
 interface RoleTableProps {
@@ -32,14 +35,7 @@ interface RoleTableProps {
 const SORTABLE_COLUMNS = ["name", "description", "permissionsCount", "usersCount"]
 
 export function RoleTable({ data }: RoleTableProps) {
-  const {
-    router,
-    deleteDialog,
-    setDeleteDialog,
-    handleDelete,
-    isPending,
-    optimisticRows,
-  } = useCrudTable<RoleRow>({
+  const { router, deleteDialog, setDeleteDialog, handleDelete, isPending, optimisticRows } = useCrudTable<RoleRow>({
     deleteAction: deleteRole,
     deleteSuccessMessage: "Papel excluído com sucesso",
   })
@@ -58,44 +54,74 @@ export function RoleTable({ data }: RoleTableProps) {
 
   const columns: ColumnDef<RoleRow>[] = useMemo(() => {
     const columns: ColumnDef<RoleRow>[] = [
-    {
-      accessorKey: "name",
-      header: "Nome",
-      cell: ({ row }) => (
-        <div className="flex items-center gap-2 font-medium">
-          <Link href={`${BASE_HREF}/${row.original.id}`} className="min-w-0 hover:underline">
-            <TruncatedText text={row.original.name} />
-          </Link>
-          {row.original.isSystem && <Badge variant="secondary" className="shrink-0">sistema</Badge>}
-        </div>
-      ),
-    },
-    {
-      accessorKey: "description",
-      header: "Descrição",
-      cell: ({ row }) => <TruncatedText text={row.original.description || "-"} className="text-muted-foreground" />,
-    },
-    {
-      id: "permissionsCount",
-      accessorFn: (row) => row._count.rolePermissions,
-      header: "Permissões",
-    },
-    {
-      id: "usersCount",
-      accessorFn: (row) => row._count.userRoles,
-      header: "Usuários",
-    },
-  ]
+      {
+        accessorKey: "name",
+        header: "Nome",
+        cell: ({ row }) => (
+          <div className="flex items-center gap-2 font-medium">
+            <Link href={`${BASE_HREF}/${row.original.id}`} className="min-w-0 hover:underline">
+              <TruncatedText text={row.original.name} />
+            </Link>
+            {row.original.isSystem && (
+              <Badge variant="secondary" className="shrink-0">
+                sistema
+              </Badge>
+            )}
+          </div>
+        ),
+      },
+      {
+        accessorKey: "description",
+        header: "Descrição",
+        cell: ({ row }) => <TruncatedText text={row.original.description || "-"} className="text-muted-foreground" />,
+      },
+      {
+        id: "modules",
+        header: "Módulos",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const modules = row.original.modules
+          const shown = modules.slice(0, 3)
+          return (
+            <div className="flex flex-wrap items-center gap-1">
+              {shown.map((module) => (
+                <Badge key={module} variant="outline">
+                  {module}
+                </Badge>
+              ))}
+              {modules.length > shown.length && (
+                <WithTooltip label={modules.slice(shown.length).join(", ")}>
+                  <Badge variant="outline">+{modules.length - shown.length}</Badge>
+                </WithTooltip>
+              )}
+              {modules.length === 0 && <span className="text-muted-foreground">-</span>}
+            </div>
+          )
+        },
+      },
+      {
+        id: "permissionsCount",
+        accessorFn: (row) => row._count.rolePermissions,
+        header: "Permissões",
+      },
+      {
+        id: "usersCount",
+        accessorFn: (row) => row._count.userRoles,
+        header: "Usuários",
+      },
+    ]
 
-  const actionsColumn: ColumnDef<RoleRow> = {
-    id: "actions",
-    cell: ({ row }) => (
-      <EntityActionsCell
-        onEdit={canUpdate ? () => router.push(`${BASE_HREF}/${row.original.id}`) : undefined}
-        onDelete={canDelete && !row.original.isSystem ? () => setDeleteDialog({ open: true, id: row.original.id }) : undefined}
-      />
-    ),
-  }
+    const actionsColumn: ColumnDef<RoleRow> = {
+      id: "actions",
+      cell: ({ row }) => (
+        <EntityActionsCell
+          onEdit={canUpdate ? () => router.push(`${BASE_HREF}/${row.original.id}`) : undefined}
+          onDelete={
+            canDelete && !row.original.isSystem ? () => setDeleteDialog({ open: true, id: row.original.id }) : undefined
+          }
+        />
+      ),
+    }
     if (canUpdate || canDelete) columns.push(actionsColumn)
     return columns
   }, [canUpdate, canDelete, router, setDeleteDialog])
@@ -108,7 +134,10 @@ export function RoleTable({ data }: RoleTableProps) {
 
   return (
     <>
-      <PageHeader title="Papéis e Permissões" description="Gerenciar papéis (roles) e as permissões concedidas a cada um" />
+      <PageHeader
+        title="Papéis e Permissões"
+        description="Gerenciar papéis (roles) e as permissões concedidas a cada um"
+      />
 
       <div className="px-6 pb-6">
         <DataTable

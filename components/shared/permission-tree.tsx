@@ -17,17 +17,30 @@ type PermissionRow = {
   action: string
   name: string
   module: string
+  /** Sidebar module, subgroup and page the permission belongs to (same tree as the menu). */
+  moduleLabel: string
+  subgroup: string | null
+  pageLabel: string
+  pageHref: string | null
 }
 
-interface ResourceGroup {
-  resource: string
+interface PageGroup {
+  key: string
   label: string
+  href: string | null
   items: PermissionRow[]
+}
+
+interface SubgroupGroup {
+  key: string
+  label: string | null
+  pages: PageGroup[]
+  ids: string[]
 }
 
 interface ModuleGroup {
   module: string
-  resources: ResourceGroup[]
+  subgroups: SubgroupGroup[]
   ids: string[]
 }
 
@@ -41,31 +54,47 @@ interface PermissionTreeProps {
   disabled?: boolean
 }
 
-const ACTION_ORDER = ["read", "view", "history", "create", "update", "delete"]
+/** Actions that change or remove data in a way worth noticing when granting. */
+const SENSITIVE_ACTIONS = new Set(["delete", "restore", "revoke"])
 
-function actionRank(action: string) {
-  const index = ACTION_ORDER.indexOf(action)
-  return index === -1 ? ACTION_ORDER.length : index
+const pageIds = (page: PageGroup) => page.items.map((p) => p.id)
+
+function withIds(module: string, subgroups: Omit<SubgroupGroup, "ids">[]): ModuleGroup {
+  const grouped = subgroups.map((s) => ({ ...s, ids: s.pages.flatMap(pageIds) }))
+  return { module, subgroups: grouped, ids: grouped.flatMap((s) => s.ids) }
 }
 
+/** Rows arrive in sidebar order, so grouping by first appearance keeps the menu's order. */
 function buildTree(permissions: PermissionRow[]): ModuleGroup[] {
-  const moduleMap = new Map<string, Map<string, ResourceGroup>>()
+  const modules = new Map<string, Map<string, Map<string, PageGroup>>>()
 
   for (const p of permissions) {
-    if (!moduleMap.has(p.module)) moduleMap.set(p.module, new Map())
-    const resourceMap = moduleMap.get(p.module)!
-    if (!resourceMap.has(p.resource))
-      resourceMap.set(p.resource, { resource: p.resource, label: p.resourceLabel, items: [] })
-    resourceMap.get(p.resource)!.items.push(p)
+    if (!modules.has(p.moduleLabel)) modules.set(p.moduleLabel, new Map())
+    const subgroups = modules.get(p.moduleLabel)!
+    const subgroupKey = p.subgroup ?? ""
+    if (!subgroups.has(subgroupKey)) subgroups.set(subgroupKey, new Map())
+    const pages = subgroups.get(subgroupKey)!
+    if (!pages.has(p.pageLabel)) {
+      pages.set(p.pageLabel, {
+        key: `${p.moduleLabel}::${subgroupKey}::${p.pageLabel}`,
+        label: p.pageLabel,
+        href: p.pageHref,
+        items: [],
+      })
+    }
+    pages.get(p.pageLabel)!.items.push(p)
   }
 
-  return Array.from(moduleMap.entries()).map(([module, resourceMap]) => {
-    const resources = Array.from(resourceMap.values()).map((r) => ({
-      ...r,
-      items: [...r.items].sort((a, b) => actionRank(a.action) - actionRank(b.action)),
-    }))
-    return { module, resources, ids: resources.flatMap((r) => r.items.map((i) => i.id)) }
-  })
+  return Array.from(modules.entries()).map(([module, subgroups]) =>
+    withIds(
+      module,
+      Array.from(subgroups.entries()).map(([label, pages]) => ({
+        key: `${module}::${label}`,
+        label: label || null,
+        pages: Array.from(pages.values()),
+      }))
+    )
+  )
 }
 
 export function PermissionTree({
@@ -81,9 +110,10 @@ export function PermissionTree({
   // Typing stays responsive; the tree re-filters at lower priority.
   const deferredSearch = useDeferredValue(search)
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({})
-  const [expandedResources, setExpandedResources] = useState<Record<string, boolean>>({})
+  const [expandedPages, setExpandedPages] = useState<Record<string, boolean>>({})
 
   const tree = useMemo(() => buildTree(permissions), [permissions])
+  const selected = useMemo(() => new Set(selectedIds), [selectedIds])
 
   const filteredTree = useMemo(() => {
     const term = deferredSearch.trim().toLowerCase()
@@ -92,45 +122,46 @@ export function PermissionTree({
     return tree
       .map((moduleGroup) => {
         const moduleMatches = moduleGroup.module.toLowerCase().includes(term)
-        const resources = moduleGroup.resources
-          .map((resourceGroup) => {
-            const resourceMatches = moduleMatches || resourceGroup.label.toLowerCase().includes(term)
-            const items = resourceGroup.items.filter(
-              (p) => resourceMatches || p.name.toLowerCase().includes(term) || p.action.toLowerCase().includes(term)
-            )
-            return items.length > 0 ? { ...resourceGroup, items } : null
+        const subgroups = moduleGroup.subgroups
+          .map((subgroup) => {
+            const subgroupMatches = moduleMatches || (subgroup.label?.toLowerCase().includes(term) ?? false)
+            const pages = subgroup.pages
+              .map((page) => {
+                const pageMatches = subgroupMatches || page.label.toLowerCase().includes(term)
+                const items = page.items.filter(
+                  (p) =>
+                    pageMatches ||
+                    p.name.toLowerCase().includes(term) ||
+                    p.action.toLowerCase().includes(term) ||
+                    p.resourceLabel.toLowerCase().includes(term)
+                )
+                return items.length > 0 ? { ...page, items } : null
+              })
+              .filter((p): p is PageGroup => p !== null)
+            return pages.length > 0 ? { ...subgroup, pages } : null
           })
-          .filter((r): r is ResourceGroup => r !== null)
-        return resources.length > 0
-          ? { ...moduleGroup, resources, ids: resources.flatMap((r) => r.items.map((i) => i.id)) }
-          : null
+          .filter((s): s is SubgroupGroup => s !== null)
+        return subgroups.length > 0 ? withIds(moduleGroup.module, subgroups) : null
       })
       .filter((m): m is ModuleGroup => m !== null)
   }, [tree, deferredSearch])
 
   function expandAll() {
     setExpandedModules(Object.fromEntries(tree.map((m) => [m.module, true])))
-    setExpandedResources(
-      Object.fromEntries(tree.flatMap((m) => m.resources.map((r) => [`${m.module}::${r.resource}`, true])))
+    setExpandedPages(
+      Object.fromEntries(tree.flatMap((m) => m.subgroups.flatMap((s) => s.pages.map((p) => [p.key, true]))))
     )
   }
 
   function collapseAll() {
     setExpandedModules(Object.fromEntries(tree.map((m) => [m.module, false])))
-    setExpandedResources(
-      Object.fromEntries(tree.flatMap((m) => m.resources.map((r) => [`${m.module}::${r.resource}`, false])))
+    setExpandedPages(
+      Object.fromEntries(tree.flatMap((m) => m.subgroups.flatMap((s) => s.pages.map((p) => [p.key, false]))))
     )
   }
 
   const searching = !!search.trim()
-
-  function isModuleExpanded(module: string) {
-    return searching ? true : (expandedModules[module] ?? false)
-  }
-
-  function isResourceExpanded(module: string, resource: string) {
-    return searching ? true : (expandedResources[`${module}::${resource}`] ?? false)
-  }
+  const countSelected = (ids: string[]) => ids.filter((id) => selected.has(id)).length
 
   return (
     <div className="space-y-2">
@@ -140,7 +171,7 @@ export function PermissionTree({
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por grupo ou permissão..."
+            placeholder="Buscar por módulo, página ou permissão..."
             className="pl-7"
           />
         </div>
@@ -165,9 +196,9 @@ export function PermissionTree({
           <p className="p-4 text-center text-sm text-muted-foreground">Nenhuma permissão encontrada</p>
         )}
         {filteredTree.map((moduleGroup) => {
-          const allChecked = moduleGroup.ids.every((id) => selectedIds.includes(id))
-          const someChecked = !allChecked && moduleGroup.ids.some((id) => selectedIds.includes(id))
-          const open = isModuleExpanded(moduleGroup.module)
+          const allChecked = moduleGroup.ids.every((id) => selected.has(id))
+          const someChecked = !allChecked && moduleGroup.ids.some((id) => selected.has(id))
+          const open = searching ? true : (expandedModules[moduleGroup.module] ?? false)
 
           return (
             <Collapsible.Root
@@ -204,68 +235,107 @@ export function PermissionTree({
                   {moduleGroup.module}
                 </Label>
                 <span className="text-xs text-muted-foreground">
-                  ({moduleGroup.ids.filter((id) => selectedIds.includes(id)).length}/{moduleGroup.ids.length})
+                  ({countSelected(moduleGroup.ids)}/{moduleGroup.ids.length})
                 </span>
               </div>
-              <Collapsible.Panel className="space-y-0.5 pl-6">
-                {moduleGroup.resources.map((resourceGroup) => {
-                  const resourceIds = resourceGroup.items.map((p) => p.id)
-                  const resourceAllChecked = resourceIds.every((id) => selectedIds.includes(id))
-                  const resourceSomeChecked = !resourceAllChecked && resourceIds.some((id) => selectedIds.includes(id))
-                  const resourceKey = `${moduleGroup.module}::${resourceGroup.resource}`
-                  const resourceOpen = isResourceExpanded(moduleGroup.module, resourceGroup.resource)
+              <Collapsible.Panel className="space-y-1 pl-6">
+                {moduleGroup.subgroups.map((subgroup) => {
+                  const subAllChecked = subgroup.ids.every((id) => selected.has(id))
+                  const subSomeChecked = !subAllChecked && subgroup.ids.some((id) => selected.has(id))
 
                   return (
-                    <Collapsible.Root
-                      key={resourceKey}
-                      open={resourceOpen}
-                      onOpenChange={(value) => setExpandedResources((prev) => ({ ...prev, [resourceKey]: value }))}
-                    >
-                      <div className="flex items-center gap-1.5 py-1">
-                        <WithTooltip label="Mostrar ou recolher as permissões do recurso" disabledSafe>
-                          <Collapsible.Trigger
-                            render={
-                              <Button
-                                aria-label="Mostrar ou recolher as permissões do recurso"
-                                type="button"
-                                variant="ghost"
-                                size="icon-xs"
-                              />
-                            }
+                    <div key={subgroup.key} className="space-y-0.5">
+                      {subgroup.label && (
+                        <div className="flex items-center gap-1.5 py-1 pl-1.5">
+                          <Checkbox
+                            id={`subgroup-${subgroup.key}`}
+                            checked={subAllChecked}
+                            data-indeterminate={subSomeChecked || undefined}
+                            onCheckedChange={(v) => onToggleIds(subgroup.ids, !!v)}
+                            disabled={disabled}
+                          />
+                          <Label
+                            htmlFor={`subgroup-${subgroup.key}`}
+                            className="cursor-pointer text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
                           >
-                            <ChevronRight className={cn("transition-transform", resourceOpen && "rotate-90")} />
-                          </Collapsible.Trigger>
-                        </WithTooltip>
-                        <Checkbox
-                          id={`resource-${resourceKey}`}
-                          checked={resourceAllChecked}
-                          data-indeterminate={resourceSomeChecked || undefined}
-                          onCheckedChange={(v) => onToggleIds(resourceIds, !!v)}
-                          disabled={disabled}
-                        />
-                        <Label htmlFor={`resource-${resourceKey}`} className="cursor-pointer text-sm font-medium">
-                          {resourceGroup.label}
-                        </Label>
-                        <span className="text-xs text-muted-foreground">
-                          ({resourceIds.filter((id) => selectedIds.includes(id)).length}/{resourceIds.length})
-                        </span>
-                      </div>
-                      <Collapsible.Panel className="flex flex-col gap-1.5 py-1 pl-9">
-                        {resourceGroup.items.map((p) => (
-                          <div key={p.id} className="flex items-center gap-2">
-                            <Checkbox
-                              id={`perm-${p.id}`}
-                              checked={selectedIds.includes(p.id)}
-                              onCheckedChange={(v) => onTogglePermission(p.id, !!v)}
-                              disabled={disabled}
-                            />
-                            <Label htmlFor={`perm-${p.id}`} className="cursor-pointer text-sm font-normal">
-                              {p.name}
-                            </Label>
-                          </div>
-                        ))}
-                      </Collapsible.Panel>
-                    </Collapsible.Root>
+                            {subgroup.label}
+                          </Label>
+                          <span className="text-xs text-muted-foreground">
+                            ({countSelected(subgroup.ids)}/{subgroup.ids.length})
+                          </span>
+                        </div>
+                      )}
+                      {subgroup.pages.map((page) => {
+                        const ids = pageIds(page)
+                        const pageAllChecked = ids.every((id) => selected.has(id))
+                        const pageSomeChecked = !pageAllChecked && ids.some((id) => selected.has(id))
+                        const pageOpen = searching ? true : (expandedPages[page.key] ?? false)
+
+                        return (
+                          <Collapsible.Root
+                            key={page.key}
+                            open={pageOpen}
+                            onOpenChange={(value) => setExpandedPages((prev) => ({ ...prev, [page.key]: value }))}
+                          >
+                            <div className="flex items-center gap-1.5 py-1">
+                              <WithTooltip label="Mostrar ou recolher as permissões da página" disabledSafe>
+                                <Collapsible.Trigger
+                                  render={
+                                    <Button
+                                      aria-label="Mostrar ou recolher as permissões da página"
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon-xs"
+                                    />
+                                  }
+                                >
+                                  <ChevronRight className={cn("transition-transform", pageOpen && "rotate-90")} />
+                                </Collapsible.Trigger>
+                              </WithTooltip>
+                              <Checkbox
+                                id={`page-${page.key}`}
+                                checked={pageAllChecked}
+                                data-indeterminate={pageSomeChecked || undefined}
+                                onCheckedChange={(v) => onToggleIds(ids, !!v)}
+                                disabled={disabled}
+                              />
+                              <Label htmlFor={`page-${page.key}`} className="cursor-pointer text-sm font-medium">
+                                {page.label}
+                              </Label>
+                              <span className="text-xs text-muted-foreground">
+                                ({countSelected(ids)}/{ids.length})
+                              </span>
+                              {page.href && (
+                                <span className="hidden truncate text-xs text-muted-foreground sm:inline">
+                                  {page.href}
+                                </span>
+                              )}
+                            </div>
+                            <Collapsible.Panel className="flex flex-col gap-1.5 py-1 pl-9">
+                              {page.items.map((p) => (
+                                <div key={p.id} className="flex items-center gap-2">
+                                  <Checkbox
+                                    id={`perm-${p.id}`}
+                                    checked={selected.has(p.id)}
+                                    onCheckedChange={(v) => onTogglePermission(p.id, !!v)}
+                                    disabled={disabled}
+                                  />
+                                  <Label
+                                    htmlFor={`perm-${p.id}`}
+                                    className={cn(
+                                      "cursor-pointer text-sm font-normal",
+                                      SENSITIVE_ACTIONS.has(p.action) && "text-destructive"
+                                    )}
+                                  >
+                                    {p.name}
+                                  </Label>
+                                </div>
+                              ))}
+                            </Collapsible.Panel>
+                          </Collapsible.Root>
+                        )
+                      })}
+                    </div>
                   )
                 })}
               </Collapsible.Panel>

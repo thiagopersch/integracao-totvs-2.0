@@ -19,14 +19,17 @@ import type { Client, User } from "@/generated/prisma/client"
 import { ClientAccessPicker } from "./client-access-picker"
 
 interface UserFormProps {
-  user?: Omit<User, "password"> & { allowedClients?: { id: string }[] }
+  user?: Omit<User, "password"> & { allowedClients?: { id: string }[]; extraRoles?: { id: string }[] }
   /** Clients of the organization; omitted when the signed-in user can't release them (users:update). */
   clients?: Pick<Client, "id" | "name" | "color">[]
+  /** Custom roles to add on top of the profile; omitted when the signed-in user can't assign them
+   *  (users:update). A role with `assignable: false` holds permissions the signed-in user lacks. */
+  roles?: { id: string; name: string; description: string | null; assignable: boolean }[]
   onSuccess: () => void
   onCancel: () => void
 }
 
-export function UserForm({ user, clients, onSuccess, onCancel }: UserFormProps) {
+export function UserForm({ user, clients, roles, onSuccess, onCancel }: UserFormProps) {
   const [loading, setLoading] = useState(false)
 
   const {
@@ -47,14 +50,15 @@ export function UserForm({ user, clients, onSuccess, onCancel }: UserFormProps) 
           status: user.status,
           changePassword: user.changePassword,
           clientIds: user.allowedClients?.map((c) => c.id) ?? [],
+          extraRoleIds: user.extraRoles?.map((r) => r.id) ?? [],
         }
-      : { status: true, role: "USER", changePassword: false, clientIds: [] },
+      : { status: true, role: "USER", changePassword: false, clientIds: [], extraRoleIds: [] },
   })
 
   async function onSubmit(data: CreateUserInput) {
     setLoading(true)
     const formData = new FormData()
-    const { clientIds, ...fields } = data
+    const { clientIds, extraRoleIds, ...fields } = data
     // The user clears this flag themselves: on edit, send it only if the admin toggled it, so saving
     // a form opened before their reset doesn't force another one.
     if (user && !dirtyFields.changePassword) delete fields.changePassword
@@ -65,6 +69,10 @@ export function UserForm({ user, clients, onSuccess, onCancel }: UserFormProps) 
       // The marker tells "none selected" apart from "this form doesn't edit client access".
       formData.append("clientIdsProvided", "true")
       clientIds?.forEach((id) => formData.append("clientIds", id))
+    }
+    if (roles) {
+      formData.append("extraRoleIdsProvided", "true")
+      extraRoleIds?.forEach((id) => formData.append("extraRoleIds", id))
     }
 
     const result = user ? await updateUser(user.id, formData) : await createUser(formData)
@@ -118,7 +126,13 @@ export function UserForm({ user, clients, onSuccess, onCancel }: UserFormProps) 
         </Field>
         <Field>
           <FieldLabel htmlFor="email">E-mail</FieldLabel>
-          <Input id="email" type="email" {...register("email")} placeholder="email@exemplo.com" aria-invalid={!!errors.email} />
+          <Input
+            id="email"
+            type="email"
+            {...register("email")}
+            placeholder="email@exemplo.com"
+            aria-invalid={!!errors.email}
+          />
           <FieldError errors={[errors.email]} />
         </Field>
         {!user && (
@@ -163,12 +177,51 @@ export function UserForm({ user, clients, onSuccess, onCancel }: UserFormProps) 
             </SelectContent>
           </Select>
         </div>
+        {roles && roles.length > 0 && (
+          <div className="space-y-2">
+            <Label>Papéis adicionais</Label>
+            <p className="text-sm text-muted-foreground">
+              Somam suas permissões às do perfil. Papéis com permissões que você não tem ficam bloqueados.
+            </p>
+            <Controller
+              control={control}
+              name="extraRoleIds"
+              render={({ field }) => {
+                const value = field.value ?? []
+                return (
+                  <div className="flex flex-col gap-1.5 rounded-lg border p-2">
+                    {roles.map((role) => {
+                      const checked = value.includes(role.id)
+                      return (
+                        <div key={role.id} className="flex items-center gap-2">
+                          <Checkbox
+                            id={`extra-role-${role.id}`}
+                            checked={checked}
+                            // Unticking is always allowed; adding needs the caller to hold the role's permissions.
+                            disabled={!role.assignable && !checked}
+                            onCheckedChange={(v) =>
+                              field.onChange(v === true ? [...value, role.id] : value.filter((id) => id !== role.id))
+                            }
+                          />
+                          <Label htmlFor={`extra-role-${role.id}`} className="cursor-pointer text-sm font-normal">
+                            {role.name}
+                            {role.description && (
+                              <span className="ml-2 text-xs text-muted-foreground">{role.description}</span>
+                            )}
+                          </Label>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )
+              }}
+            />
+          </div>
+        )}
         {clients && (
           <div className="space-y-2">
             <Label>Clientes liberados</Label>
-            <p className="text-sm text-muted-foreground">
-              O usuário só visualiza dados dos clientes selecionados.
-            </p>
+            <p className="text-sm text-muted-foreground">O usuário só visualiza dados dos clientes selecionados.</p>
             <Controller
               control={control}
               name="clientIds"
@@ -180,7 +233,9 @@ export function UserForm({ user, clients, onSuccess, onCancel }: UserFormProps) 
         )}
       </DialogBody>
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={handleCancel} disabled={loading}>Cancelar</Button>
+        <Button type="button" variant="outline" onClick={handleCancel} disabled={loading}>
+          Cancelar
+        </Button>
         <Button type="submit" disabled={loading}>
           {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
           Salvar

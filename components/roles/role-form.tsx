@@ -20,7 +20,18 @@ import { ActionBar } from "@/components/shared/action-bar"
 
 const LIST_HREF = "/admin/roles"
 
-type PermissionRow = { id: string; resource: string; resourceLabel: string; action: string; name: string; module: string }
+type PermissionRow = {
+  id: string
+  resource: string
+  resourceLabel: string
+  action: string
+  name: string
+  module: string
+  moduleLabel: string
+  subgroup: string | null
+  pageLabel: string
+  pageHref: string | null
+}
 
 interface RoleFormProps {
   role: { id: string; name: string; description: string | null; isSystem: boolean; permissionIds: string[] } | null
@@ -103,7 +114,9 @@ export function RoleForm({ role, permissions, canSave }: RoleFormProps) {
           <h1 className="text-lg font-bold">{role ? role.name : "Novo Papel"}</h1>
           {role?.isSystem && <Badge variant="secondary">sistema</Badge>}
           <ActionBar className="max-md:w-full md:ml-auto">
-            {form.formState.isDirty && <span className="text-xs text-muted-foreground max-md:col-span-2">Alterações não salvas</span>}
+            {form.formState.isDirty && (
+              <span className="text-xs text-muted-foreground max-md:col-span-2">Alterações não salvas</span>
+            )}
             <Button type="button" variant="outline" onClick={handleCancel} disabled={loading}>
               Cancelar
             </Button>
