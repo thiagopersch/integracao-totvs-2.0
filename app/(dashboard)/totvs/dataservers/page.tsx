@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 import { listDataservers } from "@/queries/admin/dataservers"
 import { listAllTbcs } from "@/actions/admin/tbcs"
+import { listAllClients } from "@/actions/admin/clients"
 import { DataserverTable } from "@/components/shared/dataserver-table"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
 import { getCurrentOrganizationId } from "@/lib/tenant"
@@ -18,7 +19,7 @@ export default function DataserversPage({ searchParams }: { searchParams: Promis
 async function DataserversContent({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const params = await searchParams
   const organizationId = await getCurrentOrganizationId()
-  const [{ data, meta }, tbcs] = await Promise.all([
+  const [{ data, meta }, tbcs, clients] = await Promise.all([
     listDataservers({
       page: Number(params.page) || 1,
       pageSize: Number(params.pageSize) || 10,
@@ -27,7 +28,15 @@ async function DataserversContent({ searchParams }: { searchParams: Promise<Reco
       filters: params.status ? { status: params.status } : undefined,
     }, organizationId),
     listAllTbcs(),
+    listAllClients(),
   ])
 
-  return <DataserverTable data={data} meta={meta} tbcs={tbcs.map((t) => ({ id: t.id, name: t.name }))} />
+  return (
+    <DataserverTable
+      data={data}
+      meta={meta}
+      clients={clients.map((c) => ({ id: c.id, name: c.name }))}
+      tbcs={tbcs.map((t) => ({ id: t.id, name: t.name, clientId: t.clientId }))}
+    />
+  )
 }

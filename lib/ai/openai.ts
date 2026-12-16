@@ -8,6 +8,8 @@ import {
   type AiToolCallResult,
   type AiToolDefinition,
 } from "./types";
+import { openaiClient } from "./clients";
+import { unavailableError } from "./fallback";
 
 /** OpenAI Chat Completions with strict functions (search tools first when `agent` is given). */
 export async function openaiToolCall(
@@ -19,7 +21,7 @@ export async function openaiToolCall(
   onDelta?: AiDeltaHandler,
   agent?: AiAgentTools
 ): Promise<AiToolCallResult> {
-  const client = new OpenAI({ apiKey: config.apiKey });
+  const client = openaiClient(config);
   try {
     const tools = [...(agent?.tools ?? []), tool].map((t) => ({
       type: "function" as const,
@@ -74,9 +76,10 @@ export async function openaiToolCall(
     }
   } catch (error) {
     if (error instanceof OpenAI.APIUserAbortError) throw error;
+    const unavailable = unavailableError("OPENAI", error);
+    if (unavailable) throw unavailable;
     if (error instanceof OpenAI.AuthenticationError) throw new Error("Chave de API da OpenAI inválida");
     if (error instanceof OpenAI.NotFoundError) throw new Error(`Modelo "${config.model}" não encontrado na OpenAI`);
-    if (error instanceof OpenAI.RateLimitError) throw new Error("Limite de uso da API da OpenAI atingido — tente novamente em instantes");
     if (error instanceof OpenAI.APIError) throw new Error(`Erro na API da OpenAI (${error.status ?? "rede"}): ${error.message}`);
     throw error;
   }

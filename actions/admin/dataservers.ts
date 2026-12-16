@@ -7,14 +7,11 @@ import { soapService, type WsName } from "@/services/soap.service";
 import { soapEndpointService } from "@/services/soap-endpoint.service";
 import { tbcService } from "@/services/tbc.service";
 import { createDataserverSchema, updateDataserverSchema } from "@/schemas/dataserver.schema";
-import { requirePermission } from "@/lib/rbac";
+import { requireAnyPermission, requirePermission } from "@/lib/rbac";
 import { getRequestContext } from "@/lib/tenant";
 import { formatBlockingReferences } from "@/lib/entity-relations";
+import { escapeXml } from "@/utils/soap-envelope";
 import type { SoapMethod } from "@/generated/prisma/client";
-function escapeXml(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-
 export async function listAllDataservers() {
   const { organizationId } = await getRequestContext();
   return dataserverService.listAll(organizationId);
@@ -143,7 +140,11 @@ export async function bulkDeleteDataservers(ids: string[]) {
  * first, so this single call already carries the full required handshake.
  */
 export async function validateDataserverCode(tbcId: string, code: string) {
-  const { organizationId, allowedClientIds } = await requirePermission("dataservers", "create");
+  // Editing also requires validating, so `update` alone is enough.
+  const { organizationId, allowedClientIds } = await requireAnyPermission([
+    ["dataservers", "create"],
+    ["dataservers", "update"],
+  ]);
 
   if (!tbcId) return { success: false, valid: false, error: "Selecione um TBC para validar" };
   if (!code?.trim()) return { success: false, valid: false, error: "Informe o código do dataserver" };

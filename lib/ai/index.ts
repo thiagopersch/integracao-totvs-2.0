@@ -2,6 +2,7 @@ import { withSpan } from "@/lib/tracing";
 import { anthropicToolCall } from "./anthropic";
 import { openaiToolCall } from "./openai";
 import { geminiToolCall } from "./gemini";
+import { withFallback } from "./fallback";
 import type { AiAgentTools, AiChatMessage, AiClientConfig, AiDeltaHandler, AiToolCallResult, AiToolDefinition } from "./types";
 
 /** Provider-agnostic tool call — the provider/model/key/timeout come from AiSettings
@@ -17,17 +18,30 @@ export async function runAiToolCall(
   agent?: AiAgentTools
 ): Promise<AiToolCallResult> {
   const signal = AbortSignal.timeout(config.timeoutSeconds * 1000);
-  try {
-    return await withSpan(`ai ${config.provider}`, { integration: "AI", "ai.provider": config.provider, "ai.model": config.model }, () => {
-      switch (config.provider) {
-        case "OPENAI":
-          return openaiToolCall(config, system, messages, tool, signal, onDelta, agent);
-        case "GEMINI":
-          return geminiToolCall(config, system, messages, tool, signal, onDelta, agent);
-        default:
-          return anthropicToolCall(config, system, messages, tool, signal, onDelta, agent);
-      }
+  let streamed = false;
+  const forward: AiDeltaHandler | undefined =
+    onDelta &&
+    ((fragment) => {
+      streamed = true;
+      onDelta(fragment);
     });
+  try {
+    return await withFallback(
+      config,
+      signal,
+      (route) =>
+        withSpan(`ai ${route.provider}`, { integration: "AI", "ai.provider": route.provider, "ai.model": route.model }, () => {
+          switch (route.provider) {
+            case "OPENAI":
+              return openaiToolCall(route, system, messages, tool, signal, forward, agent);
+            case "GEMINI":
+              return geminiToolCall(route, system, messages, tool, signal, forward, agent);
+            default:
+              return anthropicToolCall(route, system, messages, tool, signal, forward, agent);
+          }
+        }),
+      () => !streamed
+    );
   } catch (error) {
     // Each SDK wraps the abort differently; the signal is the one reliable witness.
     if (signal.aborted) {

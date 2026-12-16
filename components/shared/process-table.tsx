@@ -13,6 +13,8 @@ import { TruncatedText } from "@/components/shared/truncated-text"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Field, FieldLabel, FieldError } from "@/components/ui/field"
+import { CodeValidationFields, useCodeValidation, type ValidationClient, type ValidationTbc } from "@/components/shared/code-validation"
+import { WithTooltip } from "@/components/shared/with-tooltip"
 import {
   Dialog,
   DialogBody,
@@ -23,7 +25,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Plus, Loader2 } from "lucide-react"
-import { deleteProcess, restoreProcess, createProcess, updateProcess, bulkDeleteProcesses } from "@/actions/admin/processes"
+import { deleteProcess, restoreProcess, createProcess, updateProcess, bulkDeleteProcesses, validateProcessCode } from "@/actions/admin/processes"
 import { createProcessSchema, updateProcessSchema, type CreateProcessInput } from "@/schemas/process.schema"
 import { toast } from "@/lib/toast"
 import { useCrudTable } from "@/hooks/use-crud-table"
@@ -34,11 +36,13 @@ import type { PaginationMeta } from "@/types/common"
 interface ProcessTableProps {
   data: Process[]
   meta: PaginationMeta
+  clients: ValidationClient[]
+  tbcs: ValidationTbc[]
 }
 
 const SORTABLE_COLUMNS = ["code", "name", "nameAlternative"]
 
-export function ProcessTable({ data, meta }: ProcessTableProps) {
+export function ProcessTable({ data, meta, clients, tbcs }: ProcessTableProps) {
   const {
     deleteDialog,
     setDeleteDialog,
@@ -71,6 +75,9 @@ export function ProcessTable({ data, meta }: ProcessTableProps) {
       : { code: "", nameAlternative: "", name: "" },
   })
 
+  const validation = useCodeValidation(form.watch("code"), "processo", validateProcessCode)
+  const { isValidated } = validation
+
   async function onSubmit(data: CreateProcessInput) {
     setLoading(true)
     const formData = new FormData()
@@ -85,6 +92,7 @@ export function ProcessTable({ data, meta }: ProcessTableProps) {
     if (result.success) {
       toast.success(editDialog.entity ? "Processo atualizado" : "Processo criado")
       form.reset()
+      validation.reset()
       setEditDialog({ open: false })
       refresh()
     } else {
@@ -95,6 +103,7 @@ export function ProcessTable({ data, meta }: ProcessTableProps) {
 
   function handleCancel() {
     form.reset()
+    validation.reset()
     setEditDialog({ open: false })
   }
 
@@ -131,7 +140,7 @@ export function ProcessTable({ data, meta }: ProcessTableProps) {
   }, [canUpdate, canDelete, setEditDialog, setDeleteDialog])
 
   const newDialog = (
-    <Dialog open={editDialog.open} onOpenChange={(open) => { setEditDialog({ open, entity: open ? editDialog.entity : undefined }); if (!open) form.reset() }}>
+    <Dialog open={editDialog.open} onOpenChange={(open) => { setEditDialog({ open, entity: open ? editDialog.entity : undefined }); if (!open) { form.reset(); validation.reset() } }}>
       <DialogTrigger render={<Button><Plus className="h-4 w-4 mr-2" /> Novo Processo</Button>} />
       <DialogContent size="sm">
         <DialogHeader>
@@ -141,9 +150,10 @@ export function ProcessTable({ data, meta }: ProcessTableProps) {
         <DialogBody>
           <Field>
             <FieldLabel htmlFor="code">Código</FieldLabel>
-            <Input id="code" {...form.register("code")} placeholder="Código único" aria-invalid={!!form.formState.errors.code} />
+            <Input id="code" {...form.register("code", { onChange: validation.invalidate })} placeholder="Código único" aria-invalid={!!form.formState.errors.code} />
             <FieldError errors={[form.formState.errors.code]} />
           </Field>
+          <CodeValidationFields clients={clients} tbcs={tbcs} validation={validation} />
           <Field>
             <FieldLabel htmlFor="name">Nome</FieldLabel>
             <Input id="name" {...form.register("name")} placeholder="Nome do processo" aria-invalid={!!form.formState.errors.name} />
@@ -156,10 +166,12 @@ export function ProcessTable({ data, meta }: ProcessTableProps) {
         </DialogBody>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={handleCancel} disabled={loading}>Cancelar</Button>
-          <Button type="submit" disabled={loading}>
-            {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-            Salvar
-          </Button>
+          <WithTooltip label={!isValidated ? "Valide o processo antes de salvar" : undefined} disabledSafe>
+            <Button type="submit" disabled={loading || !isValidated}>
+              {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+              Salvar
+            </Button>
+          </WithTooltip>
         </DialogFooter>
         </form>
       </DialogContent>

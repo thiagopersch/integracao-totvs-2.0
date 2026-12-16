@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 type Impl = (request: any) => Promise<unknown> // eslint-disable-line @typescript-eslint/no-explicit-any
 let impl: Impl = async () => ({})
 const calls: any[] = [] // eslint-disable-line @typescript-eslint/no-explicit-any
+const clientOptions: any[] = [] // eslint-disable-line @typescript-eslint/no-explicit-any
 const generateContent = (request: unknown) => {
   calls.push(request)
   return impl(request)
@@ -12,7 +13,8 @@ vi.mock("@google/genai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@google/genai")>()
   return {
     ...actual,
-    GoogleGenAI: vi.fn(function () {
+    GoogleGenAI: vi.fn(function (options: unknown) {
+      clientOptions.push(options)
       return { models: { generateContent } }
     }),
   }
@@ -61,5 +63,18 @@ describe("geminiToolCall", () => {
     }
     const err = await geminiToolCall(config, "s", [{ role: "user", content: "x" }], tool).catch((e: Error) => e)
     expect((err as Error).message).toContain('Modelo "gemini-2.5-flash" não encontrado')
+  })
+
+  it("asks the SDK to retry and reports an overload as unavailable", async () => {
+    impl = async () => {
+      throw new ApiError({ message: "high demand", status: 503 })
+    }
+    const err = await geminiToolCall({ ...config, retryAttempts: 4 }, "s", [{ role: "user", content: "x" }], tool).catch(
+      (e: Error) => e
+    )
+    expect((err as Error).name).toBe("AiUnavailableError")
+    expect((err as Error).message).toContain("sobrecarregada")
+    expect(clientOptions.at(-1).httpOptions.retryOptions.attempts).toBe(4)
+    expect(clientOptions.at(-1).httpOptions.retryOptions.httpStatusCodes).toContain(503)
   })
 })

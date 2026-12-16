@@ -3,10 +3,17 @@
 import { updateTag } from "@/lib/cache-invalidate";
 import { processService } from "@/services/process.service";
 import { auditService } from "@/services/audit.service";
+import { soapService, type WsName } from "@/services/soap.service";
+import { soapEndpointService } from "@/services/soap-endpoint.service";
+import { tbcService } from "@/services/tbc.service";
+import { isProcessSchemaResponse } from "@/utils/process-validation";
 import { createProcessSchema, updateProcessSchema } from "@/schemas/process.schema";
-import { requirePermission } from "@/lib/rbac";
+import { requireAnyPermission, requirePermission } from "@/lib/rbac";
 import { getRequestContext } from "@/lib/tenant";
 import { formatBlockingReferences } from "@/lib/entity-relations";
+import { escapeXml } from "@/utils/soap-envelope";
+import type { SoapMethod } from "@/generated/prisma/client";
+
 export async function listAllProcesses() {
   const { organizationId } = await getRequestContext();
   return processService.listAll(organizationId);
@@ -126,6 +133,39 @@ export async function bulkDeleteProcesses(ids: string[]) {
     };
   } catch (error) {
     return { success: false, error: (error as Error).message };
+  }
+}
+
+/** Checks a process code against a real TBC (GetSchema) before the CRUD form saves it. */
+export async function validateProcessCode(tbcId: string, code: string) {
+  const { organizationId, allowedClientIds } = await requireAnyPermission([
+    ["processes", "create"],
+    ["processes", "update"],
+  ]);
+
+  if (!tbcId) return { success: false, valid: false, error: "Selecione um TBC para validar" };
+  if (!code?.trim()) return { success: false, valid: false, error: "Informe o código do processo" };
+
+  try {
+    const tbc = await tbcService.getCredentialsForRequest(tbcId, organizationId, allowedClientIds);
+    const endpointType = await soapEndpointService.getActiveTypeByKey("process");
+    const endpointMethod = await soapEndpointService.getActiveMethodByKey(endpointType.id, "GETSCHEMA");
+
+    const result = await soapService.execute(
+      {
+        tbc,
+        wsName: endpointType.suffix as WsName,
+        method: endpointMethod.method as SoapMethod,
+        xml: `<GetSchema><ProcessServerName>${escapeXml(code.trim())}</ProcessServerName></GetSchema>`,
+      },
+      organizationId
+    );
+
+    updateTag("dashboard");
+    return { success: true, valid: isProcessSchemaResponse(result.xmlResponse) };
+  } catch (error) {
+    updateTag("dashboard");
+    return { success: false, valid: false, error: (error as Error).message };
   }
 }
 

@@ -9,6 +9,8 @@ import {
   type AiToolCallResult,
   type AiToolDefinition,
 } from "./types";
+import { anthropicClient } from "./clients";
+import { unavailableError } from "./fallback";
 
 /**
  * Claude via the Messages API with strict tools (search tools first when `agent` is given). `tool_choice` stays "auto" (forcing a tool is
@@ -24,7 +26,7 @@ export async function anthropicToolCall(
   onDelta?: AiDeltaHandler,
   agent?: AiAgentTools
 ): Promise<AiToolCallResult> {
-  const client = new Anthropic({ apiKey: config.apiKey });
+  const client = anthropicClient(config);
   try {
     const tools = [...(agent?.tools ?? []), tool].map((t) => ({
       name: t.name,
@@ -90,9 +92,10 @@ export async function anthropicToolCall(
     }
   } catch (error) {
     if (error instanceof Anthropic.APIUserAbortError) throw error;
+    const unavailable = unavailableError("ANTHROPIC", error);
+    if (unavailable) throw unavailable;
     if (error instanceof Anthropic.AuthenticationError) throw new Error("Chave de API da Anthropic inválida");
     if (error instanceof Anthropic.NotFoundError) throw new Error(`Modelo "${config.model}" não encontrado na Anthropic`);
-    if (error instanceof Anthropic.RateLimitError) throw new Error("Limite de uso da API da Anthropic atingido — tente novamente em instantes");
     if (error instanceof Anthropic.BadRequestError) throw new Error(`Requisição recusada pela Anthropic: ${error.message}`);
     if (error instanceof Anthropic.APIError) throw new Error(`Erro na API da Anthropic (${error.status ?? "rede"}): ${error.message}`);
     throw error;

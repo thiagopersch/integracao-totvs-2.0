@@ -13,7 +13,7 @@ import { TruncatedText } from "@/components/shared/truncated-text"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Field, FieldLabel, FieldError } from "@/components/ui/field"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { CodeValidationFields, useCodeValidation, type ValidationClient, type ValidationTbc } from "@/components/shared/code-validation"
 import {
   Dialog,
   DialogBody,
@@ -23,7 +23,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Plus, Loader2, ShieldCheck, ShieldAlert } from "lucide-react"
+import { Plus, Loader2 } from "lucide-react"
 import {
   deleteDataserver,
   restoreDataserver,
@@ -43,12 +43,13 @@ import { WithTooltip } from "@/components/shared/with-tooltip"
 interface DataserverTableProps {
   data: Dataserver[]
   meta: PaginationMeta
-  tbcs: { id: string; name: string }[]
+  clients: ValidationClient[]
+  tbcs: ValidationTbc[]
 }
 
 const SORTABLE_COLUMNS = ["code", "name", "nameAlternative"]
 
-export function DataserverTable({ data, meta, tbcs }: DataserverTableProps) {
+export function DataserverTable({ data, meta, clients, tbcs }: DataserverTableProps) {
   const {
     deleteDialog,
     setDeleteDialog,
@@ -72,9 +73,6 @@ export function DataserverTable({ data, meta, tbcs }: DataserverTableProps) {
   const canUpdate = useHasPermission("dataservers", "update")
   const canDelete = useHasPermission("dataservers", "delete")
   const [loading, setLoading] = useState(false)
-  const [validationTbcId, setValidationTbcId] = useState("")
-  const [validating, setValidating] = useState(false)
-  const [validatedCode, setValidatedCode] = useState<string | null>(null)
 
   const form = useForm<CreateDataserverInput>({
     mode: "onChange",
@@ -84,29 +82,8 @@ export function DataserverTable({ data, meta, tbcs }: DataserverTableProps) {
       : { code: "", nameAlternative: "", name: "" },
   })
 
-  const code = form.watch("code")
-  const isValidated = !!code && code === validatedCode
-
-  async function handleValidate() {
-    if (!validationTbcId) { toast.error("Selecione um TBC para validar"); return }
-    if (!code?.trim()) { toast.error("Informe o código do dataserver"); return }
-
-    setValidating(true)
-    try {
-      const result = await validateDataserverCode(validationTbcId, code.trim())
-      if (!result.success) {
-        toast.error(result.error || "Erro ao validar dataserver")
-      } else if (result.valid) {
-        setValidatedCode(code)
-        toast.success("Dataserver válido — pode salvar")
-      } else {
-        setValidatedCode(null)
-        toast.error("Dataserver inválido nesse TBC")
-      }
-    } finally {
-      setValidating(false)
-    }
-  }
+  const validation = useCodeValidation(form.watch("code"), "dataserver", validateDataserverCode)
+  const { isValidated } = validation
 
   async function onSubmit(data: CreateDataserverInput) {
     setLoading(true)
@@ -122,7 +99,7 @@ export function DataserverTable({ data, meta, tbcs }: DataserverTableProps) {
     if (result.success) {
       toast.success(editDialog.entity ? "Dataserver atualizado" : "Dataserver criado")
       form.reset()
-      setValidatedCode(null)
+      validation.reset()
       setEditDialog({ open: false })
       refresh()
     } else {
@@ -133,7 +110,7 @@ export function DataserverTable({ data, meta, tbcs }: DataserverTableProps) {
 
   function handleCancel() {
     form.reset()
-    setValidatedCode(null)
+    validation.reset()
     setEditDialog({ open: false })
   }
 
@@ -174,7 +151,7 @@ export function DataserverTable({ data, meta, tbcs }: DataserverTableProps) {
       open={editDialog.open}
       onOpenChange={(open) => {
         setEditDialog({ open, entity: open ? editDialog.entity : undefined })
-        if (!open) { form.reset(); setValidatedCode(null); setValidationTbcId("") }
+        if (!open) { form.reset(); validation.reset() }
       }}
     >
       <DialogTrigger render={<Button><Plus className="h-4 w-4 mr-2" /> Novo Dataserver</Button>} />
@@ -188,35 +165,13 @@ export function DataserverTable({ data, meta, tbcs }: DataserverTableProps) {
             <FieldLabel htmlFor="code">Código</FieldLabel>
             <Input
               id="code"
-              {...form.register("code", { onChange: () => setValidatedCode(null) })}
+              {...form.register("code", { onChange: validation.invalidate })}
               placeholder="Código único (DataServerName no TOTVS)"
               aria-invalid={!!form.formState.errors.code}
             />
             <FieldError errors={[form.formState.errors.code]} />
           </Field>
-          <Field>
-            <FieldLabel htmlFor="validationTbc">TBC para validação</FieldLabel>
-            <div className="flex items-center gap-2">
-              <Select
-                items={tbcs.map((t) => ({ value: t.id, label: t.name }))}
-                value={validationTbcId || null}
-                onValueChange={(v) => { setValidationTbcId(v || ""); setValidatedCode(null) }}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Selecionar TBC..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {tbcs.map((t) => (
-                    <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button type="button" variant="secondary" onClick={handleValidate} disabled={validating} className="shrink-0">
-                {validating ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : isValidated ? <ShieldCheck className="h-4 w-4 mr-2" /> : <ShieldAlert className="h-4 w-4 mr-2" />}
-                Validar
-              </Button>
-            </div>
-          </Field>
+          <CodeValidationFields clients={clients} tbcs={tbcs} validation={validation} />
           <Field>
             <FieldLabel htmlFor="name">Nome</FieldLabel>
             <Input id="name" {...form.register("name")} placeholder="Nome do dataserver" aria-invalid={!!form.formState.errors.name} />

@@ -1,11 +1,11 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { GoogleGenAI } from "@google/genai";
-import OpenAI from "openai";
+import type Anthropic from "@anthropic-ai/sdk";
 import { isAllowedHost } from "@/lib/data-sources/web-hosts";
 import type { ReferencedSource } from "@/lib/data-sources/prompt";
 import { withSpan } from "@/lib/tracing";
 import { getInstructionBlock } from "./instruction-registry";
 import { renderPlaceholders } from "./instructions";
+import { anthropicClient, geminiClient, openaiClient } from "./clients";
+import { withFallback } from "./fallback";
 import type { AiClientConfig } from "./types";
 
 /**
@@ -50,7 +50,7 @@ function citation(url: string, title: string | null | undefined, hosts: string[]
 }
 
 async function anthropicSearch(config: AiClientConfig, query: string, hosts: string[], signal: AbortSignal, instructions: string) {
-  const client = new Anthropic({ apiKey: config.apiKey });
+  const client = anthropicClient(config);
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: query }];
   const content: Anthropic.Beta.BetaContentBlock[] = [];
 
@@ -95,7 +95,7 @@ async function anthropicSearch(config: AiClientConfig, query: string, hosts: str
 }
 
 async function openaiSearch(config: AiClientConfig, query: string, hosts: string[], signal: AbortSignal, instructions: string) {
-  const client = new OpenAI({ apiKey: config.apiKey });
+  const client = openaiClient(config);
   const response = await client.responses.create(
     {
       model: config.model,
@@ -119,7 +119,7 @@ async function openaiSearch(config: AiClientConfig, query: string, hosts: string
 }
 
 async function geminiSearch(config: AiClientConfig, query: string, hosts: string[], signal: AbortSignal, instructions: string) {
-  const ai = new GoogleGenAI({ apiKey: config.apiKey });
+  const ai = geminiClient(config);
   const response = await ai.models.generateContent({
     model: config.model,
     // The Gemini API has no domain filter: ask for it here and check the grounding below.
@@ -143,8 +143,10 @@ export async function searchWeb(
 ): Promise<WebSearchResult> {
   if (!hosts.length || !query.trim()) return EMPTY;
   const signal = AbortSignal.timeout(Math.min(config.timeoutSeconds, MAX_TIMEOUT_SECONDS) * 1000);
-  const search = config.provider === "OPENAI" ? openaiSearch : config.provider === "GEMINI" ? geminiSearch : anthropicSearch;
-  return withSpan(`ai web search ${config.provider}`, { integration: "AI", "ai.provider": config.provider, "ai.model": config.model }, () =>
-    search(config, query, hosts, signal, instructions)
-  );
+  return withFallback(config, signal, (route) => {
+    const search = route.provider === "OPENAI" ? openaiSearch : route.provider === "GEMINI" ? geminiSearch : anthropicSearch;
+    return withSpan(`ai web search ${route.provider}`, { integration: "AI", "ai.provider": route.provider, "ai.model": route.model }, () =>
+      search(route, query, hosts, signal, instructions)
+    );
+  });
 }

@@ -17,6 +17,8 @@ import {
   AI_DEFAULT_MODEL,
   AI_MODEL_SUGGESTIONS,
   AI_PROVIDER_LABELS,
+  AI_RETRY_DEFAULT,
+  AI_RETRY_MAX,
   AI_TIMEOUT_DEFAULT_SECONDS,
   AI_TIMEOUT_MAX_SECONDS,
   AI_TIMEOUT_MIN_SECONDS,
@@ -31,6 +33,11 @@ interface AiSettingsClientProps {
     enabled: boolean
     timeoutSeconds: number
     hasApiKey: boolean
+    retryAttempts: number
+    fallbackModel: string | null
+    fallbackProvider: AiProviderId | null
+    fallbackProviderModel: string | null
+    hasFallbackApiKey: boolean
   } | null
 }
 
@@ -43,24 +50,57 @@ export function AiSettingsClient({ initialSettings }: AiSettingsClientProps) {
   const [apiKey, setApiKey] = useState("")
   const [enabled, setEnabled] = useState(initialSettings?.enabled ?? true)
   const [timeoutSeconds, setTimeoutSeconds] = useState(String(initialSettings?.timeoutSeconds ?? AI_TIMEOUT_DEFAULT_SECONDS))
+  const [retryAttempts, setRetryAttempts] = useState(String(initialSettings?.retryAttempts ?? AI_RETRY_DEFAULT))
+  const [fallbackModel, setFallbackModel] = useState(initialSettings?.fallbackModel ?? "")
+  const [fallbackProvider, setFallbackProvider] = useState<AiProviderId | "NONE">(initialSettings?.fallbackProvider ?? "NONE")
+  const [fallbackProviderModel, setFallbackProviderModel] = useState(initialSettings?.fallbackProviderModel ?? "")
+  const [fallbackApiKey, setFallbackApiKey] = useState("")
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
 
   const keyStoredForProvider = !!initialSettings?.hasApiKey && initialSettings.provider === provider
 
+  const fallbackKeyStored =
+    !!initialSettings?.hasFallbackApiKey && initialSettings.fallbackProvider === fallbackProvider
+  const fallbackProviders = [
+    { value: "NONE", label: "Nenhum" },
+    ...PROVIDERS.filter((p) => p !== provider).map((p) => ({ value: p, label: AI_PROVIDER_LABELS[p] })),
+  ]
+
+  function changeFallbackProvider(next: AiProviderId | "NONE") {
+    setFallbackProvider(next)
+    setFallbackProviderModel(next === "NONE" ? "" : AI_DEFAULT_MODEL[next])
+    setFallbackApiKey("")
+  }
+
   function changeProvider(next: AiProviderId) {
     setProvider(next)
+    // A backup model belongs to the old provider, and the backup provider can't be the primary.
+    setFallbackModel("")
+    if (next === fallbackProvider) changeFallbackProvider("NONE")
     if (AI_MODEL_SUGGESTIONS[provider].includes(model) || !model) setModel(AI_DEFAULT_MODEL[next])
   }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault()
     setSaving(true)
-    const result = await saveAiSettings({ provider, model, apiKey, enabled, timeoutSeconds })
+    const result = await saveAiSettings({
+      provider,
+      model,
+      apiKey,
+      enabled,
+      timeoutSeconds,
+      retryAttempts,
+      fallbackModel,
+      fallbackProvider: fallbackProvider === "NONE" ? "" : fallbackProvider,
+      fallbackProviderModel,
+      fallbackApiKey,
+    })
     setSaving(false)
     if (result.success) {
       toast.success("Configuração de IA salva")
       setApiKey("")
+      setFallbackApiKey("")
       router.refresh()
     } else {
       toast.error(result.error || "Erro ao salvar")
@@ -144,6 +184,82 @@ export function AiSettingsClient({ initialSettings }: AiSettingsClientProps) {
                 {AI_TIMEOUT_MAX_SECONDS} s.
               </FieldDescription>
             </Field>
+
+            <div className="space-y-1">
+              <h3 className="text-sm font-medium">Quando o provedor estiver sobrecarregado</h3>
+              <p className="text-sm text-muted-foreground">
+                A chamada é repetida; se continuar falhando, passa para o modelo reserva e depois para o provedor reserva.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="ai-retry">Tentativas</FieldLabel>
+                <Input
+                  id="ai-retry"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={AI_RETRY_MAX}
+                  step={1}
+                  value={retryAttempts}
+                  onChange={(e) => setRetryAttempts(e.target.value)}
+                />
+                <FieldDescription>Total por modelo, de 1 (não repetir) a {AI_RETRY_MAX}.</FieldDescription>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="ai-fallback-model">Modelo reserva</FieldLabel>
+                <Input
+                  id="ai-fallback-model"
+                  value={fallbackModel}
+                  onChange={(e) => setFallbackModel(e.target.value)}
+                  list="ai-model-suggestions"
+                />
+                <FieldDescription>Do mesmo provedor, com a mesma chave. Em branco não usa.</FieldDescription>
+              </Field>
+              <Field>
+                <FieldLabel>Provedor reserva</FieldLabel>
+                <Select
+                  items={fallbackProviders}
+                  value={fallbackProvider}
+                  onValueChange={(v) => v && changeFallbackProvider(v as AiProviderId | "NONE")}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {fallbackProviders.map((p) => (
+                      <SelectItem key={p.value} value={p.value}>
+                        {p.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              {fallbackProvider !== "NONE" && (
+                <>
+                  <Field>
+                    <FieldLabel htmlFor="ai-fallback-provider-model">Modelo do provedor reserva</FieldLabel>
+                    <Input
+                      id="ai-fallback-provider-model"
+                      value={fallbackProviderModel}
+                      onChange={(e) => setFallbackProviderModel(e.target.value)}
+                    />
+                    <FieldDescription>Sugestões: {AI_MODEL_SUGGESTIONS[fallbackProvider].join(", ")}</FieldDescription>
+                  </Field>
+                  <Field className="md:col-span-2">
+                    <FieldLabel htmlFor="ai-fallback-key">Chave do provedor reserva</FieldLabel>
+                    <PasswordInput
+                      id="ai-fallback-key"
+                      value={fallbackApiKey}
+                      onChange={setFallbackApiKey}
+                      placeholder={fallbackKeyStored ? "Deixe em branco para manter a chave atual" : "Cole a chave de API do provedor"}
+                    />
+                    <FieldDescription>Armazenada criptografada; nunca é exibida novamente.</FieldDescription>
+                  </Field>
+                </>
+              )}
+            </div>
 
             <div className="flex items-center gap-2">
               <Checkbox id="ai-enabled" checked={enabled} onCheckedChange={(v) => setEnabled(v === true)} />

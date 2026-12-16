@@ -1771,6 +1771,13 @@ model AiSettings {
   instructions   String?    @db.Text
   /// Seconds to wait for the provider before giving up (capped by the route's maxDuration).
   timeoutSeconds Int        @default(120) @map("timeout_seconds")
+  /// Total attempts per route when the provider is overloaded (1 = no retry).
+  retryAttempts         Int         @default(3) @map("retry_attempts")
+  /// Backup routes, tried in this order when the primary stays unavailable.
+  fallbackModel         String?     @map("fallback_model")
+  fallbackProvider      AiProvider? @map("fallback_provider")
+  fallbackProviderModel String?     @map("fallback_provider_model")
+  fallbackApiKey        String?     @map("fallback_api_key")
   createdAt      DateTime   @default(now()) @map("created_at")
   updatedAt      DateTime   @updatedAt @map("updated_at")
 

@@ -1,4 +1,6 @@
-import { ApiError, FinishReason, FunctionCallingConfigMode, GoogleGenAI, type Content } from "@google/genai"
+import { ApiError, FinishReason, FunctionCallingConfigMode, type Content } from "@google/genai"
+import { geminiClient } from "./clients"
+import { unavailableError } from "./fallback"
 import {
   AI_MAX_STEPS,
   type AiAgentTools,
@@ -20,7 +22,7 @@ export async function geminiToolCall(
   onDelta?: AiDeltaHandler,
   agent?: AiAgentTools
 ): Promise<AiToolCallResult> {
-  const ai = new GoogleGenAI({ apiKey: config.apiKey })
+  const ai = geminiClient(config)
   try {
     const declarations = [...(agent?.tools ?? []), tool].map((t) => ({
       name: t.name,
@@ -79,17 +81,15 @@ export async function geminiToolCall(
       contents.push(turn, { role: "user", parts: results })
     }
   } catch (error) {
+    const unavailable = unavailableError("GEMINI", error)
+    if (unavailable) throw unavailable
     // `name` check too: bundlers can load two copies of the SDK, breaking `instanceof`.
     if (error instanceof ApiError || (error instanceof Error && error.name === "ApiError" && "status" in error)) {
       const status = (error as ApiError).status
       if (status === 400 && /api key/i.test(error.message)) throw new Error("Chave de API do Gemini inválida")
       if (status === 401 || status === 403) throw new Error("Chave de API do Gemini inválida ou sem permissão")
       if (status === 404) throw new Error(`Modelo "${config.model}" não encontrado no Gemini`)
-      if (status === 429) throw new Error("Limite de uso da API do Gemini atingido — tente novamente em instantes")
       throw new Error(`Erro na API do Gemini (${status}): ${error.message}`)
-    }
-    if (error instanceof TypeError && /fetch/i.test(error.message)) {
-      throw new Error("Erro na API do Gemini (rede): não foi possível conectar")
     }
     throw error
   }
