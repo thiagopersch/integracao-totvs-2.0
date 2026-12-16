@@ -275,6 +275,12 @@ export function parseDataServerRootName(xml: string): string {
   }
 }
 
+/** A primary key is sent even when TOTVS marks it read-only (autoincrement ids): without it the RM
+ *  can't tell which record to update or delete. */
+export function isSendableField(field: SchemaField): boolean {
+  return !field.readOnly || field.isPrimaryKey
+}
+
 /**
  * SaveRecord/DeleteRecord payload from per-table field values: only tables with at least one
  * filled field are sent (an empty related-table row would make TOTVS try to insert a blank record),
@@ -288,7 +294,7 @@ export function buildSaveRecordXml(
 ): string {
   const blocks = tables
     .map((table) => {
-      const filled = table.fields.filter((f) => !f.readOnly && (values[table.name]?.[f.name] ?? "") !== "")
+      const filled = table.fields.filter((f) => isSendableField(f) && (values[table.name]?.[f.name] ?? "") !== "")
       if (!filled.length) return null
       const fieldsXml = filled.map((f) => `<${f.name}>${escapeXml(values[table.name][f.name])}</${f.name}>`)
       return { name: table.name, fieldsXml }

@@ -10,7 +10,7 @@ import { SoapTypedInput } from "@/components/shared/soap-typed-input"
 import { buildRecordGroups, type FieldGroup, type FieldItem } from "@/lib/soap/record-groups"
 
 export { buildRecordGroups }
-import type { SchemaTable } from "@/utils/soap-schema"
+import { isSendableField, type SchemaTable } from "@/utils/soap-schema"
 import { listXmlLeafGroups, setXmlLeafValue } from "@/utils/xml-fields"
 
 function matches(field: FieldItem, query: string): boolean {
@@ -134,7 +134,7 @@ export function SchemaRecordFields({ dataserverCode, tables, values, onChange }:
     onChange: (v) => onChange(table, f.name, v),
     isPrimaryKey: f.isPrimaryKey,
     required: f.required,
-    readOnly: f.readOnly,
+    readOnly: !isSendableField(f),
   }))
   return <FieldGroups groups={groups} />
 }

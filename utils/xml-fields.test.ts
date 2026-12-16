@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { listXmlLeafGroups, setXmlLeafValue } from "./xml-fields"
+import { getProcessPrimaryKey, listXmlLeafGroups, setXmlLeafValue } from "./xml-fields"
 
 const PROCESS_XML = `<EduMatricPSData xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
   <CodColigada>1</CodColigada>
@@ -64,5 +64,30 @@ describe("setXmlLeafValue", () => {
     const next = setXmlLeafValue(PROCESS_XML, field.path, "42")
     expect(next).toContain("<IdPS>42</IdPS>")
     expect(next).not.toContain('i:nil="true"')
+  })
+})
+
+describe("getProcessPrimaryKey", () => {
+  const XML = `<P xmlns:i="http://www.w3.org/2001/XMLSchema-instance" xmlns:d="http://schemas.microsoft.com/2003/10/Serialization/Arrays">
+  <PrimaryKeyList><d:ArrayOfanyType><d:anyType i:type="d:short">1</d:anyType><d:anyType>007</d:anyType></d:ArrayOfanyType></PrimaryKeyList>
+  <PrimaryKeyNames><d:string>CODCOLIGADA</d:string><d:string>RA</d:string></PrimaryKeyNames>
+  <PrimaryKeyTableName>SALUNO</PrimaryKeyTableName>
+</P>`
+
+  it("pairs names with values and writes back through the path", () => {
+    const key = getProcessPrimaryKey(XML)
+    expect(key?.tableName).toBe("SALUNO")
+    expect(key?.fields.map((f) => [f.name, f.value])).toEqual([
+      ["CODCOLIGADA", "1"],
+      ["RA", "007"],
+    ])
+    const next = setXmlLeafValue(XML, key!.fields[1].path!, "123")
+    expect(getProcessPrimaryKey(next)?.fields[1].value).toBe("123")
+  })
+
+  it("keeps the names when there are no values, and is null without names", () => {
+    const noValues = "<P><PrimaryKeyList /><PrimaryKeyNames><string>ID</string></PrimaryKeyNames></P>"
+    expect(getProcessPrimaryKey(noValues)?.fields).toEqual([{ name: "ID", value: "", path: null }])
+    expect(getProcessPrimaryKey(PROCESS_XML)).toBeNull()
   })
 })

@@ -35,6 +35,13 @@ export function buildPkFiltro(tableName: string, values: Record<string, string>)
     .join(" AND ")
 }
 
+/** The inverse of buildPkFiltro: `{ FIELD: value }` of every `TABLE.FIELD = 'value'` in a Filtro. */
+export function parsePkFiltro(filtro: string): Record<string, string> {
+  return Object.fromEntries(
+    [...filtro.matchAll(/\w+\.(\w+)\s*=\s*'((?:[^']|'')*)'/g)].map((m) => [m[1], m[2].replace(/''/g, "'")])
+  )
+}
+
 /** One Data Server link as values: `fields` (columns of the linked Data Server's main table) and
  *  the value tuples its parent's loaded rows carry for them, in the same order. */
 export type LinkFilter = { fields: string[]; tuples: string[][] }

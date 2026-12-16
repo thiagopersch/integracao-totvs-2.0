@@ -122,3 +122,20 @@ describe("parseDataServerRelations", () => {
     expect(parseDataServerRelations("<xs:schema xmlns:xs=\"x\"></xs:schema>")).toEqual([])
   })
 })
+
+describe("buildSaveRecordXml primary keys", () => {
+  const field = { caption: "", type: "int", defaultValue: "", maxLength: "", isPrimaryKey: false }
+
+  it("sends a read-only primary key but no other read-only column", () => {
+    const tables = [
+      {
+        name: "T",
+        fields: [
+          { ...field, name: "ID", isPrimaryKey: true, readOnly: true },
+          { ...field, name: "CALC", readOnly: true },
+        ],
+      },
+    ]
+    expect(buildSaveRecordXml(tables, { T: { ID: "5", CALC: "9" } }, "NewDataSet")).toBe("<T>\n  <ID>5</ID>\n</T>")
+  })
+})

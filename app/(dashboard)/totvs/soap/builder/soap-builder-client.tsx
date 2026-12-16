@@ -55,6 +55,7 @@ import {
   parseDataServerSchema,
   parseProcessSchema,
   parseReadViewResult,
+  isSendableField,
   type DataTable,
   type SchemaTable,
 } from "@/utils/soap-schema"
@@ -63,7 +64,9 @@ import { SoapSavedCallsBar } from "@/components/shared/soap-saved-calls-bar"
 import type { SoapBuilderSnapshot, SoapSavedCall } from "@/types/soap"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useSoapStore } from "@/store/soap.store"
-import { buildPkFiltro } from "@/lib/tbc-checklist-filtro"
+import { buildPkFiltro, parsePkFiltro } from "@/lib/tbc-checklist-filtro"
+import { getProcessPrimaryKey, listXmlLeafGroups, setXmlLeafValue, xmlLeafValue } from "@/utils/xml-fields"
+import { SoapPrimaryKeyFields } from "@/components/shared/soap-primary-key-fields"
 import {
   buildMethodTemplateXml,
   ENTITY_NAME_TAG,
@@ -181,6 +184,11 @@ export function SoapBuilderClient({
   // request box), ReadRecord/DeleteRecordByKey need its primary-key column names.
   const [guidedParamsLoading, setGuidedParamsLoading] = useState(false)
   const [guidedParamsLoadedFor, setGuidedParamsLoadedFor] = useState<string | null>(null)
+  const [schemaFailedKey, setSchemaFailedKey] = useState<string | null>(null)
+  const [schemaRetry, setSchemaRetry] = useState(0)
+  const schemaInFlightRef = useRef<string | null>(null)
+  // XML of a favorite/template just opened: GetSchema fills the fields from it instead of replacing it.
+  const savedXmlRef = useRef<string | null>(null)
   // ReadView's Filtro is built from one input per primary-key field of the main table (see
   // handleReadViewPkChange) instead of a hand-written SQL condition.
   const [readViewPkValues, setReadViewPkValues] = useState<Record<string, string>>({})
@@ -274,6 +282,21 @@ export function SoapBuilderClient({
     ? `${selectedType?.type}:${selectedMethod}:${guidedEntityId}:${selectedTbcId}`
     : null
   const guidedParamsPending = needsGuidedSchema && (guidedParamsLoading || guidedParamsLoadedFor !== guidedParamsKey)
+  const schemaFailed = guidedParamsPending && !guidedParamsLoading && schemaFailedKey === guidedParamsKey
+  // Read from the request XML itself, so a key typed by hand in "Ver requisição" also counts.
+  const primaryKeyMissing =
+    isDataserverPkMethod &&
+    primaryKeyFields.length > 0 &&
+    (() => {
+      const parts = xmlLeafValue(xmlContent, "PrimaryKey").split(";")
+      return primaryKeyFields.some((f, i) => !parts[i] || parts[i] === f.name)
+    })()
+  const recordKeyTables =
+    isXmlParamMethod && selectedType?.type === "dataserver" && !guidedParamsPending
+      ? (dataserverSchemaTables ?? []).filter((t) => t.fields.some((f) => f.isPrimaryKey))
+      : []
+  const hasProcessFields = isXmlParamMethod && selectedType?.type === "process" && !guidedParamsPending
+  const processKey = hasProcessFields ? getProcessPrimaryKey(xmlContent) : null
 
   /** ExecuteWithXmlParams(Async)/SaveRecord/DeleteRecord hold only their inner payload XML in the
    *  request box (see `XML_PARAM_WRAP_METHODS` above) — this applies the real
@@ -324,6 +347,8 @@ export function SoapBuilderClient({
    *  previous dataserver/method never leaks into the next one. */
   function resetGuidedParams() {
     setGuidedParamsLoadedFor(null)
+    setSchemaFailedKey(null)
+    savedXmlRef.current = null
     setReadViewPkValues({})
     setRecordValues({})
     setDatasetRootName("NewDataSet")
@@ -557,7 +582,7 @@ export function SoapBuilderClient({
    *  column names, so the user fills in values rather than guessing the key format by hand. */
   useEffect(() => {
     if (!needsGuidedSchema || !guidedParamsKey || guidedParamsKey === guidedParamsLoadedFor) return
-    if (!selectedType || !selectedTbcId || !contextComplete) return
+    if (!selectedType || !selectedTbcId || schemaInFlightRef.current === guidedParamsKey) return
     const schemaMethod = methods.find((m) => m.method === "GETSCHEMA" || m.method === "GETSCHEMA2")
     if (!schemaMethod) {
       toast.error("Este tipo de endpoint não tem um método GetSchema cadastrado em /admin/soap-endpoints")
@@ -572,6 +597,8 @@ export function SoapBuilderClient({
     const schemaMethodKey = schemaMethod.method
 
     async function load() {
+      schemaInFlightRef.current = guidedParamsKey
+      setSchemaFailedKey(null)
       setGuidedParamsLoading(true)
       try {
         const schemaXml = buildMethodTemplateXml(schemaMethodKey, typeKey, entityCode)
@@ -584,8 +611,9 @@ export function SoapBuilderClient({
           timeout,
         })
 
+        const saved = savedXmlRef.current
         if (typeKey === "process" && !isReadViewMethod) {
-          setRequestXml(safeFormatXmlDeep(res.data.xmlResponse))
+          setRequestXml(saved ?? safeFormatXmlDeep(res.data.xmlResponse))
           setResponseTab("fields")
           toast.success("Estrutura de parâmetros do processo carregada — preencha os campos antes de executar")
         } else {
@@ -601,13 +629,17 @@ export function SoapBuilderClient({
               .filter((f) => f.isPrimaryKey)
               .map((f) => ({ name: f.name, caption: f.caption }))
             setPrimaryKeyFields(pkFields)
-            setPrimaryKeyValues(Object.fromEntries(pkFields.map((f) => [f.name, ""])))
+            const savedParts = saved ? xmlLeafValue(saved, "PrimaryKey").split(";") : []
+            setPrimaryKeyValues(
+              Object.fromEntries(pkFields.map((f, i) => [f.name, savedParts[i] === f.name ? "" : (savedParts[i] ?? "")]))
+            )
             const operation =
               METHOD_OPERATION[(selectedMethod ?? "") as keyof typeof METHOD_OPERATION] ?? selectedMethod
             setRequestXml(
-              `<${operation}>\n  <DataServerName>${escapeXml(entityCode)}</DataServerName>\n  <PrimaryKey>${pkFields.map((f) => f.name).join(";")}</PrimaryKey>\n</${operation}>`
+              saved ??
+                `<${operation}>\n  <DataServerName>${escapeXml(entityCode)}</DataServerName>\n  <PrimaryKey>${pkFields.map((f) => f.name).join(";")}</PrimaryKey>\n</${operation}>`
             )
-            toast.success("Chave primária carregada — preencha os valores antes de executar")
+            if (pkFields.length) toast.success("Chave primária carregada — preencha os valores antes de executar")
           } else if (isReadViewMethod) {
             // Tells the user which table(s) the dataserver reads from and turns the main table's
             // primary key into one input per field — the Filtro is built from whatever is filled.
@@ -616,8 +648,8 @@ export function SoapBuilderClient({
               .filter((f) => f.isPrimaryKey)
               .map((f) => ({ name: f.name, caption: f.caption || f.name }))
             setPrimaryKeyFields(pkFields)
-            setReadViewPkValues({})
-            setRequestXml(buildReadViewXml(entityCode, mainTable.name, {}))
+            setReadViewPkValues(saved ? parsePkFiltro(xmlLeafValue(saved, "Filtro")) : {})
+            setRequestXml(saved ?? buildReadViewXml(entityCode, mainTable.name, {}))
             toast.success(
               allTables.length === 1
                 ? `Tabela identificada: ${allTables[0].name}`
@@ -628,15 +660,31 @@ export function SoapBuilderClient({
             // in the response card's "Campos" tab; the request XML is rebuilt from those values.
             setDataserverSchemaTables(allTables)
             setDatasetRootName(parseDataServerRootName(res.data.xmlResponse))
-            setRecordValues({})
-            setRequestXml("")
+            setRecordValues(
+              Object.fromEntries(
+                (saved ? listXmlLeafGroups(saved) : []).map((g) => [
+                  g.name,
+                  Object.fromEntries(g.fields.map((f) => [f.label, f.value])),
+                ])
+              )
+            )
+            setRequestXml(saved ?? "")
             setResponseTab("fields")
             toast.success("Estrutura de campos carregada — preencha os valores na aba Campos antes de executar")
           }
         }
+        savedXmlRef.current = null
         setGuidedParamsLoadedFor(guidedParamsKey)
       } catch (err) {
         const message = isHttpError(err) ? err.response?.data?.error || err.message : (err as Error).message
+        setSchemaFailedKey(guidedParamsKey)
+        // Possibly just the missing context: keep everything, completing it runs GetSchema again.
+        if (!contextComplete) {
+          toast.error(`Falha ao carregar o schema (GetSchema): ${message}`, {
+            description: "Complete o contexto de execução para tentar de novo.",
+          })
+          return
+        }
         toast.error(`Falha ao carregar o schema (GetSchema): ${message}`, {
           description: "O TBC foi limpo — selecione-o novamente para tentar de novo.",
         })
@@ -647,6 +695,7 @@ export function SoapBuilderClient({
         setSelectedTbcId("")
         resetGuidedParams()
       } finally {
+        schemaInFlightRef.current = null
         setGuidedParamsLoading(false)
       }
     }
@@ -656,7 +705,7 @@ export function SoapBuilderClient({
     // other state (context, timeout, methods…) that shouldn't each retrigger a fresh GetSchema
     // call on their own.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needsGuidedSchema, guidedParamsKey, guidedParamsLoadedFor, contextComplete])
+  }, [needsGuidedSchema, guidedParamsKey, guidedParamsLoadedFor, contextComplete, schemaRetry])
 
   function handleSelectSistema(sistemaId: string) {
     setSelectedSistemaId(sistemaId)
@@ -780,10 +829,7 @@ export function SoapBuilderClient({
       setSqlParameters(snap.sql.parameters)
       setSqlContext(snap.sql.context)
     }
-    // Guided methods would otherwise rerun GetSchema and overwrite the saved XML: mark this exact
-    // call as already loaded (same key shape as `guidedParamsKey`).
-    const entityId = type.type === "process" ? snap.processId : snap.dataserverId
-    setGuidedParamsLoadedFor(`${type.type}:${method.method}:${entityId}:${tbcExists ? snap.tbcId : ""}`)
+    savedXmlRef.current = call.xml
     setResponse(null)
     setError(null)
     setRequestXml(call.xml)
@@ -869,8 +915,12 @@ export function SoapBuilderClient({
       toast.error(
         contextComplete
           ? "Aguarde a estrutura de parâmetros ser carregada antes de executar"
-          : "Preencha coligada, filial e nível de ensino para carregar a estrutura antes de executar"
+          : "Selecione a entidade e o TBC para carregar a estrutura antes de executar"
       )
+      return
+    }
+    if (primaryKeyMissing) {
+      toast.error("Preencha todos os campos da chave primária antes de executar")
       return
     }
     if (isXmlParamMethod && selectedType?.type === "dataserver" && !xmlContent.trim()) {
@@ -1426,9 +1476,7 @@ export function SoapBuilderClient({
                   </div>
                   {guidedParamsPending && !guidedParamsLoading ? (
                     <p className="text-sm text-muted-foreground">
-                      {contextComplete
-                        ? "Selecione o dataserver e o TBC para carregar a chave primária automaticamente."
-                        : "Preencha coligada, filial e nível de ensino para carregar a estrutura."}
+                      Selecione o dataserver e o TBC para carregar a chave primária automaticamente.
                     </p>
                   ) : (
                     !guidedParamsLoading && (
@@ -1452,10 +1500,6 @@ export function SoapBuilderClient({
                   <p className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Loader2 className="h-4 w-4 animate-spin" /> Carregando chave primária do dataserver...
                   </p>
-                ) : !contextComplete && guidedParamsPending ? (
-                  <p className="text-sm text-muted-foreground">
-                    Preencha coligada, filial e nível de ensino para carregar a chave primária.
-                  </p>
                 ) : primaryKeyFields.length ? (
                   <div className="space-y-2">
                     <Label>Chave primária</Label>
@@ -1476,7 +1520,9 @@ export function SoapBuilderClient({
                   </div>
                 ) : (
                   <p className="text-sm text-muted-foreground">
-                    Selecione o dataserver e o TBC para carregar a chave primária automaticamente.
+                    {guidedParamsPending
+                      ? "Selecione o dataserver e o TBC para carregar a chave primária automaticamente."
+                      : "Este Data Server não declara chave primária no schema."}
                   </p>
                 ))}
 
@@ -1487,19 +1533,63 @@ export function SoapBuilderClient({
                       <Loader2 className="h-4 w-4 animate-spin" /> Carregando estrutura de campos...
                     </>
                   ) : guidedParamsPending ? (
-                    contextComplete
-                      ? "Selecione a entidade e o TBC para carregar a estrutura automaticamente."
-                      : "Preencha coligada, filial e nível de ensino para carregar a estrutura."
+                    "Selecione a entidade e o TBC para carregar a estrutura automaticamente."
                   ) : (
                     'Estrutura carregada — preencha os valores na aba "Campos" do card Resposta.'
                   )}
                 </p>
               )}
+
+              {recordKeyTables.map((table) => (
+                <SoapPrimaryKeyFields
+                  key={table.name}
+                  title={`Chave primária — ${table.name}`}
+                  fields={table.fields
+                    .filter((f) => f.isPrimaryKey && isSendableField(f))
+                    .map((f) => ({
+                      key: `${table.name}.${f.name}`,
+                      label: f.caption && f.caption !== f.name ? `${f.caption} (${f.name})` : f.name,
+                      value: recordValues[table.name]?.[f.name] ?? "",
+                      onChange: (value) => handleRecordValueChange(table.name, f.name, value),
+                    }))}
+                />
+              ))}
+              {recordKeyTables.length === 0 && isXmlParamMethod && selectedType?.type === "dataserver" && !guidedParamsPending && (
+                <p className="text-sm text-muted-foreground">Este Data Server não declara chave primária no schema.</p>
+              )}
+
+              {processKey ? (
+                <div className="space-y-2">
+                  <SoapPrimaryKeyFields
+                    title={processKey.tableName ? `Chave primária — ${processKey.tableName}` : "Chave primária"}
+                    fields={processKey.fields.map(({ name, value, path }) => ({
+                      key: name,
+                      label: name,
+                      value,
+                      disabled: !path,
+                      onChange: (next) => path && setRequestXml(setXmlLeafValue(xmlContent, path, next)),
+                    }))}
+                  />
+                  {processKey.fields.some((f) => !f.path) && (
+                    <p className="text-xs text-muted-foreground">
+                      O processo declara a chave, mas o modelo não traz onde gravar o valor — informe em &quot;Ver requisição&quot;.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                hasProcessFields && <p className="text-sm text-muted-foreground">Este processo não declara chave primária.</p>
+              )}
+
+              {schemaFailed && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setSchemaRetry((n) => n + 1)}>
+                  Tentar carregar a estrutura novamente
+                </Button>
+              )}
             </fieldset>
           )}
 
           <div className="flex items-center justify-between gap-2">
-            <Button onClick={handleExecute} disabled={loading || guidedParamsPending || consultaSqlMissingRequired}>
+            <Button onClick={handleExecute} disabled={loading || guidedParamsPending || consultaSqlMissingRequired || primaryKeyMissing}>
               {loading || guidedParamsLoading ? (
                 <Loader2 className="h-4 w-4 animate-spin mr-2" />
               ) : (
@@ -1605,9 +1695,7 @@ export function SoapBuilderClient({
                     </p>
                   ) : guidedParamsPending ? (
                     <p className="p-4 text-sm text-muted-foreground">
-                      {contextComplete
-                        ? "Selecione a entidade e o TBC para carregar a estrutura automaticamente."
-                        : "Preencha coligada, filial e nível de ensino para carregar a estrutura."}
+                      Selecione a entidade e o TBC para carregar a estrutura automaticamente.
                     </p>
                   ) : selectedType?.type === "dataserver" ? (
                     <SchemaRecordFields

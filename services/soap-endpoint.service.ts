@@ -62,6 +62,12 @@ function buildTypesWhere(params: ListParams): Record<string, unknown> {
   return where;
 }
 
+/** `method` is free text typed in /admin/soap-endpoints ("ReadRecord"): every consumer compares it
+ *  against the uppercase SoapMethod enum, so it leaves this service already in that form. */
+function canonicalMethod<T extends { method: string }>(record: T): T {
+  return { ...record, method: record.method.trim().toUpperCase() };
+}
+
 export const soapEndpointService = {
   async listTypes(params: ListParams) {
     const page = params.page || 1;
@@ -94,13 +100,14 @@ export const soapEndpointService = {
   },
 
   async listAllTypes() {
-    return prisma.soapEndpointType.findMany({
+    const types = (await prisma.soapEndpointType.findMany({
       where: { active: true },
       orderBy: { type: "asc" },
       include: {
         methods: { where: { active: true }, orderBy: { sortOrder: "asc" } },
       },
-    }) as Promise<SoapEndpointTypeWithMethods[]>;
+    })) as SoapEndpointTypeWithMethods[];
+    return types.map((t) => ({ ...t, methods: t.methods.map(canonicalMethod) }));
   },
 
   async getTypeById(id: string) {
@@ -268,7 +275,7 @@ export const soapEndpointService = {
     // `method` is a free-text field admins edit in the CRUD (e.g. "ReadView", "AutenticaAcesso") —
     // normalize to the SoapMethod enum's uppercase form so every consumer gets a canonical value
     // regardless of how it was typed there.
-    return { ...record, method: record.method.toUpperCase() };
+    return canonicalMethod(record);
   },
 
   async getActiveMethodByKey(endpointTypeId: string, method: string): Promise<SoapEndpointMethod> {
@@ -278,7 +285,7 @@ export const soapEndpointService = {
     if (!record) {
       throw new Error(`Método "${method}" não está cadastrado/ativo em /admin/soap-endpoints para este tipo de endpoint.`);
     }
-    return { ...record, method: record.method.toUpperCase() };
+    return canonicalMethod(record);
   },
 
   /** Distinct filter options for the /admin/soap-endpoints filter panel. Methods are deduplicated

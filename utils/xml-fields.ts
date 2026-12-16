@@ -170,3 +170,60 @@ export function setXmlLeafValue(xml: string, path: number[], value: string): str
   }
   return (builder.build(roots) as string).trim()
 }
+
+/** Decoded text of the first leaf element named `label`; "" when there is none. */
+export function xmlLeafValue(xml: string, label: string): string {
+  return (
+    listXmlLeafGroups(xml)
+      .flatMap((group) => group.fields)
+      .find((field) => field.label === label)?.value ?? ""
+  )
+}
+
+/** `path` is null when the sample carries no value node for that key, so it can't be written. */
+export type ProcessKeyField = { name: string; value: string; path: number[] | null }
+export type ProcessPrimaryKey = { tableName: string; fields: ProcessKeyField[] }
+
+function findNode(nodes: OrderedNode[], name: string, path: number[] = []): { node: OrderedNode; path: number[] } | null {
+  for (const [index, node] of nodes.entries()) {
+    const tag = tagOf(node)
+    if (!tag) continue
+    if (localName(tag) === name) return { node, path: [...path, index] }
+    const found = findNode(childrenOf(node), name, [...path, index])
+    if (found) return found
+  }
+  return null
+}
+
+/**
+ * The primary key a process's parameter XML declares: column names in `PrimaryKeyNames`, the values
+ * (same order) in the first `ArrayOfanyType` of `PrimaryKeyList`. Null when it declares none.
+ */
+export function getProcessPrimaryKey(xml: string): ProcessPrimaryKey | null {
+  let roots: OrderedNode[]
+  try {
+    roots = parse(xml)
+  } catch {
+    return null
+  }
+  const names = findNode(roots, "PrimaryKeyNames")
+  if (!names) return null
+  const list = findNode(roots, "PrimaryKeyList")
+  const record = list ? elementChildren(list.node)[0] : undefined
+  const values = record ? elementChildren(record.node) : []
+
+  const fields = elementChildren(names.node)
+    .map(({ node }) => leafText(node))
+    .filter(Boolean)
+    .map((name, i): ProcessKeyField => {
+      const value = values[i]
+      return {
+        name,
+        value: value ? leafText(value.node) : "",
+        path: value && list && record ? [...list.path, record.index, value.index] : null,
+      }
+    })
+  if (!fields.length) return null
+  const table = findNode(roots, "PrimaryKeyTableName")
+  return { tableName: table ? leafText(table.node) : "", fields }
+}
