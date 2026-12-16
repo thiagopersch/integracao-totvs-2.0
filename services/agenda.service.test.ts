@@ -26,7 +26,6 @@ const ctx: RequestContext = {
   organizationId: "o1",
   permissions: ["agenda:read"],
   allowedClientIds: ["c1"],
-  isAdmin: false,
   unrestrictedBranchClientIds: ["c1"],
   allowedBranchIds: [],
 }

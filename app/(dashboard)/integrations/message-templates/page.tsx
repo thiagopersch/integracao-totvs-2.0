@@ -28,7 +28,7 @@ async function MessageTemplatesContent({ searchParams }: { searchParams: Promise
       sort: params.sort ? { field: params.sort.split(":")[0], direction: params.sort.split(":")[1] as "asc" | "desc" } : undefined,
       filters: Object.keys(filters).length ? filters : undefined,
     },
-    { organizationId: ctx.organizationId, userId: ctx.userId, isAdmin: ctx.isAdmin }
+    { organizationId: ctx.organizationId, userId: ctx.userId }
   )
 
   return <MessageTemplateTable data={data} meta={meta} />

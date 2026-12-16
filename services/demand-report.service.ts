@@ -20,7 +20,7 @@ import { isReportPeriodKind, resolveReportPeriod, type ResolvedReportPeriod } fr
 import { computeNextReportRunAt } from "@/lib/report-schedule";
 import { messageRenderService, renderEmailFromContent } from "@/services/message-render.service";
 import { messageTemplateService, type MessageTemplateScope } from "@/services/message-template.service";
-import { ownerOrAdminWhere } from "@/lib/client-access";
+import { ownerWhere } from "@/lib/client-access";
 import { auditService } from "@/services/audit.service";
 import { demandIncludeRelations } from "@/services/demand.service";
 import { contractUsageService, type ClientMonthlyUsage } from "@/services/contract-usage.service";
@@ -223,7 +223,7 @@ function toData(input: DemandReportScheduleInput) {
 /** Who is asking: report rules belong to their creator (admins see all; rules with no owner are admin-only). */
 export type ReportScope = MessageTemplateScope;
 
-const ownedWhere = (scope: ReportScope) => ({ organizationId: scope.organizationId, ...ownerOrAdminWhere(scope) });
+const ownedWhere = (scope: ReportScope) => ({ organizationId: scope.organizationId, ...ownerWhere(scope) });
 
 /** A user can only schedule a template of their own (admins: any). */
 async function assertTemplate(input: DemandReportScheduleInput, scope: ReportScope) {

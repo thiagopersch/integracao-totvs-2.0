@@ -43,11 +43,11 @@ export async function deleteSoapFavorite(id: string) {
 }
 
 export async function deleteSoapTemplate(id: string) {
-  const { organizationId, userId, isAdmin } = await requirePermission("soap_templates", "read")
+  const { organizationId, userId } = await requirePermission("soap_templates", "read")
   try {
     // A template is the creator's: only they (or an admin) can delete it.
     const template = await prisma.soapTemplate.findFirst({
-      where: { id, organizationId, ...(isAdmin ? {} : { userId }) },
+      where: { id, organizationId, userId },
     })
     if (!template) return { success: false, error: "Template não encontrado" }
     await soapService.deleteTemplate(id, organizationId)
@@ -72,14 +72,14 @@ export async function deleteSoapTemplate(id: string) {
  * (SoapLog.process), then resolves the method from /totvs/soap/endpoints like every other call.
  */
 export async function reexecuteSoapLog(logId: string) {
-  const { organizationId, userId, allowedClientIds, isAdmin } = await requirePermission("soap", "execute")
+  const { organizationId, userId, allowedClientIds } = await requirePermission("soap", "execute")
   try {
     // Only a log the user made, or one of a client released to them (admins: any of the organization).
     const log = await prisma.soapLog.findFirst({
       where: {
         id: logId,
         organizationId,
-        ...(isAdmin ? {} : { OR: [{ userId }, { clientId: { in: allowedClientIds } }] }),
+        OR: [{ userId }, { clientId: { in: allowedClientIds } }],
       },
       omit: { xmlRequest: false },
     })
@@ -365,12 +365,12 @@ export async function createSoapFavorite(input: SoapSavedCallInput) {
 
 /** Saves the builder's current call over an existing template (name/description kept unless given). */
 export async function updateSoapTemplate(id: string, input: Omit<SoapSavedCallInput, "name"> & { name?: string }) {
-  const { organizationId, userId, isAdmin } = await requirePermission("soap", "execute")
+  const { organizationId, userId } = await requirePermission("soap", "execute")
   const parsed = savedCallSchema.partial({ name: true }).safeParse(input)
   if (!parsed.success) return { success: false as const, error: parsed.error.issues[0]?.message ?? "Dados inválidos" }
   const data = parsed.data
   try {
-    const old = await prisma.soapTemplate.findFirst({ where: { id, organizationId, ...(isAdmin ? {} : { userId }) } })
+    const old = await prisma.soapTemplate.findFirst({ where: { id, organizationId, userId } })
     if (!old) return { success: false as const, error: "Template não encontrado" }
     const updated = await prisma.soapTemplate.update({
       where: { id },

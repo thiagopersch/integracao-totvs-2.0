@@ -6,7 +6,6 @@ import type { RequestContext } from "@/lib/tenant"
 
 const scopeOf = (ctx: RequestContext) => ({
   userId: ctx.userId,
-  isAdmin: ctx.isAdmin,
   allowedClientIds: ctx.allowedClientIds,
 })
 

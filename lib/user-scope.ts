@@ -4,13 +4,11 @@ import { prisma } from "@/lib/prisma"
  * What a user can see, resolved from the database on each request (never stored in the session
  * cookie, so a change of access applies at once and the token stays small).
  *
- * - Admins see every active client of the organization.
- * - Everyone else sees the clients released to them (`UserClient`).
+ * - Everyone, admins included, sees only the clients released to them (`UserClient`).
  * - Branches: a client with no `UserBranch` row for the user means "every branch of that client";
  *   one or more rows restrict the user to those branches of that client.
  */
 export type UserScope = {
-  isAdmin: boolean
   allowedClientIds: string[]
   /** Released clients where the user is not restricted to specific branches. */
   unrestrictedBranchClientIds: string[]
@@ -42,17 +40,6 @@ export async function resolveUserScope(input: {
   /** Clients released to the user (the session/token value). */
   releasedClientIds: string[]
 }): Promise<UserScope> {
-  const isAdmin = input.role === "ADMIN"
-
-  if (isAdmin) {
-    const clients = await prisma.client.findMany({
-      where: { organizationId: input.organizationId, deletedAt: null },
-      select: { id: true },
-    })
-    const allowedClientIds = clients.map((client) => client.id)
-    return { isAdmin, allowedClientIds, unrestrictedBranchClientIds: allowedClientIds, allowedBranchIds: [] }
-  }
-
   const rows = input.releasedClientIds.length
     ? await prisma.userBranch.findMany({
         where: { userId: input.userId },
@@ -65,5 +52,5 @@ export async function resolveUserScope(input: {
     deleted: row.branch.deletedAt !== null,
   }))
 
-  return { isAdmin, allowedClientIds: input.releasedClientIds, ...computeBranchScope(input.releasedClientIds, links) }
+  return { allowedClientIds: input.releasedClientIds, ...computeBranchScope(input.releasedClientIds, links) }
 }

@@ -36,12 +36,11 @@ function toEtapaDTO(etapa: {
   };
 }
 
-/** Who is asking: a project is visible by its client (released to the user) or, with no client, by its creator. Admins see all. */
-export type MapeadorAccess = Pick<RequestContext, "organizationId" | "userId" | "isAdmin" | "allowedClientIds">;
+/** Who is asking: a project is visible by its client (released to the user) or, with no client, by its creator. */
+export type MapeadorAccess = Pick<RequestContext, "organizationId" | "userId" | "allowedClientIds">;
 
 /** `where` shared by every read/write on a project (without `deletedAt`, which each call decides). */
 function projetoScope(a: MapeadorAccess): Prisma.MapeadorProjetoWhereInput {
-  if (a.isAdmin) return { organizationId: a.organizationId };
   return {
     organizationId: a.organizationId,
     OR: [{ clienteId: { in: a.allowedClientIds } }, { clienteId: null, createdByUserId: a.userId }],

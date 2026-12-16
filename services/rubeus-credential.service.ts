@@ -40,13 +40,13 @@ const withFlag = (row: Prisma.RubeusCredentialGetPayload<{ select: typeof viewSe
  * with one (the password is not lent). Accounts saved before ownership existed (`userId` null) are
  * admin-only until an admin recreates them.
  */
-export type RubeusScope = { organizationId: string; userId: string; isAdmin: boolean }
+export type RubeusScope = { organizationId: string; userId: string }
 
-/** Rows the caller may see: the organization's for an admin, otherwise only their own. */
+/** Rows the caller may see: only their own (admins included). */
 const visibleTo = (scope: RubeusScope): Prisma.RubeusCredentialWhereInput => ({
   organizationId: scope.organizationId,
   deletedAt: null,
-  ...(scope.isAdmin ? {} : { userId: scope.userId }),
+  userId: scope.userId,
 })
 
 /** The same e-mail may exist for two users, never twice for the same one. */

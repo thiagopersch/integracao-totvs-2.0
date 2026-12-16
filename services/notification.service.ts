@@ -216,7 +216,6 @@ export const notificationService = {
         deletedAt: null,
         ...(excludeUserId ? { id: { not: excludeUserId } } : {}),
         OR: [
-          { role: "ADMIN" },
           ...(clientIds.length ? [{ allowedClients: { some: { clientId: { in: clientIds } } } }] : []),
           ...(audience.ownerUserId ? [{ id: audience.ownerUserId }] : []),
         ],

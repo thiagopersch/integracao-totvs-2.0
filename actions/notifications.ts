@@ -10,8 +10,8 @@ export async function listNotifications(
   unreadOnly = false,
   sort?: { field: string; direction: "asc" | "desc" }
 ) {
-  const { organizationId, userId, isAdmin, allowedClientIds } = await getRequestContext();
-  return notificationService.list(organizationId, userId, page, pageSize, unreadOnly, sort, isAdmin ? undefined : allowedClientIds);
+  const { organizationId, userId, allowedClientIds } = await getRequestContext();
+  return notificationService.list(organizationId, userId, page, pageSize, unreadOnly, sort, allowedClientIds);
 }
 
 export async function markNotificationAsRead(id: string) {

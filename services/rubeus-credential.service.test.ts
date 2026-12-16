@@ -18,8 +18,8 @@ vi.mock("@/lib/secret-box", () => ({
 
 import { rubeusCredentialService, type RubeusScope } from "@/services/rubeus-credential.service"
 
-const owner: RubeusScope = { organizationId: "o1", userId: "u1", isAdmin: false }
-const admin: RubeusScope = { organizationId: "o1", userId: "u9", isAdmin: true }
+const owner: RubeusScope = { organizationId: "o1", userId: "u1" }
+const admin: RubeusScope = { organizationId: "o1", userId: "u9" }
 const view = {
   id: "c1",
   name: "Conta",
@@ -44,11 +44,9 @@ describe("rubeusCredentialService scoping", () => {
     expect(mocks.findMany.mock.calls[0][0].where).toMatchObject({ organizationId: "o1", userId: "u1", deletedAt: null })
   })
 
-  it("lets an admin list every account of the organization", async () => {
+  it("an admin lists only their own accounts too", async () => {
     await rubeusCredentialService.list({}, admin)
-    const where = mocks.findMany.mock.calls[0][0].where
-    expect(where).toMatchObject({ organizationId: "o1", deletedAt: null })
-    expect(where).not.toHaveProperty("userId")
+    expect(mocks.findMany.mock.calls[0][0].where).toMatchObject({ organizationId: "o1", userId: "u9", deletedAt: null })
   })
 
   it("offers only the caller's own accounts to sign in with, admin included", async () => {

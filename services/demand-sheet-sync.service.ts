@@ -13,7 +13,7 @@ import { computeNextReportRunAt, REPORT_SCHEDULES } from "@/lib/report-schedule"
 import { safeOrderBy } from "@/lib/sort"
 import { splitByDay } from "@/lib/demand-schedule"
 import { auditService } from "@/services/audit.service"
-import { ownerOrAdminWhere } from "@/lib/client-access"
+import { ownerWhere } from "@/lib/client-access"
 import type { RequestContext } from "@/lib/tenant"
 import { notificationService } from "@/services/notification.service"
 import { googleSettingsService } from "@/services/google-settings.service"
@@ -89,10 +89,10 @@ function errorKindOf(error: unknown): ErrorKind {
   return "unknown"
 }
 
-/** Who is asking: a sheet sync belongs to its creator (admins see all; syncs with no owner are admin-only). */
-export type SheetSyncScope = Pick<RequestContext, "organizationId" | "userId" | "isAdmin">
+/** Who is asking: a sheet sync belongs to its creator (admins included; syncs with no owner are visible to nobody). */
+export type SheetSyncScope = Pick<RequestContext, "organizationId" | "userId">
 
-const ownedWhere = (scope: SheetSyncScope) => ({ organizationId: scope.organizationId, ...ownerOrAdminWhere(scope) })
+const ownedWhere = (scope: SheetSyncScope) => ({ organizationId: scope.organizationId, ...ownerWhere(scope) })
 
 export const demandSheetSyncService = {
   async list(params: ListParams, scope: SheetSyncScope) {

@@ -49,15 +49,14 @@ export function hasBranchRestriction(ctx: Pick<RequestContext, "allowedClientIds
   return ctx.allowedClientIds.some((id) => !ctx.unrestrictedBranchClientIds.includes(id))
 }
 
-type OwnerCtx = Pick<RequestContext, "userId" | "isAdmin">
+type OwnerCtx = Pick<RequestContext, "userId">
 
-/** `where` for rows with an owner column: admins see all, anyone else only what they created. */
-export function ownerOrAdminWhere(ctx: OwnerCtx, column: string = "createdByUserId") {
-  return ctx.isAdmin ? {} : { [column]: ctx.userId }
+/** `where` for rows with an owner column: everyone (admins included) sees only what they created. */
+export function ownerWhere(ctx: OwnerCtx, column: string = "createdByUserId") {
+  return { [column]: ctx.userId }
 }
 
-/** Throws unless the row belongs to the user (or the user is an admin). Rows without an owner are admin-only. */
-export function assertOwnerOrAdmin(ctx: OwnerCtx, ownerUserId: string | null | undefined) {
-  if (ctx.isAdmin) return
+/** Throws unless the row belongs to the user. Rows without an owner are visible to nobody. */
+export function assertOwner(ctx: OwnerCtx, ownerUserId: string | null | undefined) {
   if (!ownerUserId || ownerUserId !== ctx.userId) throw new ClientAccessDeniedError()
 }

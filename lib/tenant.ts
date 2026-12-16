@@ -13,8 +13,6 @@ export type RequestContext = {
   permissions: string[]
   /** Clients the user can see. For an ADMIN: every active client of the organization. */
   allowedClientIds: string[]
-  /** ADMIN sees everything of the organization (all clients, and rows owned by any user). */
-  isAdmin: boolean
   /** Released clients where the user is not restricted to specific branches (see lib/user-scope.ts). */
   unrestrictedBranchClientIds: string[]
   /** Branches the user is restricted to, inside the clients that have a restriction. */

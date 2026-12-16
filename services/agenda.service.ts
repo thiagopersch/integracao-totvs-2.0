@@ -3,7 +3,7 @@
  * that user's grant, so Google decides what they may see or change. Nothing about events is stored:
  * only the event ⇄ client link.
  */
-import { ownerOrAdminWhere } from "@/lib/client-access"
+import { ownerWhere } from "@/lib/client-access"
 import { requesterScopeWhere } from "@/lib/registry-scope"
 import { randomUUID } from "node:crypto"
 import { prisma } from "@/lib/prisma"
@@ -472,7 +472,7 @@ export const agendaService = {
     await allowedClient(ctx, clientId)
     const links = await prisma.calendarEventLink.findMany({
       // Each user sees the meetings they linked; admins see every link of the client.
-      where: { organizationId: ctx.organizationId, clientId, ...ownerOrAdminWhere(ctx) },
+      where: { organizationId: ctx.organizationId, clientId, ...ownerWhere(ctx) },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: MEETINGS_PAGE + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),

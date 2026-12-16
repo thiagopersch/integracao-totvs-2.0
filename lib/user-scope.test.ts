@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { computeBranchScope } from "@/lib/user-scope"
-import { assertOwnerOrAdmin, branchIdScopeWhere, branchScopeWhere, ownerOrAdminWhere } from "@/lib/client-access"
+import { assertOwner, branchIdScopeWhere, branchScopeWhere, ownerWhere } from "@/lib/client-access"
 
 describe("computeBranchScope", () => {
   it("leaves every released client unrestricted when the user has no branch links", () => {
@@ -40,16 +40,14 @@ describe("scope where helpers", () => {
     expect(branchIdScopeWhere(ctx).OR).toContainEqual({ branchId: null })
   })
 
-  it("ownerOrAdminWhere narrows to the creator, but not for an admin", () => {
-    expect(ownerOrAdminWhere({ userId: "u1", isAdmin: false })).toEqual({ createdByUserId: "u1" })
-    expect(ownerOrAdminWhere({ userId: "u1", isAdmin: false }, "userId")).toEqual({ userId: "u1" })
-    expect(ownerOrAdminWhere({ userId: "u1", isAdmin: true })).toEqual({})
+  it("ownerWhere narrows to the creator", () => {
+    expect(ownerWhere({ userId: "u1" })).toEqual({ createdByUserId: "u1" })
+    expect(ownerWhere({ userId: "u1" }, "userId")).toEqual({ userId: "u1" })
   })
 
-  it("assertOwnerOrAdmin allows the owner and admins, rejects others and ownerless rows", () => {
-    expect(() => assertOwnerOrAdmin({ userId: "u1", isAdmin: false }, "u1")).not.toThrow()
-    expect(() => assertOwnerOrAdmin({ userId: "u1", isAdmin: false }, "u2")).toThrow()
-    expect(() => assertOwnerOrAdmin({ userId: "u1", isAdmin: false }, null)).toThrow()
-    expect(() => assertOwnerOrAdmin({ userId: "u1", isAdmin: true }, null)).not.toThrow()
+  it("assertOwner allows the owner, rejects others and ownerless rows", () => {
+    expect(() => assertOwner({ userId: "u1" }, "u1")).not.toThrow()
+    expect(() => assertOwner({ userId: "u1" }, "u2")).toThrow()
+    expect(() => assertOwner({ userId: "u1" }, null)).toThrow()
   })
 })

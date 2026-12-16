@@ -36,7 +36,7 @@ export type ActivityTipoValue = `crud:${string}` | `deletion:${string}` | `soap:
  * them; an admin sees everything. Always set by the server action from the session — never trusted
  * from the browser (the action overwrites whatever the client sends).
  */
-export type ActivityScope = { userId: string; isAdmin: boolean; allowedClientIds: string[] }
+export type ActivityScope = { userId: string; allowedClientIds: string[] }
 
 function requireScope(scope: ActivityScope | undefined): ActivityScope {
   if (!scope) throw new Error("Escopo de acesso ausente na consulta de atividades")
@@ -46,14 +46,13 @@ function requireScope(scope: ActivityScope | undefined): ActivityScope {
 /** Clause for sources with a client column (audit, SOAP, e-mail): the user's own rows or their clients'. */
 function scopeClause(scope: ActivityScope | undefined) {
   const s = requireScope(scope)
-  if (s.isAdmin) return {}
   return { AND: [{ OR: [{ userId: s.userId }, { clientId: { in: s.allowedClientIds } }] }] }
 }
 
 /** Clause for sources with no client column (API calls): the user's own rows only. */
 function ownScopeClause(scope: ActivityScope | undefined) {
   const s = requireScope(scope)
-  return s.isAdmin ? {} : { AND: [{ userId: s.userId }] }
+  return { AND: [{ userId: s.userId }] }
 }
 
 export type ActivityFilters = {

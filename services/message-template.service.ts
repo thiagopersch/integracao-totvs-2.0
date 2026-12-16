@@ -7,13 +7,13 @@ import type { MessageTemplateInput } from "@/schemas/message-template.schema";
 import type { ListParams } from "@/types/common";
 import type { BulkDeleteResult } from "@/repositories/base.repository";
 import { safeOrderBy } from "@/lib/sort";
-import { assertOwnerOrAdmin, ownerOrAdminWhere } from "@/lib/client-access";
+import { assertOwner, ownerWhere } from "@/lib/client-access";
 import type { RequestContext } from "@/lib/tenant";
 
-/** Who is asking: templates belong to the user who created them (admins see all; rows with no owner are admin-only). */
-export type MessageTemplateScope = Pick<RequestContext, "organizationId" | "userId" | "isAdmin">;
+/** Who is asking: templates belong to the user who created them (admins included; rows with no owner are visible to nobody). */
+export type MessageTemplateScope = Pick<RequestContext, "organizationId" | "userId">;
 
-const ownedWhere = (scope: MessageTemplateScope) => ({ organizationId: scope.organizationId, ...ownerOrAdminWhere(scope) });
+const ownedWhere = (scope: MessageTemplateScope) => ({ organizationId: scope.organizationId, ...ownerWhere(scope) });
 
 const SORTABLE_FIELDS = new Set(["name", "channel", "event", "scope", "isActive", "updatedAt", "createdAt"]);
 
@@ -126,7 +126,7 @@ export const messageTemplateService = {
   async duplicate(id: string, scope: MessageTemplateScope) {
     const existing = await this.getOwned(id, scope);
     if (!existing) throw new Error("Template não encontrado");
-    assertOwnerOrAdmin(scope, existing.createdByUserId);
+    assertOwner(scope, existing.createdByUserId);
     return prisma.messageTemplate.create({
       data: {
         organizationId: scope.organizationId,
