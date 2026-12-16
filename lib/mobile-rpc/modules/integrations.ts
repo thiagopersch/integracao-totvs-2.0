@@ -54,7 +54,7 @@ export const integrations: RpcModule = {
   "sheetSyncs.saveGoogle": rpc(["integrations", "execute"], (_ctx, input: unknown) => saveGoogleSettings(input)),
 
   "messageTemplates.list": rpc(["message_templates", "read"], (ctx, params: unknown) =>
-    listMessageTemplates(listParams(params), ctx.organizationId)
+    listMessageTemplates(listParams(params), { organizationId: ctx.organizationId, userId: ctx.userId, isAdmin: ctx.isAdmin })
   ),
   "messageTemplates.get": rpc(["message_templates", "read"], (_ctx, id: unknown) => getMessageTemplate(str(id))),
   "messageTemplates.create": rpc(["message_templates", "create"], (_ctx, input: unknown) => createMessageTemplate(input)),

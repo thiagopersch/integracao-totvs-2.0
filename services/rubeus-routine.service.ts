@@ -123,11 +123,12 @@ async function notifyRun(run: RubeusSyncRun) {
         some: { role: { rolePermissions: { some: { permission: { resource: "rubeus_routine", action: "read" } } } } },
       },
     },
-    select: { id: true, allowedClients: { select: { clientId: true } } },
+    select: { id: true, role: true, allowedClients: { select: { clientId: true } } },
   })
   for (const user of users) {
     const allowed = new Set(user.allowedClients.map((c) => c.clientId))
-    const visible = failed.filter((item) => allowed.has(item.clientId))
+    // Admins see every client; the others only the ones released to them.
+    const visible = user.role === "ADMIN" ? failed : failed.filter((item) => allowed.has(item.clientId))
     if (!run.error && !visible.length) continue
     const notification = buildRubeusSyncFailedNotification({
       clients: visible.map((item) => ({ id: item.clientId, name: item.client.name })),

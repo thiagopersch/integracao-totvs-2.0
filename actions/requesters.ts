@@ -1,20 +1,23 @@
 "use server"
 
 import { getCachedRequesters } from "@/queries/registries";
+import { registryScopeOf } from "@/lib/registry-scope";
 import { updateTag } from "@/lib/cache-invalidate";
-import { requesterService } from "@/services/requester.service";
+import { requesterService, scopeRequesterOptions } from "@/services/requester.service";
 import { auditService } from "@/services/audit.service";
 import { createRequesterSchema, updateRequesterSchema } from "@/schemas/requester.schema";
 import { requirePermission } from "@/lib/rbac";
 import { getRequestContext } from "@/lib/tenant";
 import { formatBlockingReferences } from "@/lib/entity-relations";
 export async function listAllRequesters() {
-  const { organizationId } = await getRequestContext();
-  return getCachedRequesters(organizationId);
+  const ctx = await getRequestContext();
+  // The cache holds the whole organization; the user only gets the requesters of their clients/branches.
+  return scopeRequesterOptions(await getCachedRequesters(ctx.organizationId), registryScopeOf(ctx));
 }
 
 export async function createRequester(formData: FormData) {
-  const { organizationId } = await requirePermission("requesters", "create");
+  const ctx = await requirePermission("requesters", "create");
+  const { organizationId } = ctx;
   const data = {
     name: formData.get("name") as string,
     email: (formData.get("email") as string) || "",
@@ -31,7 +34,7 @@ export async function createRequester(formData: FormData) {
   }
 
   try {
-    const entity = await requesterService.create(parsed.data, organizationId);
+    const entity = await requesterService.create(parsed.data, organizationId, registryScopeOf(ctx));
     await auditService.log({ action: "CREATE", entity: "Requester", entityId: entity.id, newData: { name: entity.name } });
     updateTag("requesters");
     return { success: true, data: entity };
@@ -41,7 +44,8 @@ export async function createRequester(formData: FormData) {
 }
 
 export async function updateRequester(id: string, formData: FormData) {
-  const { organizationId } = await requirePermission("requesters", "update");
+  const ctx = await requirePermission("requesters", "update");
+  const { organizationId } = ctx;
   const data = {
     name: formData.get("name") as string,
     email: (formData.get("email") as string) || "",
@@ -58,7 +62,7 @@ export async function updateRequester(id: string, formData: FormData) {
   }
 
   try {
-    const entity = await requesterService.update(id, parsed.data, organizationId);
+    const entity = await requesterService.update(id, parsed.data, organizationId, registryScopeOf(ctx));
     await auditService.log({ action: "UPDATE", entity: "Requester", entityId: id, newData: { name: entity.name } });
     updateTag("requesters");
     // A client change may drop the requester's links to the previous client's departments.
@@ -70,9 +74,10 @@ export async function updateRequester(id: string, formData: FormData) {
 }
 
 export async function deleteRequester(id: string) {
-  const { organizationId } = await requirePermission("requesters", "delete");
+  const ctx = await requirePermission("requesters", "delete");
+  const { organizationId } = ctx;
   try {
-    await requesterService.softDelete(id, organizationId);
+    await requesterService.softDelete(id, organizationId, registryScopeOf(ctx));
     await auditService.log({ action: "DELETE", entity: "Requester", entityId: id });
     updateTag("requesters");
     return { success: true };
@@ -82,9 +87,10 @@ export async function deleteRequester(id: string) {
 }
 
 export async function setRequesterStatus(id: string, status: boolean) {
-  const { organizationId } = await requirePermission("requesters", "update");
+  const ctx = await requirePermission("requesters", "update");
+  const { organizationId } = ctx;
   try {
-    await requesterService.setStatus(id, status, organizationId);
+    await requesterService.setStatus(id, status, organizationId, registryScopeOf(ctx));
     await auditService.log({ action: status ? "ACTIVATE" : "DEACTIVATE", entity: "Requester", entityId: id });
     updateTag("requesters");
     return { success: true };
@@ -94,9 +100,10 @@ export async function setRequesterStatus(id: string, status: boolean) {
 }
 
 export async function bulkDeleteRequesters(ids: string[]) {
-  const { organizationId, userId } = await requirePermission("requesters", "delete");
+  const ctx = await requirePermission("requesters", "delete");
+  const { organizationId, userId } = ctx;
   try {
-    const result = await requesterService.bulkSoftDelete(ids, organizationId);
+    const result = await requesterService.bulkSoftDelete(ids, organizationId, registryScopeOf(ctx));
     if (result.deletedIds.length) {
       await auditService.log({
         action: "BULK_DELETE",

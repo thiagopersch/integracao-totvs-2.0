@@ -1,5 +1,6 @@
 import { getDashboardStats } from "@/actions/dashboard"
 import { getDemandPeriodOptions } from "@/actions/demands"
+import { registryScopeOf } from "@/lib/registry-scope"
 import { listDemands } from "@/queries/demands"
 import { requirePermission } from "@/lib/rbac"
 import { hasPermission } from "@/lib/permissions"
@@ -19,7 +20,7 @@ export const GET = mobileRoute(async (request) => {
     getDashboardStats(period),
     getDemandPeriodOptions(),
     // Count + hours by client of the period, in the user's own scope (an analyst sees their demands).
-    listDemands({ page: 1, pageSize: 1 }, ctx.organizationId, ctx.allowedClientIds, analystScope, period),
+    listDemands({ page: 1, pageSize: 1 }, ctx.organizationId, ctx.allowedClientIds, analystScope, period, registryScopeOf(ctx)),
   ])
 
   const hoursByClient = demandTotals.totalsByClient

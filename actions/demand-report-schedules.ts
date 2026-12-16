@@ -19,8 +19,8 @@ function parse(input: unknown) {
 export async function getReportSchedulesPageData() {
   const ctx = await requirePermission("report_schedules", "read");
   const [schedules, templates, clients, branches] = await Promise.all([
-    demandReportService.list(ctx.organizationId),
-    messageTemplateService.listReportScheduleTemplates(ctx.organizationId),
+    demandReportService.list(ctx),
+    messageTemplateService.listReportScheduleTemplates(ctx),
     prisma.client.findMany({
       where: { organizationId: ctx.organizationId, deletedAt: null, id: { in: ctx.allowedClientIds } },
       orderBy: { name: "asc" },
@@ -42,7 +42,7 @@ export async function createReportSchedule(input: unknown) {
   try {
     await assertClientListScope(data.clientIds, ctx);
     await assertBranchesOfClients(data.branchIds ?? [], data.clientIds.length ? data.clientIds : ctx.allowedClientIds, ctx.organizationId);
-    const entity = await demandReportService.create(data, ctx.organizationId);
+    const entity = await demandReportService.create(data, ctx);
     await auditService.log({
       action: "CREATE",
       entity: "DemandReportSchedule",
@@ -62,7 +62,7 @@ export async function updateReportSchedule(id: string, input: unknown) {
   try {
     await assertClientListScope(data.clientIds, ctx);
     await assertBranchesOfClients(data.branchIds ?? [], data.clientIds.length ? data.clientIds : ctx.allowedClientIds, ctx.organizationId);
-    const entity = await demandReportService.update(id, data, ctx.organizationId);
+    const entity = await demandReportService.update(id, data, ctx);
     await auditService.log({
       action: "UPDATE",
       entity: "DemandReportSchedule",
@@ -78,7 +78,7 @@ export async function updateReportSchedule(id: string, input: unknown) {
 export async function setReportScheduleActive(id: string, isActive: boolean) {
   const ctx = await requirePermission("report_schedules", "update");
   try {
-    const entity = await demandReportService.setActive(id, isActive, ctx.organizationId);
+    const entity = await demandReportService.setActive(id, isActive, ctx);
     await auditService.log({
       action: isActive ? "ACTIVATE" : "DEACTIVATE",
       entity: "DemandReportSchedule",
@@ -94,7 +94,7 @@ export async function setReportScheduleActive(id: string, isActive: boolean) {
 export async function deleteReportSchedule(id: string) {
   const ctx = await requirePermission("report_schedules", "delete");
   try {
-    await demandReportService.remove(id, ctx.organizationId);
+    await demandReportService.remove(id, ctx);
     await auditService.log({ action: "DELETE", entity: "DemandReportSchedule", entityId: id });
     return { success: true };
   } catch (e) {
@@ -105,7 +105,7 @@ export async function deleteReportSchedule(id: string) {
 /** Clients that would receive the report right now — shown before "Enviar agora". */
 export async function previewReportSchedule(id: string) {
   const ctx = await requirePermission("report_schedules", "read");
-  const schedule = await demandReportService.getById(id, ctx.organizationId);
+  const schedule = await demandReportService.getOwned(id, ctx);
   if (!schedule) return { success: false as const, error: "Regra de envio não encontrada" };
   const { mode, periodLabel, clients } = await demandReportService.previewRun(schedule);
   const allClients = mode !== "DEMANDS_PER_CLIENT";
@@ -127,6 +127,8 @@ export async function previewReportSchedule(id: string) {
 export async function runReportScheduleNow(id: string) {
   const ctx = await requirePermission("report_schedules", "execute");
   try {
+    // Only the rule's creator (or an admin) can send it by hand.
+    if (!(await demandReportService.getOwned(id, ctx))) throw new Error("Regra de envio não encontrada");
     const result = await demandReportService.run(id, ctx.organizationId, { manual: true, userId: ctx.userId });
     return { success: result.status === "SUCCESS" || result.status === "PARTIAL", ...result };
   } catch (e) {
@@ -137,7 +139,7 @@ export async function runReportScheduleNow(id: string) {
 /** Past sends of a rule, from the audit trail (one `SEND_REPORT` entry per run). */
 export async function getReportScheduleHistory(id: string) {
   const ctx = await requirePermission("report_schedules", "read");
-  const schedule = await demandReportService.getById(id, ctx.organizationId);
+  const schedule = await demandReportService.getOwned(id, ctx);
   if (!schedule) return { success: false as const, error: "Regra de envio não encontrada" };
   const entries = await prisma.auditLog.findMany({
     where: { organizationId: ctx.organizationId, entity: "DemandReportSchedule", entityId: id, action: "SEND_REPORT" },

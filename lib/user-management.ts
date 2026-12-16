@@ -88,6 +88,28 @@ export async function denySelfClientWidening(
 }
 
 /**
+ * Same rule for branches: someone restricted to some branches may not lift that restriction on
+ * themselves (empty list) or add branches they were not given. A user with no branch restriction at
+ * all can only narrow, which is fine. Admins are exempt.
+ */
+export async function denySelfBranchWidening(
+  callerRole: string,
+  callerId: string,
+  targetUserId: string,
+  requestedBranchIds: string[] | undefined
+) {
+  if (requestedBranchIds === undefined || callerId !== targetUserId) return null
+  if ((ROLE_HIERARCHY[callerRole as UserRoleLevel] ?? 0) >= ROLE_HIERARCHY.ADMIN) return null
+  const current = await prisma.userBranch.findMany({ where: { userId: callerId }, select: { branchId: true } })
+  if (current.length === 0) return null
+  const owned = new Set(current.map((b) => b.branchId))
+  if (requestedBranchIds.length === 0 || requestedBranchIds.some((id) => !owned.has(id))) {
+    return deny("Você não pode ampliar para si mesmo as filiais que acessa")
+  }
+  return null
+}
+
+/**
  * Resetting a password hands the caller the temporary one, i.e. the account. Below ADMIN that is only
  * allowed for accounts strictly under the caller's profile — a MANAGER must not take over another
  * MANAGER. Resetting one's own password is not an escalation and stays allowed.

@@ -19,7 +19,8 @@ import type { BlockTree } from "@/lib/message-templates/block-types";
 import { isReportPeriodKind, resolveReportPeriod, type ResolvedReportPeriod } from "@/lib/report-period";
 import { computeNextReportRunAt } from "@/lib/report-schedule";
 import { messageRenderService, renderEmailFromContent } from "@/services/message-render.service";
-import { messageTemplateService } from "@/services/message-template.service";
+import { messageTemplateService, type MessageTemplateScope } from "@/services/message-template.service";
+import { ownerOrAdminWhere } from "@/lib/client-access";
 import { auditService } from "@/services/audit.service";
 import { demandIncludeRelations } from "@/services/demand.service";
 import { contractUsageService, type ClientMonthlyUsage } from "@/services/contract-usage.service";
@@ -219,8 +220,14 @@ function toData(input: DemandReportScheduleInput) {
   };
 }
 
-async function assertTemplate(input: DemandReportScheduleInput, organizationId: string) {
-  const template = await messageTemplateService.getById(input.templateId, organizationId);
+/** Who is asking: report rules belong to their creator (admins see all; rules with no owner are admin-only). */
+export type ReportScope = MessageTemplateScope;
+
+const ownedWhere = (scope: ReportScope) => ({ organizationId: scope.organizationId, ...ownerOrAdminWhere(scope) });
+
+/** A user can only schedule a template of their own (admins: any). */
+async function assertTemplate(input: DemandReportScheduleInput, scope: ReportScope) {
+  const template = await messageTemplateService.getOwned(input.templateId, scope);
   const mode = template && template.channel === "EMAIL" ? reportMode(template) : null;
   if (!mode) {
     throw new Error(
@@ -247,33 +254,41 @@ async function claimDueRun(schedule: ScheduleRecord, now: Date): Promise<boolean
 }
 
 export const demandReportService = {
-  async list(organizationId: string) {
+  async list(scope: ReportScope) {
     return prisma.demandReportSchedule.findMany({
-      where: { organizationId, deletedAt: null },
+      where: { ...ownedWhere(scope), deletedAt: null },
       orderBy: { name: "asc" },
       include: { template: { select: { id: true, name: true, event: true, scope: true, isActive: true, deletedAt: true } } },
     });
   },
 
+  /** Unscoped (organization-wide): for the unattended runs of a stored rule. Users go through `getOwned`. */
   async getById(id: string, organizationId: string) {
     return prisma.demandReportSchedule.findFirst({ where: { id, organizationId, deletedAt: null } });
   },
 
-  async create(input: DemandReportScheduleInput, organizationId: string) {
-    await assertTemplate(input, organizationId);
-    return prisma.demandReportSchedule.create({ data: { ...toData(input), organizationId } });
+  /** The rule, only if the user created it (admins: any of the organization). */
+  async getOwned(id: string, scope: ReportScope) {
+    return prisma.demandReportSchedule.findFirst({ where: { id, ...ownedWhere(scope), deletedAt: null } });
   },
 
-  async update(id: string, input: DemandReportScheduleInput, organizationId: string) {
-    const existing = await this.getById(id, organizationId);
+  async create(input: DemandReportScheduleInput, scope: ReportScope) {
+    await assertTemplate(input, scope);
+    return prisma.demandReportSchedule.create({
+      data: { ...toData(input), organizationId: scope.organizationId, createdByUserId: scope.userId },
+    });
+  },
+
+  async update(id: string, input: DemandReportScheduleInput, scope: ReportScope) {
+    const existing = await this.getOwned(id, scope);
     if (!existing) throw new Error("Regra de envio não encontrada");
-    await assertTemplate(input, organizationId);
+    await assertTemplate(input, scope);
     const branchIds = input.branchIds ?? (await keptBranchIds(existing.branchIds, input.clientIds));
     return prisma.demandReportSchedule.update({ where: { id }, data: toData({ ...input, branchIds }) });
   },
 
-  async setActive(id: string, isActive: boolean, organizationId: string) {
-    const existing = await this.getById(id, organizationId);
+  async setActive(id: string, isActive: boolean, scope: ReportScope) {
+    const existing = await this.getOwned(id, scope);
     if (!existing) throw new Error("Regra de envio não encontrada");
     const nextRunAt =
       isActive && existing.schedule !== "NONE"
@@ -282,8 +297,8 @@ export const demandReportService = {
     return prisma.demandReportSchedule.update({ where: { id }, data: { isActive, nextRunAt } });
   },
 
-  async remove(id: string, organizationId: string) {
-    if (!(await this.getById(id, organizationId))) throw new Error("Regra de envio não encontrada");
+  async remove(id: string, scope: ReportScope) {
+    if (!(await this.getOwned(id, scope))) throw new Error("Regra de envio não encontrada");
     await prisma.demandReportSchedule.update({ where: { id }, data: { deletedAt: new Date(), isActive: false, nextRunAt: null } });
   },
 
@@ -364,7 +379,7 @@ export const demandReportService = {
       entity: "DemandReportSchedule",
       entityId: id,
       organizationId,
-      userId: options.userId,
+      userId: options.userId ?? schedule.createdByUserId ?? undefined,
       newData: { name: schedule.name, manual: options.manual, ...result },
     });
     return result;
@@ -398,10 +413,12 @@ export const demandReportService = {
       const recipients = [...new Set(to)];
       const { rendered, attachments } = await renderClientReport(schedule.organizationId, template, client, period, demands, recipients);
       let sendError = "";
-      const status = await sendEmail(schedule.organizationId, recipients, rendered.subject, rendered.text, userId, {
+      // The e-mail log belongs to who runs it, or to the rule's creator on an unattended run.
+      const status = await sendEmail(schedule.organizationId, recipients, rendered.subject, rendered.text, userId ?? schedule.createdByUserId ?? undefined, {
         html: rendered.html,
         cc: schedule.ccEmails,
         attachments,
+        clientId: client.id,
         onError: (message) => (sendError = message),
       });
       if (status === "SENT") sent++;
@@ -469,7 +486,7 @@ export const demandReportService = {
       clientsCount = usage.length;
     }
 
-    const status = await sendEmail(schedule.organizationId, recipients, rendered.subject, rendered.text, userId, {
+    const status = await sendEmail(schedule.organizationId, recipients, rendered.subject, rendered.text, userId ?? schedule.createdByUserId ?? undefined, {
       html: rendered.html,
       cc: schedule.ccEmails,
       attachments,

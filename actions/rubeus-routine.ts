@@ -24,7 +24,8 @@ export async function getRubeusRoutine() {
   const canPickCredential = hasPermission(permissions, "rubeus_credentials", "use")
   const [settings, accounts, clients, history] = await Promise.all([
     rubeusRoutineService.getSettings(organizationId),
-    rubeusCredentialService.listUsable(organizationId),
+    // Only the caller's own accounts: the routine signs in with one the user could use themselves.
+    rubeusCredentialService.listUsable(ctx),
     rubeusRoutineService.clients(organizationId, allowedClientIds),
     rubeusRoutineService.history(organizationId, allowedClientIds),
   ])
@@ -88,6 +89,15 @@ export async function saveRubeusRoutineSettings(input: unknown) {
     !hasPermission(ctx.permissions, "rubeus_credentials", "use")
   ) {
     return failed("Sem permissão para usar contas Rubeus salvas")
+  }
+  // The routine signs in unattended with this account, so it must be one the caller owns (not an
+  // admin's view of someone else's account, nor an id typed by hand).
+  if (parsed.data.credentialId && parsed.data.credentialId !== current.credentialId) {
+    try {
+      await rubeusCredentialService.assertUsableBy(parsed.data.credentialId, ctx)
+    } catch {
+      return failed("Conta Rubeus não encontrada ou inativa")
+    }
   }
   try {
     await rubeusRoutineService.saveSettings(ctx.organizationId, parsed.data)

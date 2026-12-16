@@ -1,38 +1,40 @@
-import { after } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { logger } from "@/lib/logger";
-import { demandBranchWhere } from "@/lib/branches";
-import { keptBranchIds } from "@/services/branch.service";
-import { toExportRow, type DemandForExport } from "@/lib/export-mappers";
-import { GoogleSheetsError, parseSpreadsheetId } from "@/lib/google-sheets";
-import type { TimesheetRow, YearMonth } from "@/lib/sheet-timesheet";
-import { buildSheetSyncFailedNotification } from "@/lib/notification-types";
-import type { ErrorKind } from "@/lib/error-kind";
-import { resolveMonthPeriod, resolveReportPeriod } from "@/lib/report-period";
-import { computeNextReportRunAt, REPORT_SCHEDULES } from "@/lib/report-schedule";
-import { safeOrderBy } from "@/lib/sort";
-import { splitByDay } from "@/lib/demand-schedule";
-import { auditService } from "@/services/audit.service";
-import { notificationService } from "@/services/notification.service";
-import { googleSettingsService } from "@/services/google-settings.service";
-import { demandIncludeRelations } from "@/services/demand.service";
-import type { DemandSheetSyncInput } from "@/schemas/demand-sheet-sync.schema";
-import type { BackupSchedule, Prisma } from "@/generated/prisma/client";
-import type { ListParams } from "@/types/common";
+import { after } from "next/server"
+import { prisma } from "@/lib/prisma"
+import { logger } from "@/lib/logger"
+import { demandBranchWhere } from "@/lib/branches"
+import { keptBranchIds } from "@/services/branch.service"
+import { toExportRow, type DemandForExport } from "@/lib/export-mappers"
+import { GoogleSheetsError, parseSpreadsheetId } from "@/lib/google-sheets"
+import type { TimesheetRow, YearMonth } from "@/lib/sheet-timesheet"
+import { buildSheetSyncFailedNotification } from "@/lib/notification-types"
+import type { ErrorKind } from "@/lib/error-kind"
+import { resolveMonthPeriod, resolveReportPeriod } from "@/lib/report-period"
+import { computeNextReportRunAt, REPORT_SCHEDULES } from "@/lib/report-schedule"
+import { safeOrderBy } from "@/lib/sort"
+import { splitByDay } from "@/lib/demand-schedule"
+import { auditService } from "@/services/audit.service"
+import { ownerOrAdminWhere } from "@/lib/client-access"
+import type { RequestContext } from "@/lib/tenant"
+import { notificationService } from "@/services/notification.service"
+import { googleSettingsService } from "@/services/google-settings.service"
+import { demandIncludeRelations } from "@/services/demand.service"
+import type { DemandSheetSyncInput } from "@/schemas/demand-sheet-sync.schema"
+import type { BackupSchedule, Prisma } from "@/generated/prisma/client"
+import type { ListParams } from "@/types/common"
 
-const SCHEDULER_LOCK = "demand-sheet-sync";
-const SORTABLE_FIELDS = new Set(["name", "schedule", "isActive", "lastRunAt"]);
+const SCHEDULER_LOCK = "demand-sheet-sync"
+const SORTABLE_FIELDS = new Set(["name", "schedule", "isActive", "lastRunAt"])
 /** A demand change waits this long, so a burst of edits (or an import) ends in a single sync. */
-const DEBOUNCE_MS = 2 * 60_000;
+const DEBOUNCE_MS = 2 * 60_000
 
-type SyncRecord = NonNullable<Awaited<ReturnType<typeof prisma.demandSheetSync.findFirst>>>;
+type SyncRecord = NonNullable<Awaited<ReturnType<typeof prisma.demandSheetSync.findFirst>>>
 
 /** What started a run: "Sincronizar agora", the registered frequency, or a demand change. */
-export type SheetSyncTrigger = "manual" | "schedule" | "demand";
+export type SheetSyncTrigger = "manual" | "schedule" | "demand"
 
 export interface SheetSyncResult {
-  status: "SUCCESS" | "FAILED";
-  message: string;
+  status: "SUCCESS" | "FAILED"
+  message: string
 }
 
 /**
@@ -40,7 +42,7 @@ export interface SheetSyncResult {
  * fills 12/12 with 4h and 13/12 with 0,5h. Each row carries its start minute for the date ordering.
  */
 function timesheetRows(d: DemandForExport): (TimesheetRow & { startMinutes: number })[] {
-  const row = toExportRow(d);
+  const row = toExportRow(d)
   return splitByDay(d).map((part) => ({
     date: part.date,
     startMinutes: part.startMinutes,
@@ -51,12 +53,12 @@ function timesheetRows(d: DemandForExport): (TimesheetRow & { startMinutes: numb
     requester: row.Solicitante,
     department: row.Setor,
     client: row.Cliente,
-  }));
+  }))
 }
 
 /** The month a sync fills on its own. Syncs saved with a non-month period fill the current month. */
 const automaticPeriod = (sync: Pick<SyncRecord, "period">, now: Date) =>
-  resolveReportPeriod(sync.period === "previousMonth" ? "previousMonth" : "currentMonth", now);
+  resolveReportPeriod(sync.period === "previousMonth" ? "previousMonth" : "currentMonth", now)
 
 function toData(input: DemandSheetSyncInput) {
   return {
@@ -76,98 +78,114 @@ function toData(input: DemandSheetSyncInput) {
       input.isActive && input.schedule !== "NONE"
         ? computeNextReportRunAt(input.schedule as BackupSchedule, new Date(), input.scheduleTime, input.dayOfMonth)
         : null,
-  };
+  }
 }
 
 function errorKindOf(error: unknown): ErrorKind {
-  const status = error instanceof GoogleSheetsError ? error.status : undefined;
-  if (status === 401) return "auth";
-  if (status === 403) return "permission";
-  if (status && status >= 400) return "http";
-  return "unknown";
+  const status = error instanceof GoogleSheetsError ? error.status : undefined
+  if (status === 401) return "auth"
+  if (status === 403) return "permission"
+  if (status && status >= 400) return "http"
+  return "unknown"
 }
 
+/** Who is asking: a sheet sync belongs to its creator (admins see all; syncs with no owner are admin-only). */
+export type SheetSyncScope = Pick<RequestContext, "organizationId" | "userId" | "isAdmin">
+
+const ownedWhere = (scope: SheetSyncScope) => ({ organizationId: scope.organizationId, ...ownerOrAdminWhere(scope) })
+
 export const demandSheetSyncService = {
-  async list(params: ListParams, organizationId: string) {
-    const page = params.page || 1;
-    const pageSize = params.pageSize || 10;
-    const { clientId, schedule, status, lastRunStatus } = (params.filters ?? {}) as Record<string, string | undefined>;
+  async list(params: ListParams, scope: SheetSyncScope) {
+    const page = params.page || 1
+    const pageSize = params.pageSize || 10
+    const { clientId, schedule, status, lastRunStatus } = (params.filters ?? {}) as Record<string, string | undefined>
     const where: Prisma.DemandSheetSyncWhereInput = {
-      organizationId,
+      ...ownedWhere(scope),
       deletedAt: null,
       ...(params.search ? { name: { contains: params.search, mode: "insensitive" } } : {}),
       // A sync without selected clients covers every client, so it matches any of them.
       ...(clientId ? { OR: [{ clientIds: { isEmpty: true } }, { clientIds: { has: clientId } }] } : {}),
-      ...((REPORT_SCHEDULES as readonly string[]).includes(schedule ?? "") ? { schedule: schedule as BackupSchedule } : {}),
+      ...((REPORT_SCHEDULES as readonly string[]).includes(schedule ?? "")
+        ? { schedule: schedule as BackupSchedule }
+        : {}),
       ...(status ? { isActive: status === "active" } : {}),
       ...(lastRunStatus ? { lastRunStatus } : {}),
-    };
+    }
     const orderBy =
-      params.sort && SORTABLE_FIELDS.has(params.sort.field) ? safeOrderBy(params.sort) : { name: "asc" as const };
+      params.sort && SORTABLE_FIELDS.has(params.sort.field) ? safeOrderBy(params.sort) : { name: "asc" as const }
 
     const [data, total] = await Promise.all([
       prisma.demandSheetSync.findMany({ where, orderBy, skip: (page - 1) * pageSize, take: pageSize }),
       prisma.demandSheetSync.count({ where }),
-    ]);
-    return { data, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } };
+    ])
+    return { data, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } }
   },
 
+  /** Unscoped (organization-wide): for the unattended runs of a stored sync. Users go through `getOwned`. */
   async getById(id: string, organizationId: string) {
-    return prisma.demandSheetSync.findFirst({ where: { id, organizationId, deletedAt: null } });
+    return prisma.demandSheetSync.findFirst({ where: { id, organizationId, deletedAt: null } })
+  },
+
+  /** The sync, only if the user created it (admins: any of the organization). */
+  async getOwned(id: string, scope: SheetSyncScope) {
+    return prisma.demandSheetSync.findFirst({ where: { id, ...ownedWhere(scope), deletedAt: null } })
   },
 
   /** Analysts of a timesheet sync must belong to the organization. */
   async assertAnalysts(analystIds: string[], organizationId: string) {
-    if (analystIds.length === 0) return;
-    const found = await prisma.analyst.count({ where: { organizationId, id: { in: analystIds } } });
-    if (found !== new Set(analystIds).size) throw new Error("Analista não encontrado");
+    if (analystIds.length === 0) return
+    const found = await prisma.analyst.count({ where: { organizationId, id: { in: analystIds } } })
+    if (found !== new Set(analystIds).size) throw new Error("Analista não encontrado")
   },
 
-  async create(input: DemandSheetSyncInput, organizationId: string) {
-    await this.assertAnalysts(input.analystIds, organizationId);
-    return prisma.demandSheetSync.create({ data: { ...toData(input), organizationId } });
+  async create(input: DemandSheetSyncInput, scope: SheetSyncScope) {
+    await this.assertAnalysts(input.analystIds, scope.organizationId)
+    return prisma.demandSheetSync.create({
+      data: { ...toData(input), organizationId: scope.organizationId, createdByUserId: scope.userId },
+    })
   },
 
-  async update(id: string, input: DemandSheetSyncInput, organizationId: string) {
-    const existing = await this.getById(id, organizationId);
-    if (!existing) throw new Error("Planilha não encontrada");
-    await this.assertAnalysts(input.analystIds, organizationId);
-    const branchIds = input.branchIds ?? (await keptBranchIds(existing.branchIds, input.clientIds));
-    return prisma.demandSheetSync.update({ where: { id }, data: toData({ ...input, branchIds }) });
+  async update(id: string, input: DemandSheetSyncInput, scope: SheetSyncScope) {
+    const existing = await this.getOwned(id, scope)
+    if (!existing) throw new Error("Planilha não encontrada")
+    await this.assertAnalysts(input.analystIds, scope.organizationId)
+    const branchIds = input.branchIds ?? (await keptBranchIds(existing.branchIds, input.clientIds))
+    return prisma.demandSheetSync.update({ where: { id }, data: toData({ ...input, branchIds }) })
   },
 
-  async setActive(id: string, isActive: boolean, organizationId: string) {
-    const existing = await this.getById(id, organizationId);
-    if (!existing) throw new Error("Planilha não encontrada");
+  async setActive(id: string, isActive: boolean, scope: SheetSyncScope) {
+    const existing = await this.getOwned(id, scope)
+    if (!existing) throw new Error("Planilha não encontrada")
     const nextRunAt =
       isActive && existing.schedule !== "NONE"
         ? computeNextReportRunAt(existing.schedule, new Date(), existing.scheduleTime, existing.dayOfMonth)
-        : null;
-    return prisma.demandSheetSync.update({ where: { id }, data: { isActive, nextRunAt, pendingSyncAt: null } });
+        : null
+    return prisma.demandSheetSync.update({ where: { id }, data: { isActive, nextRunAt, pendingSyncAt: null } })
   },
 
-  async remove(id: string, organizationId: string) {
-    if (!(await this.getById(id, organizationId))) throw new Error("Planilha não encontrada");
+  async remove(id: string, scope: SheetSyncScope) {
+    if (!(await this.getOwned(id, scope))) throw new Error("Planilha não encontrada")
     await prisma.demandSheetSync.update({
       where: { id },
       data: { deletedAt: new Date(), isActive: false, nextRunAt: null, pendingSyncAt: null },
-    });
+    })
   },
 
   /** Soft-deletes the organization's syncs among `ids`; returns the ones actually removed. */
-  async removeMany(ids: string[], organizationId: string) {
+  async removeMany(ids: string[], scope: SheetSyncScope) {
+    const { organizationId } = scope
     const found = await prisma.demandSheetSync.findMany({
-      where: { id: { in: ids }, organizationId, deletedAt: null },
+      where: { id: { in: ids }, ...ownedWhere(scope), deletedAt: null },
       select: { id: true },
-    });
-    const deletedIds = found.map((s) => s.id);
+    })
+    const deletedIds = found.map((s) => s.id)
     if (deletedIds.length) {
       await prisma.demandSheetSync.updateMany({
         where: { id: { in: deletedIds }, organizationId },
         data: { deletedAt: new Date(), isActive: false, nextRunAt: null, pendingSyncAt: null },
-      });
+      })
     }
-    return deletedIds;
+    return deletedIds
   },
 
   /**
@@ -180,7 +198,7 @@ export const demandSheetSyncService = {
     now: Date,
     reference?: YearMonth
   ) {
-    const period = reference ? resolveMonthPeriod(reference) : automaticPeriod(sync, now);
+    const period = reference ? resolveMonthPeriod(reference) : automaticPeriod(sync, now)
     const demands = await prisma.demand.findMany({
       where: {
         organizationId: sync.organizationId,
@@ -192,7 +210,7 @@ export const demandSheetSyncService = {
       },
       orderBy: [{ date: "asc" }, { startTime: "asc" }, { createdAt: "asc" }],
       include: demandIncludeRelations,
-    });
+    })
     return {
       period,
       sheet: {
@@ -205,7 +223,7 @@ export const demandSheetSyncService = {
           .map(({ startMinutes, ...row }) => (void startMinutes, row)),
       },
       demandCount: demands.length,
-    };
+    }
   },
 
   /**
@@ -219,27 +237,27 @@ export const demandSheetSyncService = {
     organizationId: string,
     options: { trigger: SheetSyncTrigger; userId?: string; now?: Date; reference?: YearMonth }
   ): Promise<SheetSyncResult> {
-    const sync = await this.getById(id, organizationId);
-    if (!sync) throw new Error("Planilha não encontrada");
-    const now = options.now ?? new Date();
+    const sync = await this.getById(id, organizationId)
+    if (!sync) throw new Error("Planilha não encontrada")
+    const now = options.now ?? new Date()
 
-    let result: SheetSyncResult;
-    let failure: unknown = null;
+    let result: SheetSyncResult
+    let failure: unknown = null
     try {
-      const { client } = await googleSettingsService.getClient(organizationId);
-      const { period, sheet, demandCount } = await this.buildTimesheet(sync, now, options.reference);
-      const { tabTitle, created } = await client.writeMonthlyTimesheet(sync.spreadsheetId, sheet);
+      const { client } = await googleSettingsService.getClient(organizationId)
+      const { period, sheet, demandCount } = await this.buildTimesheet(sync, now, options.reference)
+      const { tabTitle, created } = await client.writeMonthlyTimesheet(sync.spreadsheetId, sheet)
       result = {
         status: "SUCCESS",
         message: `${demandCount} demanda(s) na aba ${tabTitle}${created ? " (criada)" : ""} — ${period.label}`,
-      };
+      }
     } catch (error) {
-      failure = error;
-      result = { status: "FAILED", message: (error as Error).message };
+      failure = error
+      result = { status: "FAILED", message: (error as Error).message }
     }
 
     const coversAutomaticMonth =
-      !options.reference || resolveMonthPeriod(options.reference).slug === automaticPeriod(sync, now).slug;
+      !options.reference || resolveMonthPeriod(options.reference).slug === automaticPeriod(sync, now).slug
     await prisma.demandSheetSync.update({
       where: { id },
       data: {
@@ -256,22 +274,24 @@ export const demandSheetSyncService = {
             }
           : {}),
       },
-    });
+    })
     await auditService.log({
       action: "SYNC_SHEET",
       entity: "DemandSheetSync",
       entityId: id,
       organizationId,
-      userId: options.userId,
+      // An unattended run is logged as its creator's, so it shows in their (and their clients') audit trail.
+      userId: options.userId ?? sync.createdByUserId ?? undefined,
       newData: { name: sync.name, trigger: options.trigger, ...result },
-    });
+    })
     if (failure && options.trigger !== "manual" && sync.lastRunStatus !== "FAILED") {
       const clientName =
         sync.clientIds.length === 1
           ? (await prisma.client.findUnique({ where: { id: sync.clientIds[0] }, select: { name: true } }))?.name
-          : undefined;
-      await notificationService.broadcastToOrganization(
+          : undefined
+      await notificationService.broadcastForEvent(
         organizationId,
+        { clientIds: sync.clientIds, ownerUserId: sync.createdByUserId },
         buildSheetSyncFailedNotification({
           syncName: sync.name,
           errorMessage: result.message,
@@ -280,9 +300,9 @@ export const demandSheetSyncService = {
           clientId: sync.clientIds.length === 1 ? sync.clientIds[0] : undefined,
           clientName,
         })
-      );
+      )
     }
-    return result;
+    return result
   },
 
   /**
@@ -294,10 +314,13 @@ export const demandSheetSyncService = {
     after(async () => {
       try {
         const fromDemands = target.demandIds?.length
-          ? await prisma.demand.findMany({ where: { organizationId, id: { in: target.demandIds } }, select: { clientId: true } })
-          : [];
-        const clientIds = [...new Set([...(target.clientIds ?? []), ...fromDemands.map((d) => d.clientId)])];
-        if (clientIds.length === 0) return;
+          ? await prisma.demand.findMany({
+              where: { organizationId, id: { in: target.demandIds } },
+              select: { clientId: true },
+            })
+          : []
+        const clientIds = [...new Set([...(target.clientIds ?? []), ...fromDemands.map((d) => d.clientId)])]
+        if (clientIds.length === 0) return
         await prisma.demandSheetSync.updateMany({
           where: {
             organizationId,
@@ -307,20 +330,20 @@ export const demandSheetSyncService = {
             OR: [{ clientIds: { isEmpty: true } }, { clientIds: { hasSome: clientIds } }],
           },
           data: { pendingSyncAt: new Date(Date.now() + DEBOUNCE_MS) },
-        });
+        })
       } catch (error) {
-        logger.error("Falha ao agendar a atualização das planilhas Google", { error: (error as Error).message });
+        logger.error("Falha ao agendar a atualização das planilhas Google", { error: (error as Error).message })
       }
-    });
+    })
   },
 
   /** Scheduler tick (`/api/cron/sheet-sync` or the in-process poller): due schedules and debounced
    *  demand changes, one queued job each, under a Redis lock (lib/locks.ts). */
   async runDue() {
-    const { withLock } = await import("@/lib/locks");
-    const { enqueue } = await import("@/lib/jobs");
+    const { withLock } = await import("@/lib/locks")
+    const { enqueue } = await import("@/lib/jobs")
     const outcome = await withLock(SCHEDULER_LOCK, 55_000, async () => {
-      const now = new Date();
+      const now = new Date()
       const due = await prisma.demandSheetSync.findMany({
         where: {
           deletedAt: null,
@@ -328,23 +351,26 @@ export const demandSheetSyncService = {
           OR: [{ schedule: { not: "NONE" }, nextRunAt: { lte: now } }, { pendingSyncAt: { lte: now } }],
         },
         select: { id: true, organizationId: true, nextRunAt: true, pendingSyncAt: true, schedule: true },
-      });
+      })
       for (const sync of due) {
         try {
           // Only a due schedule re-anchors nextRunAt; a demand-change sync leaves it as it is.
-          const scheduled = sync.schedule !== "NONE" && !!sync.nextRunAt && sync.nextRunAt <= now;
-          const anchor = (scheduled ? sync.nextRunAt : sync.pendingSyncAt)?.getTime() ?? 0;
+          const scheduled = sync.schedule !== "NONE" && !!sync.nextRunAt && sync.nextRunAt <= now
+          const anchor = (scheduled ? sync.nextRunAt : sync.pendingSyncAt)?.getTime() ?? 0
           await enqueue(
             "sheet-sync.run",
             { syncId: sync.id, trigger: scheduled ? "schedule" : "demand" },
             { organizationId: sync.organizationId, dedupeId: `sheet-sync:${sync.id}:${anchor}` }
-          );
+          )
         } catch (error) {
-          logger.error("Falha ao enfileirar a atualização da planilha Google", { syncId: sync.id, error: (error as Error).message });
+          logger.error("Falha ao enfileirar a atualização da planilha Google", {
+            syncId: sync.id,
+            error: (error as Error).message,
+          })
         }
       }
-      return due.length;
-    });
-    return { processed: outcome.skipped ? 0 : outcome.value };
+      return due.length
+    })
+    return { processed: outcome.skipped ? 0 : outcome.value }
   },
-};
+}

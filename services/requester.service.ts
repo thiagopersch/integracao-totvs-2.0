@@ -6,6 +6,14 @@ import type { BlockingReference } from "@/lib/entity-labels";
 import { ENTITY_LABELS } from "@/lib/entity-labels";
 import { assertBranchesOfClients, branchIdsOfClients } from "@/services/branch.service";
 import type { BranchLink } from "@/lib/branches";
+import {
+  assertBranchIdsInScope,
+  assertClientIdsInScope,
+  hiddenBranchIds,
+  hiddenClientIds,
+  requesterScopeWhere,
+  type RegistryScope,
+} from "@/lib/registry-scope";
 
 const listInclude = {
   requesterClients: { select: { client: { select: { id: true, name: true, color: true } } }, orderBy: { client: { name: "asc" } } },
@@ -54,16 +62,39 @@ async function assertClientsInOrganization(ids: string[], organizationId: string
   return clientIds;
 }
 
+/** Rows of a shared requester that this user cannot see: kept when they edit the rest. */
+async function hiddenLinksOf(id: string, scope: RegistryScope) {
+  const current = await prisma.requester.findUnique({
+    where: { id },
+    select: {
+      requesterClients: { select: { clientId: true } },
+      requesterBranches: { select: { branchId: true, branch: { select: { clientId: true } } } },
+    },
+  });
+  if (!current) return { clientIds: [] as string[], branchIds: [] as string[] };
+  return {
+    clientIds: hiddenClientIds(current.requesterClients.map((c) => c.clientId), scope),
+    branchIds: hiddenBranchIds(
+      current.requesterBranches.map((l) => ({ branchId: l.branchId, clientId: l.branch.clientId })),
+      scope
+    ),
+  };
+}
+
 export const requesterService = {
-  /** `branchIds` narrows to requesters marked in any of those branches. */
-  async list(params: Parameters<typeof requesterRepository.findAll>[0], organizationId: string, branchIds: string[] = []) {
-    const extraWhere = branchIds.length ? { requesterBranches: { some: { branchId: { in: branchIds } } } } : undefined;
+  /** `branchIds` narrows to requesters marked in any of those branches. Only requesters linked to the user's released clients/branches are listed. */
+  async list(params: Parameters<typeof requesterRepository.findAll>[0], organizationId: string, scope: RegistryScope, branchIds: string[] = []) {
+    const extraWhere = {
+      ...(branchIds.length ? { requesterBranches: { some: { branchId: { in: branchIds } } } } : {}),
+      ...requesterScopeWhere(scope),
+    };
     return requesterRepository.findAll(params, organizationId, extraWhere) as Promise<{
       data: RequesterWithClients[];
       meta: Awaited<ReturnType<typeof requesterRepository.findAll>>["meta"];
     }>;
   },
 
+  /** Unscoped: the cached form options. Callers cut it to the user with `scopeRequesterOptions`. */
   async listAll(organizationId: string): Promise<RequesterOption[]> {
     const rows = await prisma.requester.findMany({
       where: { organizationId, deletedAt: null },
@@ -78,14 +109,23 @@ export const requesterService = {
     }));
   },
 
-  async getById(id: string, organizationId: string) {
-    return requesterRepository.findById(id, organizationId);
+  async getById(id: string, organizationId: string, scope: RegistryScope) {
+    return requesterRepository.findById(id, organizationId, requesterScopeWhere(scope));
   },
 
-  async create(input: CreateRequesterInput, organizationId: string) {
+  /** Throws unless the requester is visible to the user (also for ids of other organizations or clients). */
+  async assertVisible(id: string, organizationId: string, scope: RegistryScope) {
+    const row = await requesterRepository.findById(id, organizationId, requesterScopeWhere(scope));
+    if (!row) throw new Error("Solicitante não encontrado");
+    return row;
+  },
+
+  async create(input: CreateRequesterInput, organizationId: string, scope: RegistryScope) {
     const { clientIds: ids, branchIds: branches, ...data } = input;
+    assertClientIdsInScope(ids, scope);
     const clientIds = await assertClientsInOrganization(ids, organizationId);
     const branchIds = await assertBranchesOfClients(branches, clientIds, organizationId);
+    await assertBranchIdsInScope(branchIds, scope);
     return prisma.requester.create({
       data: {
         ...data,
@@ -96,13 +136,18 @@ export const requesterService = {
     });
   },
 
-  async update(id: string, input: UpdateRequesterInput, organizationId: string) {
+  async update(id: string, input: UpdateRequesterInput, organizationId: string, scope: RegistryScope) {
     const { clientIds: ids, branchIds: branches, ...data } = input;
-    const clientIds = await assertClientsInOrganization(ids, organizationId);
-    const branchIds = branches && (await assertBranchesOfClients(branches, clientIds, organizationId));
+    await this.assertVisible(id, organizationId, scope);
+    assertClientIdsInScope(ids, scope);
+    // What the user cannot see stays as it is: only the visible part of the links is replaced.
+    const hidden = await hiddenLinksOf(id, scope);
+    const submitted = await assertClientsInOrganization(ids, organizationId);
+    const clientIds = [...new Set([...submitted, ...hidden.clientIds])];
+    const submittedBranches = branches && (await assertBranchesOfClients(branches, submitted, organizationId));
+    if (submittedBranches) await assertBranchIdsInScope(submittedBranches, scope);
+    const branchIds = submittedBranches && [...new Set([...submittedBranches, ...hidden.branchIds])];
     const keptBranchIds = branches ? [] : await branchIdsOfClients(clientIds);
-    const current = await requesterRepository.findById(id, organizationId);
-    if (!current) throw new Error("Solicitante não encontrado");
     return prisma.$transaction(async (tx) => {
       // A removed client: drop links to departments that apply to none of the remaining ones.
       await tx.departmentRequester.deleteMany({
@@ -121,23 +166,39 @@ export const requesterService = {
     });
   },
 
-  async softDelete(id: string, organizationId: string) {
+  async softDelete(id: string, organizationId: string, scope: RegistryScope) {
+    await this.assertVisible(id, organizationId, scope);
     return requesterRepository.softDelete(id, organizationId);
   },
 
-  async setStatus(id: string, status: boolean, organizationId: string) {
+  async setStatus(id: string, status: boolean, organizationId: string, scope: RegistryScope) {
+    await this.assertVisible(id, organizationId, scope);
     return requesterRepository.setStatus(id, status, organizationId);
   },
 
-  async restore(id: string, organizationId: string) {
-    return requesterRepository.restore(id, organizationId);
+  async restore(id: string, organizationId: string, scope: RegistryScope) {
+    return requesterRepository.restore(id, organizationId, requesterScopeWhere(scope));
   },
 
-  async bulkSoftDelete(ids: string[], organizationId: string) {
-    return requesterRepository.bulkSoftDelete(ids, organizationId);
+  async bulkSoftDelete(ids: string[], organizationId: string, scope: RegistryScope) {
+    return requesterRepository.bulkSoftDelete(ids, organizationId, requesterScopeWhere(scope));
   },
 
-  async bulkRestore(ids: string[], organizationId: string) {
-    return requesterRepository.bulkRestore(ids, organizationId);
+  async bulkRestore(ids: string[], organizationId: string, scope: RegistryScope) {
+    return requesterRepository.bulkRestore(ids, organizationId, requesterScopeWhere(scope));
   },
 };
+
+/**
+ * Cuts the (org-wide, cached) form options to what the user may see: only requesters linked to their
+ * clients/branches, and with only the visible links. Done outside the cache so users share one entry.
+ */
+export function scopeRequesterOptions(rows: RequesterOption[], scope: RegistryScope): RequesterOption[] {
+  const clients = new Set(scope.allowedClientIds);
+  const unrestricted = new Set(scope.unrestrictedBranchClientIds);
+  const allowedBranches = new Set(scope.allowedBranchIds);
+  const branchVisible = (b: BranchLink) => clients.has(b.clientId) && (unrestricted.has(b.clientId) || allowedBranches.has(b.branchId));
+  return rows
+    .filter((r) => r.clientIds.some((id) => clients.has(id)) && (r.branches.length === 0 || r.branches.some(branchVisible)))
+    .map((r) => ({ ...r, clientIds: r.clientIds.filter((id) => clients.has(id)), branches: r.branches.filter(branchVisible) }));
+}

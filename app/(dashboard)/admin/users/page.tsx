@@ -2,6 +2,7 @@ import { Suspense } from "react"
 import { listUsers } from "@/queries/admin/users"
 import { listRolesForAssignment } from "@/queries/admin/roles"
 import { listAllClientsForAssignment } from "@/actions/admin/clients"
+import { listAllBranchesForAssignment } from "@/actions/admin/users"
 import { UsersTable } from "@/components/shared/users-table"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
 import { getRequestContext } from "@/lib/tenant"
@@ -22,7 +23,7 @@ async function UsersContent({ searchParams }: { searchParams: Promise<Record<str
   const { organizationId, permissions, role } = await getRequestContext()
   const canAssignClients = hasPermission(permissions, "users", "update")
 
-  const [{ data, meta }, clients, roles] = await Promise.all([
+  const [{ data, meta }, clients, branches, roles] = await Promise.all([
     listUsers(
       {
         page: Number(params.page) || 1,
@@ -36,8 +37,9 @@ async function UsersContent({ searchParams }: { searchParams: Promise<Record<str
       organizationId
     ),
     canAssignClients ? listAllClientsForAssignment() : Promise.resolve([]),
+    canAssignClients ? listAllBranchesForAssignment() : Promise.resolve([]),
     canAssignClients ? listRolesForAssignment(organizationId, permissions, role === "ADMIN") : Promise.resolve([]),
   ])
 
-  return <UsersTable data={data} meta={meta} clients={clients} roles={roles} />
+  return <UsersTable data={data} meta={meta} clients={clients} branches={branches} roles={roles} />
 }

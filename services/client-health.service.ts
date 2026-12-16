@@ -111,7 +111,8 @@ export const clientHealthService = {
           organizationId,
           status: true,
           deletedAt: null,
-          allowedClients: { some: { clientId } },
+          // Admins see every client; the others, the ones released to them.
+          OR: [{ role: "ADMIN" }, { allowedClients: { some: { clientId } } }],
           AND: [grant("client_dashboard", "view"), grant("ps_log_analysis", "execute")],
         },
         select: { id: true },

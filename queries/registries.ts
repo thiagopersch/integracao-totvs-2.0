@@ -13,6 +13,7 @@ import { demandTypeService } from "@/services/demand-type.service"
 import { tagService } from "@/services/tag.service"
 import { tbcService } from "@/services/tbc.service"
 import { branchService } from "@/services/branch.service"
+import type { RegistryScope } from "@/lib/registry-scope"
 
 export async function getCachedAnalysts(organizationId: string) {
   "use cache: remote"
@@ -59,10 +60,14 @@ export async function getCachedBranches(organizationId: string) {
   return branchService.listAll(organizationId)
 }
 
-/** Branches of the clients the user may see (scope applied outside the shared cache). */
-export async function listScopedBranches(organizationId: string, allowedClientIds: string[]) {
-  const allowed = new Set(allowedClientIds)
-  return (await getCachedBranches(organizationId)).filter((b) => allowed.has(b.clientId))
+/** Branches the user may see: of their clients, and only the released ones where they were restricted (scope applied outside the shared cache). */
+export async function listScopedBranches(organizationId: string, scope: RegistryScope) {
+  const clients = new Set(scope.allowedClientIds)
+  const unrestricted = new Set(scope.unrestrictedBranchClientIds)
+  const branches = new Set(scope.allowedBranchIds)
+  return (await getCachedBranches(organizationId)).filter(
+    (b) => clients.has(b.clientId) && (unrestricted.has(b.clientId) || branches.has(b.id))
+  )
 }
 
 export async function getCachedDemandTypes(organizationId: string) {

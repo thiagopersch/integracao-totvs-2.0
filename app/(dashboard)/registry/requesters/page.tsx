@@ -2,7 +2,8 @@ import { Suspense } from "react"
 import { listRequesters } from "@/queries/requesters"
 import { RequesterTable } from "@/components/shared/requester-table"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
-import { getCurrentOrganizationId } from "@/lib/tenant"
+import { getRequestContext } from "@/lib/tenant"
+import { registryScopeOf } from "@/lib/registry-scope"
 import { listAllClients } from "@/actions/admin/clients"
 import { listAllBranches } from "@/actions/branches"
 
@@ -18,14 +19,14 @@ export default function RequestersPage({ searchParams }: { searchParams: Promise
 
 async function RequestersContent({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const params = await searchParams
-  const organizationId = await getCurrentOrganizationId()
+  const ctx = await getRequestContext()
   const [{ data, meta }, clients, branches] = await Promise.all([listRequesters({
     page: Number(params.page) || 1,
     pageSize: Number(params.pageSize) || 10,
     search: params.search,
     sort: params.sort ? { field: params.sort.split(":")[0], direction: params.sort.split(":")[1] as "asc" | "desc" } : undefined,
     filters: params.status ? { status: params.status } : undefined,
-  }, organizationId, params.branchId ? params.branchId.split(",") : []), listAllClients(), listAllBranches()])
+  }, ctx.organizationId, registryScopeOf(ctx), params.branchId ? params.branchId.split(",") : []), listAllClients(), listAllBranches()])
 
   return <RequesterTable data={data} meta={meta} clients={clients} branches={branches} />
 }

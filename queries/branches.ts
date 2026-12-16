@@ -2,10 +2,11 @@
 
 import { cacheTag } from "next/cache";
 import { branchService } from "@/services/branch.service";
+import type { RegistryScope } from "@/lib/registry-scope";
 import type { ListParams } from "@/types/common";
 
-export async function listBranches(params: ListParams, organizationId: string, allowedClientIds: string[], clientIds: string[] = []) {
+export async function listBranches(params: ListParams, organizationId: string, scope: RegistryScope, clientIds: string[] = []) {
   "use cache";
   cacheTag("branches", "clients");
-  return branchService.list(params, organizationId, allowedClientIds, clientIds);
+  return branchService.list(params, organizationId, scope, clientIds);
 }

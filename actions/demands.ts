@@ -31,37 +31,39 @@ import { listAllDemandTypes } from "@/actions/demand-types";
 import { listAllTags } from "@/actions/tags";
 import { formatBlockingReferences } from "@/lib/entity-relations";
 import type { Period } from "@/lib/period";
+import { registryScopeOf, type RegistryScope } from "@/lib/registry-scope";
 import { periodToDateRange } from "@/lib/period";
 import { addDays, hoursOf, partsOn, storedHours, type DemandHours } from "@/lib/demand-schedule";
 export async function getDemandPeriodOptions() {
   const ctx = await getRequestContext();
   const analystScope = await getDemandAnalystScope(ctx);
-  return getCachedDemandPeriodOptions(ctx.organizationId, ctx.allowedClientIds, analystScope);
+  return getCachedDemandPeriodOptions(ctx.organizationId, ctx.allowedClientIds, analystScope, registryScopeOf(ctx));
 }
 
-async function getCachedDemandPeriodOptions(organizationId: string, allowedClientIds: string[], analystScope?: string) {
+async function getCachedDemandPeriodOptions(organizationId: string, allowedClientIds: string[], analystScope: string | undefined, branchScope: RegistryScope) {
   "use cache";
   cacheTag("demands");
-  return demandService.getAvailablePeriods(organizationId, allowedClientIds, analystScope);
+  return demandService.getAvailablePeriods(organizationId, allowedClientIds, analystScope, branchScope);
 }
 
 export async function getDemandFilterOptions(period?: Period | null) {
   const ctx = await getRequestContext();
   const analystScope = await getDemandAnalystScope(ctx);
-  return getCachedDemandFilterOptions(ctx.organizationId, ctx.allowedClientIds, analystScope, period ?? null);
+  return getCachedDemandFilterOptions(ctx.organizationId, ctx.allowedClientIds, analystScope, period ?? null, registryScopeOf(ctx));
 }
 
 async function getCachedDemandFilterOptions(
   organizationId: string,
   allowedClientIds: string[],
   analystScope: string | undefined,
-  period: Period | null
+  period: Period | null,
+  branchScope: RegistryScope
 ) {
   "use cache: remote";
   // Departments: the options carry each department's clients, edited on the departments page.
   cacheTag("demands", "departments", "branches");
   cacheLife("aggregates");
-  return demandService.getFilterOptions(organizationId, allowedClientIds, analystScope, periodToDateRange(period));
+  return demandService.getFilterOptions(organizationId, allowedClientIds, analystScope, periodToDateRange(period), branchScope);
 }
 
 /** Demand hours feed the contract consumption shown on /contracts and the dashboard. */
@@ -194,6 +196,7 @@ export async function createDemand(formData: FormData) {
   try {
     // The end date follows the start when a repeat moves it to its first matching date.
     const date = dates[0] ?? input.date.slice(0, 10);
+    await demandService.assertBranchAllowed(input.branchId, registryScopeOf(ctx));
     const { entity, nextPart } = await demandService.create(
       { ...input, date, endDate: addDays(date, hours.dayOffset) },
       ctx.organizationId,
@@ -239,7 +242,7 @@ export async function updateDemand(id: string, formData: FormData) {
   }
 
   const { recurrence, confirmExceed, seriesScope, ...input } = parsed.data;
-  const existing = await demandService.getById(id, ctx.organizationId, ctx.allowedClientIds);
+  const existing = await demandService.getById(id, ctx.organizationId, ctx.allowedClientIds, registryScopeOf(ctx));
   if (!existing) return { success: false, error: "Demanda não encontrada ou fora do seu escopo de acesso" };
 
   const series = existing.recurrenceId;
@@ -269,6 +272,8 @@ export async function updateDemand(id: string, formData: FormData) {
   }
 
   try {
+    await demandService.assertBranchAccess([id, ...followingIds], ctx.organizationId, registryScopeOf(ctx));
+    await demandService.assertBranchAllowed(input.branchId, registryScopeOf(ctx));
     const before = await demandService.projectLinks([id, ...followingIds], ctx.organizationId);
     const clientsBefore = await demandService.clientIdsOf([id], ctx.organizationId);
     const { entity, nextPart } = await demandService.update(id, input, ctx.organizationId, ctx.allowedClientIds);
@@ -318,6 +323,7 @@ export async function duplicateDemand(id: string) {
   const scope = await getDemandAnalystScope(ctx);
 
   try {
+    await demandService.assertBranchAccess([id], ctx.organizationId, registryScopeOf(ctx));
     const entity = await demandService.duplicate(id, ctx.organizationId, ctx.allowedClientIds, scope);
     await auditService.log({ action: "CREATE", entity: "Demand", entityId: entity.id, newData: { name: entity.name, duplicatedFrom: id } });
     await syncProjectHours({ projectIds: [entity.projectId], taskIds: [entity.projectTaskId] });
@@ -333,8 +339,10 @@ export async function duplicateDemand(id: string) {
 
 /** Links shown in the delete dialog before the user confirms. */
 export async function getDemandDeleteImpact(ids: string[]) {
-  const { organizationId, allowedClientIds } = await requirePermission("demands", "delete");
+  const ctx = await requirePermission("demands", "delete");
+  const { organizationId, allowedClientIds } = ctx;
   try {
+    await demandService.assertBranchAccess(ids, organizationId, registryScopeOf(ctx));
     return { success: true as const, data: await demandService.deleteImpact(ids, organizationId, allowedClientIds) };
   } catch (error) {
     return { success: false as const, error: (error as Error).message };
@@ -343,8 +351,10 @@ export async function getDemandDeleteImpact(ids: string[]) {
 
 /** Deletes a demand; `seriesScope: "following"` also deletes the following occurrences of its series. */
 export async function deleteDemand(id: string, seriesScope: SeriesScope = "this") {
-  const { organizationId, userId, allowedClientIds } = await requirePermission("demands", "delete");
+  const ctx = await requirePermission("demands", "delete");
+  const { organizationId, userId, allowedClientIds } = ctx;
   try {
+    await demandService.assertBranchAccess([id], organizationId, registryScopeOf(ctx));
     const demand = seriesScope === "following" ? await demandService.getById(id, organizationId, allowedClientIds) : null;
     const followingIds = demand?.recurrenceId ? await demandRecurrenceService.followingIds(demand.recurrenceId, demand.date, organizationId, id) : [];
     const links = await demandService.projectLinks([id, ...followingIds], organizationId);
@@ -385,6 +395,8 @@ export async function bulkUpdateDemands(ids: string[], input: BulkUpdateDemandIn
 
   try {
     const scope = await getDemandAnalystScope(ctx);
+    await demandService.assertBranchAccess(ids, ctx.organizationId, registryScopeOf(ctx));
+    await demandService.assertBranchAllowed(parsed.data.branchId, registryScopeOf(ctx));
     const before = await demandService.projectLinks(ids, ctx.organizationId);
     const clientsBefore = await demandService.clientIdsOf(ids, ctx.organizationId);
     const result = await demandService.bulkUpdate(ids, parsed.data, ctx.organizationId, ctx.allowedClientIds, scope);
@@ -428,8 +440,10 @@ export async function bulkUpdateDemands(ids: string[], input: BulkUpdateDemandIn
 }
 
 export async function bulkDeleteDemands(ids: string[]) {
-  const { organizationId, userId, allowedClientIds } = await requirePermission("demands", "delete");
+  const ctx = await requirePermission("demands", "delete");
+  const { organizationId, userId, allowedClientIds } = ctx;
   try {
+    await demandService.assertBranchAccess(ids, organizationId, registryScopeOf(ctx));
     const links = await demandService.projectLinks(ids, organizationId);
     const result = await demandService.bulkSoftDelete(ids, organizationId, allowedClientIds);
     await syncProjectHours(links);
@@ -507,7 +521,7 @@ export async function openDemandForm(demandId: string | null, withCatalogs: bool
 export async function getDemandForEdit(id: string) {
   const ctx = await requirePermission("demands", "update");
   const scope = await getDemandAnalystScope(ctx);
-  const demand = await demandService.getById(id, ctx.organizationId, ctx.allowedClientIds);
+  const demand = await demandService.getById(id, ctx.organizationId, ctx.allowedClientIds, registryScopeOf(ctx));
   if (!demand || (scope && !demand.demandAnalysts.some(({ analyst }) => analyst.id === scope))) return null;
   return demand;
 }

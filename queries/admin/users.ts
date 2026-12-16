@@ -12,8 +12,9 @@ import type { ListParams } from "@/types/common"
 export async function listUsers(params: ListParams, organizationId: string) {
   const result = await userService.list(params, organizationId)
   const ids = result.data.map((u) => u.id)
-  const [allowedClientsByUser, extraRolesByUser] = await Promise.all([
+  const [allowedClientsByUser, allowedBranchesByUser, extraRolesByUser] = await Promise.all([
     userService.getAllowedClientsForUsers(ids),
+    userService.getAllowedBranchesForUsers(ids),
     userService.getExtraRolesForUsers(ids),
   ])
   return {
@@ -21,6 +22,7 @@ export async function listUsers(params: ListParams, organizationId: string) {
     data: result.data.map((u) => ({
       ...u,
       allowedClients: allowedClientsByUser[u.id] ?? [],
+      allowedBranches: allowedBranchesByUser[u.id] ?? [],
       extraRoles: extraRolesByUser[u.id] ?? [],
     })),
   }

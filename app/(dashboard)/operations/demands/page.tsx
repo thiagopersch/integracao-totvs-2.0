@@ -7,6 +7,7 @@ import { listAllClients } from "@/actions/admin/clients"
 import { listAllRequesters } from "@/actions/requesters"
 import { listAllDepartments } from "@/actions/departments"
 import { listAllBranches } from "@/actions/branches"
+import { registryScopeOf } from "@/lib/registry-scope"
 import { listAllDemandTypes } from "@/actions/demand-types"
 import { listAllTags } from "@/actions/tags"
 import { DemandTable } from "@/components/shared/demand-table"
@@ -62,7 +63,7 @@ async function DemandsContent({ searchParams }: { searchParams: Promise<Record<s
       search: params.search,
       sort: params.sort ? { field: params.sort.split(":")[0], direction: params.sort.split(":")[1] as "asc" | "desc" } : undefined,
       filters: Object.keys(filters).length ? filters : undefined,
-    }, ctx.organizationId, ctx.allowedClientIds, analystScope, period),
+    }, ctx.organizationId, ctx.allowedClientIds, analystScope, period, registryScopeOf(ctx)),
     listAllAnalysts(),
     listAllClients(),
     getDemandFilterOptions(period),

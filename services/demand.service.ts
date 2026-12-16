@@ -2,7 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { mapWithConcurrency } from "@/lib/concurrency";
 import { Prisma } from "@/generated/prisma/client";
 import { BaseRepository } from "@/repositories/base.repository";
-import { assertClientAllowed } from "@/lib/client-access";
+import { assertClientAllowed, branchIdScopeWhere, ClientAccessDeniedError, hasBranchRestriction } from "@/lib/client-access";
+import { assertBranchIdsInScope, type RegistryScope } from "@/lib/registry-scope";
 import { departmentsForClient, requestersForDepartments } from "@/lib/demand-cascade";
 import type { BranchOption } from "@/lib/branches";
 import { applyListChange, resolveBulkSchedule } from "@/lib/demand-bulk";
@@ -161,16 +162,24 @@ export async function searchDemandIds(search: string, organizationId: string): P
 }
 
 /** Scope shared by the list and the filter options: tenant, allowed clients, analyst scope and the header period. */
+/** Demands of a branch the user was not released to are hidden; only matters for users restricted to specific branches. */
+function branchClause(branchScope?: RegistryScope): Prisma.DemandWhereInput[] {
+  return branchScope && hasBranchRestriction(branchScope) ? [branchIdScopeWhere(branchScope)] : [];
+}
+
 function baseDemandWhere(
   organizationId: string,
   allowedClientIds: string[],
   analystScope?: string,
-  period?: DateRange
+  period?: DateRange,
+  branchScope?: RegistryScope
 ): Prisma.DemandWhereInput {
+  const branch = branchClause(branchScope);
   return {
     deletedAt: null,
     organizationId,
     clientId: { in: allowedClientIds },
+    ...(branch.length ? { AND: branch } : {}),
     ...(analystScope ? { demandAnalysts: { some: { analystId: analystScope } } } : {}),
     ...(period ? { date: period } : {}),
   };
@@ -181,10 +190,11 @@ async function buildListWhere(
   organizationId: string,
   allowedClientIds: string[],
   analystScope?: string,
-  period?: DateRange
+  period?: DateRange,
+  branchScope?: RegistryScope
 ): Promise<Prisma.DemandWhereInput> {
-  const where = baseDemandWhere(organizationId, allowedClientIds, analystScope, period);
-  const and: Prisma.DemandWhereInput[] = [];
+  const where = baseDemandWhere(organizationId, allowedClientIds, analystScope, period, branchScope);
+  const and: Prisma.DemandWhereInput[] = [...branchClause(branchScope)];
   const filters = (params.filters ?? {}) as DemandListFilters;
 
   const clientIds = splitList(filters.clientId).filter((id) => allowedClientIds.includes(id));
@@ -413,11 +423,12 @@ export const demandService = {
     organizationId: string,
     allowedClientIds: string[],
     analystScope?: string,
-    period?: DateRange
+    period?: DateRange,
+    branchScope?: RegistryScope
   ) {
     const page = params.page || 1;
     const pageSize = params.pageSize || 10;
-    const where = await buildListWhere(params, organizationId, allowedClientIds, analystScope, period);
+    const where = await buildListWhere(params, organizationId, allowedClientIds, analystScope, period, branchScope);
     const orderBy = params.sort
       ? [demandOrderBy(params.sort), { createdAt: "asc" as const }]
       : [{ date: "desc" as const }, { createdAt: "asc" as const }];
@@ -449,7 +460,7 @@ export const demandService = {
    * Values the filter panel offers: only clients/analysts/requesters/departments/types/tags/
    * priorities/statuses that actually appear on a demand within `period` (and the user's scope).
    */
-  async getFilterOptions(organizationId: string, allowedClientIds: string[], analystScope?: string, period?: DateRange) {
+  async getFilterOptions(organizationId: string, allowedClientIds: string[], analystScope?: string, period?: DateRange, branchScope?: RegistryScope) {
     const empty = {
       projects: [] as { id: string; code: string; name: string; color: string }[],
       clients: [] as Client[],
@@ -465,7 +476,7 @@ export const demandService = {
     };
     if (allowedClientIds.length === 0) return empty;
 
-    const where = baseDemandWhere(organizationId, allowedClientIds, analystScope, period);
+    const where = baseDemandWhere(organizationId, allowedClientIds, analystScope, period, branchScope);
     // groupBy = SQL GROUP BY (Prisma's `distinct` would load every matching demand and de-duplicate in Node).
     const distinctIds = async (field: "clientId") => {
       const rows = await prisma.demand.groupBy({ by: [field], where });
@@ -553,12 +564,20 @@ export const demandService = {
   },
 
   /** Distinct year/month combos present in the user's visible demands, for the dynamic period picker. */
-  async getAvailablePeriods(organizationId: string, allowedClientIds: string[], analystScope?: string) {
+  async getAvailablePeriods(organizationId: string, allowedClientIds: string[], analystScope?: string, branchScope?: RegistryScope) {
     if (allowedClientIds.length === 0) return { years: [] as number[], monthsByYear: {} as Record<number, number[]> };
 
     const analystClause = analystScope
       ? Prisma.sql`AND EXISTS (SELECT 1 FROM demand_analysts da WHERE da.demand_id = demands.id AND da.analyst_id = ${analystScope})`
       : Prisma.empty;
+
+    // Users limited to specific branches only get the periods of the demands they can see.
+    const branchSql =
+      branchScope && hasBranchRestriction(branchScope)
+        ? Prisma.sql`AND (branch_id IS NULL
+            ${branchScope.allowedBranchIds.length ? Prisma.sql`OR branch_id IN (${Prisma.join(branchScope.allowedBranchIds)})` : Prisma.empty}
+            ${branchScope.unrestrictedBranchClientIds.length ? Prisma.sql`OR branch_id IN (SELECT id FROM branches WHERE client_id IN (${Prisma.join(branchScope.unrestrictedBranchClientIds)}))` : Prisma.empty})`
+        : Prisma.empty;
 
     const rows = await prisma.$queryRaw<{ year: number; month: number }[]>(
       Prisma.sql`
@@ -567,6 +586,7 @@ export const demandService = {
         WHERE deleted_at IS NULL AND organization_id = ${organizationId}
           AND client_id IN (${Prisma.join(allowedClientIds)})
           ${analystClause}
+          ${branchSql}
         ORDER BY year DESC, month ASC
       `
     );
@@ -586,11 +606,31 @@ export const demandService = {
     return { years, monthsByYear };
   },
 
-  async getById(id: string, organizationId: string, allowedClientIds: string[]) {
+  async getById(id: string, organizationId: string, allowedClientIds: string[], branchScope?: RegistryScope) {
+    const branch = branchClause(branchScope);
     return prisma.demand.findFirst({
-      where: { id, organizationId, deletedAt: null, clientId: { in: allowedClientIds } },
+      where: { id, organizationId, deletedAt: null, clientId: { in: allowedClientIds }, ...(branch.length ? { AND: branch } : {}) },
       include: demandIncludeRelations,
     });
+  },
+
+  /**
+   * Throws unless every demand is in the user's branch scope (a demand of a branch they were not
+   * released to cannot be changed by id). No-op for users with no branch restriction.
+   */
+  async assertBranchAccess(ids: string[], organizationId: string, branchScope: RegistryScope) {
+    const branch = branchClause(branchScope);
+    if (!branch.length || !ids.length) return;
+    const unique = [...new Set(ids)];
+    const visible = await prisma.demand.count({ where: { id: { in: unique }, organizationId, deletedAt: null, AND: branch } });
+    const total = await prisma.demand.count({ where: { id: { in: unique }, organizationId, deletedAt: null } });
+    if (visible !== total) throw new ClientAccessDeniedError();
+  },
+
+  /** A demand can only be put in a branch the user may see. */
+  async assertBranchAllowed(branchId: string | null | undefined, branchScope: RegistryScope) {
+    if (!branchId || !hasBranchRestriction(branchScope)) return;
+    await assertBranchIdsInScope([branchId], branchScope);
   },
 
   async create(input: CreateDemandInput, organizationId: string, allowedClientIds: string[]) {

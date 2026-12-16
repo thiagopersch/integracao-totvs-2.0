@@ -21,13 +21,13 @@ function fail(error: unknown) {
 }
 
 export async function listMapeadorProjetos() {
-  const { organizationId } = await requirePermission("mapeador_projetos", "read");
-  return mapeadorService.listProjetos(organizationId);
+  const ctx = await requirePermission("mapeador_projetos", "read");
+  return mapeadorService.listProjetos(ctx);
 }
 
 export async function listMapeadorTemplates() {
-  const { organizationId } = await requirePermission("mapeador_projetos", "read");
-  return mapeadorService.listTemplates(organizationId);
+  const ctx = await requirePermission("mapeador_projetos", "read");
+  return mapeadorService.listTemplates(ctx.organizationId);
 }
 
 export async function listClientesParaMapeador() {
@@ -36,11 +36,11 @@ export async function listClientesParaMapeador() {
 }
 
 export async function createMapeadorProjetosFromTemplates(templateIds: string[], clienteId?: string | null) {
-  const { organizationId } = await requirePermission("mapeador_projetos", "create");
+  const ctx = await requirePermission("mapeador_projetos", "create");
   if (!templateIds.length) return fail(new Error("Selecione ao menos uma forma de ingresso"));
 
   try {
-    const created = await mapeadorService.createProjetosFromTemplates(templateIds, organizationId, clienteId ?? null);
+    const created = await mapeadorService.createProjetosFromTemplates(templateIds, ctx, clienteId ?? null);
     for (const projeto of created) {
       await auditService.log({ action: "CREATE", entity: "MapeadorProjeto", entityId: projeto.id, newData: { nome: projeto.nome, fromTemplate: true } });
     }
@@ -53,22 +53,22 @@ export async function createMapeadorProjetosFromTemplates(templateIds: string[],
 
 /** All projects with their steps, in one query (replaces list + one getMapeadorProjeto per project). */
 export async function listMapeadorProjetosCompletos() {
-  const { organizationId } = await requirePermission("mapeador_projetos", "read");
-  return mapeadorService.listProjetosCompletos(organizationId);
+  const ctx = await requirePermission("mapeador_projetos", "read");
+  return mapeadorService.listProjetosCompletos(ctx);
 }
 
 export async function getMapeadorProjeto(id: string) {
-  const { organizationId } = await requirePermission("mapeador_projetos", "read");
-  return mapeadorService.getProjeto(id, organizationId);
+  const ctx = await requirePermission("mapeador_projetos", "read");
+  return mapeadorService.getProjeto(id, ctx);
 }
 
 export async function createMapeadorProjeto(nome: string, clienteId?: string | null) {
-  const { organizationId } = await requirePermission("mapeador_projetos", "create");
+  const ctx = await requirePermission("mapeador_projetos", "create");
   const parsed = createMapeadorProjetoSchema.safeParse({ nome, clienteId });
   if (!parsed.success) return fail(new Error("Nome inválido"));
 
   try {
-    const projeto = await mapeadorService.createProjeto(parsed.data.nome, organizationId, parsed.data.clienteId ?? null);
+    const projeto = await mapeadorService.createProjeto(parsed.data.nome, ctx, parsed.data.clienteId ?? null);
     await auditService.log({ action: "CREATE", entity: "MapeadorProjeto", entityId: projeto.id, newData: { nome: projeto.nome } });
     revalidatePath("/operations/projects/mapper");
     return { success: true as const, data: projeto };
@@ -78,12 +78,12 @@ export async function createMapeadorProjeto(nome: string, clienteId?: string | n
 }
 
 export async function renameMapeadorProjeto(id: string, nome: string) {
-  const { organizationId } = await requirePermission("mapeador_projetos", "update");
+  const ctx = await requirePermission("mapeador_projetos", "update");
   const parsed = renameMapeadorProjetoSchema.safeParse({ nome });
   if (!parsed.success) return fail(new Error("Nome inválido"));
 
   try {
-    const projeto = await mapeadorService.renameProjeto(id, parsed.data.nome, organizationId);
+    const projeto = await mapeadorService.renameProjeto(id, parsed.data.nome, ctx);
     revalidatePath("/operations/projects/mapper");
     revalidatePath(`/operations/projects/mapper/${id}`);
     return { success: true as const, data: projeto };
@@ -93,9 +93,9 @@ export async function renameMapeadorProjeto(id: string, nome: string) {
 }
 
 export async function updateMapeadorProjetoCliente(id: string, clienteId: string | null) {
-  const { organizationId } = await requirePermission("mapeador_projetos", "update");
+  const ctx = await requirePermission("mapeador_projetos", "update");
   try {
-    const projeto = await mapeadorService.updateCliente(id, clienteId, organizationId);
+    const projeto = await mapeadorService.updateCliente(id, clienteId, ctx);
     revalidatePath("/operations/projects/mapper");
     revalidatePath(`/operations/projects/mapper/${id}`);
     return { success: true as const, data: projeto };
@@ -105,9 +105,9 @@ export async function updateMapeadorProjetoCliente(id: string, clienteId: string
 }
 
 export async function deleteMapeadorProjeto(id: string) {
-  const { organizationId } = await requirePermission("mapeador_projetos", "delete");
+  const ctx = await requirePermission("mapeador_projetos", "delete");
   try {
-    await mapeadorService.softDeleteProjeto(id, organizationId);
+    await mapeadorService.softDeleteProjeto(id, ctx);
     await auditService.log({ action: "DELETE", entity: "MapeadorProjeto", entityId: id });
     revalidatePath("/operations/projects/mapper");
     return { success: true as const };
@@ -117,12 +117,12 @@ export async function deleteMapeadorProjeto(id: string) {
 }
 
 export async function updateMapeadorInformacoesAdicionais(id: string, data: Record<string, string | undefined>) {
-  const { organizationId } = await requirePermission("mapeador_projetos", "update");
+  const ctx = await requirePermission("mapeador_projetos", "update");
   const parsed = updateInformacoesAdicionaisSchema.safeParse(data);
   if (!parsed.success) return fail(new Error("Dados inválidos"));
 
   try {
-    await mapeadorService.updateInformacoesAdicionais(id, parsed.data, organizationId);
+    await mapeadorService.updateInformacoesAdicionais(id, parsed.data, ctx);
     revalidatePath(`/operations/projects/mapper/${id}`);
     return { success: true as const };
   } catch (error) {
@@ -131,12 +131,12 @@ export async function updateMapeadorInformacoesAdicionais(id: string, data: Reco
 }
 
 export async function updateMapeadorPrototipoConfig(id: string, data: Record<string, unknown>) {
-  const { organizationId } = await requirePermission("mapeador_projetos", "update");
+  const ctx = await requirePermission("mapeador_projetos", "update");
   const parsed = updatePrototipoConfigSchema.safeParse(data);
   if (!parsed.success) return fail(new Error("Dados inválidos"));
 
   try {
-    await mapeadorService.updatePrototipoConfig(id, parsed.data, organizationId);
+    await mapeadorService.updatePrototipoConfig(id, parsed.data, ctx);
     revalidatePath(`/operations/projects/mapper/${id}`);
     return { success: true as const };
   } catch (error) {
@@ -145,12 +145,12 @@ export async function updateMapeadorPrototipoConfig(id: string, data: Record<str
 }
 
 export async function createMapeadorEtapa(projetoId: string, nome: string) {
-  const { organizationId } = await requirePermission("mapeador_projetos", "update");
+  const ctx = await requirePermission("mapeador_projetos", "update");
   const parsed = createEtapaSchema.safeParse({ nome });
   if (!parsed.success) return fail(new Error("Nome da etapa é obrigatório"));
 
   try {
-    const etapa = await mapeadorService.createEtapa(projetoId, parsed.data.nome, organizationId);
+    const etapa = await mapeadorService.createEtapa(projetoId, parsed.data.nome, ctx);
     revalidatePath(`/operations/projects/mapper/${projetoId}`);
     return { success: true as const, data: etapa };
   } catch (error) {
@@ -159,9 +159,9 @@ export async function createMapeadorEtapa(projetoId: string, nome: string) {
 }
 
 export async function duplicateMapeadorEtapa(etapaId: string, projetoId: string) {
-  const { organizationId } = await requirePermission("mapeador_projetos", "update");
+  const ctx = await requirePermission("mapeador_projetos", "update");
   try {
-    const etapa = await mapeadorService.duplicateEtapa(etapaId, organizationId);
+    const etapa = await mapeadorService.duplicateEtapa(etapaId, ctx);
     revalidatePath(`/operations/projects/mapper/${projetoId}`);
     return { success: true as const, data: etapa };
   } catch (error) {
@@ -174,12 +174,12 @@ export async function updateMapeadorEtapa(
   projetoId: string,
   data: { nome?: string; condicao?: string | null; regras?: string | null; camposPorEtapa?: unknown[]; feedbacks?: unknown[] }
 ) {
-  const { organizationId } = await requirePermission("mapeador_projetos", "update");
+  const ctx = await requirePermission("mapeador_projetos", "update");
   const parsed = updateEtapaSchema.safeParse(data);
   if (!parsed.success) return fail(new Error("Dados inválidos"));
 
   try {
-    await mapeadorService.updateEtapa(etapaId, parsed.data as never, organizationId);
+    await mapeadorService.updateEtapa(etapaId, parsed.data as never, ctx);
     revalidatePath(`/operations/projects/mapper/${projetoId}`);
     return { success: true as const };
   } catch (error) {
@@ -188,9 +188,9 @@ export async function updateMapeadorEtapa(
 }
 
 export async function deleteMapeadorEtapa(etapaId: string, projetoId: string) {
-  const { organizationId } = await requirePermission("mapeador_projetos", "update");
+  const ctx = await requirePermission("mapeador_projetos", "update");
   try {
-    await mapeadorService.deleteEtapa(etapaId, organizationId);
+    await mapeadorService.deleteEtapa(etapaId, ctx);
     revalidatePath(`/operations/projects/mapper/${projetoId}`);
     return { success: true as const };
   } catch (error) {
@@ -199,12 +199,12 @@ export async function deleteMapeadorEtapa(etapaId: string, projetoId: string) {
 }
 
 export async function reorderMapeadorEtapas(projetoId: string, ids: string[]) {
-  const { organizationId } = await requirePermission("mapeador_projetos", "update");
+  const ctx = await requirePermission("mapeador_projetos", "update");
   const parsed = reorderEtapasSchema.safeParse({ ids });
   if (!parsed.success) return fail(new Error("Dados inválidos"));
 
   try {
-    await mapeadorService.reorderEtapas(projetoId, parsed.data.ids, organizationId);
+    await mapeadorService.reorderEtapas(projetoId, parsed.data.ids, ctx);
     revalidatePath(`/operations/projects/mapper/${projetoId}`);
     return { success: true as const };
   } catch (error) {
@@ -213,12 +213,12 @@ export async function reorderMapeadorEtapas(projetoId: string, ids: string[]) {
 }
 
 export async function importMapeadorProjeto(json: string) {
-  const { organizationId } = await requirePermission("mapeador_projetos", "create");
+  const ctx = await requirePermission("mapeador_projetos", "create");
   try {
     const data = JSON.parse(json) as MapeadorProjetoDTO;
     if (!data.nome || !Array.isArray(data.etapas)) throw new Error("Arquivo JSON inválido");
 
-    const projeto = await mapeadorService.importProjeto(data, organizationId);
+    const projeto = await mapeadorService.importProjeto(data, ctx);
     await auditService.log({ action: "CREATE", entity: "MapeadorProjeto", entityId: projeto.id, newData: { nome: projeto.nome, imported: true } });
     revalidatePath("/operations/projects/mapper");
     return { success: true as const, data: projeto };

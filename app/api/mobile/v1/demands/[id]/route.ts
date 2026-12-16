@@ -1,4 +1,5 @@
 import { deleteDemand, updateDemand } from "@/actions/demands"
+import { registryScopeOf } from "@/lib/registry-scope"
 import { demandService } from "@/services/demand.service"
 import { requirePermission } from "@/lib/rbac"
 import { hasPermission } from "@/lib/permissions"
@@ -12,7 +13,7 @@ type Params = { id: string }
 async function loadDemand(id: string) {
   const ctx = await requirePermission("demands", "read")
   const scope = await getDemandAnalystScope(ctx)
-  const demand = await demandService.getById(id, ctx.organizationId, ctx.allowedClientIds)
+  const demand = await demandService.getById(id, ctx.organizationId, ctx.allowedClientIds, registryScopeOf(ctx))
   if (!demand || (scope && !demand.demandAnalysts.some(({ analyst }) => analyst.id === scope))) {
     throw new MobileApiError(404, "NOT_FOUND", "Demanda não encontrada ou fora do seu escopo de acesso.")
   }

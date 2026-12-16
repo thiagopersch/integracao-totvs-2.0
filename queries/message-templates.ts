@@ -5,10 +5,12 @@
 
 import { cacheTag } from "next/cache";
 import { messageTemplateService } from "@/services/message-template.service";
+import type { MessageTemplateScope } from "@/services/message-template.service";
 import type { ListParams } from "@/types/common";
 
-export async function listMessageTemplates(params: ListParams, organizationId: string) {
+// `scope` (organization + user + admin flag) is part of the cache key: each user only gets their own templates.
+export async function listMessageTemplates(params: ListParams, scope: MessageTemplateScope) {
   "use cache";
   cacheTag("message_templates");
-  return messageTemplateService.list(params, organizationId);
+  return messageTemplateService.list(params, scope);
 }

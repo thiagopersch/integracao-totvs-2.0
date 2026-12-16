@@ -3,6 +3,8 @@
  * that user's grant, so Google decides what they may see or change. Nothing about events is stored:
  * only the event ⇄ client link.
  */
+import { ownerOrAdminWhere } from "@/lib/client-access"
+import { requesterScopeWhere } from "@/lib/registry-scope"
 import { randomUUID } from "node:crypto"
 import { prisma } from "@/lib/prisma"
 import { mapWithConcurrency } from "@/lib/concurrency"
@@ -77,9 +79,32 @@ const newId = () => randomUUID().replace(/-/g, "")
 const conflict = () =>
   new GoogleCalendarError("O evento foi alterado em outro lugar. Atualize a agenda e tente de novo.", "CONFLICT")
 
-async function calendarsOf({ gateway }: CalendarSession): Promise<AgendaCalendar[]> {
-  const calendars = (await gateway.listCalendars()).map(toAgendaCalendar)
-  return calendars.sort((a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name, "pt-BR"))
+const sortCalendars = (calendars: AgendaCalendar[]) =>
+  calendars.sort((a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name, "pt-BR"))
+
+/** Every calendar of the user's Google account — only to let them pick which ones are theirs (profile). */
+async function allCalendarsOf({ gateway }: CalendarSession): Promise<AgendaCalendar[]> {
+  return sortCalendars((await gateway.listCalendars()).map(toAgendaCalendar))
+}
+
+/** Whether the user registered this calendar (none registered: only their primary one). */
+export function isCalendarAllowed(session: Pick<CalendarSession, "calendarIds" | "email">, calendarId: string) {
+  if (session.calendarIds.length) {
+    return session.calendarIds.includes(calendarId) || (calendarId === "primary" && session.calendarIds.includes(session.email))
+  }
+  return calendarId === "primary" || calendarId === session.email
+}
+
+function assertCalendarAllowed(session: CalendarSession, calendarId: string) {
+  if (!isCalendarAllowed(session, calendarId)) {
+    throw new GoogleCalendarError("Esta agenda não está entre as suas. Cadastre-a no seu perfil.", "FORBIDDEN")
+  }
+}
+
+/** The calendars the Agenda offers: the ones the user registered (or just the primary). */
+async function calendarsOf(session: CalendarSession): Promise<AgendaCalendar[]> {
+  const calendars = await allCalendarsOf(session)
+  return calendars.filter((c) => isCalendarAllowed(session, c.id) || (c.primary && isCalendarAllowed(session, "primary")))
 }
 
 async function writableOf(session: CalendarSession, calendarId: string) {
@@ -268,8 +293,11 @@ async function saveLink(ctx: RequestContext, event: GEvent, calendarId: string, 
 
 export const agendaService = {
   listCalendars: calendarsOf,
+  listAllCalendars: allCalendarsOf,
 
   async listEvents(session: CalendarSession, calendarIds: string[], from: string, to: string): Promise<EventsResult> {
+    // A stale selection (a calendar the user un-registered) is simply left out.
+    calendarIds = calendarIds.filter((calendarId) => isCalendarAllowed(session, calendarId))
     const calendars = await calendarsOf(session)
     const timeMin = dayStart(from).toISOString()
     const timeMax = dayStart(addDays(to, 1)).toISOString()
@@ -298,6 +326,7 @@ export const agendaService = {
     calendarId: string,
     eventId: string
   ): Promise<EventDetail> {
+    assertCalendarAllowed(session, calendarId)
     const event = await session.gateway.getEvent(calendarId, eventId)
     const master = event.recurringEventId
       ? await session.gateway.getEvent(calendarId, event.recurringEventId).catch(() => null)
@@ -316,6 +345,7 @@ export const agendaService = {
   },
 
   async create(ctx: RequestContext, session: CalendarSession, input: CreateEventInput) {
+    assertCalendarAllowed(session, input.calendarId)
     if (input.clientId) await allowedClient(ctx, input.clientId)
     const event = await session.gateway.insertEvent(input.calendarId, toInsertBody(input.form, newId()), {
       sendUpdates: input.sendUpdates,
@@ -330,6 +360,7 @@ export const agendaService = {
     input: UpdateEventInput
   ): Promise<{ eventId: string; warning?: string }> {
     const { calendarId, eventId, scope, form: after, sendUpdates } = input
+    assertCalendarAllowed(session, calendarId)
     const { gateway } = session
     const event = await loadEvent(session, calendarId, eventId, input.etag)
     await assertEditable(session, calendarId, event)
@@ -382,6 +413,7 @@ export const agendaService = {
 
   async remove(ctx: RequestContext, session: CalendarSession, input: DeleteEventInput) {
     const { calendarId, eventId, scope, sendUpdates } = input
+    assertCalendarAllowed(session, calendarId)
     const { gateway } = session
     const event = await loadEvent(session, calendarId, eventId, input.etag)
     const master = event.recurringEventId ? await gateway.getEvent(calendarId, event.recurringEventId) : null
@@ -415,6 +447,7 @@ export const agendaService = {
   /** Answers the invite as the signed-in person, without touching the other guests. */
   async respond(session: CalendarSession, input: RespondInput) {
     const { calendarId, scope, response } = input
+    assertCalendarAllowed(session, calendarId)
     let event = await session.gateway.getEvent(calendarId, input.eventId)
     if (scope === "all" && event.recurringEventId)
       event = await session.gateway.getEvent(calendarId, event.recurringEventId)
@@ -430,6 +463,7 @@ export const agendaService = {
 
   async setClient(ctx: RequestContext, session: CalendarSession, input: LinkClientInput) {
     // The identifier comes from Google, read with the user's own grant, never from the browser.
+    assertCalendarAllowed(session, input.calendarId)
     const event = await session.gateway.getEvent(input.calendarId, input.eventId)
     await saveLink(ctx, event, input.calendarId, input.clientId)
   },
@@ -437,7 +471,8 @@ export const agendaService = {
   async clientMeetings(ctx: RequestContext, session: CalendarSession, clientId: string, cursor?: string) {
     await allowedClient(ctx, clientId)
     const links = await prisma.calendarEventLink.findMany({
-      where: { organizationId: ctx.organizationId, clientId },
+      // Each user sees the meetings they linked; admins see every link of the client.
+      where: { organizationId: ctx.organizationId, clientId, ...ownerOrAdminWhere(ctx) },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: MEETINGS_PAGE + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
@@ -447,7 +482,7 @@ export const agendaService = {
 
     const items = await mapWithConcurrency(page, CONCURRENCY, async (link): Promise<ClientMeeting> => {
       const base = { linkId: link.id, linkedAt: link.createdAt.toISOString() }
-      for (const calendarId of new Set(["primary", link.calendarId])) {
+      for (const calendarId of new Set(["primary", link.calendarId].filter((id) => isCalendarAllowed(session, id)))) {
         try {
           const { gateway } = session
           const [next] = await gateway.listEvents(calendarId, {
@@ -497,7 +532,7 @@ export const agendaService = {
       session.directory ? session.gateway.searchPeople(q).catch(() => [] as Person[]) : Promise.resolve([] as Person[]),
       hasPermission(ctx.permissions, "requesters", "read")
         ? prisma.requester.findMany({
-            where: { ...where, OR: [{ name: match }, { email: match }] },
+            where: { ...where, ...requesterScopeWhere(ctx), OR: [{ name: match }, { email: match }] },
             select: { name: true, email: true },
             take: 10,
           })

@@ -5,14 +5,15 @@ import { updateTag } from "@/lib/cache-invalidate";
 import { branchService } from "@/services/branch.service";
 import { auditService } from "@/services/audit.service";
 import { createBranchSchema, updateBranchSchema } from "@/schemas/branch.schema";
+import { registryScopeOf } from "@/lib/registry-scope";
 import { requirePermission } from "@/lib/rbac";
 import { getRequestContext } from "@/lib/tenant";
 import { formatBlockingReferences } from "@/lib/entity-relations";
 
 /** Branches of the user's clients — feeds the branch pickers and filters. */
 export async function listAllBranches() {
-  const { organizationId, allowedClientIds } = await getRequestContext();
-  return listScopedBranches(organizationId, allowedClientIds);
+  const ctx = await getRequestContext();
+  return listScopedBranches(ctx.organizationId, registryScopeOf(ctx));
 }
 
 function readForm(formData: FormData) {
@@ -26,13 +27,14 @@ function readForm(formData: FormData) {
 }
 
 export async function createBranch(formData: FormData) {
-  const { organizationId, allowedClientIds } = await requirePermission("branches", "create");
+  const ctx = await requirePermission("branches", "create");
+  const { organizationId } = ctx;
   const parsed = createBranchSchema.safeParse(readForm(formData));
   if (!parsed.success) {
     return { success: false, error: "Dados inválidos", errors: parsed.error.flatten().fieldErrors };
   }
   try {
-    const entity = await branchService.create(parsed.data, organizationId, allowedClientIds);
+    const entity = await branchService.create(parsed.data, organizationId, registryScopeOf(ctx));
     await auditService.log({ action: "CREATE", entity: "Branch", entityId: entity.id, newData: { name: entity.name } });
     updateTag("branches");
     return { success: true, data: entity };
@@ -42,13 +44,14 @@ export async function createBranch(formData: FormData) {
 }
 
 export async function updateBranch(id: string, formData: FormData) {
-  const { organizationId, allowedClientIds } = await requirePermission("branches", "update");
+  const ctx = await requirePermission("branches", "update");
+  const { organizationId } = ctx;
   const parsed = updateBranchSchema.safeParse(readForm(formData));
   if (!parsed.success) {
     return { success: false, error: "Dados inválidos", errors: parsed.error.flatten().fieldErrors };
   }
   try {
-    const entity = await branchService.update(id, parsed.data, organizationId, allowedClientIds);
+    const entity = await branchService.update(id, parsed.data, organizationId, registryScopeOf(ctx));
     await auditService.log({ action: "UPDATE", entity: "Branch", entityId: id, newData: { name: entity.name } });
     updateTag("branches");
     return { success: true, data: entity };
@@ -58,9 +61,10 @@ export async function updateBranch(id: string, formData: FormData) {
 }
 
 export async function deleteBranch(id: string) {
-  const { organizationId, allowedClientIds } = await requirePermission("branches", "delete");
+  const ctx = await requirePermission("branches", "delete");
+  const { organizationId } = ctx;
   try {
-    await branchService.softDelete(id, organizationId, allowedClientIds);
+    await branchService.softDelete(id, organizationId, registryScopeOf(ctx));
     await auditService.log({ action: "DELETE", entity: "Branch", entityId: id });
     updateTag("branches");
     return { success: true };
@@ -70,9 +74,10 @@ export async function deleteBranch(id: string) {
 }
 
 export async function setBranchStatus(id: string, status: boolean) {
-  const { organizationId, allowedClientIds } = await requirePermission("branches", "update");
+  const ctx = await requirePermission("branches", "update");
+  const { organizationId } = ctx;
   try {
-    await branchService.setStatus(id, status, organizationId, allowedClientIds);
+    await branchService.setStatus(id, status, organizationId, registryScopeOf(ctx));
     await auditService.log({ action: status ? "ACTIVATE" : "DEACTIVATE", entity: "Branch", entityId: id });
     updateTag("branches");
     return { success: true };
@@ -82,9 +87,10 @@ export async function setBranchStatus(id: string, status: boolean) {
 }
 
 export async function bulkDeleteBranches(ids: string[]) {
-  const { organizationId, userId, allowedClientIds } = await requirePermission("branches", "delete");
+  const ctx = await requirePermission("branches", "delete");
+  const { organizationId, userId } = ctx;
   try {
-    const result = await branchService.bulkSoftDelete(ids, organizationId, allowedClientIds);
+    const result = await branchService.bulkSoftDelete(ids, organizationId, registryScopeOf(ctx));
     if (result.deletedIds.length) {
       await auditService.log({
         action: "BULK_DELETE",

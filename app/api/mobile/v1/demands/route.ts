@@ -1,4 +1,5 @@
 import { createDemand } from "@/actions/demands"
+import { registryScopeOf } from "@/lib/registry-scope"
 import { listDemands } from "@/queries/demands"
 import { demandService } from "@/services/demand.service"
 import { requirePermission } from "@/lib/rbac"
@@ -47,7 +48,8 @@ export const GET = mobileRoute(async (request) => {
     ctx.organizationId,
     ctx.allowedClientIds,
     analystScope,
-    period
+    period,
+    registryScopeOf(ctx)
   )
   const totalHours = Math.round(totalsByClient.reduce((sum, c) => sum + c.hours, 0) * 100) / 100
   return { data: data.map(serializeDemand), meta, totalsByClient, totalHours }
@@ -59,6 +61,6 @@ export const POST = mobileRoute(async (request) => {
   const result = unwrapAction(await createDemand(toFormData(demandFormFields(body))))
   const ctx = await requirePermission("demands", "read")
   const saved = result.data as { id: string }
-  const demand = await demandService.getById(saved.id, ctx.organizationId, ctx.allowedClientIds)
+  const demand = await demandService.getById(saved.id, ctx.organizationId, ctx.allowedClientIds, registryScopeOf(ctx))
   return { demand: demand ? serializeDemand(demand) : null, created: result.created ?? 1, split: !!result.split }
 })

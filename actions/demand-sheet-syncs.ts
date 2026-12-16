@@ -22,7 +22,7 @@ export async function getSheetSyncsPageData(params: ListParams) {
   const ctx = await requirePermission("sheet_syncs", "read");
   // Not cached: scheduled and demand-triggered runs change the status columns outside any action.
   const [syncs, clients, branches, analysts, settings] = await Promise.all([
-    demandSheetSyncService.list(params, ctx.organizationId),
+    demandSheetSyncService.list(params, ctx),
     prisma.client.findMany({
       where: { organizationId: ctx.organizationId, deletedAt: null, id: { in: ctx.allowedClientIds } },
       orderBy: { name: "asc" },
@@ -58,7 +58,7 @@ export async function createSheetSync(input: unknown) {
   try {
     await assertClientListScope(data.clientIds, ctx);
     await assertBranchesOfClients(data.branchIds ?? [], data.clientIds.length ? data.clientIds : ctx.allowedClientIds, ctx.organizationId);
-    const entity = await demandSheetSyncService.create(data, ctx.organizationId);
+    const entity = await demandSheetSyncService.create(data, ctx);
     await auditService.log({
       action: "CREATE",
       entity: "DemandSheetSync",
@@ -78,7 +78,7 @@ export async function updateSheetSync(id: string, input: unknown) {
   try {
     await assertClientListScope(data.clientIds, ctx);
     await assertBranchesOfClients(data.branchIds ?? [], data.clientIds.length ? data.clientIds : ctx.allowedClientIds, ctx.organizationId);
-    const entity = await demandSheetSyncService.update(id, data, ctx.organizationId);
+    const entity = await demandSheetSyncService.update(id, data, ctx);
     await auditService.log({
       action: "UPDATE",
       entity: "DemandSheetSync",
@@ -94,7 +94,7 @@ export async function updateSheetSync(id: string, input: unknown) {
 export async function setSheetSyncActive(id: string, isActive: boolean) {
   const ctx = await requirePermission("sheet_syncs", "update");
   try {
-    const entity = await demandSheetSyncService.setActive(id, isActive, ctx.organizationId);
+    const entity = await demandSheetSyncService.setActive(id, isActive, ctx);
     await auditService.log({
       action: isActive ? "ACTIVATE" : "DEACTIVATE",
       entity: "DemandSheetSync",
@@ -110,7 +110,7 @@ export async function setSheetSyncActive(id: string, isActive: boolean) {
 export async function deleteSheetSync(id: string) {
   const ctx = await requirePermission("sheet_syncs", "delete");
   try {
-    await demandSheetSyncService.remove(id, ctx.organizationId);
+    await demandSheetSyncService.remove(id, ctx);
     await auditService.log({ action: "DELETE", entity: "DemandSheetSync", entityId: id });
     return { success: true };
   } catch (e) {
@@ -121,7 +121,7 @@ export async function deleteSheetSync(id: string) {
 export async function bulkDeleteSheetSyncs(ids: string[]) {
   const ctx = await requirePermission("sheet_syncs", "delete");
   try {
-    const deletedIds = await demandSheetSyncService.removeMany(ids, ctx.organizationId);
+    const deletedIds = await demandSheetSyncService.removeMany(ids, ctx);
     if (deletedIds.length) {
       await auditService.log({
         action: "BULK_DELETE",
@@ -143,6 +143,8 @@ export async function runSheetSyncNow(id: string, reference: { year: number; mon
     return { success: false, status: "FAILED" as const, message: parsed.error.issues[0]?.message ?? "Dados inválidos" };
   }
   try {
+    // Only the sync's creator (or an admin) can run it by hand.
+    if (!(await demandSheetSyncService.getOwned(id, ctx))) throw new Error("Planilha não encontrada");
     const result = await demandSheetSyncService.run(id, ctx.organizationId, {
       trigger: "manual",
       userId: ctx.userId,

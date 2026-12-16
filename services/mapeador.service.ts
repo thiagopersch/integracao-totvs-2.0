@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
+import { assertClientAllowed } from "@/lib/client-access";
+import type { RequestContext } from "@/lib/tenant";
 import { MAPEADOR_RUBEUS_TEMPLATES, getMapeadorTemplate } from "@/lib/mapeador/templates";
 import { mapeadorTemplateService } from "@/services/mapeador-template.service";
 import { flattenCampos } from "@/types/mapeador";
@@ -34,10 +36,29 @@ function toEtapaDTO(etapa: {
   };
 }
 
+/** Who is asking: a project is visible by its client (released to the user) or, with no client, by its creator. Admins see all. */
+export type MapeadorAccess = Pick<RequestContext, "organizationId" | "userId" | "isAdmin" | "allowedClientIds">;
+
+/** `where` shared by every read/write on a project (without `deletedAt`, which each call decides). */
+function projetoScope(a: MapeadorAccess): Prisma.MapeadorProjetoWhereInput {
+  if (a.isAdmin) return { organizationId: a.organizationId };
+  return {
+    organizationId: a.organizationId,
+    OR: [{ clienteId: { in: a.allowedClientIds } }, { clienteId: null, createdByUserId: a.userId }],
+  };
+}
+
+/** The project, if the user may see it — also the guard before changing it or its steps. */
+async function findProjeto(id: string, a: MapeadorAccess) {
+  const projeto = await prisma.mapeadorProjeto.findFirst({ where: { id, deletedAt: null, ...projetoScope(a) }, select: { id: true } });
+  if (!projeto) throw new Error("Projeto não encontrado");
+  return projeto;
+}
+
 export const mapeadorService = {
-  async listProjetos(organizationId: string): Promise<MapeadorProjetoSummary[]> {
+  async listProjetos(a: MapeadorAccess): Promise<MapeadorProjetoSummary[]> {
     const projetos = await prisma.mapeadorProjeto.findMany({
-      where: { organizationId, deletedAt: null },
+      where: { ...projetoScope(a), deletedAt: null },
       orderBy: { updatedAt: "desc" },
       include: {
         _count: { select: { etapas: true } },
@@ -55,9 +76,9 @@ export const mapeadorService = {
     }));
   },
 
-  async getProjeto(id: string, organizationId: string): Promise<MapeadorProjetoDTO | null> {
+  async getProjeto(id: string, a: MapeadorAccess): Promise<MapeadorProjetoDTO | null> {
     const projeto = await prisma.mapeadorProjeto.findFirst({
-      where: { id, organizationId, deletedAt: null },
+      where: { id, ...projetoScope(a), deletedAt: null },
       include: {
         etapas: {
           orderBy: { ordem: "asc" },
@@ -78,9 +99,9 @@ export const mapeadorService = {
   },
 
   /** Every project with its steps in one query (the prototype's "gerar para todos" view). */
-  async listProjetosCompletos(organizationId: string): Promise<MapeadorProjetoDTO[]> {
+  async listProjetosCompletos(a: MapeadorAccess): Promise<MapeadorProjetoDTO[]> {
     const projetos = await prisma.mapeadorProjeto.findMany({
-      where: { organizationId, deletedAt: null },
+      where: { ...projetoScope(a), deletedAt: null },
       // The prototype needs the JSON columns the global omit (lib/prisma.ts) leaves out of lists.
       omit: { prototipoConfig: false },
       include: {
@@ -100,39 +121,47 @@ export const mapeadorService = {
     }));
   },
 
-  async createProjeto(nome: string, organizationId: string, clienteId?: string | null) {
-    return prisma.mapeadorProjeto.create({ data: { nome, organizationId, clienteId: clienteId || null } });
+  async createProjeto(nome: string, a: MapeadorAccess, clienteId?: string | null) {
+    if (clienteId) assertClientAllowed(clienteId, a.allowedClientIds);
+    return prisma.mapeadorProjeto.create({
+      data: { nome, organizationId: a.organizationId, clienteId: clienteId || null, createdByUserId: a.userId },
+    });
   },
 
-  async renameProjeto(id: string, nome: string, organizationId: string) {
-    return prisma.mapeadorProjeto.update({ where: { id, organizationId }, data: { nome } });
+  async renameProjeto(id: string, nome: string, a: MapeadorAccess) {
+    await findProjeto(id, a);
+    return prisma.mapeadorProjeto.update({ where: { id, organizationId: a.organizationId }, data: { nome } });
   },
 
-  async updateCliente(id: string, clienteId: string | null, organizationId: string) {
-    return prisma.mapeadorProjeto.update({ where: { id, organizationId }, data: { clienteId } });
+  async updateCliente(id: string, clienteId: string | null, a: MapeadorAccess) {
+    await findProjeto(id, a);
+    if (clienteId) assertClientAllowed(clienteId, a.allowedClientIds);
+    return prisma.mapeadorProjeto.update({ where: { id, organizationId: a.organizationId }, data: { clienteId } });
   },
 
-  async softDeleteProjeto(id: string, organizationId: string) {
-    return prisma.mapeadorProjeto.update({ where: { id, organizationId }, data: { deletedAt: new Date() } });
+  async softDeleteProjeto(id: string, a: MapeadorAccess) {
+    await findProjeto(id, a);
+    return prisma.mapeadorProjeto.update({ where: { id, organizationId: a.organizationId }, data: { deletedAt: new Date() } });
   },
 
-  async updateInformacoesAdicionais(id: string, data: MapeadorInformacoesAdicionais, organizationId: string) {
+  async updateInformacoesAdicionais(id: string, data: MapeadorInformacoesAdicionais, a: MapeadorAccess) {
+    await findProjeto(id, a);
     return prisma.mapeadorProjeto.update({
-      where: { id, organizationId },
+      where: { id, organizationId: a.organizationId },
       data: { informacoesAdicionais: data as Prisma.InputJsonValue },
     });
   },
 
-  async updatePrototipoConfig(id: string, data: MapeadorPrototipoConfig, organizationId: string) {
+  async updatePrototipoConfig(id: string, data: MapeadorPrototipoConfig, a: MapeadorAccess) {
+    await findProjeto(id, a);
     return prisma.mapeadorProjeto.update({
-      where: { id, organizationId },
+      where: { id, organizationId: a.organizationId },
       data: { prototipoConfig: data as Prisma.InputJsonValue },
     });
   },
 
-  async createEtapa(projetoId: string, nome: string, organizationId: string) {
-    const projeto = await prisma.mapeadorProjeto.findFirst({ where: { id: projetoId, organizationId } });
-    if (!projeto) throw new Error("Projeto não encontrado");
+  async createEtapa(projetoId: string, nome: string, a: MapeadorAccess) {
+    await findProjeto(projetoId, a);
 
     const last = await prisma.mapeadorEtapa.findFirst({
       where: { projetoId },
@@ -143,9 +172,9 @@ export const mapeadorService = {
     });
   },
 
-  async duplicateEtapa(etapaId: string, organizationId: string) {
+  async duplicateEtapa(etapaId: string, a: MapeadorAccess) {
     const etapa = await prisma.mapeadorEtapa.findFirst({
-      where: { id: etapaId, projeto: { organizationId } },
+      where: { id: etapaId, projeto: { deletedAt: null, ...projetoScope(a) } },
       omit: { camposPorEtapa: false },
     });
     if (!etapa) throw new Error("Etapa não encontrada");
@@ -176,10 +205,10 @@ export const mapeadorService = {
       camposPorEtapa?: CamposPorEtapa;
       feedbacks?: MapeadorFeedback[];
     },
-    organizationId: string
+    a: MapeadorAccess
   ) {
     const etapa = await prisma.mapeadorEtapa.findFirst({
-      where: { id: etapaId, projeto: { organizationId } },
+      where: { id: etapaId, projeto: { deletedAt: null, ...projetoScope(a) } },
     });
     if (!etapa) throw new Error("Etapa não encontrada");
 
@@ -193,28 +222,32 @@ export const mapeadorService = {
     });
   },
 
-  async deleteEtapa(etapaId: string, organizationId: string) {
+  async deleteEtapa(etapaId: string, a: MapeadorAccess) {
     const etapa = await prisma.mapeadorEtapa.findFirst({
-      where: { id: etapaId, projeto: { organizationId } },
+      where: { id: etapaId, projeto: { deletedAt: null, ...projetoScope(a) } },
     });
     if (!etapa) throw new Error("Etapa não encontrada");
 
     return prisma.mapeadorEtapa.delete({ where: { id: etapaId } });
   },
 
-  async reorderEtapas(projetoId: string, orderedIds: string[], organizationId: string) {
-    const projeto = await prisma.mapeadorProjeto.findFirst({ where: { id: projetoId, organizationId } });
-    if (!projeto) throw new Error("Projeto não encontrado");
+  async reorderEtapas(projetoId: string, orderedIds: string[], a: MapeadorAccess) {
+    await findProjeto(projetoId, a);
+    // Only steps of that project (an id of another project's step must not be reordered through this one).
+    const own = await prisma.mapeadorEtapa.count({ where: { projetoId, id: { in: orderedIds } } });
+    if (own !== new Set(orderedIds).size) throw new Error("Etapa não encontrada");
 
     await prisma.$transaction(
       orderedIds.map((id, index) => prisma.mapeadorEtapa.update({ where: { id }, data: { ordem: index + 1 } }))
     );
   },
 
-  async importProjeto(data: MapeadorProjetoDTO, organizationId: string) {
+  async importProjeto(data: MapeadorProjetoDTO, a: MapeadorAccess) {
     return prisma.mapeadorProjeto.create({
       data: {
-        organizationId,
+        organizationId: a.organizationId,
+        // No client on an import: only its creator (and admins) see it until it is linked to one.
+        createdByUserId: a.userId,
         nome: data.nome,
         informacoesAdicionais: (data.informacoesAdicionais ?? {}) as Prisma.InputJsonValue,
         prototipoConfig: (data.prototipoConfig ?? {}) as Prisma.InputJsonValue,
@@ -255,7 +288,9 @@ export const mapeadorService = {
     return [...rubeus, ...modelos];
   },
 
-  async createProjetosFromTemplates(templateIds: string[], organizationId: string, clienteId?: string | null) {
+  async createProjetosFromTemplates(templateIds: string[], a: MapeadorAccess, clienteId?: string | null) {
+    const { organizationId } = a;
+    if (clienteId) assertClientAllowed(clienteId, a.allowedClientIds);
     const created: { id: string; nome: string }[] = [];
     for (const templateId of templateIds) {
       // Static "Padrão Rubeus" templates are checked first (fixed slug ids, e.g.
@@ -270,6 +305,7 @@ export const mapeadorService = {
         data: {
           organizationId,
           clienteId: clienteId || null,
+          createdByUserId: a.userId,
           nome: template.nome,
           informacoesAdicionais: template.informacoesAdicionais as Prisma.InputJsonValue,
           etapas: {

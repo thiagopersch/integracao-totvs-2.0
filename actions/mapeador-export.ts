@@ -9,8 +9,8 @@ import { flattenCampos, MAPEADOR_CAMPO_TIPO_LABELS } from "@/types/mapeador";
 
 export async function exportMapeadorProjetoJson(id: string) {
   try {
-    const { organizationId } = await requirePermission("mapeador_projetos", "read");
-    const projeto = await mapeadorService.getProjeto(id, organizationId);
+    const ctx = await requirePermission("mapeador_projetos", "read");
+    const projeto = await mapeadorService.getProjeto(id, ctx);
     if (!projeto) throw new Error("Projeto não encontrado");
 
     return {
@@ -25,8 +25,8 @@ export async function exportMapeadorProjetoJson(id: string) {
 
 export async function exportMapeadorProjetoXlsx(id: string) {
   try {
-    const { organizationId } = await requirePermission("mapeador_projetos", "read");
-    const projeto = await mapeadorService.getProjeto(id, organizationId);
+    const ctx = await requirePermission("mapeador_projetos", "read");
+    const projeto = await mapeadorService.getProjeto(id, ctx);
     if (!projeto) throw new Error("Projeto não encontrado");
 
     const etapasRows = projeto.etapas.map((etapa) => ({
@@ -67,20 +67,20 @@ export async function exportMapeadorProjetoXlsx(id: string) {
 
 export async function exportMapeadorPrototipoHtml(id: string, gerarPara: "atual" | "todos") {
   try {
-    const { organizationId } = await requirePermission("mapeador_projetos", "read");
-    const projeto = await mapeadorService.getProjeto(id, organizationId);
+    const ctx = await requirePermission("mapeador_projetos", "read");
+    const projeto = await mapeadorService.getProjeto(id, ctx);
     if (!projeto) throw new Error("Projeto não encontrado");
 
     let projetos = [projeto];
     if (gerarPara === "todos") {
-      const summaries = await mapeadorService.listProjetos(organizationId);
-      const all = await Promise.all(summaries.map((s) => mapeadorService.getProjeto(s.id, organizationId)));
+      const summaries = await mapeadorService.listProjetos(ctx);
+      const all = await Promise.all(summaries.map((s) => mapeadorService.getProjeto(s.id, ctx)));
       projetos = all.filter((p): p is NonNullable<typeof p> => !!p);
     }
 
     // Falls back to the org's editable "Padrão" tema (not a hardcoded color) when the project
     // never had a tema applied — so improving that tema also improves what unconfigured exports look like.
-    const temaPadrao = await mapeadorTemaService.getOrCreatePadrao(organizationId);
+    const temaPadrao = await mapeadorTemaService.getOrCreatePadrao(ctx.organizationId);
     const html = renderPrototipoHtml(projetos, {
       corMarca: projeto.prototipoConfig.corMarca ?? temaPadrao.config.corMarca,
       corBarra: projeto.prototipoConfig.corBarra ?? temaPadrao.config.corBarra,

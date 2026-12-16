@@ -89,6 +89,25 @@ async function findCustomRoleIds(roleIds: string[], organizationId: string) {
   return roles.map((r) => r.id)
 }
 
+/** Branches that really belong to the organization AND to one of the given clients (the clients being
+ *  released to the user) — anything else sent by the client is dropped. */
+async function findClientBranchIds(branchIds: string[], clientIds: string[], organizationId: string) {
+  if (branchIds.length === 0 || clientIds.length === 0) return []
+  const branches = await prisma.branch.findMany({
+    where: { id: { in: branchIds }, organizationId, clientId: { in: clientIds }, deletedAt: null },
+    select: { id: true },
+  })
+  return branches.map((b) => b.id)
+}
+
+/** Operations that replace a user's branch restrictions, to run inside a transaction. */
+function replaceBranchAccess(userId: string, branchIds: string[]) {
+  return [
+    prisma.userBranch.deleteMany({ where: { userId } }),
+    prisma.userBranch.createMany({ data: branchIds.map((branchId) => ({ userId, branchId })) }),
+  ] as const
+}
+
 /** Operations that replace a user's client access, to run inside a transaction. */
 function replaceClientAccess(userId: string, clientIds: string[]) {
   return [
@@ -115,6 +134,33 @@ export const userService = {
       ;(map[row.userId] ??= []).push(row.client)
     }
     return map
+  },
+
+  /** Groups the branch restrictions per user, for the user form (a client with none = every branch). */
+  async getAllowedBranchesForUsers(userIds: string[]) {
+    const map: Record<string, { id: string; name: string; clientId: string }[]> = {}
+    if (userIds.length === 0) return map
+    const rows = await prisma.userBranch.findMany({
+      where: { userId: { in: userIds }, branch: { deletedAt: null } },
+      select: { userId: true, branch: { select: { id: true, name: true, clientId: true } } },
+    })
+    for (const row of rows) (map[row.userId] ??= []).push(row.branch)
+    return map
+  },
+
+  /** Every active branch of the organization, to offer in the user form (grouped by client there). */
+  listBranchesForAssignment(organizationId: string) {
+    return prisma.branch.findMany({
+      where: { organizationId, deletedAt: null, client: { deletedAt: null } },
+      select: { id: true, name: true, clientId: true },
+      orderBy: [{ name: "asc" }],
+    })
+  },
+
+  /** Ids of the branches a user is currently restricted to (for the self-widening guard). */
+  async getAllowedBranchIds(userId: string) {
+    const rows = await prisma.userBranch.findMany({ where: { userId }, select: { branchId: true } })
+    return rows.map((r) => r.branchId)
   },
 
   /** Custom roles held by each user, to annotate a list of users (the profile's system role is `User.role`). */
@@ -157,13 +203,14 @@ export const userService = {
     if (await isEmailTaken(input.email)) {
       throw new Error("E-mail já cadastrado")
     }
-    const { clientIds = [], extraRoleIds = [], ...fields } = input
+    const { clientIds = [], branchIds = [], extraRoleIds = [], ...fields } = input
     const [roleId, validClientIds, hashedPassword, validExtraRoleIds] = await Promise.all([
       findSystemRoleId(fields.role, organizationId),
       findOrganizationClientIds(clientIds, organizationId),
       hashPassword(fields.password),
       findCustomRoleIds(extraRoleIds, organizationId),
     ])
+    const validBranchIds = await findClientBranchIds(branchIds, validClientIds, organizationId)
     return omitPassword(
       await prisma.user.create({
         data: {
@@ -172,6 +219,7 @@ export const userService = {
           password: hashedPassword,
           userRoles: { create: [roleId, ...validExtraRoleIds].map((id) => ({ roleId: id })) },
           allowedClients: { create: validClientIds.map((clientId) => ({ clientId })) },
+          allowedBranches: { create: validBranchIds.map((branchId) => ({ branchId })) },
         },
       })
     )
@@ -186,12 +234,16 @@ export const userService = {
         throw new Error("E-mail já cadastrado")
       }
     }
-    const { clientIds, extraRoleIds, ...fields } = input
+    const { clientIds, branchIds, extraRoleIds, ...fields } = input
     const [roleId, validClientIds, validExtraRoleIds] = await Promise.all([
       fields.role ? findSystemRoleId(fields.role, organizationId) : null,
       clientIds ? findOrganizationClientIds(clientIds, organizationId) : null,
       extraRoleIds ? findCustomRoleIds(extraRoleIds, organizationId) : null,
     ])
+    // Branches must sit inside the clients the user ends up with: the ones sent now, else the current ones.
+    const validBranchIds = branchIds
+      ? await findClientBranchIds(branchIds, validClientIds ?? (await this.getAllowedClientIds(id)), organizationId)
+      : null
     // The user update goes first: scoped by organization, it aborts the whole transaction otherwise.
     const [user] = await prisma.$transaction([
       prisma.user.update({ where: { id, organizationId }, data: { ...fields, updatedAt: new Date() } }),
@@ -217,6 +269,7 @@ export const userService = {
           ]
         : []),
       ...(validClientIds ? replaceClientAccess(id, validClientIds) : []),
+      ...(validBranchIds ? replaceBranchAccess(id, validBranchIds) : []),
     ])
     // A deactivated account, or one whose login address someone else changed, must not keep a
     // path into the person's Google Calendar.

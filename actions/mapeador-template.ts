@@ -12,15 +12,15 @@ function fail(error: unknown) {
 /** Snapshots a project's current etapas/campos into a new reusable "modelo" — appears alongside
  *  the static "Padrão Rubeus" templates (`listMapeadorTemplates`) when creating a new project. */
 export async function createMapeadorTemplateModelo(projetoId: string, nome: string, definirComoPadrao?: boolean) {
-  const { organizationId } = await requirePermission("mapeador_projetos", "read");
+  const ctx = await requirePermission("mapeador_projetos", "read");
   if (!nome.trim()) return fail(new Error("Informe um nome para o modelo"));
 
   try {
-    const projeto = await mapeadorService.getProjeto(projetoId, organizationId);
+    const projeto = await mapeadorService.getProjeto(projetoId, ctx);
     if (!projeto) return fail(new Error("Projeto não encontrado"));
 
-    let modelo = await mapeadorTemplateService.createFromProjeto(projeto, nome.trim(), organizationId);
-    if (definirComoPadrao) modelo = await mapeadorTemplateService.setPadrao(modelo.id, organizationId);
+    let modelo = await mapeadorTemplateService.createFromProjeto(projeto, nome.trim(), ctx.organizationId);
+    if (definirComoPadrao) modelo = await mapeadorTemplateService.setPadrao(modelo.id, ctx.organizationId);
     revalidatePath("/operations/projects/mapper");
     return { success: true as const, data: modelo };
   } catch (error) {
@@ -29,9 +29,9 @@ export async function createMapeadorTemplateModelo(projetoId: string, nome: stri
 }
 
 export async function deleteMapeadorTemplateModelo(id: string) {
-  const { organizationId } = await requirePermission("mapeador_projetos", "delete");
+  const ctx = await requirePermission("mapeador_projetos", "delete");
   try {
-    await mapeadorTemplateService.delete(id, organizationId);
+    await mapeadorTemplateService.delete(id, ctx.organizationId);
     revalidatePath("/operations/projects/mapper");
     return { success: true as const };
   } catch (error) {

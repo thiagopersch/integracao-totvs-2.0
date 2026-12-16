@@ -1,4 +1,5 @@
 import { Suspense } from "react"
+import { registryScopeOf } from "@/lib/registry-scope"
 import { listBranches } from "@/queries/branches"
 import { BranchTable } from "@/components/shared/branch-table"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
@@ -17,7 +18,7 @@ export default function BranchesPage({ searchParams }: { searchParams: Promise<R
 
 async function BranchesContent({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const params = await searchParams
-  const { organizationId, allowedClientIds } = await getRequestContext()
+  const ctx = await getRequestContext()
   const [{ data, meta }, clients] = await Promise.all([
     listBranches(
       {
@@ -27,8 +28,8 @@ async function BranchesContent({ searchParams }: { searchParams: Promise<Record<
         sort: params.sort ? { field: params.sort.split(":")[0], direction: params.sort.split(":")[1] as "asc" | "desc" } : undefined,
         filters: params.status ? { status: params.status } : undefined,
       },
-      organizationId,
-      allowedClientIds,
+      ctx.organizationId,
+      registryScopeOf(ctx),
       params.clientId ? params.clientId.split(",") : [],
     ),
     listAllClients(),

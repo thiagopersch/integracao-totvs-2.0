@@ -16,18 +16,18 @@ import { demandReportService } from "@/services/demand-report.service";
 import { exampleClients, exampleVariables } from "@/lib/message-templates/variable-catalog";
 import type { BlockTree } from "@/lib/message-templates/block-types";
 export async function getMessageTemplate(id: string) {
-  const { organizationId } = await requirePermission("message_templates", "read");
-  return messageTemplateService.getById(id, organizationId);
+  const ctx = await requirePermission("message_templates", "read");
+  return messageTemplateService.getOwned(id, ctx);
 }
 
 export async function createMessageTemplate(input: unknown) {
-  const { organizationId } = await requirePermission("message_templates", "create");
+  const ctx = await requirePermission("message_templates", "create");
   const parsed = messageTemplateSchema.safeParse(input);
   if (!parsed.success) {
     return { success: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
   }
   try {
-    const entity = await messageTemplateService.create(parsed.data, organizationId);
+    const entity = await messageTemplateService.create(parsed.data, ctx);
     await auditService.log({
       action: "CREATE",
       entity: "MessageTemplate",
@@ -42,13 +42,13 @@ export async function createMessageTemplate(input: unknown) {
 }
 
 export async function updateMessageTemplate(id: string, input: unknown) {
-  const { organizationId } = await requirePermission("message_templates", "update");
+  const ctx = await requirePermission("message_templates", "update");
   const parsed = messageTemplateSchema.safeParse(input);
   if (!parsed.success) {
     return { success: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
   }
   try {
-    const entity = await messageTemplateService.update(id, parsed.data, organizationId);
+    const entity = await messageTemplateService.update(id, parsed.data, ctx);
     await auditService.log({
       action: "UPDATE",
       entity: "MessageTemplate",
@@ -63,9 +63,9 @@ export async function updateMessageTemplate(id: string, input: unknown) {
 }
 
 export async function setMessageTemplateActive(id: string, isActive: boolean) {
-  const { organizationId } = await requirePermission("message_templates", "update");
+  const ctx = await requirePermission("message_templates", "update");
   try {
-    const entity = await messageTemplateService.setActive(id, isActive, organizationId);
+    const entity = await messageTemplateService.setActive(id, isActive, ctx);
     await auditService.log({
       action: isActive ? "ACTIVATE" : "DEACTIVATE",
       entity: "MessageTemplate",
@@ -80,9 +80,9 @@ export async function setMessageTemplateActive(id: string, isActive: boolean) {
 }
 
 export async function duplicateMessageTemplate(id: string) {
-  const { organizationId } = await requirePermission("message_templates", "create");
+  const ctx = await requirePermission("message_templates", "create");
   try {
-    const entity = await messageTemplateService.duplicate(id, organizationId);
+    const entity = await messageTemplateService.duplicate(id, ctx);
     await auditService.log({ action: "CREATE", entity: "MessageTemplate", entityId: entity.id, newData: { name: entity.name } });
     updateTag("message_templates");
     return { success: true, id: entity.id };
@@ -92,9 +92,9 @@ export async function duplicateMessageTemplate(id: string) {
 }
 
 export async function deleteMessageTemplate(id: string) {
-  const { organizationId } = await requirePermission("message_templates", "delete");
+  const ctx = await requirePermission("message_templates", "delete");
   try {
-    await messageTemplateService.remove(id, organizationId);
+    await messageTemplateService.remove(id, ctx);
     await auditService.log({ action: "DELETE", entity: "MessageTemplate", entityId: id });
     updateTag("message_templates");
     return { success: true };
@@ -104,9 +104,10 @@ export async function deleteMessageTemplate(id: string) {
 }
 
 export async function bulkDeleteMessageTemplates(ids: string[]) {
-  const { organizationId, userId } = await requirePermission("message_templates", "delete");
+  const ctx = await requirePermission("message_templates", "delete");
+  const { organizationId, userId } = ctx;
   try {
-    const result = await messageTemplateService.bulkDelete(ids, organizationId);
+    const result = await messageTemplateService.bulkDelete(ids, ctx);
     if (result.deletedIds.length) {
       await auditService.log({
         action: "BULK_DELETE",
@@ -136,8 +137,9 @@ export async function bulkDeleteMessageTemplates(ids: string[]) {
  * example values and prefixed with "[Teste]" — so the layout can be checked in a real inbox.
  */
 export async function sendTestMessageTemplate(id: string) {
-  const { organizationId, userId, email, allowedClientIds } = await requirePermission("message_templates", "read");
-  const template = await messageTemplateService.getById(id, organizationId);
+  const ctx = await requirePermission("message_templates", "read");
+  const { organizationId, userId, email, allowedClientIds } = ctx;
+  const template = await messageTemplateService.getOwned(id, ctx);
   if (!template) return { success: false, error: "Template não encontrado" };
   if (template.channel !== "EMAIL") {
     return { success: false, error: "O envio de WhatsApp ainda não está integrado — use a pré-visualização." };

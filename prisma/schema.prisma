@@ -217,6 +217,7 @@ model Organization {
   backgroundJobs            BackgroundJob[]
   googleCalendarSettings    GoogleCalendarSettings?
   googleCalendarConnections GoogleCalendarConnection[]
+  userCalendars             UserCalendar[]
   calendarEventLinks        CalendarEventLink[]
   rubeusRoutineSettings     RubeusRoutineSettings?
   rubeusSyncRuns            RubeusSyncRun[]
@@ -280,34 +281,41 @@ model User {
   updatedAt         DateTime      @updatedAt @map("updated_at")
   deletedAt         DateTime?     @map("deleted_at")
 
-  organization             Organization              @relation(fields: [organizationId], references: [id])
-  auditLogs                AuditLog[]
-  soapLogs                 SoapLog[]
-  soapTemplates            SoapTemplate[]
-  soapFavorites            SoapFavorite[]
-  emailLogs                EmailLog[]
-  apiLogs                  ApiLog[]
-  userRoles                UserRole[]
-  analyst                  Analyst?
-  comments                 Comment[]
-  uploadedAttachments      Attachment[]
-  notifications            Notification[]
-  notificationSettings     NotificationSetting[]
-  backupRuns               BackupRun[]
-  filtersLastBackedUp      Filter[]
-  backupsRestored          Backup[]
-  allowedClients           UserClient[]
-  fichaAutomationRuns      FichaAutomationRun[]
-  rubeusGenerations        RubeusGeneration[]
-  managedProjects          Project[]                 @relation("ProjectManager")
-  projectMemberships       ProjectMember[]
-  assignedProjectTasks     ProjectTask[]             @relation("ProjectTaskAssignee")
-  projectTimeEntries       ProjectTimeEntry[]
-  projectTaskComments      ProjectTaskComment[]
-  ownedProjectRisks        ProjectRisk[]             @relation("ProjectRiskOwner")
-  backgroundJobs           BackgroundJob[]
-  googleCalendarConnection GoogleCalendarConnection?
-  calendarEventLinks       CalendarEventLink[]
+  organization               Organization              @relation(fields: [organizationId], references: [id])
+  auditLogs                  AuditLog[]
+  soapLogs                   SoapLog[]
+  soapTemplates              SoapTemplate[]
+  soapFavorites              SoapFavorite[]
+  emailLogs                  EmailLog[]
+  apiLogs                    ApiLog[]
+  userRoles                  UserRole[]
+  analyst                    Analyst?
+  comments                   Comment[]
+  uploadedAttachments        Attachment[]
+  notifications              Notification[]
+  notificationSettings       NotificationSetting[]
+  backupRuns                 BackupRun[]
+  filtersLastBackedUp        Filter[]
+  backupsRestored            Backup[]
+  allowedClients             UserClient[]
+  fichaAutomationRuns        FichaAutomationRun[]
+  rubeusGenerations          RubeusGeneration[]
+  managedProjects            Project[]                 @relation("ProjectManager")
+  projectMemberships         ProjectMember[]
+  assignedProjectTasks       ProjectTask[]             @relation("ProjectTaskAssignee")
+  projectTimeEntries         ProjectTimeEntry[]
+  projectTaskComments        ProjectTaskComment[]
+  ownedProjectRisks          ProjectRisk[]             @relation("ProjectRiskOwner")
+  backgroundJobs             BackgroundJob[]
+  googleCalendarConnection   GoogleCalendarConnection?
+  calendarEventLinks         CalendarEventLink[]
+  allowedBranches            UserBranch[]
+  userCalendars              UserCalendar[]
+  ownedRubeusCredentials     RubeusCredential[]
+  ownedMessageTemplates      MessageTemplate[]
+  ownedDemandSheetSyncs      DemandSheetSync[]
+  ownedDemandReportSchedules DemandReportSchedule[]
+  ownedMapeadorProjetos      MapeadorProjeto[]
 
   @@index([organizationId])
   @@map("users")
@@ -326,6 +334,41 @@ model UserClient {
   @@id([userId, clientId])
   @@index([clientId])
   @@map("user_clients")
+}
+
+/**
+ * Restricts which branches of a released client a user sees. A client with no UserBranch row for the
+ * user means "every branch of that client" (so existing users keep their access).
+ */
+model UserBranch {
+  userId   String @map("user_id")
+  branchId String @map("branch_id")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@id([userId, branchId])
+  @@index([branchId])
+  @@map("user_branches")
+}
+
+/**
+ * Google calendars a user registered as theirs: the Agenda lists and writes only these.
+ */
+model UserCalendar {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  organizationId String   @map("organization_id")
+  calendarId     String   @map("calendar_id")
+  name           String
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([userId, calendarId])
+  @@index([organizationId])
+  @@map("user_calendars")
 }
 
 model Dataserver {
@@ -742,8 +785,8 @@ model DataSource {
   updatedAt       DateTime             @updatedAt @map("updated_at")
   deletedAt       DateTime?            @map("deleted_at")
 
-  organization Organization       @relation(fields: [organizationId], references: [id])
-  category     DataSourceCategory @relation(fields: [categoryId], references: [id])
+  organization Organization        @relation(fields: [organizationId], references: [id])
+  category     DataSourceCategory  @relation(fields: [categoryId], references: [id])
   pages        DataSourcePage[]
   document     DataSourceDocument?
   images       DataSourceImage[]
@@ -823,6 +866,8 @@ model AuditLog {
   entity         String
   entityId       String   @map("entity_id")
   userId         String?  @map("user_id")
+  /// Client the event belongs to (when it has one): drives who can see the row and who is notified.
+  clientId       String?  @map("client_id")
   oldData        Json?    @map("old_data")
   newData        Json?    @map("new_data")
   ip             String?
@@ -835,6 +880,7 @@ model AuditLog {
   @@index([organizationId, createdAt])
   @@index([entity, entityId])
   @@index([userId])
+  @@index([organizationId, clientId, createdAt])
   @@map("audit_logs")
 }
 
@@ -906,6 +952,7 @@ model EmailLog {
   id             String         @id @default(uuid())
   organizationId String         @map("organization_id")
   userId         String?        @map("user_id")
+  clientId       String?        @map("client_id")
   to             String
   subject        String
   status         EmailLogStatus
@@ -917,6 +964,7 @@ model EmailLog {
 
   @@index([organizationId, createdAt])
   @@index([userId])
+  @@index([organizationId, clientId, createdAt])
   @@map("email_logs")
 }
 
@@ -1198,29 +1246,32 @@ model ContractUsageAlert {
 /// for WHATSAPP, `bodyText` holds the message with WhatsApp markup. The newest active template
 /// of an (event, channel) pair is the one used when sending.
 model MessageTemplate {
-  id             String               @id @default(uuid())
-  organizationId String               @map("organization_id")
-  name           String
-  event          MessageTemplateEvent
-  channel        MessageChannel
-  scope          MessageTemplateScope @default(PER_CLIENT)
-  subject        String               @default("")
-  content        Json?
-  bodyHtml       String               @default("") @map("body_html") @db.Text
-  bodyText       String               @default("") @map("body_text") @db.Text
+  id              String               @id @default(uuid())
+  organizationId  String               @map("organization_id")
+  name            String
+  event           MessageTemplateEvent
+  channel         MessageChannel
+  scope           MessageTemplateScope @default(PER_CLIENT)
+  subject         String               @default("")
+  content         Json?
+  bodyHtml        String               @default("") @map("body_html") @db.Text
+  bodyText        String               @default("") @map("body_text") @db.Text
   /// Max width (px) of the rendered email body (EMAIL only) — 600 is the classic safe width.
-  emailWidth     Int                  @default(600) @map("email_width")
+  emailWidth      Int                  @default(600) @map("email_width")
   /// Generated files attached on send (EMAIL only) — e.g. the demands spreadsheet (see lib/message-templates/attachments.ts).
-  attachments    Json?
-  isActive       Boolean              @default(true) @map("is_active")
-  createdAt      DateTime             @default(now()) @map("created_at")
-  updatedAt      DateTime             @updatedAt @map("updated_at")
-  deletedAt      DateTime?            @map("deleted_at")
+  attachments     Json?
+  isActive        Boolean              @default(true) @map("is_active")
+  createdByUserId String?              @map("created_by_user_id")
+  createdAt       DateTime             @default(now()) @map("created_at")
+  updatedAt       DateTime             @updatedAt @map("updated_at")
+  deletedAt       DateTime?            @map("deleted_at")
 
   organization          Organization           @relation(fields: [organizationId], references: [id])
+  ownerUser             User?                  @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
   demandReportSchedules DemandReportSchedule[]
 
   @@index([organizationId, event, channel, isActive])
+  @@index([createdByUserId])
   @@map("message_templates")
 }
 
@@ -1243,6 +1294,7 @@ model Branch {
   demands            Demand[]
   departmentBranches DepartmentBranch[]
   requesterBranches  RequesterBranch[]
+  userBranches       UserBranch[]
 
   @@index([organizationId, deletedAt])
   @@index([clientId])
@@ -1605,16 +1657,19 @@ model MapeadorProjeto {
   nome                  String
   informacoesAdicionais Json?     @map("informacoes_adicionais")
   prototipoConfig       Json?     @map("prototipo_config")
+  createdByUserId       String?   @map("created_by_user_id")
   createdAt             DateTime  @default(now()) @map("created_at")
   updatedAt             DateTime  @updatedAt @map("updated_at")
   deletedAt             DateTime? @map("deleted_at")
 
   organization Organization    @relation(fields: [organizationId], references: [id])
+  ownerUser    User?           @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
   cliente      Client?         @relation(fields: [clienteId], references: [id])
   etapas       MapeadorEtapa[]
 
   @@index([organizationId, deletedAt])
   @@index([clienteId])
+  @@index([createdByUserId])
   @@map("mapeador_projetos")
 }
 
@@ -1793,16 +1848,19 @@ model DemandReportSchedule {
   lastRunAt         DateTime?      @map("last_run_at")
   lastRunStatus     String?        @map("last_run_status")
   lastRunMessage    String?        @map("last_run_message") @db.Text
+  createdByUserId   String?        @map("created_by_user_id")
   createdAt         DateTime       @default(now()) @map("created_at")
   updatedAt         DateTime       @updatedAt @map("updated_at")
   deletedAt         DateTime?      @map("deleted_at")
 
   organization Organization    @relation(fields: [organizationId], references: [id])
+  ownerUser    User?           @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
   template     MessageTemplate @relation(fields: [templateId], references: [id])
 
   @@index([organizationId, deletedAt])
   @@index([isActive, nextRunAt])
   @@index([templateId])
+  @@index([createdByUserId])
   @@map("demand_report_schedules")
 }
 
@@ -2280,15 +2338,18 @@ model DemandSheetSync {
   lastRunAt          DateTime?      @map("last_run_at")
   lastRunStatus      String?        @map("last_run_status")
   lastRunMessage     String?        @map("last_run_message") @db.Text
+  createdByUserId    String?        @map("created_by_user_id")
   createdAt          DateTime       @default(now()) @map("created_at")
   updatedAt          DateTime       @updatedAt @map("updated_at")
   deletedAt          DateTime?      @map("deleted_at")
 
   organization Organization @relation(fields: [organizationId], references: [id])
+  ownerUser    User?        @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, deletedAt])
   @@index([isActive, nextRunAt])
   @@index([isActive, pendingSyncAt])
+  @@index([createdByUserId])
   @@map("demand_sheet_syncs")
 }
 
@@ -2572,6 +2633,8 @@ model RubeusCredential {
   name           String
   email          String
   password       String
+  /// Owner: only this user (and admins) sees and can use the account. Null = legacy, admins only.
+  userId         String?   @map("user_id")
   isActive       Boolean   @default(true) @map("is_active")
   lastCheckedAt  DateTime? @map("last_checked_at")
   lastError      String?   @map("last_error")
@@ -2580,9 +2643,11 @@ model RubeusCredential {
   deletedAt      DateTime? @map("deleted_at")
 
   organization    Organization            @relation(fields: [organizationId], references: [id])
+  user            User?                   @relation(fields: [userId], references: [id], onDelete: SetNull)
   routineSettings RubeusRoutineSettings[]
 
   @@index([organizationId, deletedAt])
+  @@index([userId])
   @@map("rubeus_credentials")
 }
 

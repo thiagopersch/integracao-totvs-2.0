@@ -40,6 +40,7 @@ import {
 } from "@/actions/branches"
 import { listBranches } from "@/queries/branches"
 import { listTags } from "@/queries/tags"
+import { registryScopeOf } from "@/lib/registry-scope"
 import { listDepartments } from "@/queries/departments"
 import { listRequesters } from "@/queries/requesters"
 import { listDemandTypes } from "@/queries/demand-types"
@@ -59,7 +60,7 @@ async function branchOptions() {
 
 export const registryCrud: RpcModule = {
   "branches.list": rpc(["branches", "read"], (ctx, params: unknown, clientIds: unknown) =>
-    listBranches(listParams(params), ctx.organizationId, ctx.allowedClientIds, strList(clientIds))
+    listBranches(listParams(params), ctx.organizationId, registryScopeOf(ctx), strList(clientIds))
   ),
   "branches.clientOptions": rpc(["branches", "read"], () => listAllClients()),
   "branches.create": rpc(["branches", "create"], (_ctx, form: FormData) => createBranch(form), { form: [0] }),
@@ -82,7 +83,7 @@ export const registryCrud: RpcModule = {
   "tags.bulkDelete": rpc(["tags", "delete"], (_ctx, ids: unknown) => bulkDeleteTags(strList(ids))),
 
   "departments.list": rpc(["departments", "read"], (ctx, params: unknown, clientIds: unknown, branchIds: unknown) =>
-    listDepartments(listParams(params), ctx.organizationId, strList(clientIds), strList(branchIds))
+    listDepartments(listParams(params), ctx.organizationId, registryScopeOf(ctx), strList(clientIds), strList(branchIds))
   ),
   "departments.branchOptions": rpc(["departments", "read"], () => branchOptions()),
   "departments.all": rpc(["departments", "read"], () => listAllDepartments()),
@@ -101,7 +102,7 @@ export const registryCrud: RpcModule = {
   "departments.bulkDelete": rpc(["departments", "delete"], (_ctx, ids: unknown) => bulkDeleteDepartments(strList(ids))),
 
   "requesters.list": rpc(["requesters", "read"], (ctx, params: unknown, branchIds: unknown) =>
-    listRequesters(listParams(params), ctx.organizationId, strList(branchIds))
+    listRequesters(listParams(params), ctx.organizationId, registryScopeOf(ctx), strList(branchIds))
   ),
   "requesters.branchOptions": rpc(["requesters", "read"], () => branchOptions()),
   "requesters.all": rpc(["requesters", "read"], () => listAllRequesters()),

@@ -1,6 +1,6 @@
 "use client"
 
-import { useForm, Controller, type Resolver } from "react-hook-form"
+import { useForm, useWatch, Controller, type Resolver } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { createUserSchema, updateUserSchema, type CreateUserInput } from "@/schemas/user.schema"
 import { createUser, updateUser } from "@/actions/admin/users"
@@ -17,11 +17,18 @@ import { Loader2 } from "lucide-react"
 import { useState } from "react"
 import type { Client, User } from "@/generated/prisma/client"
 import { ClientAccessPicker } from "./client-access-picker"
+import { BranchAccessPicker } from "./branch-access-picker"
 
 interface UserFormProps {
-  user?: Omit<User, "password"> & { allowedClients?: { id: string }[]; extraRoles?: { id: string }[] }
+  user?: Omit<User, "password"> & {
+    allowedClients?: { id: string }[]
+    allowedBranches?: { id: string }[]
+    extraRoles?: { id: string }[]
+  }
   /** Clients of the organization; omitted when the signed-in user can't release them (users:update). */
   clients?: Pick<Client, "id" | "name" | "color">[]
+  /** Branches of those clients, to restrict the user to some of them; omitted together with `clients`. */
+  branches?: { id: string; name: string; clientId: string }[]
   /** Custom roles to add on top of the profile; omitted when the signed-in user can't assign them
    *  (users:update). A role with `assignable: false` holds permissions the signed-in user lacks. */
   roles?: { id: string; name: string; description: string | null; assignable: boolean }[]
@@ -29,7 +36,7 @@ interface UserFormProps {
   onCancel: () => void
 }
 
-export function UserForm({ user, clients, roles, onSuccess, onCancel }: UserFormProps) {
+export function UserForm({ user, clients, branches, roles, onSuccess, onCancel }: UserFormProps) {
   const [loading, setLoading] = useState(false)
 
   const {
@@ -50,15 +57,17 @@ export function UserForm({ user, clients, roles, onSuccess, onCancel }: UserForm
           status: user.status,
           changePassword: user.changePassword,
           clientIds: user.allowedClients?.map((c) => c.id) ?? [],
+          branchIds: user.allowedBranches?.map((b) => b.id) ?? [],
           extraRoleIds: user.extraRoles?.map((r) => r.id) ?? [],
         }
-      : { status: true, role: "USER", changePassword: false, clientIds: [], extraRoleIds: [] },
+      : { status: true, role: "USER", changePassword: false, clientIds: [], branchIds: [], extraRoleIds: [] },
   })
+  const selectedClientIds = useWatch({ control, name: "clientIds" }) ?? []
 
   async function onSubmit(data: CreateUserInput) {
     setLoading(true)
     const formData = new FormData()
-    const { clientIds, extraRoleIds, ...fields } = data
+    const { clientIds, branchIds, extraRoleIds, ...fields } = data
     // The user clears this flag themselves: on edit, send it only if the admin toggled it, so saving
     // a form opened before their reset doesn't force another one.
     if (user && !dirtyFields.changePassword) delete fields.changePassword
@@ -69,6 +78,13 @@ export function UserForm({ user, clients, roles, onSuccess, onCancel }: UserForm
       // The marker tells "none selected" apart from "this form doesn't edit client access".
       formData.append("clientIdsProvided", "true")
       clientIds?.forEach((id) => formData.append("clientIds", id))
+      // Only branches of the clients still selected are sent; the server drops any other anyway.
+      const branchClientIds = new Set(clientIds ?? [])
+      const branchesOfSelected = new Set(
+        (branches ?? []).filter((b) => branchClientIds.has(b.clientId)).map((b) => b.id)
+      )
+      formData.append("branchIdsProvided", "true")
+      branchIds?.filter((id) => branchesOfSelected.has(id)).forEach((id) => formData.append("branchIds", id))
     }
     if (roles) {
       formData.append("extraRoleIdsProvided", "true")
@@ -227,6 +243,26 @@ export function UserForm({ user, clients, roles, onSuccess, onCancel }: UserForm
               name="clientIds"
               render={({ field }) => (
                 <ClientAccessPicker clients={clients} value={field.value ?? []} onChange={field.onChange} />
+              )}
+            />
+          </div>
+        )}
+        {clients && branches && (
+          <div className="space-y-2">
+            <Label>Filiais liberadas</Label>
+            <p className="text-sm text-muted-foreground">
+              Opcional. Sem nenhuma filial marcada em um cliente, o usuário vê todas as filiais dele.
+            </p>
+            <Controller
+              control={control}
+              name="branchIds"
+              render={({ field }) => (
+                <BranchAccessPicker
+                  clients={clients.filter((client) => selectedClientIds.includes(client.id))}
+                  branches={branches}
+                  value={field.value ?? []}
+                  onChange={field.onChange}
+                />
               )}
             />
           </div>

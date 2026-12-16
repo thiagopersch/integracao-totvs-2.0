@@ -7,6 +7,13 @@ import type { MessageTemplateInput } from "@/schemas/message-template.schema";
 import type { ListParams } from "@/types/common";
 import type { BulkDeleteResult } from "@/repositories/base.repository";
 import { safeOrderBy } from "@/lib/sort";
+import { assertOwnerOrAdmin, ownerOrAdminWhere } from "@/lib/client-access";
+import type { RequestContext } from "@/lib/tenant";
+
+/** Who is asking: templates belong to the user who created them (admins see all; rows with no owner are admin-only). */
+export type MessageTemplateScope = Pick<RequestContext, "organizationId" | "userId" | "isAdmin">;
+
+const ownedWhere = (scope: MessageTemplateScope) => ({ organizationId: scope.organizationId, ...ownerOrAdminWhere(scope) });
 
 const SORTABLE_FIELDS = new Set(["name", "channel", "event", "scope", "isActive", "updatedAt", "createdAt"]);
 
@@ -29,12 +36,12 @@ function toData(input: MessageTemplateInput) {
 }
 
 export const messageTemplateService = {
-  async list(params: ListParams, organizationId: string) {
+  async list(params: ListParams, scope: MessageTemplateScope) {
     const page = params.page || 1;
     const pageSize = params.pageSize || 10;
     const filters = params.filters ?? {};
     const where: Prisma.MessageTemplateWhereInput = {
-      organizationId,
+      ...ownedWhere(scope),
       deletedAt: null,
       ...(params.search ? { name: { contains: params.search, mode: "insensitive" } } : {}),
       ...(filters.channel ? { channel: filters.channel as MessageChannel } : {}),
@@ -59,18 +66,24 @@ export const messageTemplateService = {
     return { data, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } };
   },
 
+  /** Unscoped (organization-wide): for the unattended jobs that send on behalf of a stored schedule. Users go through `getOwned`. */
   async getById(id: string, organizationId: string) {
     return prisma.messageTemplate.findFirst({ where: { id, organizationId, deletedAt: null } });
+  },
+
+  /** The template, only if the user owns it (admins: any of the organization). */
+  async getOwned(id: string, scope: MessageTemplateScope) {
+    return prisma.messageTemplate.findFirst({ where: { id, ...ownedWhere(scope), deletedAt: null } });
   },
 
   /**
    * Active EMAIL templates offered by the report schedules: every DEMAND_REPORT template plus the
    * ALL_CLIENTS CONTRACT_USAGE ones (per-client consumption emails are sent automatically).
    */
-  async listReportScheduleTemplates(organizationId: string) {
+  async listReportScheduleTemplates(scope: MessageTemplateScope) {
     return prisma.messageTemplate.findMany({
       where: {
-        organizationId,
+        ...ownedWhere(scope),
         channel: "EMAIL",
         isActive: true,
         deletedAt: null,
@@ -92,28 +105,32 @@ export const messageTemplateService = {
     });
   },
 
-  async create(input: MessageTemplateInput, organizationId: string) {
-    return prisma.messageTemplate.create({ data: { ...toData(input), organizationId } });
+  async create(input: MessageTemplateInput, scope: MessageTemplateScope) {
+    return prisma.messageTemplate.create({
+      data: { ...toData(input), organizationId: scope.organizationId, createdByUserId: scope.userId },
+    });
   },
 
-  async update(id: string, input: MessageTemplateInput, organizationId: string) {
-    const existing = await this.getById(id, organizationId);
+  async update(id: string, input: MessageTemplateInput, scope: MessageTemplateScope) {
+    const existing = await this.getOwned(id, scope);
     if (!existing) throw new Error("Template não encontrado");
     return prisma.messageTemplate.update({ where: { id }, data: toData(input) });
   },
 
-  async setActive(id: string, isActive: boolean, organizationId: string) {
-    const existing = await this.getById(id, organizationId);
+  async setActive(id: string, isActive: boolean, scope: MessageTemplateScope) {
+    const existing = await this.getOwned(id, scope);
     if (!existing) throw new Error("Template não encontrado");
     return prisma.messageTemplate.update({ where: { id }, data: { isActive } });
   },
 
-  async duplicate(id: string, organizationId: string) {
-    const existing = await this.getById(id, organizationId);
+  async duplicate(id: string, scope: MessageTemplateScope) {
+    const existing = await this.getOwned(id, scope);
     if (!existing) throw new Error("Template não encontrado");
+    assertOwnerOrAdmin(scope, existing.createdByUserId);
     return prisma.messageTemplate.create({
       data: {
-        organizationId,
+        organizationId: scope.organizationId,
+        createdByUserId: scope.userId,
         name: `${existing.name} (cópia)`.slice(0, 120),
         event: existing.event,
         channel: existing.channel,
@@ -129,8 +146,8 @@ export const messageTemplateService = {
     });
   },
 
-  async remove(id: string, organizationId: string) {
-    const existing = await this.getById(id, organizationId);
+  async remove(id: string, scope: MessageTemplateScope) {
+    const existing = await this.getOwned(id, scope);
     if (!existing) throw new Error("Template não encontrado");
     const reasons = await findBlockingReferences("MessageTemplate", id);
     if (reasons.length > 0) {
@@ -139,9 +156,9 @@ export const messageTemplateService = {
     await prisma.messageTemplate.update({ where: { id }, data: { deletedAt: new Date() } });
   },
 
-  async bulkDelete(ids: string[], organizationId: string): Promise<BulkDeleteResult> {
+  async bulkDelete(ids: string[], scope: MessageTemplateScope): Promise<BulkDeleteResult> {
     const owned = await prisma.messageTemplate.findMany({
-      where: { id: { in: ids }, organizationId, deletedAt: null },
+      where: { id: { in: ids }, ...ownedWhere(scope), deletedAt: null },
       select: { id: true },
     });
     const blocked: { id: string; reasons: BlockingReference[] }[] = [];

@@ -2,7 +2,7 @@ import { Suspense } from "react"
 import { listMessageTemplates } from "@/queries/message-templates"
 import { MessageTemplateTable } from "@/components/message-templates/message-template-table"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
-import { getCurrentOrganizationId } from "@/lib/tenant"
+import { getRequestContext } from "@/lib/tenant"
 
 export default function MessageTemplatesPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   return (
@@ -16,7 +16,7 @@ export default function MessageTemplatesPage({ searchParams }: { searchParams: P
 
 async function MessageTemplatesContent({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const params = await searchParams
-  const organizationId = await getCurrentOrganizationId()
+  const ctx = await getRequestContext()
   const filters = Object.fromEntries(
     (["channel", "event", "status"] as const).filter((key) => params[key]).map((key) => [key, params[key]])
   )
@@ -28,7 +28,7 @@ async function MessageTemplatesContent({ searchParams }: { searchParams: Promise
       sort: params.sort ? { field: params.sort.split(":")[0], direction: params.sort.split(":")[1] as "asc" | "desc" } : undefined,
       filters: Object.keys(filters).length ? filters : undefined,
     },
-    organizationId
+    { organizationId: ctx.organizationId, userId: ctx.userId, isAdmin: ctx.isAdmin }
   )
 
   return <MessageTemplateTable data={data} meta={meta} />

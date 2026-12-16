@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { BaseRepository } from "@/repositories/base.repository";
-import { assertClientAllowed } from "@/lib/client-access";
+import { assertClientAllowed, branchScopeWhere } from "@/lib/client-access";
+import type { RegistryScope } from "@/lib/registry-scope";
 import type { CreateBranchInput, UpdateBranchInput } from "@/schemas/branch.schema";
 import type { Branch, Prisma } from "@/generated/prisma/client";
 import type { BranchOption } from "@/lib/branches";
@@ -46,9 +47,9 @@ async function assertUniqueName(clientId: string, name: string, exceptId?: strin
   if (clash) throw new Error("Já existe uma filial com este nome neste cliente");
 }
 
-async function findAllowed(id: string, organizationId: string, allowedClientIds: string[]) {
+async function findAllowed(id: string, organizationId: string, scope: RegistryScope) {
   const branch = await prisma.branch.findFirst({
-    where: { id, organizationId, deletedAt: null, clientId: { in: allowedClientIds } },
+    where: { id, organizationId, deletedAt: null, clientId: { in: scope.allowedClientIds }, ...branchScopeWhere(scope) },
   });
   if (!branch) throw new Error("Filial não encontrada");
   return branch;
@@ -73,11 +74,12 @@ export const branchService = {
   async list(
     params: Parameters<typeof branchRepository.findAll>[0],
     organizationId: string,
-    allowedClientIds: string[],
+    scope: RegistryScope,
     clientIds: string[] = [],
   ) {
-    const scoped = clientIds.length ? clientIds.filter((id) => allowedClientIds.includes(id)) : allowedClientIds;
-    return branchRepository.findAll(params, organizationId, { clientId: { in: scoped } }) as Promise<{
+    const scoped = clientIds.length ? clientIds.filter((id) => scope.allowedClientIds.includes(id)) : scope.allowedClientIds;
+    // `AND` (not `OR`) so the branch scope never collides with the search clause the repository builds.
+    return branchRepository.findAll(params, organizationId, { clientId: { in: scoped }, AND: [branchScopeWhere(scope)] }) as Promise<{
       data: BranchWithClient[];
       meta: Awaited<ReturnType<typeof branchRepository.findAll>>["meta"];
     }>;
@@ -92,16 +94,20 @@ export const branchService = {
     });
   },
 
-  async create(input: CreateBranchInput, organizationId: string, allowedClientIds: string[]) {
-    assertClientAllowed(input.clientId, allowedClientIds);
+  async create(input: CreateBranchInput, organizationId: string, scope: RegistryScope) {
+    assertClientAllowed(input.clientId, scope.allowedClientIds);
+    // Released only to specific branches of this client: a new one would be invisible to the creator.
+    if (!scope.unrestrictedBranchClientIds.includes(input.clientId)) {
+      throw new Error("Você tem acesso apenas a filiais específicas deste cliente e não pode criar novas");
+    }
     const client = await prisma.client.findFirst({ where: { id: input.clientId, organizationId, deletedAt: null }, select: { id: true } });
     if (!client) throw new Error("Cliente não encontrado");
     await assertUniqueName(input.clientId, input.name);
     return prisma.branch.create({ data: { ...input, code: input.code || null, organizationId } });
   },
 
-  async update(id: string, input: UpdateBranchInput, organizationId: string, allowedClientIds: string[]) {
-    const current = await findAllowed(id, organizationId, allowedClientIds);
+  async update(id: string, input: UpdateBranchInput, organizationId: string, scope: RegistryScope) {
+    const current = await findAllowed(id, organizationId, scope);
     await assertUniqueName(current.clientId, input.name, id);
     return prisma.branch.update({
       where: { id, organizationId },
@@ -109,19 +115,19 @@ export const branchService = {
     });
   },
 
-  async softDelete(id: string, organizationId: string, allowedClientIds: string[]) {
-    await findAllowed(id, organizationId, allowedClientIds);
+  async softDelete(id: string, organizationId: string, scope: RegistryScope) {
+    await findAllowed(id, organizationId, scope);
     return branchRepository.softDelete(id, organizationId);
   },
 
-  async setStatus(id: string, status: boolean, organizationId: string, allowedClientIds: string[]) {
-    await findAllowed(id, organizationId, allowedClientIds);
+  async setStatus(id: string, status: boolean, organizationId: string, scope: RegistryScope) {
+    await findAllowed(id, organizationId, scope);
     return branchRepository.setStatus(id, status, organizationId);
   },
 
-  async bulkSoftDelete(ids: string[], organizationId: string, allowedClientIds: string[]) {
+  async bulkSoftDelete(ids: string[], organizationId: string, scope: RegistryScope) {
     const rows = await prisma.branch.findMany({
-      where: { id: { in: ids }, organizationId, clientId: { in: allowedClientIds } },
+      where: { id: { in: ids }, organizationId, clientId: { in: scope.allowedClientIds }, ...branchScopeWhere(scope) },
       select: { id: true },
     });
     return branchRepository.bulkSoftDelete(rows.map((r) => r.id), organizationId);

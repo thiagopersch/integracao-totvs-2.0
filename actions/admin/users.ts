@@ -12,9 +12,17 @@ import {
   denyUserManagement,
   denySelfLockout,
   denySelfClientWidening,
+  denySelfBranchWidening,
   denyPeerPasswordReset,
   denyRoleEscalation,
 } from "@/lib/user-management"
+
+/** Branches the user form offers (grouped by client there); same grant as releasing clients. */
+export async function listAllBranchesForAssignment() {
+  const { organizationId } = await requirePermission("users", "update")
+  return userService.listBranchesForAssignment(organizationId)
+}
+
 export async function setUserClients(userId: string, clientIds: string[]) {
   const { organizationId, role, userId: callerId } = await requirePermission("users", "update")
   const denied =
@@ -41,6 +49,11 @@ function readClientIds(formData: FormData) {
   return formData.has("clientIdsProvided") ? (formData.getAll("clientIds") as string[]) : undefined
 }
 
+/** Same marker idea for branch restrictions: absent = this form doesn't edit them. */
+function readBranchIds(formData: FormData) {
+  return formData.has("branchIdsProvided") ? (formData.getAll("branchIds") as string[]) : undefined
+}
+
 /** Same marker idea for the custom roles: absent = this form doesn't edit them. */
 function readExtraRoleIds(formData: FormData) {
   return formData.has("extraRoleIdsProvided") ? (formData.getAll("extraRoleIds") as string[]) : undefined
@@ -56,6 +69,7 @@ export async function createUser(formData: FormData) {
     status: formData.get("status") === "true",
     changePassword: formData.get("changePassword") === "true",
     clientIds: readClientIds(formData),
+    branchIds: readBranchIds(formData),
     extraRoleIds: readExtraRoleIds(formData),
   }
 
@@ -66,7 +80,7 @@ export async function createUser(formData: FormData) {
   const deniedRole = await denyUserManagement(callerRole, [], parsed.data.role)
   if (deniedRole) return deniedRole
   // Releasing clients is an "update" grant, as in setUserClients.
-  if (parsed.data.clientIds && !hasPermission(permissions, "users", "update")) {
+  if ((parsed.data.clientIds || parsed.data.branchIds) && !hasPermission(permissions, "users", "update")) {
     return { success: false, error: "Sem permissão para liberar clientes" }
   }
   // Assigning roles is an "update" grant too, and never goes beyond what the caller holds.
@@ -87,6 +101,7 @@ export async function createUser(formData: FormData) {
         email: user.email,
         role: user.role,
         clientIds: parsed.data.clientIds,
+        branchIds: parsed.data.branchIds,
         extraRoleIds: parsed.data.extraRoleIds,
       },
     })
@@ -106,6 +121,7 @@ export async function updateUser(id: string, formData: FormData) {
     status: formData.get("status") === "true",
     changePassword: formData.has("changePassword") ? formData.get("changePassword") === "true" : undefined,
     clientIds: readClientIds(formData),
+    branchIds: readBranchIds(formData),
     extraRoleIds: readExtraRoleIds(formData),
   }
 
@@ -117,6 +133,7 @@ export async function updateUser(id: string, formData: FormData) {
     (await denyUserManagement(callerRole, [id], parsed.data.role)) ??
     (await denySelfLockout(userId, [id], { deactivating: parsed.data.status === false, nextRole: parsed.data.role })) ??
     (await denySelfClientWidening(callerRole, userId, id, parsed.data.clientIds)) ??
+    (await denySelfBranchWidening(callerRole, userId, id, parsed.data.branchIds)) ??
     (await denyRoleEscalation(callerRole, permissions, parsed.data.extraRoleIds, organizationId, id))
   if (denied) return denied
 
@@ -133,6 +150,7 @@ export async function updateUser(id: string, formData: FormData) {
         email: user.email,
         role: user.role,
         clientIds: parsed.data.clientIds,
+        branchIds: parsed.data.branchIds,
         extraRoleIds: parsed.data.extraRoleIds,
       },
     })

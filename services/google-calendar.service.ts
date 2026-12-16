@@ -2,6 +2,7 @@
  * OAuth client per organization and Google connection per user. Only the refresh token is stored
  * (encrypted); access tokens live in this process's memory and events are never persisted.
  */
+import { userCalendarService } from "@/services/user-calendar.service"
 import { createHash } from "node:crypto"
 import type { OAuth2Client } from "google-auth-library"
 import { prisma } from "@/lib/prisma"
@@ -35,7 +36,8 @@ export type ConnectionStatus = {
   directory: boolean
 }
 
-export type CalendarSession = { gateway: CalendarGateway; email: string; directory: boolean }
+/** `calendarIds`: the calendars the user registered as theirs (empty = only their primary calendar). */
+export type CalendarSession = { gateway: CalendarGateway; email: string; directory: boolean; calendarIds: string[] }
 
 /** OAuth2Client per user: reuses the access token and refreshes it once even under parallel calls. */
 const clients = new Map<string, { fingerprint: string; client: OAuth2Client }>()
@@ -188,13 +190,14 @@ export const googleCalendarService = {
       throw new GoogleCalendarError("O acesso ao Google expirou. Conecte sua conta novamente.", "REAUTH")
     }
     const directory = connection.scopes.includes(DIRECTORY_SCOPE)
+    const calendarIds = (await userCalendarService.list(userId)).map((c) => c.calendarId)
     if (isFakeGoogle())
-      return { gateway: createFakeGateway(connection.googleEmail), email: connection.googleEmail, directory }
+      return { gateway: createFakeGateway(connection.googleEmail), email: connection.googleEmail, directory, calendarIds }
 
     const config = await this.getOAuthConfig(organizationId)
     if (!config)
       throw new GoogleCalendarError("A integração com o Google Agenda não está configurada.", "NOT_CONFIGURED")
     const auth = authClient(userId, config, decryptSecret(connection.refreshToken))
-    return { gateway: watched(userId, createRestGateway(auth)), email: connection.googleEmail, directory }
+    return { gateway: watched(userId, createRestGateway(auth)), email: connection.googleEmail, directory, calendarIds }
   },
 }

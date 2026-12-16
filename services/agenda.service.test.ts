@@ -26,6 +26,9 @@ const ctx: RequestContext = {
   organizationId: "o1",
   permissions: ["agenda:read"],
   allowedClientIds: ["c1"],
+  isAdmin: false,
+  unrestrictedBranchClientIds: ["c1"],
+  allowedBranchIds: [],
 }
 
 const today = toDay(new Date())
@@ -45,7 +48,7 @@ const form = (over: Partial<AgendaEventForm> = {}): AgendaEventForm => ({
   ...over,
 })
 
-const session = () => ({ gateway: createFakeGateway(ME), email: ME, directory: true })
+const session = () => ({ gateway: createFakeGateway(ME), email: ME, directory: true, calendarIds: [] })
 
 async function occurrences(title: string) {
   const { events } = await agendaService.listEvents(session(), [ME], monday, addDays(monday, 20))

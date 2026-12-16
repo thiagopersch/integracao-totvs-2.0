@@ -5,10 +5,12 @@
 
 import { cacheTag } from "next/cache";
 import { requesterService } from "@/services/requester.service";
+import type { RegistryScope } from "@/lib/registry-scope";
 import type { ListParams } from "@/types/common";
 
-export async function listRequesters(params: ListParams, organizationId: string, branchIds: string[] = []) {
+// `scope` is part of the cache key, so each combination of released clients/branches has its own entry.
+export async function listRequesters(params: ListParams, organizationId: string, scope: RegistryScope, branchIds: string[] = []) {
   "use cache";
   cacheTag("requesters", "branches");
-  return requesterService.list(params, organizationId, branchIds);
+  return requesterService.list(params, organizationId, scope, branchIds);
 }

@@ -1,20 +1,31 @@
 "use server"
 
-import { getCachedDepartments } from "@/queries/registries";
+import { getCachedDepartments, getCachedRequesters } from "@/queries/registries";
+import { registryScopeOf } from "@/lib/registry-scope";
 import { updateTag } from "@/lib/cache-invalidate";
-import { departmentService } from "@/services/department.service";
+import { departmentService, scopeDepartmentOptions } from "@/services/department.service";
+import { scopeRequesterOptions } from "@/services/requester.service";
 import { auditService } from "@/services/audit.service";
 import { createDepartmentSchema, updateDepartmentSchema } from "@/schemas/department.schema";
 import { requirePermission } from "@/lib/rbac";
 import { getRequestContext } from "@/lib/tenant";
 import { formatBlockingReferences } from "@/lib/entity-relations";
 export async function listAllDepartments() {
-  const { organizationId } = await getRequestContext();
-  return getCachedDepartments(organizationId);
+  const ctx = await getRequestContext();
+  const scope = registryScopeOf(ctx);
+  // The cache holds the whole organization; the user only gets the departments (and the requesters
+  // inside them) of their clients/branches.
+  const [departments, requesters] = await Promise.all([
+    getCachedDepartments(ctx.organizationId),
+    getCachedRequesters(ctx.organizationId),
+  ]);
+  const visibleRequesters = new Set(scopeRequesterOptions(requesters, scope).map((r) => r.id));
+  return scopeDepartmentOptions(departments, scope, visibleRequesters);
 }
 
 export async function createDepartment(formData: FormData) {
-  const { organizationId } = await requirePermission("departments", "create");
+  const ctx = await requirePermission("departments", "create");
+  const { organizationId } = ctx;
   const data = {
     name: formData.get("name") as string,
     description: (formData.get("description") as string) || undefined,
@@ -30,7 +41,7 @@ export async function createDepartment(formData: FormData) {
   }
 
   try {
-    const entity = await departmentService.create(parsed.data, organizationId);
+    const entity = await departmentService.create(parsed.data, organizationId, registryScopeOf(ctx));
     await auditService.log({ action: "CREATE", entity: "Department", entityId: entity.id, newData: { name: entity.name } });
     updateTag("departments");
     return { success: true, data: entity };
@@ -40,7 +51,8 @@ export async function createDepartment(formData: FormData) {
 }
 
 export async function updateDepartment(id: string, formData: FormData) {
-  const { organizationId } = await requirePermission("departments", "update");
+  const ctx = await requirePermission("departments", "update");
+  const { organizationId } = ctx;
   const data = {
     name: formData.get("name") as string,
     description: (formData.get("description") as string) || undefined,
@@ -56,7 +68,7 @@ export async function updateDepartment(id: string, formData: FormData) {
   }
 
   try {
-    const entity = await departmentService.update(id, parsed.data, organizationId);
+    const entity = await departmentService.update(id, parsed.data, organizationId, registryScopeOf(ctx));
     await auditService.log({ action: "UPDATE", entity: "Department", entityId: id, newData: { name: entity.name } });
     updateTag("departments");
     return { success: true, data: entity };
@@ -66,9 +78,10 @@ export async function updateDepartment(id: string, formData: FormData) {
 }
 
 export async function deleteDepartment(id: string) {
-  const { organizationId } = await requirePermission("departments", "delete");
+  const ctx = await requirePermission("departments", "delete");
+  const { organizationId } = ctx;
   try {
-    await departmentService.softDelete(id, organizationId);
+    await departmentService.softDelete(id, organizationId, registryScopeOf(ctx));
     await auditService.log({ action: "DELETE", entity: "Department", entityId: id });
     updateTag("departments");
     return { success: true };
@@ -78,9 +91,10 @@ export async function deleteDepartment(id: string) {
 }
 
 export async function bulkDeleteDepartments(ids: string[]) {
-  const { organizationId, userId } = await requirePermission("departments", "delete");
+  const ctx = await requirePermission("departments", "delete");
+  const { organizationId, userId } = ctx;
   try {
-    const result = await departmentService.bulkSoftDelete(ids, organizationId);
+    const result = await departmentService.bulkSoftDelete(ids, organizationId, registryScopeOf(ctx));
     if (result.deletedIds.length) {
       await auditService.log({
         action: "BULK_DELETE",

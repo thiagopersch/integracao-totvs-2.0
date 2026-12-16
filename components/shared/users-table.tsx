@@ -43,6 +43,8 @@ import { WithTooltip } from "@/components/shared/with-tooltip"
 
 interface UserRow extends Omit<User, "password"> {
   allowedClients: { id: string; name: string }[]
+  /** Branch restrictions inside the released clients (none for a client = every branch of it). */
+  allowedBranches: { id: string; name: string; clientId: string }[]
   /** Custom roles on top of the profile's system role. */
   extraRoles: { id: string; name: string }[]
 }
@@ -51,13 +53,15 @@ interface UsersTableProps {
   data: UserRow[]
   meta: PaginationMeta
   clients: Client[]
+  /** Branches of the organization, for the branch restriction in the form; empty when they can't edit users. */
+  branches?: { id: string; name: string; clientId: string }[]
   /** Custom roles the signed-in user may add to someone; empty when they can't edit users. */
   roles: { id: string; name: string; description: string | null; assignable: boolean }[]
 }
 
 const SORTABLE_COLUMNS = ["name", "email", "role", "status"]
 
-export function UsersTable({ data, meta, clients, roles }: UsersTableProps) {
+export function UsersTable({ data, meta, clients, branches, roles }: UsersTableProps) {
   const {
     searchParams,
     deleteDialog,
@@ -247,6 +251,7 @@ export function UsersTable({ data, meta, clients, roles }: UsersTableProps) {
           key={editDialog.entity?.id ?? "new"}
           user={editDialog.entity}
           clients={canUpdate ? clients : undefined}
+          branches={canUpdate ? branches : undefined}
           roles={canUpdate ? roles : undefined}
           onSuccess={() => {
             setEditDialog({ open: false })

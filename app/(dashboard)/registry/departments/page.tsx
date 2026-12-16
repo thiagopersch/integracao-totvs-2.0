@@ -2,7 +2,8 @@ import { Suspense } from "react"
 import { listDepartments } from "@/queries/departments"
 import { DepartmentTable } from "@/components/shared/department-table"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
-import { getCurrentOrganizationId } from "@/lib/tenant"
+import { getRequestContext } from "@/lib/tenant"
+import { registryScopeOf } from "@/lib/registry-scope"
 import { listAllClients } from "@/actions/admin/clients"
 import { listAllRequesters } from "@/actions/requesters"
 import { listAllBranches } from "@/actions/branches"
@@ -19,13 +20,13 @@ export default function DepartmentsPage({ searchParams }: { searchParams: Promis
 
 async function DepartmentsContent({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const params = await searchParams
-  const organizationId = await getCurrentOrganizationId()
+  const ctx = await getRequestContext()
   const [{ data, meta }, clients, requesters, branches] = await Promise.all([listDepartments({
     page: Number(params.page) || 1,
     pageSize: Number(params.pageSize) || 10,
     search: params.search,
     sort: params.sort ? { field: params.sort.split(":")[0], direction: params.sort.split(":")[1] as "asc" | "desc" } : undefined,
-  }, organizationId, params.clientId ? params.clientId.split(",") : [], params.branchId ? params.branchId.split(",") : []), listAllClients(), listAllRequesters(), listAllBranches()])
+  }, ctx.organizationId, registryScopeOf(ctx), params.clientId ? params.clientId.split(",") : [], params.branchId ? params.branchId.split(",") : []), listAllClients(), listAllRequesters(), listAllBranches()])
 
   return <DepartmentTable data={data} meta={meta} clients={clients} requesters={requesters} branches={branches} />
 }

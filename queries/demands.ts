@@ -6,6 +6,7 @@
 import { cacheTag } from "next/cache";
 import { demandService } from "@/services/demand.service";
 import type { ListParams } from "@/types/common";
+import type { RegistryScope } from "@/lib/registry-scope";
 import type { Period } from "@/lib/period";
 import { periodToDateRange } from "@/lib/period";
 
@@ -14,9 +15,10 @@ export async function listDemands(
   organizationId: string,
   allowedClientIds: string[],
   analystScope?: string,
-  period?: Period | null
+  period?: Period | null,
+  branchScope?: RegistryScope
 ) {
   "use cache";
   cacheTag("demands", "branches");
-  return demandService.list(params, organizationId, allowedClientIds, analystScope, periodToDateRange(period ?? null));
+  return demandService.list(params, organizationId, allowedClientIds, analystScope, periodToDateRange(period ?? null), branchScope);
 }

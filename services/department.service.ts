@@ -4,6 +4,15 @@ import type { CreateDepartmentInput, UpdateDepartmentInput } from "@/schemas/dep
 import type { Department, Prisma } from "@/generated/prisma/client";
 import { assertBranchesOfClients, branchIdsOfClients } from "@/services/branch.service";
 import type { BranchLink } from "@/lib/branches";
+import {
+  assertBranchIdsInScope,
+  assertClientIdsInScope,
+  departmentScopeWhere,
+  hiddenBranchIds,
+  hiddenClientIds,
+  requesterScopeWhere,
+  type RegistryScope,
+} from "@/lib/registry-scope";
 
 const listInclude = {
   departmentClients: { select: { client: { select: { id: true, name: true, color: true } } }, orderBy: { client: { name: "asc" } } },
@@ -50,17 +59,52 @@ async function assertLinks(input: { clientIds: string[]; requesterIds: string[] 
   return { clientIds, requesterIds };
 }
 
+/** Every requester sent by the user must be one they can see. */
+async function assertRequestersVisible(requesterIds: string[], organizationId: string, scope: RegistryScope) {
+  const ids = [...new Set(requesterIds)];
+  if (!ids.length) return;
+  const count = await prisma.requester.count({ where: { id: { in: ids }, organizationId, deletedAt: null, ...requesterScopeWhere(scope) } });
+  if (count !== ids.length) throw new Error("Solicitante não encontrado");
+}
+
+/** Links of a shared department that this user cannot see: they stay when the visible rest is edited. */
+async function hiddenLinksOf(id: string, scope: RegistryScope) {
+  const current = await prisma.department.findUnique({
+    where: { id },
+    select: {
+      departmentClients: { select: { clientId: true } },
+      departmentRequesters: { select: { requesterId: true } },
+      departmentBranches: { select: { branchId: true, branch: { select: { clientId: true } } } },
+    },
+  });
+  if (!current) return { clientIds: [] as string[], requesterIds: [] as string[], branchIds: [] as string[] };
+  const requesterIds = current.departmentRequesters.map((r) => r.requesterId);
+  const visible = requesterIds.length
+    ? new Set((await prisma.requester.findMany({ where: { id: { in: requesterIds }, ...requesterScopeWhere(scope) }, select: { id: true } })).map((r) => r.id))
+    : new Set<string>();
+  return {
+    clientIds: hiddenClientIds(current.departmentClients.map((c) => c.clientId), scope),
+    requesterIds: requesterIds.filter((rid) => !visible.has(rid)),
+    branchIds: hiddenBranchIds(
+      current.departmentBranches.map((l) => ({ branchId: l.branchId, clientId: l.branch.clientId })),
+      scope
+    ),
+  };
+}
+
 export const departmentService = {
-  /** `clientIds` narrows to departments that apply to any of those clients; `branchIds`, to the ones marked in those branches. */
+  /** `clientIds` narrows to departments that apply to any of those clients; `branchIds`, to the ones marked in those branches. Only departments of the user's released clients/branches are listed. */
   async list(
     params: Parameters<typeof departmentRepository.findAll>[0],
     organizationId: string,
+    scope: RegistryScope,
     clientIds: string[] = [],
     branchIds: string[] = [],
   ) {
     const extraWhere = {
       ...(clientIds.length ? { departmentClients: { some: { clientId: { in: clientIds } } } } : {}),
       ...(branchIds.length ? { departmentBranches: { some: { branchId: { in: branchIds } } } } : {}),
+      ...departmentScopeWhere(scope),
     };
     return departmentRepository.findAll(params, organizationId, extraWhere) as Promise<{
       data: DepartmentWithLinks[];
@@ -68,6 +112,7 @@ export const departmentService = {
     }>;
   },
 
+  /** Unscoped: the cached form options. Callers cut it to the user with `scopeDepartmentOptions`. */
   async listAll(organizationId: string): Promise<DepartmentOption[]> {
     const rows = await prisma.department.findMany({
       where: { organizationId, deletedAt: null },
@@ -82,15 +127,25 @@ export const departmentService = {
     }));
   },
 
-  async getById(id: string, organizationId: string) {
-    return departmentRepository.findById(id, organizationId);
+  async getById(id: string, organizationId: string, scope: RegistryScope) {
+    return departmentRepository.findById(id, organizationId, departmentScopeWhere(scope));
   },
 
-  async create(input: CreateDepartmentInput, organizationId: string) {
+  /** Throws unless the department is visible to the user. */
+  async assertVisible(id: string, organizationId: string, scope: RegistryScope) {
+    const row = await departmentRepository.findById(id, organizationId, departmentScopeWhere(scope));
+    if (!row) throw new Error("Setor não encontrado");
+    return row;
+  },
+
+  async create(input: CreateDepartmentInput, organizationId: string, scope: RegistryScope) {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { clientIds: _clientIds, requesterIds: _ids, branchIds: branches, ...data } = input;
+    assertClientIdsInScope(input.clientIds, scope);
+    await assertRequestersVisible(input.requesterIds, organizationId, scope);
     const { clientIds, requesterIds } = await assertLinks(input, organizationId);
     const branchIds = await assertBranchesOfClients(branches, clientIds, organizationId);
+    await assertBranchIdsInScope(branchIds, scope);
     return prisma.department.create({
       data: {
         ...data,
@@ -102,14 +157,21 @@ export const departmentService = {
     });
   },
 
-  async update(id: string, input: UpdateDepartmentInput, organizationId: string) {
+  async update(id: string, input: UpdateDepartmentInput, organizationId: string, scope: RegistryScope) {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { clientIds: _clientIds, requesterIds: _ids, branchIds: branches, ...data } = input;
-    const { clientIds, requesterIds } = await assertLinks(input, organizationId);
-    const branchIds = branches && (await assertBranchesOfClients(branches, clientIds, organizationId));
+    await this.assertVisible(id, organizationId, scope);
+    assertClientIdsInScope(input.clientIds, scope);
+    await assertRequestersVisible(input.requesterIds, organizationId, scope);
+    // What the user cannot see stays as it is: only the visible part of the links is replaced.
+    const hidden = await hiddenLinksOf(id, scope);
+    const submitted = await assertLinks(input, organizationId);
+    const clientIds = [...new Set([...submitted.clientIds, ...hidden.clientIds])];
+    const requesterIds = [...new Set([...submitted.requesterIds, ...hidden.requesterIds])];
+    const submittedBranches = branches && (await assertBranchesOfClients(branches, submitted.clientIds, organizationId));
+    if (submittedBranches) await assertBranchIdsInScope(submittedBranches, scope);
+    const branchIds = submittedBranches && [...new Set([...submittedBranches, ...hidden.branchIds])];
     const keptBranchIds = branches ? [] : await branchIdsOfClients(clientIds);
-    const current = await departmentRepository.findById(id, organizationId);
-    if (!current) throw new Error("Setor não encontrado");
     return prisma.department.update({
       where: { id, organizationId },
       data: {
@@ -123,19 +185,43 @@ export const departmentService = {
     });
   },
 
-  async softDelete(id: string, organizationId: string) {
+  async softDelete(id: string, organizationId: string, scope: RegistryScope) {
+    await this.assertVisible(id, organizationId, scope);
     return departmentRepository.softDelete(id, organizationId);
   },
 
-  async restore(id: string, organizationId: string) {
-    return departmentRepository.restore(id, organizationId);
+  async restore(id: string, organizationId: string, scope: RegistryScope) {
+    return departmentRepository.restore(id, organizationId, departmentScopeWhere(scope));
   },
 
-  async bulkSoftDelete(ids: string[], organizationId: string) {
-    return departmentRepository.bulkSoftDelete(ids, organizationId);
+  async bulkSoftDelete(ids: string[], organizationId: string, scope: RegistryScope) {
+    return departmentRepository.bulkSoftDelete(ids, organizationId, departmentScopeWhere(scope));
   },
 
-  async bulkRestore(ids: string[], organizationId: string) {
-    return departmentRepository.bulkRestore(ids, organizationId);
+  async bulkRestore(ids: string[], organizationId: string, scope: RegistryScope) {
+    return departmentRepository.bulkRestore(ids, organizationId, departmentScopeWhere(scope));
   },
 };
+
+/**
+ * Cuts the (org-wide, cached) form options to what the user may see: only departments of their
+ * clients/branches, and with only the visible clients, requesters and branches.
+ */
+export function scopeDepartmentOptions(
+  rows: DepartmentOption[],
+  scope: RegistryScope,
+  visibleRequesterIds: Set<string>
+): DepartmentOption[] {
+  const clients = new Set(scope.allowedClientIds);
+  const unrestricted = new Set(scope.unrestrictedBranchClientIds);
+  const allowedBranches = new Set(scope.allowedBranchIds);
+  const branchVisible = (b: BranchLink) => clients.has(b.clientId) && (unrestricted.has(b.clientId) || allowedBranches.has(b.branchId));
+  return rows
+    .filter((d) => d.clientIds.some((id) => clients.has(id)) && (d.branches.length === 0 || d.branches.some(branchVisible)))
+    .map((d) => ({
+      ...d,
+      clientIds: d.clientIds.filter((id) => clients.has(id)),
+      requesterIds: d.requesterIds.filter((id) => visibleRequesterIds.has(id)),
+      branches: d.branches.filter(branchVisible),
+    }));
+}

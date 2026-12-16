@@ -33,6 +33,12 @@ const clientScoped = (scope: LookupScope, column = "client_id") =>
     ? Prisma.sql`t.${Prisma.raw(`"${column}"`)} IN (${Prisma.join(scope.allowedClientIds)})`
     : Prisma.sql`FALSE`;
 
+/** Rows linked to clients through a join table (requesters, departments): at least one released client. */
+const linkedToAllowedClient = (scope: LookupScope, joinTable: string, fk: string) =>
+  scope.allowedClientIds.length
+    ? Prisma.sql`EXISTS (SELECT 1 FROM ${Prisma.raw(`"${joinTable}"`)} j WHERE j.${Prisma.raw(`"${fk}"`)} = t."id" AND j."client_id" IN (${Prisma.join(scope.allowedClientIds)}))`
+    : Prisma.sql`FALSE`;
+
 export const LOOKUP_ENTITIES = {
   clients: {
     table: "clients",
@@ -44,7 +50,7 @@ export const LOOKUP_ENTITIES = {
     table: "requesters",
     label: Prisma.sql`t."name"`,
     color: true,
-    where: (s) => Prisma.sql`${orgAndLive(s)} AND t."status" = TRUE`,
+    where: (s) => Prisma.sql`${orgAndLive(s)} AND t."status" = TRUE AND ${linkedToAllowedClient(s, "requester_clients", "requester_id")}`,
   },
   analysts: {
     table: "analysts",
@@ -52,7 +58,12 @@ export const LOOKUP_ENTITIES = {
     color: true,
     where: (s) => Prisma.sql`${orgAndLive(s)} AND t."status" = TRUE`,
   },
-  departments: { table: "departments", label: Prisma.sql`t."name"`, color: true, where: orgAndLive },
+  departments: {
+    table: "departments",
+    label: Prisma.sql`t."name"`,
+    color: true,
+    where: (s) => Prisma.sql`${orgAndLive(s)} AND ${linkedToAllowedClient(s, "department_clients", "department_id")}`,
+  },
   "demand-types": { table: "demand_types", label: Prisma.sql`t."name"`, color: true, where: orgAndLive },
   tags: { table: "tags", label: Prisma.sql`t."name"`, color: true, where: (s) => Prisma.sql`t."organization_id" = ${s.organizationId}` },
   projects: {

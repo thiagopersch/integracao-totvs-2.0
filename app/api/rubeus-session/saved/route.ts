@@ -4,7 +4,16 @@ import { rateLimit } from "@/lib/rate-limiter"
 import { listEnvironments, login } from "@/lib/rubeus-account/server/account"
 import { RubeusAccountError } from "@/lib/rubeus-account/server/errors"
 import { matchClients } from "@/lib/rubeus-account/server/match"
-import { accountCookies, authorizeRubeus, failure, handleFailure, json, logSuccess, rubeusHttpFor, unauthorized } from "@/lib/rubeus-account/server/route"
+import {
+  accountCookies,
+  authorizeRubeus,
+  failure,
+  handleFailure,
+  json,
+  logSuccess,
+  rubeusHttpFor,
+  unauthorized,
+} from "@/lib/rubeus-account/server/route"
 import { sealTicket } from "@/lib/rubeus-account/server/ticket"
 import type { RubeusLoginResponse } from "@/lib/rubeus-account/types"
 import { useRubeusCredentialSchema } from "@/schemas/rubeus-credential.schema"
@@ -35,19 +44,26 @@ export async function POST(request: Request) {
   }
 
   try {
-    const credential = await rubeusCredentialService.getForLogin(parsed.data.credentialId, ctx.organizationId).catch(() => {
-      throw new RubeusAccountError("invalid_input", "Conta salva não encontrada ou inativa.")
-    })
+    // The owner id is mandatory: a saved account is only ever used by the user who saved it.
+    const credential = await rubeusCredentialService
+      .getForLogin(parsed.data.credentialId, ctx.organizationId, ctx.userId)
+      .catch(() => {
+        throw new RubeusAccountError("invalid_input", "Conta salva não encontrada ou inativa.")
+      })
     const http = await rubeusHttpFor(ctx.organizationId)
     const account = await login(http, credential)
     const environments = await listEnvironments(http)
     const clients = matchClients(await listRubeusClients(), environments)
-    await rubeusCredentialService.recordCheck(parsed.data.credentialId, ctx.organizationId, null)
+    await rubeusCredentialService.recordCheck(parsed.data.credentialId, ctx.organizationId, null, ctx.userId)
     await logSuccess(ctx, "login-saved", { ambientes: environments.length, clientes: clients.length })
-    return json({ account, clients, ticket: sealTicket(ctx.userId, accountCookies(http.jar)) } satisfies RubeusLoginResponse)
+    return json({
+      account,
+      clients,
+      ticket: sealTicket(ctx.userId, accountCookies(http.jar)),
+    } satisfies RubeusLoginResponse)
   } catch (error) {
     if (error instanceof RubeusAccountError && (error.kind === "credentials" || error.kind === "two_factor")) {
-      await rubeusCredentialService.recordCheck(parsed.data.credentialId, ctx.organizationId, error.message)
+      await rubeusCredentialService.recordCheck(parsed.data.credentialId, ctx.organizationId, error.message, ctx.userId)
     }
     return handleFailure(ctx, "login-saved", error)
   }
