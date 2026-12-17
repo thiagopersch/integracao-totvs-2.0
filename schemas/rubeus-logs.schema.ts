@@ -21,9 +21,14 @@ export const logFilterSchema = z
     processos: z.array(z.string().regex(PROCESS_KEY_PATTERN, "Processo seletivo inválido")).default([]),
     /** Rubeus' `duration` filter: only logs that took at least this long (ms). */
     minDurationMs: z.coerce.number().int().min(0).max(30_000).optional(),
+    /** Rubeus category ids to keep; empty = every category. */
+    categoriesIds: z.array(z.string().trim().min(1).max(20)).max(100).default([]),
   })
   .refine((d) => !d.from === !d.to, { message: "Informe a data inicial e a final do período", path: ["to"] })
-  .refine((d) => !d.from || !d.to || d.from <= d.to, { message: "A data inicial deve ser anterior ou igual à final", path: ["to"] })
+  .refine((d) => !d.from || !d.to || d.from <= d.to, {
+    message: "A data inicial deve ser anterior ou igual à final",
+    path: ["to"],
+  })
 
 export const logProcessesSchema = z.object({
   credentials: psCredentialsSchema,
@@ -40,7 +45,11 @@ export const logShowSchema = z.object({
 export function isRubeusFileUrl(value: string): boolean {
   try {
     const parsed = new URL(value)
-    return parsed.protocol === "https:" && parsed.hostname === "storage.googleapis.com" && parsed.pathname.startsWith("/rb-arquivos/")
+    return (
+      parsed.protocol === "https:" &&
+      parsed.hostname === "storage.googleapis.com" &&
+      parsed.pathname.startsWith("/rb-arquivos/")
+    )
   } catch {
     return false
   }

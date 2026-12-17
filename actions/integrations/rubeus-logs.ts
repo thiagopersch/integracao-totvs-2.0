@@ -7,9 +7,23 @@ import { logApiCall, logAndNotifyFailure, sessionErrorMessage } from "@/lib/ps-d
 import { createRubeusClient } from "@/lib/ps-docs/server/rubeus-client"
 import { listActivePortals, listProcessesOfPortals } from "@/lib/ps-docs/server/portal-structure"
 import type { PortalProcessList } from "@/lib/ps-docs/process-selection"
-import { LOGS_API_ROOT, filterLogsByPortals, listLogCategories, logTargets, showLog, timeoutMessage } from "@/lib/rubeus-logs/server/logs-api"
+import {
+  LOGS_API_ROOT,
+  filterLogsByPortals,
+  listLogCategories,
+  logTargets,
+  showLog,
+  timeoutMessage,
+} from "@/lib/rubeus-logs/server/logs-api"
 import { LOG_TYPE_IDS, type RubeusLogCategory, type RubeusLogDetail, type RubeusLogRow } from "@/lib/rubeus-logs/types"
-import { logFilterSchema, logProcessesSchema, logShowSchema, type LogFilterInput, type LogProcessesInput, type LogShowInput } from "@/schemas/rubeus-logs.schema"
+import {
+  logFilterSchema,
+  logProcessesSchema,
+  logShowSchema,
+  type LogFilterInput,
+  type LogProcessesInput,
+  type LogShowInput,
+} from "@/schemas/rubeus-logs.schema"
 
 /**
  * "Inscrições e matrículas → Análise de logs": reads the Rubeus portal admin logs with the
@@ -26,21 +40,34 @@ async function clientFor(organizationId: string, credentials: PsCredentials) {
   return createRubeusClient(credentials, { timeoutMs: await rubeusTimeout(organizationId) })
 }
 
-const failure = (error: unknown) => sessionErrorMessage(error) ?? timeoutMessage(error) ?? (error as Error).message ?? "Falha ao consultar o portal"
+const failure = (error: unknown) =>
+  sessionErrorMessage(error) ?? timeoutMessage(error) ?? (error as Error).message ?? "Falha ao consultar o portal"
 
-export type FetchLogPortalsResult = { success: true; portals: { id: number; title: string }[]; warning?: string } | { success: false; error: string }
+export type FetchLogPortalsResult =
+  { success: true; portals: { id: number; title: string }[]; warning?: string } | { success: false; error: string }
 
 export async function fetchLogPortals(input: { credentials: PsCredentials }): Promise<FetchLogPortalsResult> {
   const { organizationId, userId } = await requirePermission(RESOURCE, "execute")
-  if (!hasRequiredCredentials(input.credentials)) return { success: false, error: "Informe os cookies da sessão do portal admin" }
+  if (!hasRequiredCredentials(input.credentials))
+    return { success: false, error: "Informe os cookies da sessão do portal admin" }
 
   const url = "https://admin.portal.apprbs.com.br/api/portal"
   try {
     const { total, portals, warning } = await listActivePortals(await clientFor(organizationId, input.credentials))
-    await logApiCall({ organizationId, userId, integration: "PS_DOCS", url, httpMethod: "GET", httpStatus: 200, responseSummary: { total, ativos: portals.length } })
+    await logApiCall({
+      organizationId,
+      userId,
+      integration: "PS_DOCS",
+      url,
+      httpMethod: "GET",
+      httpStatus: 200,
+      responseSummary: { total, ativos: portals.length },
+    })
     return {
       success: true,
-      portals: portals.map(([id, title]) => ({ id, title: title || `Portal ${id}` })).sort((a, b) => a.title.localeCompare(b.title, "pt-BR")),
+      portals: portals
+        .map(([id, title]) => ({ id, title: title || `Portal ${id}` }))
+        .sort((a, b) => a.title.localeCompare(b.title, "pt-BR")),
       warning,
     }
   } catch (error) {
@@ -49,7 +76,8 @@ export async function fetchLogPortals(input: { credentials: PsCredentials }): Pr
   }
 }
 
-export type FetchLogProcessesResult = { success: true; results: PortalProcessList[] } | { success: false; error: string }
+export type FetchLogProcessesResult =
+  { success: true; results: PortalProcessList[] } | { success: false; error: string }
 
 /** Active selective processes of the chosen portals — feeds the "Processos seletivos" filter. */
 export async function fetchLogProcesses(input: LogProcessesInput): Promise<FetchLogProcessesResult> {
@@ -70,11 +98,29 @@ export async function fetchLogProcesses(input: LogProcessesInput): Promise<Fetch
       httpMethod: "GET",
       httpStatus: 200,
       requestSummary: { idPortals },
-      responseSummary: { ativos: results.reduce((total, r) => total + r.processes.length, 0), falhas: results.filter((r) => r.error).length },
+      responseSummary: {
+        ativos: results.reduce((total, r) => total + r.processes.length, 0),
+        falhas: results.filter((r) => r.error).length,
+      },
     })
     return { success: true, results }
   } catch (error) {
     await logAndNotifyFailure({ organizationId, userId, url, method: "GET", idPs: idPortals.join(","), error })
+    return { success: false, error: failure(error) }
+  }
+}
+
+export type FetchLogCategoriesResult =
+  { success: true; categories: RubeusLogCategory[] } | { success: false; error: string }
+
+/** Rubeus' log category catalog — feeds the "Categoria" filter before any search. */
+export async function fetchLogCategories(input: { credentials: PsCredentials }): Promise<FetchLogCategoriesResult> {
+  const { organizationId } = await requirePermission(RESOURCE, "execute")
+  if (!hasRequiredCredentials(input.credentials))
+    return { success: false, error: "Informe os cookies da sessão do portal admin" }
+  try {
+    return { success: true, categories: await listLogCategories(await clientFor(organizationId, input.credentials)) }
+  } catch (error) {
     return { success: false, error: failure(error) }
   }
 }
@@ -89,7 +135,7 @@ export async function searchRubeusLogs(input: LogFilterInput): Promise<SearchRub
   const { organizationId, userId } = await requirePermission(RESOURCE, "execute")
   const parsed = logFilterSchema.safeParse(input)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Parâmetros inválidos" }
-  const { credentials, type, from, to, portalIds, processos, minDurationMs } = parsed.data
+  const { credentials, type, from, to, portalIds, processos, minDurationMs, categoriesIds } = parsed.data
   const targets = logTargets(portalIds, processos)
 
   const url = `${LOGS_API_ROOT}/log-filter`
@@ -99,8 +145,18 @@ export async function searchRubeusLogs(input: LogFilterInput): Promise<SearchRub
     // Categories only feed the table's filter — a failure there must not hide the logs.
     const categoriesPromise = listLogCategories(client).catch(() => [] as RubeusLogCategory[])
 
-    const { logs, failed } = await filterLogsByPortals(client, targets, { typeIds: LOG_TYPE_IDS[type], from, to, minDurationMs, timeoutMs })
+    const { logs: allLogs, failed } = await filterLogsByPortals(client, targets, {
+      typeIds: LOG_TYPE_IDS[type],
+      from,
+      to,
+      minDurationMs,
+      timeoutMs,
+    })
     if (failed.length === targets.length) throw failed[0].error
+    // Category is narrowed here: the `log-filter` body field for it isn't confirmed.
+    const logs = categoriesIds.length
+      ? allLogs.filter((l) => l.categories_id !== null && categoriesIds.includes(l.categories_id))
+      : allLogs
     const warning = failed.length
       ? `Sem os logs do(s) portal(is) ${failed.map((f) => f.portalId).join(", ")}: ${failure(failed[0].error)}`
       : undefined
@@ -112,7 +168,7 @@ export async function searchRubeusLogs(input: LogFilterInput): Promise<SearchRub
       url,
       httpMethod: "POST",
       httpStatus: 200,
-      requestSummary: { portalIds, processos, type, from, to, minDurationMs },
+      requestSummary: { portalIds, processos, type, from, to, minDurationMs, categoriesIds },
       responseSummary: { logs: logs.length, falhas: failed.length },
     })
     return { success: true, logs, categories, warning }
@@ -133,7 +189,15 @@ export async function fetchRubeusLogDetail(input: LogShowInput): Promise<FetchRu
   const url = `${LOGS_API_ROOT}/log-show`
   try {
     const log = await showLog(await clientFor(organizationId, credentials), { categoriesId, id })
-    await logApiCall({ organizationId, userId, integration: "PS_DOCS", url, httpMethod: "POST", httpStatus: 200, requestSummary: { categoriesId, id } })
+    await logApiCall({
+      organizationId,
+      userId,
+      integration: "PS_DOCS",
+      url,
+      httpMethod: "POST",
+      httpStatus: 200,
+      requestSummary: { categoriesId, id },
+    })
     return { success: true, log }
   } catch (error) {
     await logAndNotifyFailure({ organizationId, userId, url, method: "POST", idPs: String(id), error })

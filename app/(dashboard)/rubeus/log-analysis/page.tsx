@@ -1,14 +1,25 @@
 "use client"
 
-import { useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { format } from "date-fns"
 import { AlertTriangle, ClipboardCopy, Database, Loader2, RefreshCw, ScrollText, Search } from "lucide-react"
 import Chip from "@mui/material/Chip"
-import { fetchLogPortals, fetchLogProcesses, searchRubeusLogs } from "@/actions/integrations/rubeus-logs"
+import {
+  fetchLogCategories,
+  fetchLogPortals,
+  fetchLogProcesses,
+  searchRubeusLogs,
+} from "@/actions/integrations/rubeus-logs"
 import { LogDetailDialog } from "@/components/rubeus-logs/log-detail-dialog"
 import { buildLogColumns } from "@/components/rubeus-logs/log-columns"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
-import { getStoredLogDetails, listStoredLogs, saveStoredLogDetail, storeSearchedLogs, syncStoredLogs } from "@/actions/rubeus-log-store"
+import {
+  getStoredLogDetails,
+  listStoredLogs,
+  saveStoredLogDetail,
+  storeSearchedLogs,
+  syncStoredLogs,
+} from "@/actions/rubeus-log-store"
 import type { StoredLogStatus } from "@/lib/rubeus-logs/stored"
 import { LogExportDialog, type LogExportTarget } from "@/components/rubeus-logs/log-export-dialog"
 import { DataTable } from "@/components/shared/data-table"
@@ -37,7 +48,11 @@ import { exportRowsAsCsv, exportRowsAsPdf, exportRowsAsXlsx } from "@/lib/table-
 import { toast } from "@/lib/toast"
 import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
 import { usePortals, type Portal } from "@/components/ps-docs/portal-select"
-import { PortalProcessMultiFields, portalTitleOf, useMultiProcesses } from "@/components/ps-docs/portal-process-multi-fields"
+import {
+  PortalProcessMultiFields,
+  portalTitleOf,
+  useMultiProcesses,
+} from "@/components/ps-docs/portal-process-multi-fields"
 import { parseProcessKeys, pruneByPortals } from "@/lib/ps-docs/process-selection"
 import { MissingFieldsHint } from "@/components/ps-docs/portal-process-fields"
 import { missingFieldsMessage } from "@/lib/ps-docs/portal-process"
@@ -56,9 +71,23 @@ const TYPE_OPTIONS: { value: LogTypeFilter; label: string }[] = [
 type Process = { id: number; name: string }
 /** `from`/`to` absent = no period (Rubeus returns the most recent logs). */
 /** Empty `portals` = every portal (only "Buscar do banco"); empty `processes` = all of them. */
-type Searched = { portals: Portal[]; processes: Process[]; from?: string; to?: string; type: LogTypeFilter; minDuration: number }
+type Searched = {
+  portals: Portal[]
+  processes: Process[]
+  from?: string
+  to?: string
+  type: LogTypeFilter
+  minDuration: number
+  /** Category the search was narrowed to (absent = every category). */
+  category?: { id: string; title: string }
+}
 /** What the history keeps — searches saved before the multi selection hold one portal and process. */
-type SavedSearch = Omit<Searched, "portals" | "processes"> & { portals?: Portal[]; processes?: Process[]; portal?: Portal | null; process?: Process | null }
+type SavedSearch = Omit<Searched, "portals" | "processes"> & {
+  portals?: Portal[]
+  processes?: Process[]
+  portal?: Portal | null
+  process?: Process | null
+}
 
 function fromSaved({ portal, process, portals, processes, ...rest }: SavedSearch): Searched {
   return { ...rest, portals: portals ?? (portal ? [portal] : []), processes: processes ?? (process ? [process] : []) }
@@ -69,10 +98,16 @@ const MAX_DURATION_S = 30
 const PDF_CELL_LIMIT = 500
 const ddmmyyyy = (iso: string) => iso.split("-").reverse().join("/")
 
-function targetLabel({ portals, processes }: Searched) {
-  const portal = portals.length === 0 ? "Todos os portais" : portals.length === 1 ? portals[0].title : `${portals.length} portais`
-  const process = processes.length === 0 ? "" : processes.length === 1 ? ` · ${processes[0].name}` : ` · ${processes.length} processos`
-  return `${portal}${process}`
+function targetLabel({ portals, processes, category }: Searched) {
+  const portal =
+    portals.length === 0 ? "Todos os portais" : portals.length === 1 ? portals[0].title : `${portals.length} portais`
+  const process =
+    processes.length === 0
+      ? ""
+      : processes.length === 1
+        ? ` · ${processes[0].name}`
+        : ` · ${processes.length} processos`
+  return `${portal}${process}${category ? ` · ${category.title}` : ""}`
 }
 
 function searchSummary(s: Searched) {
@@ -94,13 +129,21 @@ const noopSubscribe = () => () => {}
 
 function LogAnalysisPage() {
   // "Today" only exists in the browser's timezone — on the server (UTC) it can be another day.
-  const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false)
+  const hydrated = useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false
+  )
   const [cookie, setCookie] = useState("")
   const [portalIds, setPortalIds] = useState<string[]>([])
   const [type, setType] = useState<LogTypeFilter>("error")
   /** `idPortal:idPs` keys; empty = every process of the selected portals. */
   const [processKeys, setProcessKeys] = useState<string[]>([])
   const [minDuration, setMinDuration] = useState(0)
+  /** Rubeus category id the search is narrowed to; "" = every category. */
+  const [searchCategoryId, setSearchCategoryId] = useState("")
+  /** Rubeus' category catalog, loaded once there is a portal session. */
+  const [catalog, setCatalog] = useState<RubeusLogCategory[]>([])
   // "default" = today–today (resolved on the client); `undefined` = no period (most recent logs).
   const [rangeState, setRange] = useState<DateRange | undefined | "default">("default")
   const range = rangeState === "default" ? (hydrated ? { from: today(), to: today() } : undefined) : rangeState
@@ -147,6 +190,8 @@ function LogAnalysisPage() {
     detailsCache.current = new Map()
     setPortalIds([])
     setProcessKeys([])
+    setSearchCategoryId("")
+    setCatalog([])
     setSearchCredentials(null)
     setLogs([])
     setCategories([])
@@ -188,6 +233,19 @@ function LogAnalysisPage() {
   })
   const loadingProcesses = processList.loading
 
+  // The category catalog loads by itself once there is a session (one read per session).
+  const catalogFor = useRef<string | null>(null)
+  useEffect(() => {
+    if (!cookieReady) return
+    const key = JSON.stringify(credentials)
+    if (catalogFor.current === key) return
+    catalogFor.current = key
+    void fetchLogCategories({ credentials }).then((res) => {
+      if (res.success) setCatalog(res.categories)
+      else catalogFor.current = null
+    })
+  }, [cookieReady, credentials])
+
   function reloadPortals() {
     processList.reload()
     void loadPortals()
@@ -206,12 +264,15 @@ function LogAnalysisPage() {
 
   // Cliente (obrigatório) + histórico: cada busca fica salva no cliente; `?history=<id>` reabre a
   // tabela (filtros, exportações). Detalhes/arquivos de um log reaberto pedem o cookie de novo.
-  const history = useRubeusHistory<SavedSearch, { logs: RubeusLogRow[]; categories: RubeusLogCategory[] }>("LOG_ANALYSIS", ({ params, result }) => {
-    setLogs(result.logs)
-    setCategories(result.categories)
-    setSearched(fromSaved(params))
-    detailsCache.current = new Map()
-  })
+  const history = useRubeusHistory<SavedSearch, { logs: RubeusLogRow[]; categories: RubeusLogCategory[] }>(
+    "LOG_ANALYSIS",
+    ({ params, result }) => {
+      setLogs(result.logs)
+      setCategories(result.categories)
+      setSearched(fromSaved(params))
+      detailsCache.current = new Map()
+    }
+  )
 
   /** Saves the searched logs the client doesn't have yet and marks which ones were already stored. */
   async function storeLogs(rows: RubeusLogRow[]) {
@@ -240,6 +301,28 @@ function LogAnalysisPage() {
     setSyncTarget(null)
   }
 
+  // Options of the "Categoria" search filter: the catalog, plus whatever the last results/database brought.
+  const searchCategoryOptions = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const c of catalog) map.set(String(c.id), c.title)
+    for (const c of categories) if (!map.has(String(c.id))) map.set(String(c.id), c.title)
+    for (const l of logs)
+      if (l.categories_id && !map.has(l.categories_id))
+        map.set(l.categories_id, l.categories_title ?? `Categoria ${l.categories_id}`)
+    return [...map.entries()]
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"))
+  }, [catalog, categories, logs])
+
+  /** The category the search is narrowed to, with its title, as it is kept with the results. */
+  function pickedCategory(): Searched["category"] {
+    if (!searchCategoryId) return undefined
+    return {
+      id: searchCategoryId,
+      title: searchCategoryOptions.find((c) => c.value === searchCategoryId)?.label ?? `Categoria ${searchCategoryId}`,
+    }
+  }
+
   /** "Buscar do banco": the client's stored logs with the current filters — no cookie needed. */
   async function searchStored() {
     if (!history.requireClient()) return
@@ -258,13 +341,14 @@ function LogAnalysisPage() {
           to,
           type: type === "all" ? undefined : type,
           minDurationMs: minDuration > 0 ? minDuration * 1000 : undefined,
+          categoriesIds: searchCategoryId ? [searchCategoryId] : undefined,
         },
       })
       if (!res.success) return void toast.error(res.error)
       const rows = res.logs.map((l) => l.row)
       setLogs(rows)
       setCategories(res.categories.map((c) => ({ id: Number(c.id), title: c.title })))
-      setSearched({ ...picked, from, to, type, minDuration })
+      setSearched({ ...picked, from, to, type, minDuration, category: pickedCategory() })
       setSource("db")
       setStoredStatus({})
       // Saved content is encrypted: loaded when a log is opened or exported.
@@ -273,7 +357,9 @@ function LogAnalysisPage() {
       detailsCache.current = new Map()
       setCategoryFilter("")
       setTypeFilter("")
-      toast[rows.length ? "success" : "info"](rows.length ? `${rows.length} log(s) salvo(s) no cliente` : "Nenhum log salvo no cliente para estes filtros")
+      toast[rows.length ? "success" : "info"](
+        rows.length ? `${rows.length} log(s) salvo(s) no cliente` : "Nenhum log salvo no cliente para estes filtros"
+      )
     } finally {
       setLoadingDb(false)
     }
@@ -287,7 +373,7 @@ function LogAnalysisPage() {
     if (!history.requireClient()) return
     const from = range?.from ? format(range.from, "yyyy-MM-dd") : undefined
     const to = range?.from ? format(range.to ?? range.from, "yyyy-MM-dd") : undefined
-    const params: Searched = { ...selection(), from, to, type, minDuration }
+    const params: Searched = { ...selection(), from, to, type, minDuration, category: pickedCategory() }
 
     setSearching(true)
     setSearchError(null)
@@ -300,6 +386,7 @@ function LogAnalysisPage() {
         portalIds: portalIds.map(Number),
         processos: processKeys,
         minDurationMs: minDuration > 0 ? minDuration * 1000 : undefined,
+        categoriesIds: searchCategoryId ? [searchCategoryId] : [],
       })
       if (!res.success) {
         setSearchError(res.error)
@@ -320,10 +407,14 @@ function LogAnalysisPage() {
       if (res.warning) toast.warning(res.warning)
       if (res.logs.length === 0) toast.info("Nenhum log encontrado para os filtros informados")
       else
-        void history.save(`${searchSummary(params)} (${res.logs.length} log${res.logs.length === 1 ? "" : "s"})`, params, {
-          logs: res.logs,
-          categories: res.categories,
-        })
+        void history.save(
+          `${searchSummary(params)} (${res.logs.length} log${res.logs.length === 1 ? "" : "s"})`,
+          params,
+          {
+            logs: res.logs,
+            categories: res.categories,
+          }
+        )
     } catch (e) {
       setSearchError((e as Error).message)
       toast.error((e as Error).message)
@@ -345,9 +436,12 @@ function LogAnalysisPage() {
   // Categories present in the result first (with the API catalog as names/fallback).
   const categoryOptions = useMemo(() => {
     const map = new Map<string, string>()
-    for (const l of logs) if (l.categories_id) map.set(l.categories_id, l.categories_title ?? `Categoria ${l.categories_id}`)
+    for (const l of logs)
+      if (l.categories_id) map.set(l.categories_id, l.categories_title ?? `Categoria ${l.categories_id}`)
     for (const c of categories) if (!map.has(String(c.id)) && logs.length === 0) map.set(String(c.id), c.title)
-    return [...map.entries()].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, "pt-BR"))
+    return [...map.entries()]
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"))
   }, [logs, categories])
 
   const portalFallback = searched?.portals.length === 1 ? searched.portals[0].title : ""
@@ -355,8 +449,18 @@ function LogAnalysisPage() {
 
   function fileName(s: Searched) {
     const [portal] = s.portals
-    const portals = s.portals.length === 0 ? "todos-os-portais" : s.portals.length === 1 ? slugify(portal.title) || portal.id : `${s.portals.length}-portais`
-    const processes = s.processes.length === 0 ? "" : s.processes.length === 1 ? `ps${s.processes[0].id}-` : `${s.processes.length}-processos-`
+    const portals =
+      s.portals.length === 0
+        ? "todos-os-portais"
+        : s.portals.length === 1
+          ? slugify(portal.title) || portal.id
+          : `${s.portals.length}-portais`
+    const processes =
+      s.processes.length === 0
+        ? ""
+        : s.processes.length === 1
+          ? `ps${s.processes[0].id}-`
+          : `${s.processes.length}-processos-`
     return `logs-${portals}-${processes}${s.from && s.to ? `${s.from}_${s.to}` : "recentes"}`
   }
   const baseFileName = searched ? fileName(searched) : "logs"
@@ -416,7 +520,8 @@ function LogAnalysisPage() {
           if (event.type === "detail") detailsCache.current.set(event.log.id, event.log)
           else if (event.type === "failed") failed++
           else if (event.type === "error") fatal = event.error
-          if (event.type === "detail" || event.type === "failed") setExportProgress({ done: ++done, total: missing.length })
+          if (event.type === "detail" || event.type === "failed")
+            setExportProgress({ done: ++done, total: missing.length })
         },
         controller.signal
       )
@@ -432,7 +537,8 @@ function LogAnalysisPage() {
       setExportProgress(null)
       return false
     }
-    if (failed > 0) toast.warning(`Não foi possível carregar os detalhes de ${failed} log(s) — esses campos saem como "-"`)
+    if (failed > 0)
+      toast.warning(`Não foi possível carregar os detalhes de ${failed} log(s) — esses campos saem como "-"`)
     return true
   }
 
@@ -457,14 +563,24 @@ function LogAnalysisPage() {
       } else if (target === "csv") {
         exportRowsAsCsv(data, `${baseFileName}.csv`)
       } else {
-        const cut = (v: LogExportValue) => (typeof v === "string" && v.length > PDF_CELL_LIMIT ? `${v.slice(0, PDF_CELL_LIMIT)}…` : v)
-        await exportRowsAsPdf({ headers: data.headers, rows: data.rows.map((r) => r.map(cut)) }, `${baseFileName}.pdf`, "Análise de logs", searched ? searchSummary(searched) : undefined)
+        const cut = (v: LogExportValue) =>
+          typeof v === "string" && v.length > PDF_CELL_LIMIT ? `${v.slice(0, PDF_CELL_LIMIT)}…` : v
+        await exportRowsAsPdf(
+          { headers: data.headers, rows: data.rows.map((r) => r.map(cut)) },
+          `${baseFileName}.pdf`,
+          "Análise de logs",
+          searched ? searchSummary(searched) : undefined
+        )
       }
       setExportProgress(null)
       setExportTarget(null)
     } catch (e) {
       setExportProgress(null)
-      toast.error(target === "sheets" ? "Não foi possível copiar para a área de transferência" : `Falha ao exportar: ${(e as Error).message}`)
+      toast.error(
+        target === "sheets"
+          ? "Não foi possível copiar para a área de transferência"
+          : `Falha ao exportar: ${(e as Error).message}`
+      )
     }
   }
 
@@ -483,7 +599,12 @@ function LogAnalysisPage() {
           if (!st) return "-"
           return (
             <span className="flex items-center gap-1.5">
-              <Chip size="small" variant={st === "new" ? "outlined" : "filled"} color={st === "new" ? "success" : st === "same" ? "info" : "warning"} label={label[st]} />
+              <Chip
+                size="small"
+                variant={st === "new" ? "outlined" : "filled"}
+                color={st === "new" ? "success" : st === "same" ? "info" : "warning"}
+                label={label[st]}
+              />
               {st === "changed" && (
                 <Button
                   size="sm"
@@ -558,8 +679,9 @@ function LogAnalysisPage() {
           <ScrollText className="h-5 w-5" /> Análise de logs
         </h1>
         <p className="text-sm text-muted-foreground">
-          Busque os logs de integração de um ou mais portais Rubeus por processo seletivo (opcional), tipo, período e duração, abra cada log para ver os dados enviados e retornados, e exporte a
-          lista (CSV, Excel, PDF ou Google Sheets) pelo menu Processos, escolhendo os campos.
+          Busque os logs de integração de um ou mais portais Rubeus por processo seletivo (opcional), tipo, período e
+          duração, abra cada log para ver os dados enviados e retornados, e exporte a lista (CSV, Excel, PDF ou Google
+          Sheets) pelo menu Processos, escolhendo os campos.
         </p>
       </div>
 
@@ -576,9 +698,14 @@ function LogAnalysisPage() {
             onClientSwitch={forgetClientData}
             disabled={searching || loadingDb || loadingPortals || loadingProcesses || syncing}
           />
-          <LoadPortalsButton onClick={reloadPortals} loading={loadingPortals} disabled={!cookieReady} count={portals?.length} />
+          <LoadPortalsButton
+            onClick={reloadPortals}
+            loading={loadingPortals}
+            disabled={!cookieReady}
+            count={portals?.length}
+          />
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,0.7fr)_minmax(15rem,1.2fr)]">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,0.7fr)_minmax(0,1fr)_minmax(15rem,1.2fr)]">
             <PortalProcessMultiFields
               portals={portals}
               loadingPortals={loadingPortals}
@@ -599,6 +726,27 @@ function LogAnalysisPage() {
                   {TYPE_OPTIONS.map((o) => (
                     <SelectItem key={o.value} value={o.value}>
                       {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field>
+              <FieldLabel>Categoria</FieldLabel>
+              <Select
+                items={[{ value: "all", label: "Todas" }, ...searchCategoryOptions]}
+                value={searchCategoryId || "all"}
+                onValueChange={(v) => setSearchCategoryId(!v || v === "all" ? "" : v)}
+                disabled={searching || loadingDb}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Todas" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todas</SelectItem>
+                  {searchCategoryOptions.map((c) => (
+                    <SelectItem key={c.value} value={c.value}>
+                      {c.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -637,8 +785,14 @@ function LogAnalysisPage() {
               <Button onClick={search} disabled={searching || loadingDb || !cookieReady || !!missing}>
                 {searching ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} Buscar logs
               </Button>
-              <Button variant="outline" onClick={() => void searchStored()} disabled={searching || loadingDb} title="Busca os logs já salvos no cliente (sem consultar o Rubeus)">
-                {loadingDb ? <Loader2 className="size-4 animate-spin" /> : <Database className="size-4" />} Buscar do banco
+              <Button
+                variant="outline"
+                onClick={() => void searchStored()}
+                disabled={searching || loadingDb}
+                title="Busca os logs já salvos no cliente (sem consultar o Rubeus)"
+              >
+                {loadingDb ? <Loader2 className="size-4 animate-spin" /> : <Database className="size-4" />} Buscar do
+                banco
               </Button>
             </div>
           </div>
@@ -660,8 +814,8 @@ function LogAnalysisPage() {
               {searched && (
                 <span className="text-sm font-normal text-muted-foreground">
                   {targetLabel(searched)} · {periodLabel(searched)}
-                  {searched.minDuration > 0 ? ` · ≥ ${searched.minDuration}s` : ""} ·{" "}
-                  {filteredLogs.length} log(s){errorCount > 0 ? `, ${errorCount} erro(s)` : ""}
+                  {searched.minDuration > 0 ? ` · ≥ ${searched.minDuration}s` : ""} · {filteredLogs.length} log(s)
+                  {errorCount > 0 ? `, ${errorCount} erro(s)` : ""}
                 </span>
               )}
             </CardTitle>
@@ -676,7 +830,9 @@ function LogAnalysisPage() {
               pageSize={25}
               filterPanel={filterPanel}
               onRowClick={setSelected}
-              isRowHighlighted={(r) => source === "api" && (storedStatus[r.id] === "same" || storedStatus[r.id] === "changed")}
+              isRowHighlighted={(r) =>
+                source === "api" && (storedStatus[r.id] === "same" || storedStatus[r.id] === "changed")
+              }
               toolbarActions={
                 source === "api" && changedLogs.length > 1 ? (
                   <Button variant="outline" onClick={() => setSyncTarget(changedLogs)}>
@@ -720,14 +876,19 @@ function LogAnalysisPage() {
         onDetailLoaded={(detail) => {
           detailsCache.current.set(detail.id, detail)
           setStoredDetails((prev) => new Map(prev).set(detail.id, detail))
-          if (history.clientId && storedStatus[detail.id]) void saveStoredLogDetail({ clientId: history.clientId, detail })
+          if (history.clientId && storedStatus[detail.id])
+            void saveStoredLogDetail({ clientId: history.clientId, detail })
         }}
         onOpenChange={(open) => !open && setSelected(null)}
       />
       <ConfirmDialog
         open={!!syncTarget}
         onOpenChange={(open) => !open && setSyncTarget(null)}
-        title={syncTarget && syncTarget.length > 1 ? `Sincronizar ${syncTarget.length} logs?` : `Sincronizar o log ${syncTarget?.[0]?.id ?? ""}?`}
+        title={
+          syncTarget && syncTarget.length > 1
+            ? `Sincronizar ${syncTarget.length} logs?`
+            : `Sincronizar o log ${syncTarget?.[0]?.id ?? ""}?`
+        }
         description="O registro salvo no cliente será substituído pelo que o Rubeus retornou agora nesta busca."
         confirmLabel="Sincronizar"
         loading={syncing}
