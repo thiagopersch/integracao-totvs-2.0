@@ -9,8 +9,16 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { DIALOG_DURATION, FrozenWhileClosed, useDialogPresence, useDialogSizeTransition } from "@/components/ui/dialog-motion"
 import { renderTrigger, useOpenState, type TriggerProps } from "@/components/ui/slot"
+import { useDiscardGuard } from "@/components/ui/discard-guard"
 
-type DialogContextValue = { open: boolean; setOpen: (open: boolean) => void; titleId: string; descriptionId: string }
+type DialogContextValue = {
+  open: boolean
+  /** Closes through the "discard changes?" guard; opening is immediate. */
+  setOpen: (open: boolean) => void
+  titleId: string
+  descriptionId: string
+  paperProps: ReturnType<typeof useDiscardGuard>["paperProps"]
+}
 const DialogContext = React.createContext<DialogContextValue | null>(null)
 
 function useDialog() {
@@ -26,18 +34,43 @@ type DialogProps = {
   children?: React.ReactNode
   /** Base UI compat (ignored: MUI dialogs are always modal). */
   modal?: boolean
+  /**
+   * Unsaved-changes state for the "discard changes?" question. Leave it out to let the dialog
+   * detect edits by itself (typing/ticking inside it); pass it when the form knows better.
+   */
+  dirty?: boolean
 }
 
-function Dialog({ open, defaultOpen, onOpenChange, children }: DialogProps) {
-  const [openState, setOpen] = useOpenState(open, defaultOpen, onOpenChange)
+function Dialog({ open, defaultOpen, onOpenChange, children, dirty }: DialogProps) {
+  const [openState, setOpenState] = useOpenState(open, defaultOpen, onOpenChange)
   const present = useDialogPresence()
   const isOpen = openState && present
   const id = React.useId()
-  const value = React.useMemo(
-    () => ({ open: isOpen, setOpen, titleId: `${id}-title`, descriptionId: `${id}-description` }),
-    [isOpen, setOpen, id]
+  const guard = useDiscardGuard({ open: isOpen, dirty })
+  const { requestClose, paperProps } = guard
+  const setOpen = React.useCallback(
+    (next: boolean) => (next ? setOpenState(true) : requestClose(() => setOpenState(false))),
+    [setOpenState, requestClose]
   )
-  return <DialogContext.Provider value={value}>{children}</DialogContext.Provider>
+  const value = React.useMemo(
+    () => ({ open: isOpen, setOpen, titleId: `${id}-title`, descriptionId: `${id}-description`, paperProps }),
+    [isOpen, setOpen, id, paperProps]
+  )
+  return (
+    <DialogContext.Provider value={value}>
+      {children}
+      {guard.confirm}
+    </DialogContext.Provider>
+  )
+}
+
+/**
+ * Closes the surrounding dialog through the "discard changes?" guard. Buttons labelled
+ * "Cancelar"/"Fechar" are guarded automatically; use this for any other way out.
+ */
+function useDialogClose() {
+  const { setOpen } = useDialog()
+  return React.useCallback(() => setOpen(false), [setOpen])
 }
 
 function DialogTrigger(props: TriggerProps) {
@@ -96,7 +129,7 @@ function DialogContent({
   style,
   ...props
 }: DialogContentProps) {
-  const { open, setOpen, titleId, descriptionId } = useDialog()
+  const { open, setOpen, titleId, descriptionId, paperProps: guardProps } = useDialog()
   const resolvedContainer =
     container && typeof container === "object" && "current" in container ? () => container.current as Element : (container as Element | undefined)
   // Callers usually reset "maximized" on close: keep the size on screen until the dialog is gone.
@@ -126,6 +159,7 @@ function DialogContent({
           ),
           style,
           sx: { m: 0, borderRadius: 4 },
+          ...guardProps,
           ...props,
           ref: paperRef,
         } as React.ComponentProps<"div">,
@@ -214,4 +248,5 @@ export {
   DialogPortal,
   DialogTitle,
   DialogTrigger,
+  useDialogClose,
 }

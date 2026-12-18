@@ -108,11 +108,11 @@ async function assertTargetUser(userId: string, organizationId: string) {
   return user
 }
 
-/** Everything that can be released, marked with what the user already has. Loaded when the dialog opens. */
+/** Everything that can be released, marked with what the user already has. Loaded by the "Liberar registros" page. */
 export async function getUserRecordAccess(userId: string) {
   try {
     const ctx = await requireAdmin()
-    await assertTargetUser(userId, ctx.organizationId)
+    const user = await assertTargetUser(userId, ctx.organizationId)
     const [grants, users, ...lists] = await Promise.all([
       prisma.recordAccess.findMany({
         where: { userId, organizationId: ctx.organizationId },
@@ -135,7 +135,7 @@ export async function getUserRecordAccess(userId: string) {
         owned: r.ownerId === userId,
       }))
     })
-    return { success: true as const, data }
+    return { success: true as const, data, user }
   } catch (e) {
     return { success: false as const, error: (e as Error).message }
   }

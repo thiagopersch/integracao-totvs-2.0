@@ -55,6 +55,7 @@ import {
 } from "@/lib/projects"
 import { formatDateOnly, toDateInputValue } from "@/utils/format"
 import { cn } from "@/lib/utils"
+import { useLeaveGuard } from "@/hooks/use-leave-guard"
 import type { ProjectRow, projectService } from "@/services/project.service"
 
 export type ProjectPickerOptions = Awaited<ReturnType<typeof projectService.listPickerOptions>>
@@ -380,6 +381,8 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
   const managerId = form.watch("managerId") || ""
   const settings = form.watch("settings")
   const backHref = project ? `/operations/projects/${project.id}` : "/operations/projects"
+  const { guard, confirm: leaveConfirm } = useLeaveGuard(form.formState.isDirty && !saving)
+  const leave = () => guard(() => router.push(backHref))
 
   // Options are active contracts only; an inactive contract the project already uses is kept so the select still shows it.
   const clientContracts = useMemo(() => {
@@ -416,7 +419,7 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
     const current = settings.enabledViews ?? []
     const next = checked ? WORKSPACE_VIEWS.filter((v) => v === view || current.includes(v)) : current.filter((v) => v !== view)
     const defaultView = next.includes(settings.defaultView) ? settings.defaultView : (next[0] ?? settings.defaultView)
-    form.setValue("settings", { ...settings, enabledViews: next, defaultView }, { shouldValidate: true })
+    form.setValue("settings", { ...settings, enabledViews: next, defaultView }, { shouldValidate: true, shouldDirty: true })
   }
 
   const tabHasError = (value: Tab) => Object.keys(errors).some((key) => FIELD_TABS[key] === value)
@@ -425,13 +428,19 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
     <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="space-y-4">
       <div className="sticky top-0 z-20 -mx-4 flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between border-b bg-background/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6">
         <div className="min-w-0">
-          <Link href={backHref} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <Link
+            href={backHref}
+            onClick={(e) => {
+              e.preventDefault()
+              leave()
+            }}
+            className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
             <ArrowLeft className="h-4 w-4" /> {project ? project.name : "Projetos"}
           </Link>
           <h1 className="text-xl md:text-2xl font-bold tracking-tight">{project ? `Configurações — ${project.code}` : "Novo projeto"}</h1>
         </div>
         <ActionBar className="max-md:w-full">
-          <Button type="button" variant="outline" onClick={() => router.push(backHref)} disabled={saving}>Cancelar</Button>
+          <Button type="button" variant="outline" onClick={leave} disabled={saving}>Cancelar</Button>
           <Button type="submit" disabled={saving}>
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {project ? "Salvar alterações" : "Criar projeto"}
@@ -851,6 +860,7 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
           </Card>
         </TabsContent>
       </Tabs>
+      {leaveConfirm}
     </form>
   )
 }

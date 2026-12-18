@@ -8,7 +8,7 @@ import { ArrowLeft, Loader2 } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { createRole, updateRole } from "@/actions/admin/roles"
 import { createRoleSchema, updateRoleSchema, type CreateRoleInput } from "@/schemas/role.schema"
-import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { useLeaveGuard } from "@/hooks/use-leave-guard"
 import { PermissionTree } from "@/components/shared/permission-tree"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -43,7 +43,6 @@ export function RoleForm({ role, permissions, canSave }: RoleFormProps) {
   const router = useRouter()
   const [tab, setTab] = useState("general")
   const [loading, setLoading] = useState(false)
-  const [leaveOpen, setLeaveOpen] = useState(false)
 
   const form = useForm<CreateRoleInput>({
     mode: "onChange",
@@ -54,6 +53,8 @@ export function RoleForm({ role, permissions, canSave }: RoleFormProps) {
       permissionIds: role?.permissionIds ?? [],
     },
   })
+
+  const { guard, confirm: leaveConfirm } = useLeaveGuard(form.formState.isDirty && !loading)
 
   const selectedIds: string[] = form.watch("permissionIds") || []
 
@@ -93,8 +94,7 @@ export function RoleForm({ role, permissions, canSave }: RoleFormProps) {
   }
 
   function handleCancel() {
-    if (form.formState.isDirty) setLeaveOpen(true)
-    else router.push(LIST_HREF)
+    guard(() => router.push(LIST_HREF))
   }
 
   return (
@@ -182,15 +182,7 @@ export function RoleForm({ role, permissions, canSave }: RoleFormProps) {
         </Tabs>
       </form>
 
-      <ConfirmDialog
-        open={leaveOpen}
-        onOpenChange={setLeaveOpen}
-        title="Descartar alterações?"
-        description="Existem alterações não salvas neste papel. Deseja sair mesmo assim?"
-        confirmLabel="Descartar e sair"
-        variant="destructive"
-        onConfirm={() => router.push(LIST_HREF)}
-      />
+      {leaveConfirm}
     </div>
   )
 }

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
   DndContext,
@@ -32,7 +32,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { useLeaveGuard } from "@/hooks/use-leave-guard"
 import { createMessageTemplate, sendTestMessageTemplate, updateMessageTemplate } from "@/actions/message-templates"
 import { messageTemplateSchema } from "@/schemas/message-template.schema"
 import * as treeUtils from "@/lib/message-templates/block-tree-utils"
@@ -152,19 +152,13 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
   const [previewOpen, setPreviewOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
-  const [leaveOpen, setLeaveOpen] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
 
   const dirty = JSON.stringify(value) !== savedSnapshot
   const variableGroups = useMemo(() => variableGroupsForEvent(value.event, value.scope), [value.event, value.scope])
   const canChooseScope = value.channel === "EMAIL" && supportsAllClients(value.event)
 
-  useEffect(() => {
-    if (!dirty) return
-    const handler = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener("beforeunload", handler)
-    return () => window.removeEventListener("beforeunload", handler)
-  }, [dirty])
+  const { guard, confirm: leaveConfirm } = useLeaveGuard(dirty)
 
   const patch = useCallback((p: Partial<TemplateBuilderValue>) => setValue((v) => ({ ...v, ...p })), [])
   const setTree = useCallback((fn: (tree: BlockTree) => BlockTree) => setValue((v) => ({ ...v, content: fn(v.content) })), [])
@@ -360,8 +354,7 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
   }
 
   function handleCancel() {
-    if (dirty) setLeaveOpen(true)
-    else router.push(LIST_HREF)
+    guard(() => router.push(LIST_HREF))
   }
 
   const isEmail = value.channel === "EMAIL"
@@ -568,15 +561,7 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
         scope={value.scope}
         emailWidth={value.emailWidth}
       />
-      <ConfirmDialog
-        open={leaveOpen}
-        onOpenChange={setLeaveOpen}
-        title="Descartar alterações?"
-        description="Há alterações não salvas neste template. Deseja sair mesmo assim?"
-        confirmLabel="Descartar e sair"
-        variant="destructive"
-        onConfirm={() => router.push(LIST_HREF)}
-      />
+      {leaveConfirm}
     </div>
   )
 }

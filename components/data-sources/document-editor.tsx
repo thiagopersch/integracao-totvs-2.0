@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { EditorContent, useEditor, type Editor } from "@tiptap/react"
 import { ArrowLeft, Loader2, Save } from "lucide-react"
@@ -11,6 +12,7 @@ import { IMAGE_TYPES, imageIdFromSrc, type DocNode } from "@/lib/data-sources/do
 import { documentExtensions } from "@/lib/data-sources/document-extensions"
 import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
+import { useLeaveGuard } from "@/hooks/use-leave-guard"
 import { DocumentFileActions } from "./document-file-actions"
 import { DocumentToolbar } from "./document-toolbar"
 import { readAsDataUrl, useImageAdoption } from "./use-image-adoption"
@@ -25,29 +27,30 @@ interface DocumentEditorProps {
   canEdit: boolean
 }
 
-const LEAVE_MESSAGE = "Há alterações não salvas. Sair mesmo assim?"
-
-/** Warns before the text is lost: closing/reloading the tab, and clicking a link inside the app. */
+/**
+ * Warns before the text is lost: closing/reloading the tab (browser prompt) and clicking a link
+ * inside the app (the app's "Descartar alterações?" dialog). Returns the dialog to render.
+ */
 function useUnsavedWarning(dirty: boolean) {
+  const router = useRouter()
+  const { guard, confirm } = useLeaveGuard(dirty)
   useEffect(() => {
     if (!dirty) return
-    const beforeUnload = (e: BeforeUnloadEvent) => e.preventDefault()
     const click = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
       const anchor = (e.target as HTMLElement).closest?.("a[href]")
       // Links inside the text don't navigate while editing.
       if (!anchor || anchor.closest(".ProseMirror") || anchor.getAttribute("target") === "_blank") return
-      if (!window.confirm(LEAVE_MESSAGE)) {
-        e.preventDefault()
-        e.stopPropagation()
-      }
+      const href = anchor.getAttribute("href")
+      if (!href || href.startsWith("#")) return
+      e.preventDefault()
+      e.stopPropagation()
+      guard(() => router.push(href))
     }
-    window.addEventListener("beforeunload", beforeUnload)
     document.addEventListener("click", click, true)
-    return () => {
-      window.removeEventListener("beforeunload", beforeUnload)
-      document.removeEventListener("click", click, true)
-    }
-  }, [dirty])
+    return () => document.removeEventListener("click", click, true)
+  }, [dirty, guard, router])
+  return confirm
 }
 
 export function DocumentEditor({ id, title, category, content, version: loadedVersion, canEdit }: DocumentEditorProps) {
@@ -98,7 +101,7 @@ export function DocumentEditor({ id, title, category, content, version: loadedVe
   }, [editor])
 
   const uploading = useImageAdoption(editor, id)
-  useUnsavedWarning(dirty)
+  const leaveConfirm = useUnsavedWarning(dirty && !saving)
 
   const transcribe = useCallback(
     async (count: number) => {
@@ -191,6 +194,7 @@ export function DocumentEditor({ id, title, category, content, version: loadedVe
           <EditorContent editor={editor} />
         </div>
       </div>
+      {leaveConfirm}
     </>
   )
 }

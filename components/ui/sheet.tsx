@@ -7,8 +7,14 @@ import { XIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { renderTrigger, useOpenState, type TriggerProps } from "@/components/ui/slot"
+import { useDiscardGuard } from "@/components/ui/discard-guard"
 
-type Ctx = { open: boolean; setOpen: (open: boolean) => void }
+type Ctx = {
+  open: boolean
+  /** Closes through the "discard changes?" guard (see Dialog). */
+  setOpen: (open: boolean) => void
+  paperProps: ReturnType<typeof useDiscardGuard>["paperProps"]
+}
 const SheetContext = React.createContext<Ctx | null>(null)
 function useSheet() {
   const ctx = React.useContext(SheetContext)
@@ -21,16 +27,30 @@ function Sheet({
   defaultOpen,
   onOpenChange,
   children,
+  dirty,
 }: {
   open?: boolean
   defaultOpen?: boolean
   onOpenChange?: (open: boolean) => void
   children?: React.ReactNode
   modal?: boolean
+  /** Unsaved-changes state; leave it out to detect edits automatically. */
+  dirty?: boolean
 }) {
-  const [isOpen, setOpen] = useOpenState(open, defaultOpen, onOpenChange)
-  const value = React.useMemo(() => ({ open: isOpen, setOpen }), [isOpen, setOpen])
-  return <SheetContext.Provider value={value}>{children}</SheetContext.Provider>
+  const [isOpen, setOpenState] = useOpenState(open, defaultOpen, onOpenChange)
+  const guard = useDiscardGuard({ open: isOpen, dirty })
+  const { requestClose, paperProps } = guard
+  const setOpen = React.useCallback(
+    (next: boolean) => (next ? setOpenState(true) : requestClose(() => setOpenState(false))),
+    [setOpenState, requestClose]
+  )
+  const value = React.useMemo(() => ({ open: isOpen, setOpen, paperProps }), [isOpen, setOpen, paperProps])
+  return (
+    <SheetContext.Provider value={value}>
+      {children}
+      {guard.confirm}
+    </SheetContext.Provider>
+  )
 }
 
 function SheetTrigger(props: TriggerProps) {
@@ -51,7 +71,7 @@ function SheetContent({
   style,
   ...props
 }: React.ComponentProps<"div"> & { side?: "top" | "right" | "bottom" | "left"; showCloseButton?: boolean }) {
-  const { open, setOpen } = useSheet()
+  const { open, setOpen, paperProps: guardProps } = useSheet()
   const horizontal = side === "left" || side === "right"
   return (
     <Drawer
@@ -64,6 +84,7 @@ function SheetContent({
           "data-side": side,
           className: cn("flex flex-col gap-4 text-sm", horizontal ? "h-full w-full md:w-3/4 md:max-w-sm" : "h-auto", className),
           style,
+          ...guardProps,
           ...props,
         } as React.ComponentProps<"div">,
       }}

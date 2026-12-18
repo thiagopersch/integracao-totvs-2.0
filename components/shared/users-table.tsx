@@ -1,6 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
+import { useRouter } from "next/navigation"
 import type { ColumnDef } from "@tanstack/react-table"
 import { DataTable } from "@/components/shared/data-table"
 import { DataTableFilterPanel } from "@/components/shared/data-table-filter-panel"
@@ -23,7 +24,6 @@ import {
 } from "@/components/ui/dialog"
 import { Plus, Building2, Loader2, KeyRound, Copy, Check, Share2 } from "lucide-react"
 import { ClientAccessPicker } from "./client-access-picker"
-import { UserRecordAccessDialog } from "./user-record-access-dialog"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import {
   deleteUser,
@@ -87,6 +87,7 @@ export function UsersTable({ data, meta, clients, branches, roles, canReleaseRec
     restoreSuccessMessage: "Usuário restaurado com sucesso",
     defaultSort: { field: "name", direction: "asc" },
   })
+  const router = useRouter()
   const canCreate = useHasPermission("users", "create")
   const canUpdate = useHasPermission("users", "update")
   const canDelete = useHasPermission("users", "delete")
@@ -102,7 +103,6 @@ export function UsersTable({ data, meta, clients, branches, roles, canReleaseRec
     selected: [],
   })
   const [savingClients, setSavingClients] = useState(false)
-  const [recordsDialog, setRecordsDialog] = useState<{ open: boolean; userId?: string; userName?: string }>({ open: false })
   const [resetConfirm, setResetConfirm] = useState<{ open: boolean; id?: string; name?: string }>({ open: false })
   const [resetResult, setResetResult] = useState<{ open: boolean; tempPassword?: string }>({ open: false })
   const [resettingPassword, setResettingPassword] = useState(false)
@@ -221,9 +221,7 @@ export function UsersTable({ data, meta, clients, branches, roles, canReleaseRec
                   <Building2 className="h-4 w-4 mr-2" /> Clientes
                 </DropdownMenuItem>
                 {canReleaseRecords && (
-                  <DropdownMenuItem
-                    onClick={() => setRecordsDialog({ open: true, userId: row.original.id, userName: row.original.name })}
-                  >
+                  <DropdownMenuItem onClick={() => router.push(`/admin/users/${row.original.id}/records`)}>
                     <Share2 className="h-4 w-4 mr-2" /> Liberar registros
                   </DropdownMenuItem>
                 )}
@@ -240,7 +238,7 @@ export function UsersTable({ data, meta, clients, branches, roles, canReleaseRec
     }
     if (canUpdate || canDelete) columns.push(actionsColumn)
     return columns
-  }, [canUpdate, canDelete, canReleaseRecords, setEditDialog, setDeleteDialog, handleToggleStatus, openClientsDialog, setResetConfirm])
+  }, [canUpdate, canDelete, canReleaseRecords, router, setEditDialog, setDeleteDialog, handleToggleStatus, openClientsDialog, setResetConfirm])
 
   const newDialog = (
     <Dialog
@@ -420,15 +418,6 @@ export function UsersTable({ data, meta, clients, branches, roles, canReleaseRec
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      {canReleaseRecords && (
-        <UserRecordAccessDialog
-          open={recordsDialog.open}
-          onOpenChange={(open) => setRecordsDialog((prev) => ({ ...prev, open }))}
-          userId={recordsDialog.userId}
-          userName={recordsDialog.userName}
-        />
-      )}
 
       <Dialog open={clientsDialog.open} onOpenChange={(open) => setClientsDialog({ ...clientsDialog, open })}>
         <DialogContent>
