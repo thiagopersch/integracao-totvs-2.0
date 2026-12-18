@@ -7,7 +7,7 @@ import { searchCrmContacts } from "@/actions/rubeus-crm"
 import { PageHeader } from "@/components/shared/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -125,12 +125,12 @@ export function CrmSearch({ targets }: { targets: CrmTarget[] }) {
           <Field>
             <FieldLabel htmlFor="crm-term">Valor</FieldLabel>
             <Input id="crm-term" value={term} maxLength={200} placeholder={fieldInfo.placeholder} onChange={(e) => setTerm(e.target.value)} autoComplete="off" />
-            <FieldDescription>{fieldInfo.hint}</FieldDescription>
           </Field>
           <Button type="submit" disabled={pending || !term.trim()}>
             {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
             Buscar
           </Button>
+          <p className="text-xs text-muted-foreground md:col-span-4">{fieldInfo.hint}</p>
         </form>
       )}
 
