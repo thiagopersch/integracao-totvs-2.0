@@ -369,6 +369,17 @@ async function assertPeopleLinks(
   }
 }
 
+/**
+ * Tags given on a save must be live tags of the organization (a deleted tag is no longer offered).
+ * Tags the demand already had are kept as they are, even if deleted since.
+ */
+async function assertDemandTags(organizationId: string, tagIds: string[] | undefined, saved: string[] = []) {
+  const unique = [...new Set((tagIds ?? []).filter((id) => id && !saved.includes(id)))];
+  if (!unique.length) return;
+  const count = await prisma.tag.count({ where: { id: { in: unique }, organizationId, deletedAt: null } });
+  if (count !== unique.length) throw new Error("Tag inválida ou excluída");
+}
+
 type LinkIds = { analystIds?: string[]; requesterIds?: string[]; departmentIds?: string[]; demandTypeIds?: string[] };
 
 /**
@@ -640,6 +651,7 @@ export const demandService = {
     await assertProjectLink(organizationId, allowedClientIds, input.clientId, projectId, projectTaskId);
     await assertDemandBranch(organizationId, input.clientId, branchId || null, { required: true });
     await assertPeopleLinks(organizationId, input.clientId, requesterIds ?? [], departmentIds ?? [], undefined, branchId || null);
+    await assertDemandTags(organizationId, tagIds);
     const createPart = (part: SchedulePart) =>
       prisma.demand.create({
         data: {
@@ -663,8 +675,12 @@ export const demandService = {
   async update(id: string, input: UpdateDemandInput, organizationId: string, allowedClientIds: string[]) {
     if (input.clientId) assertClientAllowed(input.clientId, allowedClientIds);
     const existing = await prisma.demand.findFirst({
-      where: { id, organizationId, clientId: { in: allowedClientIds } },
-      include: { demandRequesters: { select: { requesterId: true } }, demandDepartments: { select: { departmentId: true } } },
+      where: { id, organizationId, deletedAt: null, clientId: { in: allowedClientIds } },
+      include: {
+        demandRequesters: { select: { requesterId: true } },
+        demandDepartments: { select: { departmentId: true } },
+        demandTags: { select: { tagId: true } },
+      },
     });
     if (!existing) throw new Error("Demanda não encontrada ou fora do seu escopo de acesso");
 
@@ -700,9 +716,7 @@ export const demandService = {
         nextBranchId,
       );
     }
-    if (tagIds) {
-      await prisma.demandTag.deleteMany({ where: { demandId: id } });
-    }
+    await assertDemandTags(organizationId, tagIds, existing.demandTags.map((t) => t.tagId));
     const effectiveDate = date ?? existing.date.toISOString();
     const [first, second] = startTime && endTime ? splitAtMonthEnd({ date: effectiveDate, startTime, endDate, endTime }) : [];
 
@@ -721,7 +735,8 @@ export const demandService = {
                 ...(startTime ? { startTime: combineDateAndTime(effectiveDate, startTime) } : {}),
                 ...(endTime ? { endTime: combineDateAndTime(effectiveDate, endTime) } : {}),
               }),
-          demandTags: tagIds?.length ? { create: tagIds.map((tagId) => ({ tagId })) } : undefined,
+          // Replaced in the same write: a failed save no longer leaves the demand without its tags.
+          demandTags: tagIds ? { deleteMany: {}, create: [...new Set(tagIds.filter(Boolean))].map((tagId) => ({ tagId })) } : undefined,
           ...demandLinks({ analystIds, requesterIds, departmentIds, demandTypeIds }, true),
         },
         include: demandIncludeRelations,

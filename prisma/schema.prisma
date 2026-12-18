@@ -330,7 +330,7 @@ model UserClient {
   userId   String @map("user_id")
   clientId String @map("client_id")
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
@@ -348,7 +348,7 @@ model UserBranch {
   userId   String @map("user_id")
   branchId String @map("branch_id")
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
@@ -368,7 +368,7 @@ model UserCalendar {
   calendarId     String   @map("calendar_id")
   name           String
   createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -527,7 +527,7 @@ model TbcChecklistProcesso {
   idps           Int
   name           String
   createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
   checklist TbcChecklist @relation(fields: [checklistId], references: [id], onDelete: Cascade)
@@ -819,7 +819,7 @@ model DataSourcePage {
   contentHash  String   @map("content_hash")
   fetchedAt    DateTime @default(now()) @map("fetched_at")
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
   dataSource DataSource @relation(fields: [dataSourceId], references: [id], onDelete: Cascade)
@@ -854,7 +854,7 @@ model DataSourceImage {
   /// AI transcription of the image, so its content is searchable.
   description  String?  @db.Text
   createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
   dataSource DataSource @relation(fields: [dataSourceId], references: [id], onDelete: Cascade)
@@ -1052,7 +1052,7 @@ model SoapFavorite {
   xml            String?
   context        Json?
   createdAt      DateTime    @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   organization Organization @relation(fields: [organizationId], references: [id])
   user         User         @relation(fields: [userId], references: [id])
@@ -1070,7 +1070,7 @@ model Permission {
   description String?
   module      String
   createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   rolePermissions RolePermission[]
 
@@ -1102,7 +1102,7 @@ model RolePermission {
   roleId       String @map("role_id")
   permissionId String @map("permission_id")
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
   permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
@@ -1116,7 +1116,7 @@ model UserRole {
   userId String @map("user_id")
   roleId String @map("role_id")
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
@@ -1227,7 +1227,7 @@ model ContractAnalyst {
   contractId String   @map("contract_id")
   analystId  String   @map("analyst_id")
   createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
   contract ClientContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
@@ -1249,7 +1249,7 @@ model ContractExtraHours {
   notes       String?  @db.Text
   createdById String?  @map("created_by_id")
   createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
   contract ClientContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
@@ -1269,7 +1269,7 @@ model ContractUsageAlert {
   usedHours       Float    @map("used_hours")
   contractedHours Float    @map("contracted_hours")
   createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
   organization Organization @relation(fields: [organizationId], references: [id])
@@ -1345,7 +1345,7 @@ model RequesterBranch {
   requesterId String @map("requester_id")
   branchId    String @map("branch_id")
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   requester Requester @relation(fields: [requesterId], references: [id], onDelete: Cascade)
   branch    Branch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
@@ -1359,7 +1359,7 @@ model DepartmentBranch {
   departmentId String @map("department_id")
   branchId     String @map("branch_id")
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
   branch     Branch     @relation(fields: [branchId], references: [id], onDelete: Cascade)
@@ -1396,7 +1396,7 @@ model RequesterClient {
   requesterId String @map("requester_id")
   clientId    String @map("client_id")
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   requester Requester @relation(fields: [requesterId], references: [id], onDelete: Cascade)
   client    Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
@@ -1431,7 +1431,7 @@ model DepartmentClient {
   departmentId String @map("department_id")
   clientId     String @map("client_id")
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
   client     Client     @relation(fields: [clientId], references: [id], onDelete: Cascade)
@@ -1446,7 +1446,7 @@ model DepartmentRequester {
   departmentId String @map("department_id")
   requesterId  String @map("requester_id")
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
   requester  Requester  @relation(fields: [requesterId], references: [id], onDelete: Cascade)
@@ -1561,7 +1561,7 @@ model Attachment {
   url          String
   uploadedById String?  @map("uploaded_by_id")
   createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
   demand     Demand @relation(fields: [demandId], references: [id], onDelete: Cascade)
@@ -1599,7 +1599,7 @@ model Tag {
   name           String
   color          String   @default("#8b5cf6")
   createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
   organization    Organization     @relation(fields: [organizationId], references: [id])
@@ -1616,7 +1616,7 @@ model DemandTag {
   demandId String @map("demand_id")
   tagId    String @map("tag_id")
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   demand Demand @relation(fields: [demandId], references: [id], onDelete: Cascade)
   tag    Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
@@ -1631,7 +1631,7 @@ model DemandAnalyst {
   demandId  String @map("demand_id")
   analystId String @map("analyst_id")
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   demand  Demand  @relation(fields: [demandId], references: [id], onDelete: Cascade)
   analyst Analyst @relation(fields: [analystId], references: [id])
@@ -1645,7 +1645,7 @@ model DemandRequester {
   demandId    String @map("demand_id")
   requesterId String @map("requester_id")
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   demand    Demand    @relation(fields: [demandId], references: [id], onDelete: Cascade)
   requester Requester @relation(fields: [requesterId], references: [id])
@@ -1659,7 +1659,7 @@ model DemandDepartment {
   demandId     String @map("demand_id")
   departmentId String @map("department_id")
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   demand     Demand     @relation(fields: [demandId], references: [id], onDelete: Cascade)
   department Department @relation(fields: [departmentId], references: [id])
@@ -1674,7 +1674,7 @@ model DemandDemandType {
   demandId     String @map("demand_id")
   demandTypeId String @map("demand_type_id")
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   demand     Demand     @relation(fields: [demandId], references: [id], onDelete: Cascade)
   demandType DemandType @relation(fields: [demandTypeId], references: [id])
@@ -1710,7 +1710,7 @@ model NotificationSetting {
   channel NotificationChannel
   enabled Boolean             @default(true)
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -2079,7 +2079,7 @@ model ProjectMember {
   role              String?
   allocationPercent Int?     @map("allocation_percent")
   createdAt         DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -2157,7 +2157,7 @@ model ProjectTaskDependency {
   type          ProjectDependencyType @default(FINISH_TO_START)
   lagDays       Int                   @default(0) @map("lag_days")
   createdAt     DateTime              @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   predecessor ProjectTask @relation("DependencyPredecessor", fields: [predecessorId], references: [id], onDelete: Cascade)
   successor   ProjectTask @relation("DependencySuccessor", fields: [successorId], references: [id], onDelete: Cascade)
@@ -2236,7 +2236,7 @@ model ProjectTaskTag {
   taskId String @map("task_id")
   tagId  String @map("tag_id")
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   task ProjectTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
   tag  Tag         @relation(fields: [tagId], references: [id], onDelete: Cascade)
@@ -2326,7 +2326,7 @@ model ProjectTaskDueAlert {
   kind           ProjectDueAlertKind
   dueDate        DateTime            @map("due_date")
   createdAt      DateTime            @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
   organization Organization @relation(fields: [organizationId], references: [id])
@@ -2503,7 +2503,7 @@ model BackgroundJob {
   createdAt      DateTime            @default(now()) @map("created_at")
   startedAt      DateTime?           @map("started_at")
   finishedAt     DateTime?           @map("finished_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   organization Organization @relation(fields: [organizationId], references: [id])
   createdBy    User?        @relation(fields: [createdById], references: [id])
@@ -2578,7 +2578,7 @@ model RubeusGeneration {
   params         Json       @default("{}")
   result         Json
   createdAt      DateTime   @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   organization Organization @relation(fields: [organizationId], references: [id])
   client       Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
@@ -2803,7 +2803,7 @@ model CalendarEventLink {
   googleEventId   String   @map("google_event_id")
   createdByUserId String   @map("created_by_user_id")
   createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
   organization Organization @relation(fields: [organizationId], references: [id])
@@ -2900,7 +2900,7 @@ model RubeusSyncItem {
   startedAt      DateTime?            @map("started_at")
   finishedAt     DateTime?            @map("finished_at")
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   run    RubeusSyncRun @relation(fields: [runId], references: [id], onDelete: Cascade)
   client Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
@@ -2969,7 +2969,7 @@ model ClientErrorAlert {
   errors         Int
   average        Float
   createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
   organization Organization @relation(fields: [organizationId], references: [id])

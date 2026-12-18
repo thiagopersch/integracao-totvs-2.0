@@ -21,7 +21,8 @@ import { toYmd } from "@/lib/demand-recurrence";
 import { requirePermission } from "@/lib/rbac";
 import { getRequestContext } from "@/lib/tenant";
 import { findLinkedAnalystId, getDemandAnalystScope } from "@/lib/demand-scope";
-import { syncTaskLoggedMinutes } from "@/services/project-task.service";
+import { syncTaskLoggedMinutes, syncTasksFromDemands } from "@/services/project-task.service";
+import { logger } from "@/lib/logger";
 import { listAllAnalysts } from "@/actions/analysts";
 import { listAllClients } from "@/actions/admin/clients";
 import { listAllRequesters } from "@/actions/requesters";
@@ -93,6 +94,29 @@ async function syncProjectHours(links: { projectIds: (string | null | undefined)
     const { projectRiskAutomationService } = await import("@/services/project-risk-automation.service");
     for (const id of projectIds) await projectRiskAutomationService.evaluateProjectQuietly(id);
   });
+}
+
+/**
+ * A demand linked to a task carries the task's data: name, description, priority and analyst are
+ * copied to it. Runs before `syncProjectHours`, which refreshes the task screens. The demand is
+ * already saved, so a failure here is logged instead of failing the save.
+ */
+async function syncLinkedTasks(demandIds: string[], ctx: { organizationId: string; userId: string; allowedClientIds: string[] }) {
+  try {
+    const synced = await syncTasksFromDemands(demandIds, ctx);
+    for (const s of synced) {
+      await auditService.log({
+        action: "UPDATE",
+        entity: "ProjectTask",
+        entityId: s.taskId,
+        oldData: s.old,
+        newData: { ...s.new, syncedFromDemand: s.demandId },
+        notify: false,
+      });
+    }
+  } catch (error) {
+    logger.error("Falha ao sincronizar a tarefa com a demanda", { demandIds, error: (error as Error).message });
+  }
 }
 
 function parseDemandForm(formData: FormData) {
@@ -204,6 +228,7 @@ export async function createDemand(formData: FormData) {
     );
     const saved = nextPart ? [entity, nextPart] : [entity];
     await auditService.log({ action: "CREATE", entity: "Demand", entityId: saved.map((d) => d.id).join(","), newData: { name: entity.name } });
+    await syncLinkedTasks([entity.id], ctx);
     await syncProjectHours({ projectIds: [entity.projectId], taskIds: [entity.projectTaskId] });
     // A new demand always re-sends the consumption email once the month is at 80%+.
     contractUsageService.scheduleCheck(
@@ -294,6 +319,7 @@ export async function updateDemand(id: string, formData: FormData) {
       }
     }
 
+    await syncLinkedTasks([entity.id], ctx);
     await syncProjectHours({
       projectIds: [...before.projectIds, entity.projectId],
       taskIds: [...before.taskIds, entity.projectTaskId],
@@ -420,6 +446,7 @@ export async function bulkUpdateDemands(ids: string[], input: BulkUpdateDemandIn
         userId: ctx.userId,
         newData: { count: result.updated.length, fields: Object.keys(parsed.data) },
       });
+      await syncLinkedTasks(result.updated.map((d) => d.id), ctx);
       await syncProjectHours({
         projectIds: [...before.projectIds, ...touched.map((d) => d.projectId)],
         taskIds: [...before.taskIds, ...touched.map((d) => d.projectTaskId)],
