@@ -40,6 +40,7 @@ async function SheetSyncsContent({ searchParams }: { searchParams: Promise<Recor
     <SheetSyncTable
       data={data.syncs.data.map((s) => ({
         id: s.id,
+        users: s.users,
         name: s.name,
         spreadsheetUrl: s.spreadsheetUrl,
         period: s.period,
@@ -64,6 +65,8 @@ async function SheetSyncsContent({ searchParams }: { searchParams: Promise<Recor
       google={data.google}
       canManageGoogle={data.canManageGoogle}
       years={years}
+      showUsers={data.isAdmin}
+      extraClients={data.extraClients}
     />
   )
 }

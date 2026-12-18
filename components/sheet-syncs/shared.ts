@@ -1,8 +1,11 @@
 import { DEFAULT_REPORT_TIME } from "@/lib/report-schedule"
+import type { RecordUserItem } from "@/components/shared/record-users-cell"
 import { APP_TIME_ZONE } from "@/utils/format"
 
 export interface SheetSyncRow {
   id: string
+  /** Admin only: owner + users the sync was released to. */
+  users?: RecordUserItem[]
   name: string
   spreadsheetUrl: string
   period: string

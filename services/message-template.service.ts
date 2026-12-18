@@ -7,13 +7,16 @@ import type { MessageTemplateInput } from "@/schemas/message-template.schema";
 import type { ListParams } from "@/types/common";
 import type { BulkDeleteResult } from "@/repositories/base.repository";
 import { safeOrderBy } from "@/lib/sort";
-import { assertOwner, ownerWhere } from "@/lib/client-access";
+import { isAdminScope, listRecordUsers, visibleWhere } from "@/lib/record-access";
 import type { RequestContext } from "@/lib/tenant";
 
-/** Who is asking: templates belong to the user who created them (admins included; rows with no owner are visible to nobody). */
-export type MessageTemplateScope = Pick<RequestContext, "organizationId" | "userId">;
+/** Who is asking: admins see every template; others the ones they created or were released (lib/record-access.ts). */
+export type MessageTemplateScope = Pick<RequestContext, "organizationId" | "userId" | "role">;
 
-const ownedWhere = (scope: MessageTemplateScope) => ({ organizationId: scope.organizationId, ...ownerWhere(scope) });
+const ownedWhere = async (scope: MessageTemplateScope): Promise<Prisma.MessageTemplateWhereInput> => ({
+  organizationId: scope.organizationId,
+  ...(await visibleWhere<Prisma.MessageTemplateWhereInput>(scope, "MESSAGE_TEMPLATE")),
+});
 
 const SORTABLE_FIELDS = new Set(["name", "channel", "event", "scope", "isActive", "updatedAt", "createdAt"]);
 
@@ -41,7 +44,7 @@ export const messageTemplateService = {
     const pageSize = params.pageSize || 10;
     const filters = params.filters ?? {};
     const where: Prisma.MessageTemplateWhereInput = {
-      ...ownedWhere(scope),
+      ...(await ownedWhere(scope)),
       deletedAt: null,
       ...(params.search ? { name: { contains: params.search, mode: "insensitive" } } : {}),
       ...(filters.channel ? { channel: filters.channel as MessageChannel } : {}),
@@ -59,11 +62,17 @@ export const messageTemplateService = {
         orderBy,
         skip: (page - 1) * pageSize,
         take: pageSize,
-        select: { id: true, name: true, channel: true, event: true, scope: true, subject: true, isActive: true, updatedAt: true },
+        select: { id: true, name: true, channel: true, event: true, scope: true, subject: true, isActive: true, updatedAt: true, createdByUserId: true },
       }),
       prisma.messageTemplate.count({ where }),
     ]);
-    return { data, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } };
+    // Admins see every template, so they also get who each one belongs to (owner + users it was released to).
+    const users = isAdminScope(scope)
+      ? await listRecordUsers(scope.organizationId, "MESSAGE_TEMPLATE", data.map((row) => ({ id: row.id, ownerId: row.createdByUserId })))
+      : new Map();
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the owner id is dropped from the response
+    const rows = data.map(({ createdByUserId: _owner, ...row }) => ({ ...row, users: users.get(row.id) ?? [] }));
+    return { data: rows, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } };
   },
 
   /** Unscoped (organization-wide): for the unattended jobs that send on behalf of a stored schedule. Users go through `getOwned`. */
@@ -73,7 +82,7 @@ export const messageTemplateService = {
 
   /** The template, only if the user owns it (admins: any of the organization). */
   async getOwned(id: string, scope: MessageTemplateScope) {
-    return prisma.messageTemplate.findFirst({ where: { id, ...ownedWhere(scope), deletedAt: null } });
+    return prisma.messageTemplate.findFirst({ where: { id, ...(await ownedWhere(scope)), deletedAt: null } });
   },
 
   /**
@@ -83,7 +92,7 @@ export const messageTemplateService = {
   async listReportScheduleTemplates(scope: MessageTemplateScope) {
     return prisma.messageTemplate.findMany({
       where: {
-        ...ownedWhere(scope),
+        ...(await ownedWhere(scope)),
         channel: "EMAIL",
         isActive: true,
         deletedAt: null,
@@ -126,7 +135,6 @@ export const messageTemplateService = {
   async duplicate(id: string, scope: MessageTemplateScope) {
     const existing = await this.getOwned(id, scope);
     if (!existing) throw new Error("Template não encontrado");
-    assertOwner(scope, existing.createdByUserId);
     return prisma.messageTemplate.create({
       data: {
         organizationId: scope.organizationId,
@@ -158,7 +166,7 @@ export const messageTemplateService = {
 
   async bulkDelete(ids: string[], scope: MessageTemplateScope): Promise<BulkDeleteResult> {
     const owned = await prisma.messageTemplate.findMany({
-      where: { id: { in: ids }, ...ownedWhere(scope), deletedAt: null },
+      where: { id: { in: ids }, ...(await ownedWhere(scope)), deletedAt: null },
       select: { id: true },
     });
     const blocked: { id: string; reasons: BlockingReference[] }[] = [];

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { assertClientAllowed } from "@/lib/client-access";
+import { grantedRecordIds, isAdminScope } from "@/lib/record-access";
 import type { RequestContext } from "@/lib/tenant";
 import { MAPEADOR_RUBEUS_TEMPLATES, getMapeadorTemplate } from "@/lib/mapeador/templates";
 import { mapeadorTemplateService } from "@/services/mapeador-template.service";
@@ -36,20 +37,29 @@ function toEtapaDTO(etapa: {
   };
 }
 
-/** Who is asking: a project is visible by its client (released to the user) or, with no client, by its creator. */
-export type MapeadorAccess = Pick<RequestContext, "organizationId" | "userId" | "allowedClientIds">;
+/**
+ * Who is asking: admins see every project; others see a project by its client (released to the user),
+ * by its creator when it has no client, or because an admin released that project to them.
+ */
+export type MapeadorAccess = Pick<RequestContext, "organizationId" | "userId" | "allowedClientIds" | "role">;
 
 /** `where` shared by every read/write on a project (without `deletedAt`, which each call decides). */
-function projetoScope(a: MapeadorAccess): Prisma.MapeadorProjetoWhereInput {
+async function projetoScope(a: MapeadorAccess): Promise<Prisma.MapeadorProjetoWhereInput> {
+  if (isAdminScope(a)) return { organizationId: a.organizationId };
+  const released = await grantedRecordIds(a.userId, "MAPEADOR_PROJETO");
   return {
     organizationId: a.organizationId,
-    OR: [{ clienteId: { in: a.allowedClientIds } }, { clienteId: null, createdByUserId: a.userId }],
+    OR: [
+      { clienteId: { in: a.allowedClientIds } },
+      { clienteId: null, createdByUserId: a.userId },
+      ...(released.length ? [{ id: { in: released } }] : []),
+    ],
   };
 }
 
 /** The project, if the user may see it — also the guard before changing it or its steps. */
 async function findProjeto(id: string, a: MapeadorAccess) {
-  const projeto = await prisma.mapeadorProjeto.findFirst({ where: { id, deletedAt: null, ...projetoScope(a) }, select: { id: true } });
+  const projeto = await prisma.mapeadorProjeto.findFirst({ where: { id, deletedAt: null, ...(await projetoScope(a)) }, select: { id: true } });
   if (!projeto) throw new Error("Projeto não encontrado");
   return projeto;
 }
@@ -57,7 +67,7 @@ async function findProjeto(id: string, a: MapeadorAccess) {
 export const mapeadorService = {
   async listProjetos(a: MapeadorAccess): Promise<MapeadorProjetoSummary[]> {
     const projetos = await prisma.mapeadorProjeto.findMany({
-      where: { ...projetoScope(a), deletedAt: null },
+      where: { ...(await projetoScope(a)), deletedAt: null },
       orderBy: { updatedAt: "desc" },
       include: {
         _count: { select: { etapas: true } },
@@ -77,7 +87,7 @@ export const mapeadorService = {
 
   async getProjeto(id: string, a: MapeadorAccess): Promise<MapeadorProjetoDTO | null> {
     const projeto = await prisma.mapeadorProjeto.findFirst({
-      where: { id, ...projetoScope(a), deletedAt: null },
+      where: { id, ...(await projetoScope(a)), deletedAt: null },
       include: {
         etapas: {
           orderBy: { ordem: "asc" },
@@ -100,7 +110,7 @@ export const mapeadorService = {
   /** Every project with its steps in one query (the prototype's "gerar para todos" view). */
   async listProjetosCompletos(a: MapeadorAccess): Promise<MapeadorProjetoDTO[]> {
     const projetos = await prisma.mapeadorProjeto.findMany({
-      where: { ...projetoScope(a), deletedAt: null },
+      where: { ...(await projetoScope(a)), deletedAt: null },
       // The prototype needs the JSON columns the global omit (lib/prisma.ts) leaves out of lists.
       omit: { prototipoConfig: false },
       include: {
@@ -173,7 +183,7 @@ export const mapeadorService = {
 
   async duplicateEtapa(etapaId: string, a: MapeadorAccess) {
     const etapa = await prisma.mapeadorEtapa.findFirst({
-      where: { id: etapaId, projeto: { deletedAt: null, ...projetoScope(a) } },
+      where: { id: etapaId, projeto: { deletedAt: null, ...(await projetoScope(a)) } },
       omit: { camposPorEtapa: false },
     });
     if (!etapa) throw new Error("Etapa não encontrada");
@@ -207,7 +217,7 @@ export const mapeadorService = {
     a: MapeadorAccess
   ) {
     const etapa = await prisma.mapeadorEtapa.findFirst({
-      where: { id: etapaId, projeto: { deletedAt: null, ...projetoScope(a) } },
+      where: { id: etapaId, projeto: { deletedAt: null, ...(await projetoScope(a)) } },
     });
     if (!etapa) throw new Error("Etapa não encontrada");
 
@@ -223,7 +233,7 @@ export const mapeadorService = {
 
   async deleteEtapa(etapaId: string, a: MapeadorAccess) {
     const etapa = await prisma.mapeadorEtapa.findFirst({
-      where: { id: etapaId, projeto: { deletedAt: null, ...projetoScope(a) } },
+      where: { id: etapaId, projeto: { deletedAt: null, ...(await projetoScope(a)) } },
     });
     if (!etapa) throw new Error("Etapa não encontrada");
 

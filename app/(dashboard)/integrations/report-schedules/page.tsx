@@ -29,6 +29,7 @@ async function ReportSchedulesContent() {
     <ReportSchedulesClient
       schedules={data.schedules.map((s) => ({
         id: s.id,
+        users: s.users,
         name: s.name,
         templateId: s.templateId,
         templateName: s.template.name,
@@ -50,6 +51,7 @@ async function ReportSchedulesContent() {
         lastRunStatus: s.lastRunStatus,
         lastRunMessage: s.lastRunMessage,
       }))}
+      showUsers={ctx.role === "ADMIN"}
       templates={data.templates}
       clients={data.clients}
       branches={data.branches}

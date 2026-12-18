@@ -38,6 +38,7 @@ import {
 } from "@/lib/message-templates/events"
 import type { PaginationMeta } from "@/types/common"
 import { Field, FieldLabel } from "@/components/ui/field"
+import { RecordUsersCell, type RecordUserItem } from "@/components/shared/record-users-cell"
 
 type MessageTemplateRow = {
   id: string
@@ -48,6 +49,7 @@ type MessageTemplateRow = {
   subject: string
   isActive: boolean
   updatedAt: Date | string
+  users?: RecordUserItem[]
 }
 
 const BASE_HREF = "/integrations/message-templates"
@@ -85,7 +87,7 @@ function FilterSelect({
   )
 }
 
-export function MessageTemplateTable({ data, meta }: { data: MessageTemplateRow[]; meta: PaginationMeta }) {
+export function MessageTemplateTable({ data, meta, showUsers = false }: { data: MessageTemplateRow[]; meta: PaginationMeta; showUsers?: boolean }) {
   const { router, searchParams, deleteDialog, setDeleteDialog, pushParams, handleDelete, handleToggleStatus, optimisticRows, sort, onSortChange, refresh, isPending } =
     useCrudTable<MessageTemplateRow>({
       statusKey: "isActive",
@@ -165,6 +167,14 @@ export function MessageTemplateTable({ data, meta }: { data: MessageTemplateRow[
         cell: ({ row }) => <DateCell date={row.original.updatedAt}>{formatDate(row.original.updatedAt)}</DateCell>,
       },
     ]
+    if (showUsers) {
+      cols.splice(cols.length - 1, 0, {
+        id: "users",
+        header: "Usuários",
+        enableSorting: false,
+        cell: ({ row }) => <RecordUsersCell users={row.original.users ?? []} />,
+      })
+    }
     if (canUpdate || canDelete || canCreate) {
       cols.push({
         id: "actions",
@@ -193,7 +203,7 @@ export function MessageTemplateTable({ data, meta }: { data: MessageTemplateRow[
       })
     }
     return cols
-  }, [canCreate, canUpdate, canDelete, router, handleToggleStatus, setDeleteDialog])
+  }, [canCreate, canUpdate, canDelete, showUsers, router, handleToggleStatus, setDeleteDialog])
 
   const filterPanel = (
     <DataTableFilterPanel

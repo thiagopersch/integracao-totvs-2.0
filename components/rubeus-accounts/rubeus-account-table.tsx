@@ -23,6 +23,7 @@ import { useCrudTable } from "@/hooks/use-crud-table"
 import { useHasPermission } from "@/hooks/use-permissions"
 import { toast } from "@/lib/toast"
 import { formatDate } from "@/utils/format"
+import { RecordUsersCell } from "@/components/shared/record-users-cell"
 import type { PaginationMeta } from "@/types/common"
 import { RubeusAccountFormDialog } from "./rubeus-account-form-dialog"
 import type { RubeusAccountRow } from "./shared"
@@ -33,9 +34,11 @@ const ALL = "all"
 interface Props {
   data: RubeusAccountRow[]
   meta: PaginationMeta
+  /** Admin: show who each account belongs to. */
+  showUsers?: boolean
 }
 
-export function RubeusAccountTable({ data, meta }: Props) {
+export function RubeusAccountTable({ data, meta, showUsers = false }: Props) {
   const {
     searchParams,
     deleteDialog,
@@ -97,6 +100,17 @@ export function RubeusAccountTable({ data, meta }: Props) {
         meta: { flex: 2, minWidth: 220, exportValue: (row) => row.email },
         cell: ({ row }) => <span className="block truncate text-sm">{row.original.email}</span>,
       },
+      ...(showUsers
+        ? [
+            {
+              id: "users",
+              header: "Usuários",
+              enableSorting: false,
+              meta: { minWidth: 180, exportValue: (row: RubeusAccountRow) => (row.users ?? []).map((u) => u.name).join(", ") },
+              cell: ({ row }: { row: { original: RubeusAccountRow } }) => <RecordUsersCell users={row.original.users ?? []} />,
+            } satisfies ColumnDef<RubeusAccountRow>,
+          ]
+        : []),
       {
         accessorKey: "isActive",
         header: "Status",
@@ -185,7 +199,7 @@ export function RubeusAccountTable({ data, meta }: Props) {
       },
     ]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canUpdate, canDelete, testingId, handleToggleStatus, setDeleteDialog, setEditDialog])
+  }, [showUsers, canUpdate, canDelete, testingId, handleToggleStatus, setDeleteDialog, setEditDialog])
 
   const statusItems = [
     { value: ALL, label: "Todas" },

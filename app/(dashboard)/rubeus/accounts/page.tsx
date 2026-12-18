@@ -4,6 +4,7 @@ import { MigrationPendingNotice } from "@/components/shared/migration-pending-no
 import { TableSkeleton } from "@/components/shared/table-skeleton"
 import { RubeusAccountTable } from "@/components/rubeus-accounts/rubeus-account-table"
 import type { RubeusAccountRow } from "@/components/rubeus-accounts/shared"
+import { getRequestContext } from "@/lib/tenant"
 import { isMissingTableError, logMigrationPending } from "@/lib/prisma-errors"
 
 const FILTER_KEYS = ["status"] as const
@@ -38,6 +39,7 @@ async function RubeusAccountsContent({ searchParams }: { searchParams: Promise<R
 
   const rows: RubeusAccountRow[] = result.data.map((account) => ({
     id: account.id,
+    users: account.users,
     name: account.name,
     email: account.email,
     isActive: account.isActive,
@@ -46,5 +48,6 @@ async function RubeusAccountsContent({ searchParams }: { searchParams: Promise<R
     lastError: account.lastError,
     createdAt: account.createdAt.toISOString(),
   }))
-  return <RubeusAccountTable data={rows} meta={result.meta} />
+  const ctx = await getRequestContext()
+  return <RubeusAccountTable data={rows} meta={result.meta} showUsers={ctx.role === "ADMIN"} />
 }

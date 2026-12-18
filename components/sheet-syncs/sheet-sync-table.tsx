@@ -10,6 +10,7 @@ import { DataTableFilterPanel } from "@/components/shared/data-table-filter-pane
 import { EntityActionsCell } from "@/components/shared/entity-actions-cell"
 import { PageHeader } from "@/components/shared/page-header"
 import { createSelectColumn } from "@/components/shared/select-column"
+import { RecordUsersCell } from "@/components/shared/record-users-cell"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
@@ -84,9 +85,13 @@ interface Props {
   canManageGoogle: boolean
   /** Years offered by "Atualizar agora". */
   years: number[]
+  /** Admin: show who each sync belongs to. */
+  showUsers?: boolean
+  /** Clients of other users' syncs that are not released to the viewer (names only, never form options). */
+  extraClients?: { id: string; name: string }[]
 }
 
-export function SheetSyncTable({ data, meta, clients, branches, analysts, google, canManageGoogle, years }: Props) {
+export function SheetSyncTable({ data, meta, clients, branches, analysts, google, canManageGoogle, years, showUsers = false, extraClients = [] }: Props) {
   const { searchParams, deleteDialog, setDeleteDialog, editDialog, setEditDialog, pushParams, handleDelete, handleToggleStatus, optimisticRows, sort, onSortChange, refresh, isPending } =
     useCrudTable<SheetSyncRow>({
       statusKey: "isActive",
@@ -108,7 +113,7 @@ export function SheetSyncTable({ data, meta, clients, branches, analysts, google
   const setFilter = (key: keyof Filters) => (value: string) => setFilters((f) => ({ ...f, [key]: value }))
 
   const columns = useMemo<ColumnDef<SheetSyncRow>[]>(() => {
-    const clientName = new Map(clients.map((c) => [c.id, c.name]))
+    const clientName = new Map([...extraClients, ...clients].map((c) => [c.id, c.name]))
     const analystName = new Map(analysts.map((a) => [a.id, a.name]))
     const clientNames = (ids: string[]) => ids.map((id) => clientName.get(id) ?? id).join(", ")
     const describeClients = (ids: string[]) =>
@@ -177,6 +182,17 @@ export function SheetSyncTable({ data, meta, clients, branches, analysts, google
           </div>
         ),
       },
+      ...(showUsers
+        ? [
+            {
+              id: "users",
+              header: "Usuários",
+              enableSorting: false,
+              meta: { minWidth: 160, exportValue: (row: SheetSyncRow) => (row.users ?? []).map((u) => u.name).join(", ") },
+              cell: ({ row }: { row: { original: SheetSyncRow } }) => <RecordUsersCell users={row.original.users ?? []} />,
+            } satisfies ColumnDef<SheetSyncRow>,
+          ]
+        : []),
       {
         accessorKey: "schedule",
         header: "Atualização",
@@ -241,7 +257,7 @@ export function SheetSyncTable({ data, meta, clients, branches, analysts, google
       })
     }
     return cols
-  }, [clients, analysts, google, canUpdate, canDelete, canExecute, handleToggleStatus, setDeleteDialog, setEditDialog])
+  }, [clients, extraClients, showUsers, analysts, google, canUpdate, canDelete, canExecute, handleToggleStatus, setDeleteDialog, setEditDialog])
 
   const filterPanel = (
     <DataTableFilterPanel

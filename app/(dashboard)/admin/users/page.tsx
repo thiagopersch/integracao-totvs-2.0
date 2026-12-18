@@ -41,5 +41,5 @@ async function UsersContent({ searchParams }: { searchParams: Promise<Record<str
     canAssignClients ? listRolesForAssignment(organizationId, permissions, role === "ADMIN") : Promise.resolve([]),
   ])
 
-  return <UsersTable data={data} meta={meta} clients={clients} branches={branches} roles={roles} />
+  return <UsersTable data={data} meta={meta} clients={clients} branches={branches} roles={roles} canReleaseRecords={role === "ADMIN"} />
 }

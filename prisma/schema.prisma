@@ -313,6 +313,7 @@ model User {
   calendarEventLinks         CalendarEventLink[]
   allowedBranches            UserBranch[]
   userCalendars              UserCalendar[]
+  recordAccesses             RecordAccess[]
   ownedRubeusCredentials     RubeusCredential[]
   ownedMessageTemplates      MessageTemplate[]
   ownedDemandSheetSyncs      DemandSheetSync[]
@@ -378,6 +379,36 @@ model UserCalendar {
   @@index([organizationId])
   @@index([organizationId, deletedAt])
   @@map("user_calendars")
+}
+
+enum RecordAccessEntity {
+  MESSAGE_TEMPLATE
+  REPORT_SCHEDULE
+  SHEET_SYNC
+  MAPEADOR_PROJETO
+  RUBEUS_CREDENTIAL
+  SHARE_LINK
+}
+
+/// A record (template, report rule, sheet sync, mapper project, Rubeus account, share link) an admin
+/// released to a user who does not own it. The user then works on it like its owner. Polymorphic:
+/// `recordId` has no foreign key, so reads always join against the live rows of the entity.
+model RecordAccess {
+  id              String             @id @default(uuid())
+  organizationId  String             @map("organization_id")
+  userId          String             @map("user_id")
+  entity          RecordAccessEntity
+  recordId        String             @map("record_id")
+  grantedByUserId String?            @map("granted_by_user_id")
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @default(now()) @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, entity, recordId])
+  @@index([entity, recordId])
+  @@index([organizationId, entity])
+  @@map("record_accesses")
 }
 
 model Dataserver {

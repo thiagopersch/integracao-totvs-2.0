@@ -12,6 +12,7 @@ import { DataTable } from "@/components/shared/data-table"
 import { DataTableFilterPanel } from "@/components/shared/data-table-filter-panel"
 import { EntityActionsCell } from "@/components/shared/entity-actions-cell"
 import { PageHeader } from "@/components/shared/page-header"
+import { RecordUsersCell } from "@/components/shared/record-users-cell"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
@@ -44,9 +45,11 @@ interface Props {
   clients: ClientOption[]
   tbcs: TbcOption[]
   branches: BranchOption[]
+  /** Admin: show who reaches each link. */
+  showUsers?: boolean
 }
 
-export function ShareLinkTable({ data, meta, clients, tbcs, branches }: Props) {
+export function ShareLinkTable({ data, meta, clients, tbcs, branches, showUsers = false }: Props) {
   const { searchParams, deleteDialog, setDeleteDialog, editDialog, setEditDialog, pushParams, handleDelete, handleToggleStatus, optimisticRows, sort, onSortChange, refresh, isPending } =
     useCrudTable<ShareLinkRow>({
       statusKey: "isActive",
@@ -133,6 +136,17 @@ export function ShareLinkTable({ data, meta, clients, tbcs, branches }: Props) {
         meta: { minWidth: 150, exportValue: (row) => row.client.name },
         cell: ({ row }) => <ColorBadge label={row.original.client.name} color={row.original.client.color} className="max-w-full" />,
       },
+      ...(showUsers
+        ? [
+            {
+              id: "users",
+              header: "Usuários",
+              enableSorting: false,
+              meta: { minWidth: 180, exportValue: (row: ShareLinkRow) => (row.users ?? []).map((u) => u.name).join(", ") },
+              cell: ({ row }: { row: { original: ShareLinkRow } }) => <RecordUsersCell users={row.original.users ?? []} />,
+            } satisfies ColumnDef<ShareLinkRow>,
+          ]
+        : []),
       {
         id: "features",
         header: "Módulos",
@@ -212,7 +226,7 @@ export function ShareLinkTable({ data, meta, clients, tbcs, branches }: Props) {
       },
     ]
     return cols
-  }, [canUpdate, canDelete, canRevoke, handleToggleStatus, setDeleteDialog, setEditDialog])
+  }, [showUsers, canUpdate, canDelete, canRevoke, handleToggleStatus, setDeleteDialog, setEditDialog])
 
   const filterItems = (options: { value: string; label: string }[]) => [{ value: ALL, label: "Todos" }, ...options]
   const statusItems = filterItems(Object.entries(SHARE_STATUS_LABELS).map(([value, label]) => ({ value, label })))

@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { isAdminScope } from "@/lib/record-access";
 import { requirePermission } from "@/lib/rbac";
 import { auditService } from "@/services/audit.service";
 import { shareLinkService, type ShareLinkView } from "@/services/share-link.service";
@@ -31,20 +32,22 @@ function firstIssue(error: { issues: { message: string }[] }) {
 /** Listing + what the form needs, scoped to the clients the user can see. Not cached (and so no tag to invalidate): the effective status depends on the clock and the access counters change outside any action. */
 export async function getShareLinksPageData(params: ListParams) {
   const ctx = await requirePermission("share_links", "read");
+  // Admins see (and can create links for) every client of the organization; others only the released ones.
+  const clientScope = isAdminScope(ctx) ? {} : { in: ctx.allowedClientIds };
   const [links, clients, branches, tbcs] = await Promise.all([
-    shareLinkService.list(params, ctx.organizationId, ctx.allowedClientIds),
+    shareLinkService.list(params, ctx),
     prisma.client.findMany({
-      where: { organizationId: ctx.organizationId, deletedAt: null, id: { in: ctx.allowedClientIds } },
+      where: { organizationId: ctx.organizationId, deletedAt: null, ...(isAdminScope(ctx) ? {} : { id: clientScope }) },
       orderBy: { name: "asc" },
       select: { id: true, name: true, color: true },
     }),
     prisma.branch.findMany({
-      where: { organizationId: ctx.organizationId, deletedAt: null, clientId: { in: ctx.allowedClientIds } },
+      where: { organizationId: ctx.organizationId, deletedAt: null, clientId: clientScope },
       orderBy: { name: "asc" },
       select: { id: true, clientId: true, name: true, color: true, status: true },
     }),
     prisma.tbc.findMany({
-      where: { organizationId: ctx.organizationId, deletedAt: null, status: true, clientId: { in: ctx.allowedClientIds } },
+      where: { organizationId: ctx.organizationId, deletedAt: null, status: true, clientId: clientScope },
       orderBy: { name: "asc" },
       select: {
         id: true,
@@ -54,7 +57,7 @@ export async function getShareLinksPageData(params: ListParams) {
       },
     }),
   ]);
-  return { links, clients, branches, tbcs };
+  return { links, clients, branches, tbcs, isAdmin: isAdminScope(ctx) };
 }
 
 export async function createShareLink(input: unknown) {
@@ -75,7 +78,7 @@ export async function updateShareLink(id: string, input: unknown) {
   const parsed = updateShareLinkSchema.safeParse(input);
   if (!parsed.success) return { success: false as const, error: firstIssue(parsed.error) };
   try {
-    const link = await shareLinkService.update(id, parsed.data, ctx.organizationId, ctx.allowedClientIds);
+    const link = await shareLinkService.update(id, parsed.data, ctx);
     await auditService.log({ action: "UPDATE", entity: ENTITY, entityId: id, newData: auditSnapshot(link), notify: false });
     return { success: true as const };
   } catch (e) {
@@ -89,7 +92,7 @@ export async function renewShareLink(id: string, input: unknown) {
   const parsed = renewShareLinkSchema.safeParse(input);
   if (!parsed.success) return { success: false as const, error: firstIssue(parsed.error) };
   try {
-    const link = await shareLinkService.renew(id, parsed.data.duration, ctx.organizationId, ctx.allowedClientIds);
+    const link = await shareLinkService.renew(id, parsed.data.duration, ctx);
     await auditService.log({ action: "RENEW", entity: ENTITY, entityId: id, newData: auditSnapshot(link), notify: false });
     return { success: true as const };
   } catch (e) {
@@ -101,7 +104,7 @@ export async function renewShareLink(id: string, input: unknown) {
 export async function setShareLinkActive(id: string, isActive: boolean) {
   const ctx = await requirePermission("share_links", "update");
   try {
-    const link = await shareLinkService.setActive(id, isActive, ctx.organizationId, ctx.allowedClientIds);
+    const link = await shareLinkService.setActive(id, isActive, ctx);
     await auditService.log({
       action: isActive ? "ACTIVATE" : "DEACTIVATE",
       entity: ENTITY,
@@ -131,7 +134,7 @@ export async function revokeShareLink(id: string) {
 export async function rotateShareLink(id: string) {
   const ctx = await requirePermission("share_links", "revoke");
   try {
-    const { link, token } = await shareLinkService.rotate(id, ctx.organizationId, ctx.allowedClientIds);
+    const { link, token } = await shareLinkService.rotate(id, ctx);
     await auditService.log({ action: "ROTATE", entity: ENTITY, entityId: id, newData: { name: link.name } });
     return { success: true as const, token };
   } catch (e) {
@@ -142,7 +145,7 @@ export async function rotateShareLink(id: string) {
 export async function deleteShareLink(id: string) {
   const ctx = await requirePermission("share_links", "delete");
   try {
-    await shareLinkService.remove(id, ctx.organizationId, ctx.allowedClientIds);
+    await shareLinkService.remove(id, ctx);
     await auditService.log({ action: "DELETE", entity: ENTITY, entityId: id });
     return { success: true as const };
   } catch (e) {
@@ -153,7 +156,7 @@ export async function deleteShareLink(id: string) {
 export async function listShareLinkAccesses(id: string) {
   const ctx = await requirePermission("share_links", "read");
   try {
-    const accesses = await shareLinkService.listAccesses(id, ctx.organizationId, ctx.allowedClientIds);
+    const accesses = await shareLinkService.listAccesses(id, ctx);
     return {
       success: true as const,
       data: accesses.map((a) => ({

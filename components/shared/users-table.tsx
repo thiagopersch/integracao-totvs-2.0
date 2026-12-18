@@ -21,8 +21,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Plus, Building2, Loader2, KeyRound, Copy, Check } from "lucide-react"
+import { Plus, Building2, Loader2, KeyRound, Copy, Check, Share2 } from "lucide-react"
 import { ClientAccessPicker } from "./client-access-picker"
+import { UserRecordAccessDialog } from "./user-record-access-dialog"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import {
   deleteUser,
@@ -57,11 +58,13 @@ interface UsersTableProps {
   branches?: { id: string; name: string; clientId: string }[]
   /** Custom roles the signed-in user may add to someone; empty when they can't edit users. */
   roles: { id: string; name: string; description: string | null; assignable: boolean }[]
+  /** Admin only: shows "Liberar registros" (templates, report rules, sheet syncs, accounts… for one user). */
+  canReleaseRecords?: boolean
 }
 
 const SORTABLE_COLUMNS = ["name", "email", "role", "status"]
 
-export function UsersTable({ data, meta, clients, branches, roles }: UsersTableProps) {
+export function UsersTable({ data, meta, clients, branches, roles, canReleaseRecords = false }: UsersTableProps) {
   const {
     searchParams,
     deleteDialog,
@@ -99,6 +102,7 @@ export function UsersTable({ data, meta, clients, branches, roles }: UsersTableP
     selected: [],
   })
   const [savingClients, setSavingClients] = useState(false)
+  const [recordsDialog, setRecordsDialog] = useState<{ open: boolean; userId?: string; userName?: string }>({ open: false })
   const [resetConfirm, setResetConfirm] = useState<{ open: boolean; id?: string; name?: string }>({ open: false })
   const [resetResult, setResetResult] = useState<{ open: boolean; tempPassword?: string }>({ open: false })
   const [resettingPassword, setResettingPassword] = useState(false)
@@ -216,6 +220,13 @@ export function UsersTable({ data, meta, clients, branches, roles }: UsersTableP
                 <DropdownMenuItem onClick={() => openClientsDialog(row.original)}>
                   <Building2 className="h-4 w-4 mr-2" /> Clientes
                 </DropdownMenuItem>
+                {canReleaseRecords && (
+                  <DropdownMenuItem
+                    onClick={() => setRecordsDialog({ open: true, userId: row.original.id, userName: row.original.name })}
+                  >
+                    <Share2 className="h-4 w-4 mr-2" /> Liberar registros
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem
                   onClick={() => setResetConfirm({ open: true, id: row.original.id, name: row.original.name })}
                 >
@@ -229,7 +240,7 @@ export function UsersTable({ data, meta, clients, branches, roles }: UsersTableP
     }
     if (canUpdate || canDelete) columns.push(actionsColumn)
     return columns
-  }, [canUpdate, canDelete, setEditDialog, setDeleteDialog, handleToggleStatus, openClientsDialog, setResetConfirm])
+  }, [canUpdate, canDelete, canReleaseRecords, setEditDialog, setDeleteDialog, handleToggleStatus, openClientsDialog, setResetConfirm])
 
   const newDialog = (
     <Dialog
@@ -409,6 +420,15 @@ export function UsersTable({ data, meta, clients, branches, roles }: UsersTableP
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {canReleaseRecords && (
+        <UserRecordAccessDialog
+          open={recordsDialog.open}
+          onOpenChange={(open) => setRecordsDialog((prev) => ({ ...prev, open }))}
+          userId={recordsDialog.userId}
+          userName={recordsDialog.userName}
+        />
+      )}
 
       <Dialog open={clientsDialog.open} onOpenChange={(open) => setClientsDialog({ ...clientsDialog, open })}>
         <DialogContent>

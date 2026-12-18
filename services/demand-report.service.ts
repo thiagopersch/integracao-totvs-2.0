@@ -20,12 +20,12 @@ import { isReportPeriodKind, resolveReportPeriod, type ResolvedReportPeriod } fr
 import { computeNextReportRunAt } from "@/lib/report-schedule";
 import { messageRenderService, renderEmailFromContent } from "@/services/message-render.service";
 import { messageTemplateService, type MessageTemplateScope } from "@/services/message-template.service";
-import { ownerWhere } from "@/lib/client-access";
+import { isAdminScope, listRecordUsers, visibleWhere } from "@/lib/record-access";
 import { auditService } from "@/services/audit.service";
 import { demandIncludeRelations } from "@/services/demand.service";
 import { contractUsageService, type ClientMonthlyUsage } from "@/services/contract-usage.service";
 import type { DemandReportScheduleInput } from "@/schemas/demand-report-schedule.schema";
-import type { BackupSchedule, Client, MessageTemplate } from "@/generated/prisma/client";
+import type { BackupSchedule, Client, MessageTemplate, Prisma } from "@/generated/prisma/client";
 
 const SCHEDULER_LOCK = "demand-report-scheduler";
 
@@ -220,10 +220,13 @@ function toData(input: DemandReportScheduleInput) {
   };
 }
 
-/** Who is asking: report rules belong to their creator (admins see all; rules with no owner are admin-only). */
+/** Who is asking: admins see every rule; others the ones they created or were released (lib/record-access.ts). */
 export type ReportScope = MessageTemplateScope;
 
-const ownedWhere = (scope: ReportScope) => ({ organizationId: scope.organizationId, ...ownerWhere(scope) });
+const ownedWhere = async (scope: ReportScope): Promise<Prisma.DemandReportScheduleWhereInput> => ({
+  organizationId: scope.organizationId,
+  ...(await visibleWhere<Prisma.DemandReportScheduleWhereInput>(scope, "REPORT_SCHEDULE")),
+});
 
 /** A user can only schedule a template of their own (admins: any). */
 async function assertTemplate(input: DemandReportScheduleInput, scope: ReportScope) {
@@ -255,11 +258,16 @@ async function claimDueRun(schedule: ScheduleRecord, now: Date): Promise<boolean
 
 export const demandReportService = {
   async list(scope: ReportScope) {
-    return prisma.demandReportSchedule.findMany({
-      where: { ...ownedWhere(scope), deletedAt: null },
+    const rows = await prisma.demandReportSchedule.findMany({
+      where: { ...(await ownedWhere(scope)), deletedAt: null },
       orderBy: { name: "asc" },
       include: { template: { select: { id: true, name: true, event: true, scope: true, isActive: true, deletedAt: true } } },
     });
+    // Admins see every rule, so they also get who each one belongs to (owner + users it was released to).
+    const users = isAdminScope(scope)
+      ? await listRecordUsers(scope.organizationId, "REPORT_SCHEDULE", rows.map((row) => ({ id: row.id, ownerId: row.createdByUserId })))
+      : new Map();
+    return rows.map((row) => ({ ...row, users: users.get(row.id) ?? [] }));
   },
 
   /** Unscoped (organization-wide): for the unattended runs of a stored rule. Users go through `getOwned`. */
@@ -269,7 +277,7 @@ export const demandReportService = {
 
   /** The rule, only if the user created it (admins: any of the organization). */
   async getOwned(id: string, scope: ReportScope) {
-    return prisma.demandReportSchedule.findFirst({ where: { id, ...ownedWhere(scope), deletedAt: null } });
+    return prisma.demandReportSchedule.findFirst({ where: { id, ...(await ownedWhere(scope)), deletedAt: null } });
   },
 
   async create(input: DemandReportScheduleInput, scope: ReportScope) {

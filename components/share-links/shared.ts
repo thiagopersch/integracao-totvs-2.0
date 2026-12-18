@@ -4,6 +4,8 @@ import type { ShareDocTool } from "@/lib/share/features"
 /** Serialized `ShareLinkView` (dates as ISO strings) as the table consumes it. */
 export interface ShareLinkRow {
   id: string
+  /** Admin only: creator, users the link was released to and users who have its client. */
+  users?: { id: string; name: string; owner: boolean }[]
   clientId: string
   client: { id: string; name: string; color: string; image: string | null }
   name: string

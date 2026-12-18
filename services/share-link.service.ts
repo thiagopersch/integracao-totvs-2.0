@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { safeOrderBy } from "@/lib/sort";
 import { assertClientAllowed } from "@/lib/client-access";
+import { grantedRecordIds, isAdminScope, listRecordUsers, type RecordUser } from "@/lib/record-access";
 import { expiresAtFor } from "@/lib/share/durations";
 import { assertBranchesOfClients } from "@/services/branch.service";
 import { isShareFeature, parseShareConfig, type ShareLinkConfig } from "@/lib/share/features";
@@ -14,11 +15,25 @@ const SORTABLE_FIELDS = new Set(["name", "expiresAt", "lastAccessAt", "accessCou
 const ACCESS_LIST_LIMIT = 50;
 const STATUSES: ShareLinkStatus[] = ["ACTIVE", "PAUSED", "EXPIRED", "REVOKED"];
 
+/**
+ * Who is asking. Admins see every link of the organization; everyone else the links of the clients
+ * released to them, plus the links an admin released to them one by one (lib/record-access.ts).
+ */
+export type ShareLinkScope = { organizationId: string; userId: string; role: string; allowedClientIds: string[] };
+
+async function scopeWhere(scope: ShareLinkScope): Promise<Prisma.ClientShareLinkWhereInput> {
+  if (isAdminScope(scope)) return {};
+  const released = await grantedRecordIds(scope.userId, "SHARE_LINK");
+  // Wrapped in AND so it never clobbers the `OR` of the status filter.
+  return { AND: [{ OR: [{ clientId: { in: scope.allowedClientIds } }, ...(released.length ? [{ id: { in: released } }] : [])] }] };
+}
+
 /** Columns the manager may read — never `tokenHash` or `pinHash`. */
 const linkSelect = {
   id: true,
   organizationId: true,
   clientId: true,
+  createdById: true,
   name: true,
   publicId: true,
   features: true,
@@ -111,7 +126,8 @@ async function assertConfigScope(config: ShareLinkConfig, clientId: string, orga
 }
 
 export const shareLinkService = {
-  async list(params: ListParams, organizationId: string, allowedClientIds: string[]) {
+  async list(params: ListParams, scope: ShareLinkScope) {
+    const { organizationId } = scope;
     const page = params.page || 1;
     const pageSize = params.pageSize || 10;
     const { clientId, status } = (params.filters ?? {}) as Record<string, string | undefined>;
@@ -119,7 +135,8 @@ export const shareLinkService = {
     const where: Prisma.ClientShareLinkWhereInput = {
       organizationId,
       deletedAt: null,
-      clientId: clientId && allowedClientIds.includes(clientId) ? clientId : { in: allowedClientIds },
+      ...(await scopeWhere(scope)),
+      ...(clientId ? { clientId } : {}),
       ...(params.search ? { name: { contains: params.search, mode: "insensitive" } } : {}),
       ...(STATUSES.includes(status as ShareLinkStatus) ? statusWhere(status as ShareLinkStatus, now) : {}),
     };
@@ -142,13 +159,34 @@ export const shareLinkService = {
       prisma.clientShareLink.findMany({ where, orderBy, skip: (page - 1) * pageSize, take: pageSize, select: linkSelect }),
       prisma.clientShareLink.count({ where }),
     ]);
-    return { data: rows.map((row) => toView(row, now)), meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } };
+    // Admins see every link, so they also get who reaches each one: its creator, the users it was
+    // released to and the users who have its client released.
+    let users = new Map<string, RecordUser[]>();
+    if (isAdminScope(scope)) {
+      const holders = await prisma.userClient.findMany({
+        where: { clientId: { in: [...new Set(rows.map((row) => row.clientId))] }, user: { organizationId, deletedAt: null } },
+        select: { clientId: true, userId: true },
+      });
+      users = await listRecordUsers(
+        organizationId,
+        "SHARE_LINK",
+        rows.map((row) => ({
+          id: row.id,
+          ownerId: row.createdById,
+          extraUserIds: holders.filter((h) => h.clientId === row.clientId).map((h) => h.userId),
+        }))
+      );
+    }
+    return {
+      data: rows.map((row) => ({ ...toView(row, now), users: users.get(row.id) ?? [] })),
+      meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+    };
   },
 
   /** Scoped lookup: another organization's link, or one of a client the user cannot see, does not exist. */
-  async getRow(id: string, organizationId: string, allowedClientIds: string[]) {
+  async getRow(id: string, scope: ShareLinkScope) {
     const row = await prisma.clientShareLink.findFirst({
-      where: { id, organizationId, deletedAt: null, clientId: { in: allowedClientIds } },
+      where: { id, organizationId: scope.organizationId, deletedAt: null, ...(await scopeWhere(scope)) },
       select: linkSelect,
     });
     if (!row) throw new Error("Link não encontrado");
@@ -156,8 +194,8 @@ export const shareLinkService = {
   },
 
   /** The token is returned here and nowhere else: only its hash is stored. */
-  async create(input: CreateShareLinkInput, ctx: { organizationId: string; userId: string; allowedClientIds: string[] }) {
-    assertClientAllowed(input.clientId, ctx.allowedClientIds);
+  async create(input: CreateShareLinkInput, ctx: ShareLinkScope) {
+    if (!isAdminScope(ctx)) assertClientAllowed(input.clientId, ctx.allowedClientIds);
     const client = await prisma.client.findFirst({
       where: { id: input.clientId, organizationId: ctx.organizationId, deletedAt: null },
       select: { id: true },
@@ -185,8 +223,9 @@ export const shareLinkService = {
     return { link: toView(row), token };
   },
 
-  async update(id: string, input: UpdateShareLinkInput, organizationId: string, allowedClientIds: string[]) {
-    const existing = await this.getRow(id, organizationId, allowedClientIds);
+  async update(id: string, input: UpdateShareLinkInput, scope: ShareLinkScope) {
+    const { organizationId } = scope;
+    const existing = await this.getRow(id, scope);
     if (existing.revokedAt) throw new Error("Link revogado não pode ser editado");
     await assertConfigScope(input.config, existing.clientId, organizationId);
     const pinHash = input.removePin ? null : input.pin ? await hashPin(input.pin) : undefined;
@@ -207,8 +246,8 @@ export const shareLinkService = {
   },
 
   /** Counts the new validity from now — also reopens an expired link. */
-  async renew(id: string, duration: string, organizationId: string, allowedClientIds: string[]) {
-    const existing = await this.getRow(id, organizationId, allowedClientIds);
+  async renew(id: string, duration: string, scope: ShareLinkScope) {
+    const existing = await this.getRow(id, scope);
     if (existing.revokedAt) throw new Error("Link revogado não pode ser renovado");
     const row = await prisma.clientShareLink.update({
       where: { id },
@@ -218,16 +257,16 @@ export const shareLinkService = {
     return toView(row);
   },
 
-  async setActive(id: string, isActive: boolean, organizationId: string, allowedClientIds: string[]) {
-    const existing = await this.getRow(id, organizationId, allowedClientIds);
+  async setActive(id: string, isActive: boolean, scope: ShareLinkScope) {
+    const existing = await this.getRow(id, scope);
     if (existing.revokedAt) throw new Error("Link revogado não pode ser reativado");
     const row = await prisma.clientShareLink.update({ where: { id }, data: { isActive }, select: linkSelect });
     return toView(row);
   },
 
   /** Permanent cancellation. Idempotent. */
-  async revoke(id: string, ctx: { organizationId: string; userId: string; allowedClientIds: string[] }) {
-    const existing = await this.getRow(id, ctx.organizationId, ctx.allowedClientIds);
+  async revoke(id: string, ctx: ShareLinkScope) {
+    const existing = await this.getRow(id, ctx);
     if (existing.revokedAt) return toView(existing);
     const row = await prisma.clientShareLink.update({
       where: { id },
@@ -238,8 +277,8 @@ export const shareLinkService = {
   },
 
   /** New secret for the same link: the old URL and every open session stop working at once. */
-  async rotate(id: string, organizationId: string, allowedClientIds: string[]) {
-    const existing = await this.getRow(id, organizationId, allowedClientIds);
+  async rotate(id: string, scope: ShareLinkScope) {
+    const existing = await this.getRow(id, scope);
     if (existing.revokedAt) throw new Error("Link revogado não pode gerar novo link");
     const token = generateShareToken();
     const row = await prisma.clientShareLink.update({
@@ -255,15 +294,15 @@ export const shareLinkService = {
     return { link: toView(row), token };
   },
 
-  async remove(id: string, organizationId: string, allowedClientIds: string[]) {
-    await this.getRow(id, organizationId, allowedClientIds);
+  async remove(id: string, scope: ShareLinkScope) {
+    await this.getRow(id, scope);
     await prisma.clientShareLink.update({ where: { id }, data: { deletedAt: new Date(), isActive: false } });
   },
 
-  async listAccesses(id: string, organizationId: string, allowedClientIds: string[]) {
-    await this.getRow(id, organizationId, allowedClientIds);
+  async listAccesses(id: string, scope: ShareLinkScope) {
+    await this.getRow(id, scope);
     return prisma.clientShareLinkAccess.findMany({
-      where: { linkId: id, organizationId },
+      where: { linkId: id, organizationId: scope.organizationId },
       orderBy: { createdAt: "desc" },
       take: ACCESS_LIST_LIMIT,
       select: { id: true, outcome: true, userAgent: true, createdAt: true },

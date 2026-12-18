@@ -5,6 +5,7 @@ import { requirePermission } from "@/lib/rbac";
 import { assertClientListScope } from "@/lib/client-scope";
 import { assertBranchesOfClients } from "@/services/branch.service";
 import { hasPermission } from "@/lib/permissions";
+import { isAdminScope } from "@/lib/record-access";
 import { auditService } from "@/services/audit.service";
 import { demandSheetSyncService } from "@/services/demand-sheet-sync.service";
 import { googleSettingsService } from "@/services/google-settings.service";
@@ -40,7 +41,15 @@ export async function getSheetSyncsPageData(params: ListParams) {
     }),
     googleSettingsService.get(ctx.organizationId),
   ]);
+  // Admins see every sync: resolve the names of clients the admin was not released (display only).
+  const isAdmin = isAdminScope(ctx);
+  const outside = isAdmin ? [...new Set(syncs.data.flatMap((s) => s.clientIds))].filter((id) => !ctx.allowedClientIds.includes(id)) : [];
+  const extraClients = outside.length
+    ? await prisma.client.findMany({ where: { organizationId: ctx.organizationId, id: { in: outside } }, select: { id: true, name: true } })
+    : [];
   return {
+    isAdmin,
+    extraClients,
     syncs,
     clients,
     branches,

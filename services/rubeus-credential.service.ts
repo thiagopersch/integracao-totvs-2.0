@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { decryptSecret, encryptUserSecret } from "@/lib/secret-box"
 import { safeOrderBy } from "@/lib/sort"
+import { grantedRecordIds, isAdminScope, listRecordUsers, visibleWhere } from "@/lib/record-access"
 import type { CreateRubeusCredentialInput, UpdateRubeusCredentialInput } from "@/schemas/rubeus-credential.schema"
 import type { Prisma } from "@/generated/prisma/client"
 import type { ListParams } from "@/types/common"
@@ -35,19 +36,25 @@ const withFlag = (row: Prisma.RubeusCredentialGetPayload<{ select: typeof viewSe
 })
 
 /**
- * Who is asking. Every account belongs to the user who saved it: others never list, read, change or
- * use it. Admins see and manage every account of the organization, but only the owner can sign in
- * with one (the password is not lent). Accounts saved before ownership existed (`userId` null) are
- * admin-only until an admin recreates them.
+ * Who is asking. Admins see and manage every account of the organization; everyone else only the
+ * ones they saved or were released (lib/record-access.ts). The password is never lent: signing in
+ * with an account is allowed to its owner and to users it was released to, not to an admin who
+ * merely sees it in the list.
  */
-export type RubeusScope = { organizationId: string; userId: string }
+export type RubeusScope = { organizationId: string; userId: string; role: string }
 
-/** Rows the caller may see: only their own (admins included). */
-const visibleTo = (scope: RubeusScope): Prisma.RubeusCredentialWhereInput => ({
+/** Rows the caller may see. */
+const visibleTo = async (scope: RubeusScope): Promise<Prisma.RubeusCredentialWhereInput> => ({
   organizationId: scope.organizationId,
   deletedAt: null,
-  userId: scope.userId,
+  ...(await visibleWhere<Prisma.RubeusCredentialWhereInput>(scope, "RUBEUS_CREDENTIAL")),
 })
+
+/** Accounts the user may sign in with: their own plus the ones released to them (admins included, no exception). */
+async function usableBy(userId: string): Promise<Prisma.RubeusCredentialWhereInput> {
+  const ids = await grantedRecordIds(userId, "RUBEUS_CREDENTIAL")
+  return { AND: [{ OR: ids.length ? [{ userId }, { id: { in: ids } }] : [{ userId }] }] }
+}
 
 /** The same e-mail may exist for two users, never twice for the same one. */
 async function assertEmailFree(scope: RubeusScope, email: string, exceptId?: string) {
@@ -70,7 +77,7 @@ export const rubeusCredentialService = {
     const pageSize = params.pageSize || 10
     const status = (params.filters ?? {}).status
     const where: Prisma.RubeusCredentialWhereInput = {
-      ...visibleTo(scope),
+      ...(await visibleTo(scope)),
       ...(status === "active" ? { isActive: true } : status === "inactive" ? { isActive: false } : {}),
       ...(params.search
         ? {
@@ -89,25 +96,33 @@ export const rubeusCredentialService = {
         orderBy,
         skip: (page - 1) * pageSize,
         take: pageSize,
-        select: viewSelect,
+        select: { ...viewSelect, userId: true },
       }),
       prisma.rubeusCredential.count({ where }),
     ])
-    return { data: rows.map(withFlag), meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } }
+    // Admins see every account, so they also get who each one belongs to (owner + users it was released to).
+    const users = isAdminScope(scope)
+      ? await listRecordUsers(scope.organizationId, "RUBEUS_CREDENTIAL", rows.map((row) => ({ id: row.id, ownerId: row.userId })))
+      : new Map()
+    return {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the owner id is dropped from the response
+      data: rows.map(({ userId: _owner, ...row }) => ({ ...withFlag(row), users: users.get(row.id) ?? [] })),
+      meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+    }
   },
 
-  /** Active accounts for the "Usar conta salva" picker: name and e-mail only. Only the caller's own,
-   *  admins included — the picker is for signing in, and only the owner can do that. */
+  /** Active accounts for the "Usar conta salva" picker: name and e-mail only. The caller's own plus the
+   *  ones released to them (admins included) — the picker is for signing in. */
   async listUsable(scope: RubeusScope) {
     return prisma.rubeusCredential.findMany({
-      where: { organizationId: scope.organizationId, userId: scope.userId, deletedAt: null, isActive: true },
+      where: { organizationId: scope.organizationId, ...(await usableBy(scope.userId)), deletedAt: null, isActive: true },
       orderBy: { name: "asc" },
       select: { id: true, name: true, email: true },
     })
   },
 
   async getRow(id: string, scope: RubeusScope) {
-    const row = await prisma.rubeusCredential.findFirst({ where: { id, ...visibleTo(scope) }, select: viewSelect })
+    const row = await prisma.rubeusCredential.findFirst({ where: { id, ...(await visibleTo(scope)) }, select: viewSelect })
     if (!row) throw new Error("Conta Rubeus não encontrada")
     return withFlag(row)
   },
@@ -165,7 +180,7 @@ export const rubeusCredentialService = {
 
   /**
    * The only place the password leaves the database: straight into a Rubeus login request.
-   * `ownerUserId` is what user-driven calls pass (only the owner may sign in with the account). The
+   * `ownerUserId` is what user-driven calls pass (only the owner, or a user it was released to, may sign in with the account). The
    * scheduled routine passes none: it signs in unattended with the account its owner chose when
    * saving the routine settings (checked there with `assertUsableBy`).
    */
@@ -175,17 +190,17 @@ export const rubeusCredentialService = {
     ownerUserId?: string
   ): Promise<{ email: string; password: string }> {
     const row = await prisma.rubeusCredential.findFirst({
-      where: { id, organizationId, deletedAt: null, isActive: true, ...(ownerUserId ? { userId: ownerUserId } : {}) },
+      where: { id, organizationId, deletedAt: null, isActive: true, ...(ownerUserId ? await usableBy(ownerUserId) : {}) },
       select: { email: true, password: true },
     })
     if (!row) throw new Error("Conta Rubeus não encontrada ou inativa")
     return { email: row.email, password: decryptSecret(row.password) }
   },
 
-  /** Throws unless the account is active and belongs to the user — for choosing it in the routine. */
+  /** Throws unless the account is active and the user may sign in with it — for choosing it in the routine. */
   async assertUsableBy(id: string, scope: RubeusScope) {
     const row = await prisma.rubeusCredential.findFirst({
-      where: { id, organizationId: scope.organizationId, userId: scope.userId, deletedAt: null, isActive: true },
+      where: { id, organizationId: scope.organizationId, ...(await usableBy(scope.userId)), deletedAt: null, isActive: true },
       select: { id: true },
     })
     if (!row) throw new Error("Conta Rubeus não encontrada ou inativa")
@@ -194,7 +209,7 @@ export const rubeusCredentialService = {
   /** Outcome of the last login with the account (null error = worked). The message never holds a credential. */
   async recordCheck(id: string, organizationId: string, error: string | null, ownerUserId?: string) {
     await prisma.rubeusCredential.updateMany({
-      where: { id, organizationId, deletedAt: null, ...(ownerUserId ? { userId: ownerUserId } : {}) },
+      where: { id, organizationId, deletedAt: null, ...(ownerUserId ? await usableBy(ownerUserId) : {}) },
       data: { lastCheckedAt: new Date(), lastError: error ? error.slice(0, 300) : null },
     })
   },

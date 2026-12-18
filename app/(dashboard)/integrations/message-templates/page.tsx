@@ -28,8 +28,8 @@ async function MessageTemplatesContent({ searchParams }: { searchParams: Promise
       sort: params.sort ? { field: params.sort.split(":")[0], direction: params.sort.split(":")[1] as "asc" | "desc" } : undefined,
       filters: Object.keys(filters).length ? filters : undefined,
     },
-    { organizationId: ctx.organizationId, userId: ctx.userId }
+    { organizationId: ctx.organizationId, userId: ctx.userId, role: ctx.role }
   )
 
-  return <MessageTemplateTable data={data} meta={meta} />
+  return <MessageTemplateTable data={data} meta={meta} showUsers={ctx.role === "ADMIN"} />
 }

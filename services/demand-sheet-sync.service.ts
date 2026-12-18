@@ -13,7 +13,7 @@ import { computeNextReportRunAt, REPORT_SCHEDULES } from "@/lib/report-schedule"
 import { safeOrderBy } from "@/lib/sort"
 import { splitByDay } from "@/lib/demand-schedule"
 import { auditService } from "@/services/audit.service"
-import { ownerWhere } from "@/lib/client-access"
+import { isAdminScope, listRecordUsers, visibleWhere } from "@/lib/record-access"
 import type { RequestContext } from "@/lib/tenant"
 import { notificationService } from "@/services/notification.service"
 import { googleSettingsService } from "@/services/google-settings.service"
@@ -89,10 +89,13 @@ function errorKindOf(error: unknown): ErrorKind {
   return "unknown"
 }
 
-/** Who is asking: a sheet sync belongs to its creator (admins included; syncs with no owner are visible to nobody). */
-export type SheetSyncScope = Pick<RequestContext, "organizationId" | "userId">
+/** Who is asking: admins see every sync; others the ones they created or were released (lib/record-access.ts). */
+export type SheetSyncScope = Pick<RequestContext, "organizationId" | "userId" | "role">
 
-const ownedWhere = (scope: SheetSyncScope) => ({ organizationId: scope.organizationId, ...ownerWhere(scope) })
+const ownedWhere = async (scope: SheetSyncScope): Promise<Prisma.DemandSheetSyncWhereInput> => ({
+  organizationId: scope.organizationId,
+  ...(await visibleWhere<Prisma.DemandSheetSyncWhereInput>(scope, "SHEET_SYNC")),
+})
 
 export const demandSheetSyncService = {
   async list(params: ListParams, scope: SheetSyncScope) {
@@ -100,7 +103,7 @@ export const demandSheetSyncService = {
     const pageSize = params.pageSize || 10
     const { clientId, schedule, status, lastRunStatus } = (params.filters ?? {}) as Record<string, string | undefined>
     const where: Prisma.DemandSheetSyncWhereInput = {
-      ...ownedWhere(scope),
+      ...(await ownedWhere(scope)),
       deletedAt: null,
       ...(params.search ? { name: { contains: params.search, mode: "insensitive" } } : {}),
       // A sync without selected clients covers every client, so it matches any of them.
@@ -118,7 +121,14 @@ export const demandSheetSyncService = {
       prisma.demandSheetSync.findMany({ where, orderBy, skip: (page - 1) * pageSize, take: pageSize }),
       prisma.demandSheetSync.count({ where }),
     ])
-    return { data, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } }
+    // Admins see every sync, so they also get who each one belongs to (owner + users it was released to).
+    const users = isAdminScope(scope)
+      ? await listRecordUsers(scope.organizationId, "SHEET_SYNC", data.map((row) => ({ id: row.id, ownerId: row.createdByUserId })))
+      : new Map()
+    return {
+      data: data.map((row) => ({ ...row, users: users.get(row.id) ?? [] })),
+      meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+    }
   },
 
   /** Unscoped (organization-wide): for the unattended runs of a stored sync. Users go through `getOwned`. */
@@ -128,7 +138,7 @@ export const demandSheetSyncService = {
 
   /** The sync, only if the user created it (admins: any of the organization). */
   async getOwned(id: string, scope: SheetSyncScope) {
-    return prisma.demandSheetSync.findFirst({ where: { id, ...ownedWhere(scope), deletedAt: null } })
+    return prisma.demandSheetSync.findFirst({ where: { id, ...(await ownedWhere(scope)), deletedAt: null } })
   },
 
   /** Analysts of a timesheet sync must belong to the organization. */
@@ -175,7 +185,7 @@ export const demandSheetSyncService = {
   async removeMany(ids: string[], scope: SheetSyncScope) {
     const { organizationId } = scope
     const found = await prisma.demandSheetSync.findMany({
-      where: { id: { in: ids }, ...ownedWhere(scope), deletedAt: null },
+      where: { id: { in: ids }, ...(await ownedWhere(scope)), deletedAt: null },
       select: { id: true },
     })
     const deletedIds = found.map((s) => s.id)

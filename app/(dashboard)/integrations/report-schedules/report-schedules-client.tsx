@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { EmailListInput } from "@/components/shared/email-list-input"
 import { WithTooltip } from "@/components/shared/with-tooltip"
 import { Badge } from "@/components/ui/badge"
+import { RecordUsersCell, type RecordUserItem } from "@/components/shared/record-users-cell"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -41,6 +42,8 @@ export interface ScheduleRow {
   id: string
   name: string
   templateId: string
+  /** Admin only: owner + users the rule was released to. */
+  users?: RecordUserItem[]
   templateName: string
   templateUsable: boolean
   templateEvent: string
@@ -68,6 +71,7 @@ interface Props {
   clients: { id: string; name: string; email: string | null; color: string }[]
   branches: BranchOption[]
   permissions: { create: boolean; update: boolean; delete: boolean; execute: boolean }
+  showUsers?: boolean
 }
 
 interface ReportTemplate {
@@ -167,7 +171,7 @@ function toForm(s: ScheduleRow): FormState {
   }
 }
 
-export function ReportSchedulesClient({ schedules, templates, clients, branches, permissions }: Props) {
+export function ReportSchedulesClient({ schedules, templates, clients, branches, permissions, showUsers = false }: Props) {
   const router = useRouter()
   const [editing, setEditing] = useState<{ open: boolean; id?: string }>({ open: false })
   const [form, setForm] = useState<FormState>(() => emptyForm(templates))
@@ -318,6 +322,7 @@ export function ReportSchedulesClient({ schedules, templates, clients, branches,
               <TableRow>
                 <TableHead>Nome / template</TableHead>
                 <TableHead>Destinatários</TableHead>
+                {showUsers && <TableHead>Usuários</TableHead>}
                 <TableHead>Agendamento</TableHead>
                 <TableHead>Próximo envio</TableHead>
                 <TableHead>Último envio</TableHead>
@@ -328,7 +333,7 @@ export function ReportSchedulesClient({ schedules, templates, clients, branches,
             <TableBody>
               {schedules.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                  <TableCell colSpan={showUsers ? 8 : 7} className="py-8 text-center text-muted-foreground">
                     Nenhuma regra de envio cadastrada.
                   </TableCell>
                 </TableRow>
@@ -373,6 +378,11 @@ export function ReportSchedulesClient({ schedules, templates, clients, branches,
                         {row.templateAllClients && " · um único e-mail"}
                       </div>
                     </TableCell>
+                    {showUsers && (
+                      <TableCell>
+                        <RecordUsersCell users={row.users ?? []} />
+                      </TableCell>
+                    )}
                     <TableCell>
                       <div>{describeSchedule(row)}</div>
                       <div className="text-xs text-muted-foreground">
