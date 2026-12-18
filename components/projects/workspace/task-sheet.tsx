@@ -447,7 +447,8 @@ export function TaskSheet({
   const readOnly = !can.update
 
   return (
-    <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
+    // dirty={false}: every edit is saved on the spot (patchProjectTask), so there is nothing to discard.
+    <Sheet open={open} dirty={false} onOpenChange={(next) => !next && onClose()}>
       <SheetContent
         className="gap-0 data-[side=right]:w-full data-[side=right]:md:w-(--task-sheet-width) data-[side=right]:sm:max-w-[95vw]"
         style={{ "--task-sheet-width": `${width}px` } as React.CSSProperties}
