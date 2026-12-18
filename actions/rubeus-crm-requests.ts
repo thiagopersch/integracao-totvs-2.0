@@ -8,7 +8,7 @@ import { rateLimit } from "@/lib/rate-limiter"
 import { requirePermission } from "@/lib/rbac"
 import { buildRequestParams, findCrmRequest, toPostmanCollection } from "@/lib/rubeus-crm/collection"
 import { limitJson, maskParams, redactResponse } from "@/lib/rubeus-crm/redact"
-import { callInternal, callPublic, crmBaseUrl, openCrmSession, type CrmChannelAuth } from "@/lib/rubeus-crm/server/api"
+import { callInternalRaw, callPublicRaw, crmBaseUrl, openCrmSession, type CrmChannelAuth } from "@/lib/rubeus-crm/server/api"
 import { CrmError } from "@/lib/rubeus-crm/server/errors"
 import { recordCrmQuery } from "@/lib/rubeus-crm/server/record"
 import { rubeusCredentialService } from "@/services/rubeus-credential.service"
@@ -34,8 +34,8 @@ const input = z.object({
 })
 
 export type RunCrmRequestResult =
-  | { success: true; status: "ok"; json: string; truncated: boolean; durationMs: number; cached: boolean }
-  | { success: false; error: string; kind: string }
+  | { success: true; status: "ok"; json: string; truncated: boolean; durationMs: number; cached: boolean; httpStatus: number }
+  | { success: false; error: string; kind: string; httpStatus?: number }
 
 export async function runCrmRequest(raw: unknown): Promise<RunCrmRequestResult> {
   const ctx = await requirePermission("rubeus_crm", "request")
@@ -62,6 +62,7 @@ export async function runCrmRequest(raw: unknown): Promise<RunCrmRequestResult> 
     const { timeoutMs } = await getIntegrationConfig(ctx.organizationId, "RUBEUS")
     const ttl = (def.cacheSeconds ?? 60) * 1000
     let data: unknown
+    let httpStatus = 200
 
     if (def.auth === "public") {
       channelId = channelId ?? (await rubeusCrmChannelService.firstActiveId(client.id, ctx))
@@ -70,7 +71,7 @@ export async function runCrmRequest(raw: unknown): Promise<RunCrmRequestResult> 
       if (credentials.clientId !== client.id) throw new CrmError("config", "O canal não pertence a este cliente")
       token = credentials.token
       const auth: CrmChannelAuth = { baseUrl, origem: credentials.origem, token, channelId, timeoutMs }
-      data = await callPublic(auth, def.path, params, ttl)
+      ;({ data, status: httpStatus } = await callPublicRaw(auth, def.path, params, ttl))
     } else {
       if (!credentialId) throw new CrmError("session", "Selecione a conta Rubeus para esta requisição.")
       const credential = await rubeusCredentialService.getForLogin(credentialId, ctx.organizationId, ctx.userId).catch(() => {
@@ -79,15 +80,15 @@ export async function runCrmRequest(raw: unknown): Promise<RunCrmRequestResult> 
       const session = await openCrmSession({ userId: ctx.userId, clientId: client.id, linkCrm: client.linkCrm, credential, timeoutMs })
       const path = def.path.replace("{id}", String(params.id ?? ""))
       const form = Object.fromEntries(Object.entries(params).filter(([k]) => !def.path.includes(`{${k}}`)).map(([k, v]) => [k, String(v)]))
-      data = await callInternal(session, ctx.userId, path, form, ttl, def.method)
+      ;({ data, status: httpStatus } = await callInternalRaw(session, ctx.userId, path, form, ttl, def.method))
     }
 
     const { text, truncated } = limitJson(redactResponse(data, token))
     await recordCrmQuery({ ctx, clientId: client.id, channelId, mode: "REQUEST", criteria: { ...criteriaBase, params: maskParams(params) }, startedAt })
-    return { success: true, status: "ok", json: text, truncated, durationMs: Date.now() - startedAt, cached: false }
+    return { success: true, status: "ok", json: text, truncated, durationMs: Date.now() - startedAt, cached: false, httpStatus }
   } catch (e) {
     await recordCrmQuery({ ctx, clientId, channelId, mode: "REQUEST", criteria: criteriaBase, startedAt, error: e }).catch(() => undefined)
-    if (e instanceof CrmError) return { success: false, error: e.message, kind: e.kind }
+    if (e instanceof CrmError) return { success: false, error: e.message, kind: e.kind, httpStatus: e.status }
     return { success: false, error: (e as Error).message || "Falha na requisição", kind: "invalid" }
   }
 }

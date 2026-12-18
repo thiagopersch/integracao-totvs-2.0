@@ -22,6 +22,11 @@ import { cached, scheduleForHost } from "./gateway"
 export const SEARCH_TTL_MS = 60_000
 /** Raw answers are not kept (the normalized result is, 30 min, in `cache.ts`); only concurrent twins share one call. */
 export const DETAIL_TTL_MS = 0
+export interface CrmRawResponse {
+  data: unknown
+  status: number
+}
+
 export const MAX_RESULTS = 100
 export const MIN_TERM_LENGTH = 3
 
@@ -68,6 +73,11 @@ function wrap(error: unknown): never {
 
 /** POST to `{crm}/api/<path>` with the channel's `origem` and `token`; returns the parsed body. */
 export async function callPublic(auth: CrmChannelAuth, path: string, params: Record<string, unknown>, ttlMs = SEARCH_TTL_MS): Promise<unknown> {
+  return (await callPublicRaw(auth, path, params, ttlMs)).data
+}
+
+/** Same as `callPublic`, plus the HTTP status the CRM answered with (kept in the cache entry too). */
+export async function callPublicRaw(auth: CrmChannelAuth, path: string, params: Record<string, unknown>, ttlMs = SEARCH_TTL_MS): Promise<CrmRawResponse> {
   const host = new URL(auth.baseUrl).hostname
   const key = `pub:${auth.channelId}:${path}:${hash(params)}`
   return cached(key, ttlMs, () =>
@@ -88,7 +98,7 @@ export async function callPublic(auth: CrmChannelAuth, path: string, params: Rec
           const reason = typeof body?.mensagem === "string" ? body.mensagem : null
           throw new CrmError("credentials", reason ? `O CRM recusou a consulta: ${reason}` : "O CRM recusou a consulta (confira origem e token do canal).")
         }
-        return res.data
+        return { data: res.data, status: res.status }
       } catch (error) {
         return wrap(error)
       }
@@ -214,6 +224,18 @@ export async function callInternal(
   ttlMs = SEARCH_TTL_MS,
   method: "GET" | "POST" = "POST"
 ): Promise<unknown> {
+  return (await callInternalRaw(session, userId, path, form, ttlMs, method)).data
+}
+
+/** Same as `callInternal`, plus the HTTP status the CRM answered with. */
+export async function callInternalRaw(
+  session: CrmSession,
+  userId: string,
+  path: string,
+  form: Record<string, string | number>,
+  ttlMs = SEARCH_TTL_MS,
+  method: "GET" | "POST" = "POST"
+): Promise<CrmRawResponse> {
   const host = new URL(session.crmOrigin).hostname
   const body = new URLSearchParams(Object.entries(form).map(([k, v]) => [k, String(v)])).toString()
   return cached(`int:${userId}:${host}:${method}:${path}:${hash(body)}`, ttlMs, () =>
@@ -228,7 +250,7 @@ export async function callInternal(
         if (res.status === 401 || res.status === 403 || res.status === 419) throw new CrmError("session", "Sua sessão no CRM expirou. Consulte novamente.", res.status)
         const failure = mapHttpFailure(res.status)
         if (failure) throw failure
-        return res.data
+        return { data: res.data, status: res.status }
       } catch (error) {
         return wrap(error)
       }

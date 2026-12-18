@@ -47,10 +47,12 @@ const catalog = (idSuffix: string, path: string, name: string, folder = "Catálo
   cacheSeconds: 86_400,
 })
 
+const PS = "Processo seletivo"
+
 export const CRM_COLLECTION: CrmRequestDef[] = [
   {
     id: "contato-dados-pessoas",
-    folder: "Contatos (token + origem)",
+    folder: "Contatos",
     name: "Buscar contatos",
     auth: "public",
     method: "POST",
@@ -66,23 +68,23 @@ export const CRM_COLLECTION: CrmRequestDef[] = [
       { key: "naturezaJuridica", label: "Natureza jurídica", type: "number", default: "1", hint: "1 = pessoa física, 2 = jurídica" },
     ],
   },
-  { id: "contato-dados-pessoa", folder: "Contatos (token + origem)", name: "Dados do contato", auth: "public", method: "POST", path: "Contato/dadosPessoa", description: "Um contato pelo id.", fields: [id()] },
-  { id: "contato-oportunidades", folder: "Contatos (token + origem)", name: "Oportunidades do contato", auth: "public", method: "POST", path: "Contato/listarOportunidades", description: "Registros/oportunidades de um contato.", fields: [id()] },
-  { id: "contato-mesclados", folder: "Contatos (token + origem)", name: "Contatos mesclados", auth: "public", method: "POST", path: "Contato/listarPessoasMescladas", description: "Contatos que foram mesclados neste.", fields: [id()] },
-  { id: "registro-dados", folder: "Contatos (token + origem)", name: "Dados do registro", auth: "public", method: "POST", path: "Registro/dados", description: "Registro (oportunidade) pelo id. O retorno não é documentado pela Rubeus.", fields: [id("Id do registro no CRM")] },
-  { id: "evento-tipos", folder: "Eventos (token + origem)", name: "Tipos de evento", auth: "public", method: "POST", path: "Evento/listarTipoEvento", description: "Tipos de evento cadastrados. A API pública não lista eventos de um contato.", fields: [], cacheSeconds: 86_400 },
-  catalog("curso-cursos", "Curso/listarCursos", "Cursos"),
-  catalog("curso-ofertas", "Curso/listarOfertas", "Ofertas"),
-  catalog("unidades", "Unidade/listarUnidades", "Unidades"),
-  catalog("locais-oferta", "LocalOferta/listarLocaisOferta", "Locais de oferta"),
-  catalog("niveis-ensino", "Registro/listarNiveisEnsino", "Níveis de ensino"),
+  { id: "contato-dados-pessoa", folder: "Contatos", name: "Dados do contato", auth: "public", method: "POST", path: "Contato/dadosPessoa", description: "Um contato pelo id.", fields: [id()] },
+  { id: "contato-oportunidades", folder: "Contatos", name: "Oportunidades do contato", auth: "public", method: "POST", path: "Contato/listarOportunidades", description: "Registros/oportunidades de um contato.", fields: [id()] },
+  { id: "contato-mesclados", folder: "Contatos", name: "Contatos mesclados", auth: "public", method: "POST", path: "Contato/listarPessoasMescladas", description: "Contatos que foram mesclados neste.", fields: [id()] },
+  { id: "registro-dados", folder: "Contatos", name: "Dados do registro", auth: "public", method: "POST", path: "Registro/dados", description: "Registro (oportunidade) pelo id. O retorno não é documentado pela Rubeus.", fields: [id("Id do registro no CRM")] },
+  { id: "evento-tipos", folder: "Eventos", name: "Tipos de evento", auth: "public", method: "POST", path: "Evento/listarTipoEvento", description: "Tipos de evento cadastrados. A API pública não lista eventos de um contato.", fields: [], cacheSeconds: 86_400 },
+  catalog("curso-cursos", "Curso/listarCursos", "Cursos", PS),
+  catalog("curso-ofertas", "Curso/listarOfertas", "Ofertas", PS),
+  catalog("unidades", "Unidade/listarUnidades", "Unidades", PS),
+  catalog("locais-oferta", "LocalOferta/listarLocaisOferta", "Locais de oferta", PS),
+  catalog("niveis-ensino", "Registro/listarNiveisEnsino", "Níveis de ensino", PS),
   catalog("tipos-pessoa", "Registro/listarTiposPessoa", "Tipos de pessoa"),
-  catalog("modalidades", "Modalidade/listarModalidades", "Modalidades"),
+  catalog("modalidades", "Modalidade/listarModalidades", "Modalidades", PS),
   catalog("deficiencias", "Contato/listarDeficiencias", "Deficiências"),
   catalog("lgpd-bases", "Lgpd/listarBasesLegais", "LGPD — bases legais", "LGPD"),
   {
     id: "int-listar-pessoas",
-    folder: "Telas do CRM (sessão Rubeus)",
+    folder: "Telas do CRM",
     name: "Listar pessoas",
     auth: "session",
     method: "POST",
@@ -96,7 +98,7 @@ export const CRM_COLLECTION: CrmRequestDef[] = [
   },
   {
     id: "int-navegacao-tela",
-    folder: "Telas do CRM (sessão Rubeus)",
+    folder: "Telas do CRM",
     name: "Ficha completa (Navegacao/Tela)",
     auth: "session",
     method: "GET",
@@ -107,7 +109,7 @@ export const CRM_COLLECTION: CrmRequestDef[] = [
   },
   {
     id: "int-tipos-periodo",
-    folder: "Telas do CRM (sessão Rubeus)",
+    folder: "Telas do CRM",
     name: "Tipos de período",
     auth: "session",
     method: "POST",
@@ -122,7 +124,7 @@ export const CRM_COLLECTION: CrmRequestDef[] = [
   },
   {
     id: "int-listar-eventos",
-    folder: "Telas do CRM (sessão Rubeus)",
+    folder: "Telas do CRM",
     name: "Eventos do contato",
     auth: "session",
     method: "POST",
@@ -132,7 +134,7 @@ export const CRM_COLLECTION: CrmRequestDef[] = [
   },
   {
     id: "int-oportunidade-dados",
-    folder: "Telas do CRM (sessão Rubeus)",
+    folder: "Telas do CRM",
     name: "Dados da oportunidade",
     auth: "session",
     method: "POST",

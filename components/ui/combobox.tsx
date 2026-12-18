@@ -14,6 +14,8 @@ import { VirtualListbox, VIRTUALIZE_OPTIONS_AT } from "@/components/ui/virtual-l
 export interface ComboboxItem {
   value: string
   label: string
+  /** Optional group heading; options with the same `group` are listed together under it. */
+  group?: string
 }
 
 interface ComboboxProps {
@@ -54,12 +56,22 @@ export function Combobox({
   // React never sees two children with the same key, which corrupts selection/rendering.
   const options = React.useMemo(() => {
     const seen = new Set<string>()
-    return items.filter((item) => {
+    const unique = items.filter((item) => {
       if (seen.has(item.value)) return false
       seen.add(item.value)
       return true
     })
+    if (!unique.some((item) => item.group)) return unique
+    // MUI renders a heading each time the group changes, so same-group items must be adjacent
+    // (first appearance of a group decides its position; order inside a group is kept).
+    const order = new Map<string, number>()
+    for (const item of unique) if (!order.has(item.group ?? "")) order.set(item.group ?? "", order.size)
+    return unique
+      .map((item, index) => ({ item, index }))
+      .sort((a, b) => order.get(a.item.group ?? "")! - order.get(b.item.group ?? "")! || a.index - b.index)
+      .map(({ item }) => item)
   }, [items])
+  const grouped = options.some((item) => item.group)
   const selected = React.useMemo(() => options.find((item) => item.value === value) ?? null, [options, value])
   const virtualize = options.length > VIRTUALIZE_OPTIONS_AT
   const floating = useFloatingLabel(id)
@@ -90,6 +102,17 @@ export function Combobox({
         setCleared(!next)
         onValueChange(next?.value ?? "")
       }}
+      groupBy={grouped ? (option) => option.group ?? "" : undefined}
+      renderGroup={
+        grouped
+          ? (group) => (
+              <li key={group.key}>
+                {group.group && <div className="sticky top-0 z-1 bg-popover px-3 py-1.5 text-xs font-semibold text-muted-foreground">{group.group}</div>}
+                <ul className="p-0">{group.children}</ul>
+              </li>
+            )
+          : undefined
+      }
       getOptionLabel={(option) => option.label}
       isOptionEqualToValue={(a, b) => a.value === b.value}
       noOptionsText={emptyText}
@@ -100,7 +123,7 @@ export function Combobox({
       size="small"
       slots={virtualize ? { listbox: VirtualListbox as React.JSXElementConstructor<React.HTMLAttributes<HTMLElement>> } : undefined}
       renderOption={({ key, ...optionProps }, option, { selected: isSelected }) => (
-        <li key={key} {...optionProps} className={cn(optionProps.className, "flex items-center gap-2 text-sm")}>
+        <li key={key} {...optionProps} className={cn(optionProps.className, "flex items-center gap-2 text-sm", option.group && "pl-5")}>
           <Check className={cn("size-4 shrink-0", isSelected ? "opacity-100" : "opacity-0")} />
           <OverflowTooltip title={option.label}>{renderItem ? renderItem(option) : option.label}</OverflowTooltip>
         </li>

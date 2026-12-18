@@ -1,7 +1,7 @@
 "use client"
 
-import { useMemo, useState, useTransition } from "react"
-import { Download, Loader2, Play } from "lucide-react"
+import { useMemo, useRef, useState } from "react"
+import { Download, Loader2, Play, Square } from "lucide-react"
 import { exportCrmPostmanCollection, runCrmRequest } from "@/actions/rubeus-crm-requests"
 import { PageHeader } from "@/components/shared/page-header"
 import { Badge } from "@/components/ui/badge"
@@ -9,13 +9,29 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Combobox, type ComboboxItem } from "@/components/ui/combobox"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Textarea } from "@/components/ui/textarea"
 import { CRM_COLLECTION } from "@/lib/rubeus-crm/collection"
+import { statusLabel, type StatusTone } from "@/lib/rubeus-crm/response-views"
 import { toast } from "@/lib/toast"
 import type { CrmTarget } from "./crm-search"
+import { ResponseViewer } from "./response-viewer"
 import { TargetLabel } from "./target-label"
+
+type Output =
+  | { ok: true; text: string; durationMs: number; truncated: boolean; httpStatus: number; key: number }
+  | { ok: false; text: string; kind: string; httpStatus?: number; key: number }
+
+const TONE_VARIANT: Record<StatusTone, "success" | "secondary" | "destructive" | "outline"> = { success: "success", warning: "secondary", danger: "destructive", muted: "outline" }
+
+function StatusBadge({ status }: { status: number }) {
+  const { text, tone } = statusLabel(status)
+  return (
+    <Badge variant={TONE_VARIANT[tone]} className={tone === "warning" ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : undefined}>
+      HTTP {text}
+    </Badge>
+  )
+}
 
 interface Props {
   targets: CrmTarget[]
@@ -28,18 +44,22 @@ export function CrmRequests({ targets, accounts }: Props) {
   const [requestId, setRequestId] = useState(CRM_COLLECTION[0].id)
   const [values, setValues] = useState<Record<string, string>>({})
   const [confirmHeavy, setConfirmHeavy] = useState(false)
-  const [pending, startTransition] = useTransition()
-  const [output, setOutput] = useState<{ text: string; note: string; ok: boolean } | null>(null)
+  // Server Actions cannot be aborted, so "Parar" frees the screen and drops the late answer (runId no longer matches).
+  const [pending, setPending] = useState(false)
+  const runId = useRef(0)
+  const [output, setOutput] = useState<Output | null>(null)
 
   const def = CRM_COLLECTION.find((r) => r.id === requestId)!
   const target = targets.find((t) => t.channelId === channelId)
-  const targetItems = targets.map((t) => ({ value: t.channelId, label: <TargetLabel clientName={t.clientName} color={t.clientColor} detail={t.channelName} /> }))
-  const requestItems = useMemo(() => CRM_COLLECTION.map((r) => ({ value: r.id, label: `${r.folder} › ${r.name}` })), [])
-  const accountItems = accounts.map((a) => ({ value: a.id, label: `${a.name} (${a.email})` }))
+  const targetItems = useMemo<ComboboxItem[]>(() => targets.map((t) => ({ value: t.channelId, label: `${t.clientName} · ${t.channelName}`, group: t.clientName })), [targets])
+  const requestItems = useMemo<ComboboxItem[]>(() => CRM_COLLECTION.map((r) => ({ value: r.id, label: r.name, group: r.folder })), [])
+  const accountItems = useMemo<ComboboxItem[]>(() => accounts.map((a) => ({ value: a.id, label: `${a.name} (${a.email})` })), [accounts])
 
-  function run() {
+  async function run() {
     if (!target) return
-    startTransition(async () => {
+    const id = ++runId.current
+    setPending(true)
+    try {
       const res = await runCrmRequest({
         clientId: target.clientId,
         channelId: target.channelId,
@@ -48,9 +68,21 @@ export function CrmRequests({ targets, accounts }: Props) {
         params: values,
         confirmHeavy,
       })
-      if (res.success) setOutput({ text: res.json, note: `${(res.durationMs / 1000).toFixed(1)} s${res.truncated ? " — resposta cortada em 200 mil caracteres" : ""}`, ok: true })
-      else setOutput({ text: res.error, note: res.kind, ok: false })
-    })
+      if (id !== runId.current) return
+      if (res.success) setOutput({ ok: true, text: res.json, durationMs: res.durationMs, truncated: res.truncated, httpStatus: res.httpStatus, key: id })
+      else setOutput({ ok: false, text: res.error, kind: res.kind, httpStatus: res.httpStatus, key: id })
+    } catch {
+      if (id === runId.current) setOutput({ ok: false, text: "Falha ao executar a requisição.", kind: "invalid", key: id })
+    } finally {
+      if (id === runId.current) setPending(false)
+    }
+  }
+
+  function stop() {
+    runId.current++
+    setPending(false)
+    setOutput(null)
+    toast.info("Requisição cancelada")
   }
 
   async function download() {
@@ -63,21 +95,6 @@ export function CrmRequests({ targets, accounts }: Props) {
     URL.revokeObjectURL(url)
     toast.success("Coleção exportada (sem token)")
   }
-
-  const pick = (items: { value: string; label: React.ReactNode }[], value: string, set: (v: string) => void, width = "w-full") => (
-    <Select items={items} value={value} onValueChange={(v) => v && set(v)}>
-      <SelectTrigger className={width}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {items.map((i) => (
-          <SelectItem key={i.value} value={i.value}>
-            {i.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  )
 
   return (
     <>
@@ -93,11 +110,32 @@ export function CrmRequests({ targets, accounts }: Props) {
           <div className="space-y-4">
             <Field>
               <FieldLabel>Cliente / canal</FieldLabel>
-              {pick(targetItems, channelId, setChannelId)}
+              <Combobox
+                items={targetItems}
+                value={channelId}
+                onValueChange={(v) => v && setChannelId(v)}
+                placeholder="Buscar cliente ou canal..."
+                renderItem={(item) => <span className="truncate">{targets.find((t) => t.channelId === item.value)?.channelName ?? item.label}</span>}
+                renderValue={(item) => {
+                  const t = targets.find((x) => x.channelId === item.value)
+                  return t ? <TargetLabel clientName={t.clientName} color={t.clientColor} detail={t.channelName} /> : item.label
+                }}
+              />
             </Field>
             <Field>
               <FieldLabel>Requisição</FieldLabel>
-              {pick(requestItems, requestId, (v) => (setRequestId(v), setValues({}), setConfirmHeavy(false), setOutput(null)))}
+              <Combobox
+                items={requestItems}
+                value={requestId}
+                onValueChange={(v) => {
+                  if (!v || v === requestId) return
+                  setRequestId(v)
+                  setValues({})
+                  setConfirmHeavy(false)
+                  setOutput(null)
+                }}
+                placeholder="Buscar requisição..."
+              />
               <FieldDescription>{def.description}</FieldDescription>
             </Field>
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -109,7 +147,7 @@ export function CrmRequests({ targets, accounts }: Props) {
               (accounts.length ? (
                 <Field>
                   <FieldLabel>Conta Rubeus</FieldLabel>
-                  {pick(accountItems, accountId, setAccountId)}
+                  <Combobox items={accountItems} value={accountId} onValueChange={(v) => v && setAccountId(v)} placeholder="Buscar conta..." />
                 </Field>
               ) : (
                 <p className="text-sm text-muted-foreground">Cadastre uma conta em Rubeus → Contas Rubeus.</p>
@@ -130,18 +168,28 @@ export function CrmRequests({ targets, accounts }: Props) {
                 <span>Estou ciente: a resposta é muito grande e pesa no CRM do cliente.</span>
               </label>
             )}
-            <Button onClick={run} disabled={pending || (def.auth === "session" && !accountId) || (!!def.heavy && !confirmHeavy)}>
-              {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Play className="mr-2 h-4 w-4" />}
-              Executar
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" onClick={stop} disabled={!pending}>
+                <Square className="mr-2 h-4 w-4" />
+                Parar
+              </Button>
+              <Button onClick={() => void run()} disabled={pending || (def.auth === "session" && !accountId) || (!!def.heavy && !confirmHeavy)}>
+                {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Play className="mr-2 h-4 w-4" />}
+                Executar
+              </Button>
+            </div>
           </div>
           <div className="min-w-0 space-y-2">
             {pending ? (
               <Skeleton className="h-80 w-full" />
             ) : output ? (
               <>
-                <p className={output.ok ? "text-xs text-muted-foreground" : "text-xs text-destructive"}>{output.ok ? `Concluído em ${output.note}` : `Falha (${output.note})`}</p>
-                <Textarea readOnly value={output.text} className="h-[32rem] font-mono text-xs" />
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {output.ok ? <span className="text-muted-foreground">Concluído em {(output.durationMs / 1000).toFixed(1)} s</span> : <span className="text-destructive">Falha ({output.kind})</span>}
+                  {output.httpStatus !== undefined && <StatusBadge status={output.httpStatus} />}
+                  {output.ok && output.truncated && <span className="text-muted-foreground">resposta cortada em 200 mil caracteres</span>}
+                </div>
+                {output.ok ? <ResponseViewer text={output.text} runKey={output.key} truncated={output.truncated} /> : <p className="rounded-md border border-destructive/40 p-4 text-sm text-destructive">{output.text}</p>}
               </>
             ) : (
               <p className="rounded-md border p-4 text-sm text-muted-foreground">A resposta aparece aqui, com segredos mascarados (ex.: ********abcd).</p>
