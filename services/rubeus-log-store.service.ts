@@ -4,7 +4,13 @@ import { startOfAppDay } from "@/lib/app-time"
 import { isDownloadUrl } from "@/lib/rubeus-logs/format"
 import { downloadLogFileText } from "@/lib/rubeus-logs/server/download-payload"
 import { openPayload, sealPayload } from "@/lib/rubeus-logs/server/payload-box"
-import { canonicalRow, parseRubeusDate, type StoredLog, type StoredLogFilter, type StoredLogStatus } from "@/lib/rubeus-logs/stored"
+import {
+  canonicalRow,
+  parseRubeusDate,
+  type StoredLog,
+  type StoredLogFilter,
+  type StoredLogStatus,
+} from "@/lib/rubeus-logs/stored"
 import type { RubeusLogDetail, RubeusLogRow } from "@/lib/rubeus-logs/types"
 import { rubeusErrorGroupService } from "@/services/rubeus-error-group.service"
 
@@ -16,7 +22,12 @@ export const DEFAULT_PAYLOAD_RETENTION_DAYS = 30
 
 export type PayloadOrigin = "MANUAL" | "ROUTINE"
 
-type PayloadField = { enc: string | null; source: "inline" | "file" | "unavailable" | null; size: number; truncated: boolean }
+type PayloadField = {
+  enc: string | null
+  source: "inline" | "file" | "unavailable" | null
+  size: number
+  truncated: boolean
+}
 
 /** The content of one `sent`/`result`: a file link is downloaded now, since it stops working in ~2h. */
 async function sealField(value: string | null | undefined, signal?: AbortSignal): Promise<PayloadField> {
@@ -71,7 +82,7 @@ function columns(row: RubeusLogRow) {
   }
 }
 
-function where(organizationId: string, clientId: string, f: StoredLogFilter): Prisma.RubeusLogWhereInput {
+export function where(organizationId: string, clientId: string, f: StoredLogFilter): Prisma.RubeusLogWhereInput {
   const and: Prisma.RubeusLogWhereInput[] = []
   if (f.categoriesIds?.length) and.push({ categoriesId: { in: f.categoriesIds } })
   // log_type_id 1 = erro; anything else (0/null) = info — see isErrorLog.
@@ -101,7 +112,11 @@ export const rubeusLogStoreService = {
    * Stores the logs the client doesn't have yet and reports, per Rubeus log id, whether it was new,
    * identical to the stored one or different (the stored row is kept — syncing is explicit).
    */
-  async storeNew(organizationId: string, clientId: string, rows: RubeusLogRow[]): Promise<Record<number, StoredLogStatus>> {
+  async storeNew(
+    organizationId: string,
+    clientId: string,
+    rows: RubeusLogRow[]
+  ): Promise<Record<number, StoredLogStatus>> {
     const status: Record<number, StoredLogStatus> = {}
     const unique = [...new Map(rows.map((r) => [r.id, r])).values()]
     for (let i = 0; i < unique.length; i += CHUNK) {
@@ -151,14 +166,19 @@ export const rubeusLogStoreService = {
     organizationId: string,
     clientId: string,
     detail: RubeusLogDetail,
-    { origin = "MANUAL", retentionDays = DEFAULT_PAYLOAD_RETENTION_DAYS, signal }: { origin?: PayloadOrigin; retentionDays?: number; signal?: AbortSignal } = {}
+    {
+      origin = "MANUAL",
+      retentionDays = DEFAULT_PAYLOAD_RETENTION_DAYS,
+      signal,
+    }: { origin?: PayloadOrigin; retentionDays?: number; signal?: AbortSignal } = {}
   ): Promise<boolean> {
     const log = await prisma.rubeusLog.findFirst({
       where: { organizationId, clientId, rubeusLogId: detail.id },
       select: { id: true, payload: { select: { origin: true } } },
     })
     if (!log) return false
-    const { sent, result, sent_from_file, result_from_file, sent_truncated, result_truncated, purged, ...metadata } = detail
+    const { sent, result, sent_from_file, result_from_file, sent_truncated, result_truncated, purged, ...metadata } =
+      detail
     // A detail that came back from storage already carries the content, not the link: nothing to rewrite.
     if (sent_from_file !== undefined || result_from_file !== undefined || purged) return false
     const [sentField, resultField] = await Promise.all([sealField(sent, signal), sealField(result, signal)])
@@ -218,7 +238,10 @@ export const rubeusLogStoreService = {
         orderBy: [{ createdAtRubeus: "desc" }, { rubeusLogId: "desc" }],
         take,
       }),
-      prisma.rubeusLog.findMany({ where: { AND: [filtered, { detail: { not: Prisma.AnyNull } }] }, select: { rubeusLogId: true } }),
+      prisma.rubeusLog.findMany({
+        where: { AND: [filtered, { detail: { not: Prisma.AnyNull } }] },
+        select: { rubeusLogId: true },
+      }),
     ])
     const withDetail = new Set(detailed.map((r) => r.rubeusLogId))
     return rows.map((r) => ({
@@ -235,8 +258,8 @@ export const rubeusLogStoreService = {
       select: { row: true },
       orderBy: [{ createdAtRubeus: "desc" }, { rubeusLogId: "desc" }],
       take,
-    });
-    return rows.map((r) => r.row as unknown as RubeusLogRow);
+    })
+    return rows.map((r) => r.row as unknown as RubeusLogRow)
   },
 
   /** One saved `log-show`, decrypted, or `null` when the log is not this client's or has none saved. */
@@ -274,7 +297,11 @@ export const rubeusLogStoreService = {
       where: { organizationId, clientId, categoriesId: { not: null } },
       _count: true,
     })
-    return rows.map((r) => ({ id: r.categoriesId!, title: r.categoriesTitle ?? `Categoria ${r.categoriesId}`, count: r._count }))
+    return rows.map((r) => ({
+      id: r.categoriesId!,
+      title: r.categoriesTitle ?? `Categoria ${r.categoriesId}`,
+      count: r._count,
+    }))
   },
 
   async deleteMatching(organizationId: string, clientId: string, filter: StoredLogFilter) {

@@ -26,6 +26,7 @@ import { DataTable } from "@/components/shared/data-table"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
+import { MultiSelect } from "@/components/ui/multi-select"
 import { DateRangePicker, type DateRange } from "@/components/ui/date-range-picker"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Slider } from "@/components/ui/slider"
@@ -78,8 +79,8 @@ type Searched = {
   to?: string
   type: LogTypeFilter
   minDuration: number
-  /** Category the search was narrowed to (absent = every category). */
-  category?: { id: string; title: string }
+  /** Categories the search was narrowed to (empty/absent = every category). */
+  categories?: { id: string; title: string }[]
 }
 /** What the history keeps — searches saved before the multi selection hold one portal and process. */
 type SavedSearch = Omit<Searched, "portals" | "processes"> & {
@@ -87,10 +88,17 @@ type SavedSearch = Omit<Searched, "portals" | "processes"> & {
   processes?: Process[]
   portal?: Portal | null
   process?: Process | null
+  /** Searches saved before the multi selection hold a single category. */
+  category?: { id: string; title: string }
 }
 
-function fromSaved({ portal, process, portals, processes, ...rest }: SavedSearch): Searched {
-  return { ...rest, portals: portals ?? (portal ? [portal] : []), processes: processes ?? (process ? [process] : []) }
+function fromSaved({ portal, process, portals, processes, category, ...rest }: SavedSearch): Searched {
+  return {
+    ...rest,
+    categories: rest.categories ?? (category ? [category] : []),
+    portals: portals ?? (portal ? [portal] : []),
+    processes: processes ?? (process ? [process] : []),
+  }
 }
 
 const MAX_DURATION_S = 30
@@ -98,7 +106,7 @@ const MAX_DURATION_S = 30
 const PDF_CELL_LIMIT = 500
 const ddmmyyyy = (iso: string) => iso.split("-").reverse().join("/")
 
-function targetLabel({ portals, processes, category }: Searched) {
+function targetLabel({ portals, processes, categories }: Searched) {
   const portal =
     portals.length === 0 ? "Todos os portais" : portals.length === 1 ? portals[0].title : `${portals.length} portais`
   const process =
@@ -107,7 +115,12 @@ function targetLabel({ portals, processes, category }: Searched) {
       : processes.length === 1
         ? ` · ${processes[0].name}`
         : ` · ${processes.length} processos`
-  return `${portal}${process}${category ? ` · ${category.title}` : ""}`
+  const category = !categories?.length
+    ? ""
+    : categories.length === 1
+      ? ` · ${categories[0].title}`
+      : ` · ${categories.length} categorias`
+  return `${portal}${process}${category}`
 }
 
 function searchSummary(s: Searched) {
@@ -140,8 +153,8 @@ function LogAnalysisPage() {
   /** `idPortal:idPs` keys; empty = every process of the selected portals. */
   const [processKeys, setProcessKeys] = useState<string[]>([])
   const [minDuration, setMinDuration] = useState(0)
-  /** Rubeus category id the search is narrowed to; "" = every category. */
-  const [searchCategoryId, setSearchCategoryId] = useState("")
+  /** Rubeus category ids the search is narrowed to; empty = every category. */
+  const [searchCategoryIds, setSearchCategoryIds] = useState<string[]>([])
   /** Rubeus' category catalog, loaded once there is a portal session. */
   const [catalog, setCatalog] = useState<RubeusLogCategory[]>([])
   // "default" = today–today (resolved on the client); `undefined` = no period (most recent logs).
@@ -156,7 +169,7 @@ function LogAnalysisPage() {
   // Credentials used by the last search — the detail dialog reuses them, even if the textarea changes.
   const [searchCredentials, setSearchCredentials] = useState<PsCredentials | null>(null)
 
-  const [categoryFilter, setCategoryFilter] = useState("")
+  const [categoryFilter, setCategoryFilter] = useState<string[]>([])
   const [typeFilter, setTypeFilter] = useState("")
   const [selected, setSelected] = useState<RubeusLogRow | null>(null)
 
@@ -190,14 +203,14 @@ function LogAnalysisPage() {
     detailsCache.current = new Map()
     setPortalIds([])
     setProcessKeys([])
-    setSearchCategoryId("")
+    setSearchCategoryIds([])
     setCatalog([])
     setSearchCredentials(null)
     setLogs([])
     setCategories([])
     setSearched(null)
     setSearchError(null)
-    setCategoryFilter("")
+    setCategoryFilter([])
     setTypeFilter("")
     setSelected(null)
     setSource("api")
@@ -314,13 +327,13 @@ function LogAnalysisPage() {
       .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"))
   }, [catalog, categories, logs])
 
-  /** The category the search is narrowed to, with its title, as it is kept with the results. */
-  function pickedCategory(): Searched["category"] {
-    if (!searchCategoryId) return undefined
-    return {
-      id: searchCategoryId,
-      title: searchCategoryOptions.find((c) => c.value === searchCategoryId)?.label ?? `Categoria ${searchCategoryId}`,
-    }
+  /** The categories the search is narrowed to, with their titles, as they are kept with the results. */
+  function pickedCategories(): Searched["categories"] {
+    if (!searchCategoryIds.length) return undefined
+    return searchCategoryIds.map((id) => ({
+      id,
+      title: searchCategoryOptions.find((c) => c.value === id)?.label ?? `Categoria ${id}`,
+    }))
   }
 
   /** "Buscar do banco": the client's stored logs with the current filters — no cookie needed. */
@@ -341,21 +354,21 @@ function LogAnalysisPage() {
           to,
           type: type === "all" ? undefined : type,
           minDurationMs: minDuration > 0 ? minDuration * 1000 : undefined,
-          categoriesIds: searchCategoryId ? [searchCategoryId] : undefined,
+          categoriesIds: searchCategoryIds.length ? searchCategoryIds : undefined,
         },
       })
       if (!res.success) return void toast.error(res.error)
       const rows = res.logs.map((l) => l.row)
       setLogs(rows)
       setCategories(res.categories.map((c) => ({ id: Number(c.id), title: c.title })))
-      setSearched({ ...picked, from, to, type, minDuration, category: pickedCategory() })
+      setSearched({ ...picked, from, to, type, minDuration, categories: pickedCategories() })
       setSource("db")
       setStoredStatus({})
       // Saved content is encrypted: loaded when a log is opened or exported.
       savedDetailIds.current = new Set(res.logs.flatMap((l) => (l.hasDetail ? [l.row.id] : [])))
       setStoredDetails(new Map())
       detailsCache.current = new Map()
-      setCategoryFilter("")
+      setCategoryFilter([])
       setTypeFilter("")
       toast[rows.length ? "success" : "info"](
         rows.length ? `${rows.length} log(s) salvo(s) no cliente` : "Nenhum log salvo no cliente para estes filtros"
@@ -373,7 +386,7 @@ function LogAnalysisPage() {
     if (!history.requireClient()) return
     const from = range?.from ? format(range.from, "yyyy-MM-dd") : undefined
     const to = range?.from ? format(range.to ?? range.from, "yyyy-MM-dd") : undefined
-    const params: Searched = { ...selection(), from, to, type, minDuration, category: pickedCategory() }
+    const params: Searched = { ...selection(), from, to, type, minDuration, categories: pickedCategories() }
 
     setSearching(true)
     setSearchError(null)
@@ -386,7 +399,7 @@ function LogAnalysisPage() {
         portalIds: portalIds.map(Number),
         processos: processKeys,
         minDurationMs: minDuration > 0 ? minDuration * 1000 : undefined,
-        categoriesIds: searchCategoryId ? [searchCategoryId] : [],
+        categoriesIds: searchCategoryIds,
       })
       if (!res.success) {
         setSearchError(res.error)
@@ -398,7 +411,7 @@ function LogAnalysisPage() {
       setSearched(params)
       setSearchCredentials(credentials)
       detailsCache.current = new Map()
-      setCategoryFilter("")
+      setCategoryFilter([])
       setTypeFilter("")
       setSource("api")
       setStoredStatus({})
@@ -427,7 +440,7 @@ function LogAnalysisPage() {
     () =>
       logs.filter(
         (l) =>
-          (!categoryFilter || l.categories_id === categoryFilter) &&
+          (!categoryFilter.length || (!!l.categories_id && categoryFilter.includes(l.categories_id))) &&
           (!typeFilter || (typeFilter === "error" ? isErrorLog(l.log_type_id) : !isErrorLog(l.log_type_id)))
       ),
     [logs, categoryFilter, typeFilter]
@@ -628,23 +641,12 @@ function LogAnalysisPage() {
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       <Field>
         <FieldLabel>Categoria</FieldLabel>
-        <Select
-          items={[{ value: "all", label: "Todas" }, ...categoryOptions]}
-          value={categoryFilter || "all"}
-          onValueChange={(v) => setCategoryFilter(!v || v === "all" ? "" : v)}
-        >
-          <SelectTrigger className="w-full">
-            <SelectValue placeholder="Todas" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todas</SelectItem>
-            {categoryOptions.map((c) => (
-              <SelectItem key={c.value} value={c.value}>
-                {c.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <MultiSelect
+          items={categoryOptions}
+          value={categoryFilter}
+          onValueChange={setCategoryFilter}
+          placeholder="Todas"
+        />
       </Field>
       <Field>
         <FieldLabel>Tipo</FieldLabel>
@@ -733,24 +735,13 @@ function LogAnalysisPage() {
             </Field>
             <Field>
               <FieldLabel>Categoria</FieldLabel>
-              <Select
-                items={[{ value: "all", label: "Todas" }, ...searchCategoryOptions]}
-                value={searchCategoryId || "all"}
-                onValueChange={(v) => setSearchCategoryId(!v || v === "all" ? "" : v)}
+              <MultiSelect
+                items={searchCategoryOptions}
+                value={searchCategoryIds}
+                onValueChange={setSearchCategoryIds}
+                placeholder="Todas"
                 disabled={searching || loadingDb}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Todas" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todas</SelectItem>
-                  {searchCategoryOptions.map((c) => (
-                    <SelectItem key={c.value} value={c.value}>
-                      {c.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              />
             </Field>
             <Field>
               <FieldLabel>Período</FieldLabel>

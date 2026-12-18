@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { filterLogsByPortals, logFilterBody, logTargets } from "@/lib/rubeus-logs/server/logs-api"
+import { LOG_TYPE_IDS, type LogTypeFilter } from "@/lib/rubeus-logs/types"
 import type { RubeusClient } from "@/lib/ps-docs/server/rubeus-client"
 
 describe("logFilterBody", () => {
@@ -62,5 +63,31 @@ describe("filterLogsByPortals", () => {
     const { logs, failed } = await filterLogsByPortals(client, [{ portalId: 1 }, { portalId: 2 }], { typeIds: [1] })
     expect(logs.map((l) => l.id)).toEqual([10])
     expect(failed.map((f) => f.portalId)).toEqual([2])
+  })
+})
+
+describe("search type selection", () => {
+  it("sends the type_id picked in the field — Erro, Info or Todos", () => {
+    const cases: [LogTypeFilter, number[]][] = [
+      ["error", [1]],
+      ["info", [0]],
+      ["all", [0, 1]],
+    ]
+    for (const [type, ids] of cases) {
+      expect(LOG_TYPE_IDS[type]).toEqual(ids)
+      expect(logFilterBody({ typeIds: LOG_TYPE_IDS[type], portalId: 1 }).type_id).toEqual(ids)
+    }
+  })
+
+  it("asks every portal for the same type", async () => {
+    const seen: unknown[] = []
+    const client = {
+      post: async (_url: string, body: { type_id: number[] }) => {
+        seen.push(body.type_id)
+        return { status: 200, data: { data: [] } }
+      },
+    } as unknown as RubeusClient
+    await filterLogsByPortals(client, [{ portalId: 1 }, { portalId: 2 }], { typeIds: LOG_TYPE_IDS.info })
+    expect(seen).toEqual([[0], [0]])
   })
 })
