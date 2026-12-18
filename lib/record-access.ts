@@ -103,7 +103,10 @@ export async function listRecordUsers(
     for (const id of record.extraUserIds ?? []) userIds.add(id)
   }
   const users = userIds.size
-    ? await prisma.user.findMany({ where: { id: { in: [...userIds] }, organizationId, deletedAt: null }, select: { id: true, name: true } })
+    ? await prisma.user.findMany({
+        where: { id: { in: [...userIds] }, organizationId, deletedAt: null },
+        select: { id: true, name: true },
+      })
     : []
   const nameOf = new Map(users.map((u) => [u.id, u.name]))
 
@@ -118,7 +121,10 @@ export async function listRecordUsers(
     push(record.ownerId, true)
     for (const id of grantedBy.get(record.id) ?? []) push(id, false)
     for (const id of record.extraUserIds ?? []) push(id, false)
-    result.set(record.id, ordered.sort((a, b) => Number(b.owner) - Number(a.owner) || a.name.localeCompare(b.name, "pt-BR")))
+    result.set(
+      record.id,
+      ordered.sort((a, b) => Number(b.owner) - Number(a.owner) || a.name.localeCompare(b.name, "pt-BR"))
+    )
   }
   return result
 }

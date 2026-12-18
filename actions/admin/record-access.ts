@@ -49,34 +49,61 @@ async function loadRecords(entity: RecordAccessEntity, organizationId: string): 
   const live = { organizationId, deletedAt: null }
   switch (entity) {
     case "MESSAGE_TEMPLATE": {
-      const rows = await prisma.messageTemplate.findMany({ where: live, orderBy: { name: "asc" }, select: { id: true, name: true, channel: true, createdByUserId: true } })
+      const rows = await prisma.messageTemplate.findMany({
+        where: live,
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, channel: true, createdByUserId: true },
+      })
       return rows.map((r) => ({ id: r.id, label: r.name, detail: r.channel, ownerId: r.createdByUserId }))
     }
     case "REPORT_SCHEDULE": {
-      const rows = await prisma.demandReportSchedule.findMany({ where: live, orderBy: { name: "asc" }, select: { id: true, name: true, createdByUserId: true } })
+      const rows = await prisma.demandReportSchedule.findMany({
+        where: live,
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, createdByUserId: true },
+      })
       return rows.map((r) => ({ id: r.id, label: r.name, ownerId: r.createdByUserId }))
     }
     case "SHEET_SYNC": {
-      const rows = await prisma.demandSheetSync.findMany({ where: live, orderBy: { name: "asc" }, select: { id: true, name: true, createdByUserId: true } })
+      const rows = await prisma.demandSheetSync.findMany({
+        where: live,
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, createdByUserId: true },
+      })
       return rows.map((r) => ({ id: r.id, label: r.name, ownerId: r.createdByUserId }))
     }
     case "MAPEADOR_PROJETO": {
-      const rows = await prisma.mapeadorProjeto.findMany({ where: live, orderBy: { nome: "asc" }, select: { id: true, nome: true, createdByUserId: true } })
+      const rows = await prisma.mapeadorProjeto.findMany({
+        where: live,
+        orderBy: { nome: "asc" },
+        select: { id: true, nome: true, createdByUserId: true },
+      })
       return rows.map((r) => ({ id: r.id, label: r.nome, ownerId: r.createdByUserId }))
     }
     case "RUBEUS_CREDENTIAL": {
-      const rows = await prisma.rubeusCredential.findMany({ where: live, orderBy: { name: "asc" }, select: { id: true, name: true, email: true, userId: true } })
+      const rows = await prisma.rubeusCredential.findMany({
+        where: live,
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, email: true, userId: true },
+      })
       return rows.map((r) => ({ id: r.id, label: r.name, detail: r.email, ownerId: r.userId }))
     }
     case "SHARE_LINK": {
-      const rows = await prisma.clientShareLink.findMany({ where: live, orderBy: { name: "asc" }, select: { id: true, name: true, createdById: true, client: { select: { name: true } } } })
+      const rows = await prisma.clientShareLink.findMany({
+        where: live,
+        orderBy: { name: "asc" },
+        select: { id: true, name: true, createdById: true, client: { select: { name: true } } },
+      })
       return rows.map((r) => ({ id: r.id, label: r.name, detail: r.client.name, ownerId: r.createdById }))
     }
   }
 }
 
 async function assertTargetUser(userId: string, organizationId: string) {
-  const user = await prisma.user.findFirst({ where: { id: userId, organizationId, deletedAt: null }, select: { id: true, name: true } })
+  const user = await prisma.user.findFirst({
+    where: { id: userId, organizationId, deletedAt: null },
+    select: { id: true, name: true },
+  })
   if (!user) throw new Error("Usuário não encontrado")
   return user
 }
@@ -87,7 +114,10 @@ export async function getUserRecordAccess(userId: string) {
     const ctx = await requireAdmin()
     await assertTargetUser(userId, ctx.organizationId)
     const [grants, users, ...lists] = await Promise.all([
-      prisma.recordAccess.findMany({ where: { userId, organizationId: ctx.organizationId }, select: { entity: true, recordId: true } }),
+      prisma.recordAccess.findMany({
+        where: { userId, organizationId: ctx.organizationId },
+        select: { entity: true, recordId: true },
+      }),
       prisma.user.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, name: true } }),
       ...ENTITIES.map((entity) => loadRecords(entity, ctx.organizationId)),
     ])
@@ -130,11 +160,19 @@ export async function setUserRecordAccess(userId: string, entity: RecordAccessEn
     const toRemove = [...currentIds].filter((id) => !wanted.includes(id))
 
     await prisma.$transaction([
-      ...(toRemove.length ? [prisma.recordAccess.deleteMany({ where: { userId, entity, recordId: { in: toRemove } } })] : []),
+      ...(toRemove.length
+        ? [prisma.recordAccess.deleteMany({ where: { userId, entity, recordId: { in: toRemove } } })]
+        : []),
       ...(toAdd.length
         ? [
             prisma.recordAccess.createMany({
-              data: toAdd.map((recordId) => ({ organizationId: ctx.organizationId, userId, entity, recordId, grantedByUserId: ctx.userId })),
+              data: toAdd.map((recordId) => ({
+                organizationId: ctx.organizationId,
+                userId,
+                entity,
+                recordId,
+                grantedByUserId: ctx.userId,
+              })),
               skipDuplicates: true,
             }),
           ]
