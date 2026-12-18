@@ -75,7 +75,11 @@ export const dashboardFinanceService = {
     allowedClientIds: string[],
     months: Month[],
     /** `false` on a single client's view: company-wide expenses (no client) are not that client's cost. */
-    { includeCompanyExpenses = true }: { includeCompanyExpenses?: boolean } = {}
+    { includeCompanyExpenses = true, activeContractsOnly = false }: {
+      includeCompanyExpenses?: boolean;
+      /** Main dashboard: only ACTIVE contracts count (a client's own view keeps every contract in force). */
+      activeContractsOnly?: boolean;
+    } = {}
   ): Promise<FinanceInsights> {
     const keys = months.map(periodKey);
     const first = periodToDateRange(months[0])!;
@@ -87,7 +91,7 @@ export const dashboardFinanceService = {
       prisma.clientContract.findMany({
         where: {
           clientId: { in: allowedClientIds },
-          status: { notIn: ["CANCELLED", "SUSPENDED"] },
+          status: activeContractsOnly ? "ACTIVE" : { notIn: ["CANCELLED", "SUSPENDED"] },
           startDate: { lt: whole.lt },
           OR: [{ endDate: null }, { endDate: { gte: whole.gte } }],
           client: { organizationId, deletedAt: null },

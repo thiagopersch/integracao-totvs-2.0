@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { activeContractWhere } from "@/lib/contract-active";
 import { assertClientAllowed } from "@/lib/client-access";
 import { demandIncludeRelations } from "@/services/demand.service";
 import { contractUsageService } from "@/services/contract-usage.service";
@@ -80,7 +81,7 @@ export const exportService = {
         : Promise.resolve([]),
       prisma.clientContract.groupBy({
         by: ["clientId"],
-        where: { status: "ACTIVE", clientId: { in: effectiveClientIds }, OR: [{ type: null }, { type: "COMMIT" }] },
+        where: { clientId: { in: effectiveClientIds }, AND: [activeContractWhere(), { OR: [{ type: null }, { type: "COMMIT" }] }] },
         _sum: { contractedHours: true },
       }),
       prisma.demand.groupBy({ by: ["clientId"], where, _sum: { durationMinutes: true } }),

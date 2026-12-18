@@ -96,7 +96,7 @@ async function getCachedYearlyUsage(organizationId: string, clientIds: string[],
   "use cache: remote";
   cacheTag("dashboard");
   cacheLife("aggregates");
-  return dashboardClientUsageService.yearlyUsage(organizationId, clientIds, year, analystId, branchId);
+  return dashboardClientUsageService.yearlyUsage(organizationId, clientIds, year, analystId, branchId, { activeContractsOnly: true });
 }
 
 /** Integrações tab filtered by one client (SOAP logs of its TBCs) for the selected period. */

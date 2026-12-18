@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { activeContractWhere } from "@/lib/contract-active";
 import { contractUsageService } from "@/services/contract-usage.service";
 import { formatMonthLabel } from "@/lib/contract-usage";
 import { periodToDateRange } from "@/lib/period";
@@ -152,7 +153,7 @@ export const dashboardService = {
       // intentionally NOT period-filtered (a past month shouldn't hide the contract's current total).
       prisma.clientContract.groupBy({
         by: ["clientId"],
-        where: { status: "ACTIVE", client: { organizationId }, ...clientIdScope, OR: [{ type: null }, { type: "COMMIT" }] },
+        where: { client: { organizationId }, ...clientIdScope, AND: [activeContractWhere(), { OR: [{ type: null }, { type: "COMMIT" }] }] },
         _sum: { contractedHours: true },
       }),
       prisma.demand.groupBy({
@@ -161,7 +162,7 @@ export const dashboardService = {
         _sum: { durationMinutes: true },
       }),
       linkedContractClientIds(organizationId, allowedClientIds, attentionMonth, analystId).then((clientIds) =>
-        contractUsageService.getMonthlyUsage(organizationId, attentionMonth, clientIds)
+        contractUsageService.getMonthlyUsage(organizationId, attentionMonth, clientIds, { activeContractsOnly: true })
       ),
       // A demand with several types counts once under each of them.
       prisma.demandDemandType.groupBy({

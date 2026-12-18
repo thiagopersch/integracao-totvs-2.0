@@ -161,7 +161,7 @@ async function cachedFinance(organizationId: string, allowedClientIds: string[],
   "use cache: remote";
   cacheTag("dashboard");
   cacheLife("aggregates");
-  return dashboardFinanceService.getInsights(organizationId, allowedClientIds, months);
+  return dashboardFinanceService.getInsights(organizationId, allowedClientIds, months, { activeContractsOnly: true });
 }
 
 /** Revenue, cost, expenses, margin/ROI and what each analyst earns/receives. Needs analysts, contracts and expenses. */

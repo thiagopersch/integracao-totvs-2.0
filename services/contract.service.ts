@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { notExpiredContractWhere } from "@/lib/contract-active";
 import type { Prisma } from "@/generated/prisma/client";
 import { contractUsageService, type ClientMonthlyUsage } from "@/services/contract-usage.service";
 import { CONTRACT_TYPE_LABELS, currentMonth, isClosedScope, periodKey, round2 } from "@/lib/contract-usage";
@@ -199,6 +200,8 @@ export const contractService = {
     if (params.filters?.type) where.type = params.filters.type === "NONE" ? null : params.filters.type;
     // "Contratos" opened from a client's row actions (Cadastros › Clientes).
     if (params.filters?.clientId) where.clientId = { in: allowedClientIds.filter((id) => id === params.filters!.clientId) };
+    // The general listing hides contracts whose end date has passed; the client's own listing keeps them.
+    else Object.assign(where, notExpiredContractWhere());
 
     if (!params.sort || params.sort.field === USAGE_SORT_FIELD) {
       // No explicit column sort: default view groups by hours desc, with expired contracts

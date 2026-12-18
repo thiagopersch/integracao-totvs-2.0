@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { activeContractWhere } from "@/lib/contract-active";
 import { BaseRepository } from "@/repositories/base.repository";
 import type { CreateAnalystInput, UpdateAnalystInput } from "@/schemas/analyst.schema";
 import type { Analyst } from "@/generated/prisma/client";
@@ -33,8 +34,8 @@ async function withContractsCount<T extends { id: string }>(analysts: T[]) {
     }),
     prisma.clientContract.groupBy({
       by: ["clientId"],
-      // Only active contracts are counted.
-      where: { status: "ACTIVE", client: { demands: { some: { deletedAt: null, demandAnalysts: { some: { analystId: { in: analystIds } } } } } } },
+      // Only active contracts in force today are counted.
+      where: { ...activeContractWhere(), client: { demands: { some: { deletedAt: null, demandAnalysts: { some: { analystId: { in: analystIds } } } } } } },
       _count: { id: true },
     }),
   ]);

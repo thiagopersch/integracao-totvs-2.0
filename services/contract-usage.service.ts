@@ -83,11 +83,17 @@ function usagePeriodLabel(usage: Pick<ClientMonthlyUsage, "closedScope" | "since
  * A client whose contracts in force are all CLOSED_SCOPE accumulates instead: demands and extra hours
  * from the earliest contract start up to the end of the month.
  */
-async function getMonthlyUsage(organizationId: string, month: Month, clientIds?: string[]): Promise<ClientMonthlyUsage[]> {
+async function getMonthlyUsage(
+  organizationId: string,
+  month: Month,
+  clientIds?: string[],
+  /** Main dashboard: only ACTIVE contracts count (reports, alerts and a client's own view keep every contract in force). */
+  { activeContractsOnly = false }: { activeContractsOnly?: boolean } = {}
+): Promise<ClientMonthlyUsage[]> {
   const range = periodToDateRange(month)!;
   const contracts = await prisma.clientContract.findMany({
     where: {
-      status: { notIn: ["CANCELLED", "SUSPENDED"] },
+      status: activeContractsOnly ? "ACTIVE" : { notIn: ["CANCELLED", "SUSPENDED"] },
       startDate: { lt: range.lt },
       OR: [{ endDate: null }, { endDate: { gte: range.gte } }],
       client: { organizationId, deletedAt: null },

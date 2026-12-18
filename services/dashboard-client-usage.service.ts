@@ -40,7 +40,15 @@ export const dashboardClientUsageService = {
    * demands that analyst took part in count. With `branchId`, only that branch's demands count —
    * the allowance (and a closed scope's balance) stays the client's.
    */
-  async yearlyUsage(organizationId: string, clientIds: string[], year: number, analystId?: string | null, branchId?: string | null): Promise<YearlyUsageRow[]> {
+  async yearlyUsage(
+    organizationId: string,
+    clientIds: string[],
+    year: number,
+    analystId?: string | null,
+    branchId?: string | null,
+    /** Main dashboard: only ACTIVE contracts count (a client's own view keeps every contract in force). */
+    { activeContractsOnly = false }: { activeContractsOnly?: boolean } = {}
+  ): Promise<YearlyUsageRow[]> {
     const start = new Date(Date.UTC(year, 0, 1))
     const end = new Date(Date.UTC(year + 1, 0, 1))
     const [demands, contracts, extras] = await Promise.all([
@@ -66,7 +74,7 @@ export const dashboardClientUsageService = {
         where: {
           clientId: { in: clientIds },
           client: { organizationId, deletedAt: null },
-          status: { notIn: ["CANCELLED", "SUSPENDED"] },
+          status: activeContractsOnly ? "ACTIVE" : { notIn: ["CANCELLED", "SUSPENDED"] },
           startDate: { lt: end },
           OR: [{ endDate: null }, { endDate: { gte: start } }],
         },

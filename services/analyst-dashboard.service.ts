@@ -115,7 +115,8 @@ async function getMonthlyAnalystUsage(organizationId: string, allowedClientIds: 
   const contracts = await prisma.clientContract.findMany({
     where: {
       clientId: { in: allowedClientIds },
-      status: { notIn: ["CANCELLED", "SUSPENDED"] },
+      // Dashboard KPI: only ACTIVE contracts count.
+      status: "ACTIVE",
       startDate: { lt: range.lt },
       OR: [{ endDate: null }, { endDate: { gte: range.gte } }],
       client: { organizationId, deletedAt: null },
