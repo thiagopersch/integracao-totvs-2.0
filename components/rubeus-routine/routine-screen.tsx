@@ -169,7 +169,7 @@ function SettingsCard({ data }: { data: RubeusRoutineData }) {
         </div>
         <p className="text-xs text-muted-foreground">
           A conta precisa estar sem autenticação de dois fatores e é cadastrada em{" "}
-          <Link href="/rubeus/accounts" className="underline">
+          <Link href="/admin/settings?tab=rubeus&section=accounts" className="underline">
             Contas Rubeus
           </Link>
           . O conteúdo retornado é guardado criptografado e apagado depois do prazo acima.

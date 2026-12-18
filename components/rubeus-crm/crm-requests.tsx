@@ -150,7 +150,7 @@ export function CrmRequests({ targets, accounts }: Props) {
                   <Combobox items={accountItems} value={accountId} onValueChange={(v) => v && setAccountId(v)} placeholder="Buscar conta..." />
                 </Field>
               ) : (
-                <p className="text-sm text-muted-foreground">Cadastre uma conta em Rubeus → Contas Rubeus.</p>
+                <p className="text-sm text-muted-foreground">Cadastre uma conta em Administração → Gerais → Rubeus → Contas Rubeus.</p>
               ))}
             {def.fields.map((f) => (
               <Field key={f.key}>

@@ -99,6 +99,8 @@ export type RolePreset = {
   description: string
   module: string
   subgroup?: string
+  /** Several subgroups of the module, when the slice spans more than one heading. */
+  subgroups?: string[]
   /** `read` = only the actions that open and list; `all` = every action of the pages. */
   actions: "all" | "read"
 }
@@ -106,23 +108,16 @@ export type RolePreset = {
 export const ROLE_PRESETS: RolePreset[] = [
   {
     name: "Rubeus – Documentação",
-    description: "Gerar documentação, documentar consultas e trilhas de lógica",
+    description: "Gerar documentação, trilhas de lógica e documentar consultas",
     module: "Rubeus",
-    subgroup: "Documentação",
+    subgroups: ["Documentação", "Sentenças"],
     actions: "all",
   },
   {
     name: "Rubeus – Análise",
-    description: "Comparar processos, buscar elementos e analisar logs",
+    description: "Inscrições e matrículas, logs do Integrador e Plataforma Rubeus",
     module: "Rubeus",
-    subgroup: "Análise",
-    actions: "all",
-  },
-  {
-    name: "Rubeus – Qualidade",
-    description: "Rotina de erros e testes automatizados",
-    module: "Rubeus",
-    subgroup: "Qualidade",
+    subgroups: ["Inscrições e matrículas", "Integrador", "Plataforma Rubeus"],
     actions: "all",
   },
   {
@@ -166,6 +161,7 @@ export function presetPermissionKeys(
       const placement = placementOf(p.resource, resourceLabels[p.resource] ?? p.resource)
       if (placement.module !== preset.module) return false
       if (preset.subgroup && placement.subgroup !== preset.subgroup) return false
+      if (preset.subgroups && !preset.subgroups.includes(placement.subgroup ?? "")) return false
       return preset.actions === "all" || READ_ACTIONS.has(p.action)
     })
     .map((p) => `${p.resource}:${p.action}`)

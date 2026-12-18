@@ -18,7 +18,7 @@ import { TableSkeleton } from "@/components/shared/table-skeleton"
 import { getFirstAllowedRoute } from "@/lib/nav-items"
 import { isMissingTableError, logMigrationPending } from "@/lib/prisma-errors"
 import { requirePermission } from "@/lib/rbac"
-import { visibleSettingsTabs, type SettingsTab } from "@/lib/settings-tabs"
+import { RUBEUS_SECTIONS, SETTINGS_TABS, visibleSettingsTabs, type SettingsTab } from "@/lib/settings-tabs"
 import { getRequestContext } from "@/lib/tenant"
 import { countAiInstructionsByUsage, listAiInstructions } from "@/queries/ai-instructions"
 import { listLegalDocuments } from "@/queries/legal-documents"
@@ -26,6 +26,10 @@ import { aiInstructionService } from "@/services/ai-instruction.service"
 import { legalDocumentService } from "@/services/legal-document.service"
 import type { IntegrationKind } from "@/generated/prisma/client"
 import { SettingsTabs } from "./settings-tabs"
+import { RubeusSectionTabs, type RubeusSectionKey } from "@/components/settings/rubeus-section-tabs"
+import { RubeusAccountsSection } from "@/components/rubeus-accounts/rubeus-accounts-section"
+import { RubeusRoutineSection } from "@/components/rubeus-routine/rubeus-routine-section"
+import { hasPermission } from "@/lib/permissions"
 
 type Params = Record<string, string>
 
@@ -67,7 +71,7 @@ function TabBody({ tab, params }: { tab: SettingsTab; params: Params }) {
     case "totvs":
       return <IntegrationSection integration="SOAP" />
     case "rubeus":
-      return <IntegrationSection integration="RUBEUS" />
+      return <RubeusTab params={params} />
     case "cielo":
       return <IntegrationSection integration="CIELO" />
     case "tpi":
@@ -87,6 +91,37 @@ function TabBody({ tab, params }: { tab: SettingsTab; params: Params }) {
     case "audit":
       return <ActivityTab params={params} />
   }
+}
+
+/** Rubeus: connection, daily error routine and accounts, each shown only with its own permission. */
+async function RubeusTab({ params }: { params: Params }) {
+  const { permissions } = await getRequestContext()
+  const connection = SETTINGS_TABS.find((t) => t.value === "rubeus")!
+  const sections: { value: RubeusSectionKey; label: string; content: React.ReactNode }[] = []
+  if (hasPermission(permissions, connection.resource, connection.action))
+    sections.push({ value: "connection", label: "Conexão", content: <IntegrationSection integration="RUBEUS" /> })
+  if (hasPermission(permissions, RUBEUS_SECTIONS.routine.resource, RUBEUS_SECTIONS.routine.action))
+    sections.push({
+      value: "routine",
+      label: "Rotina de erros",
+      content: (
+        <Suspense fallback={<TableSkeleton />}>
+          <RubeusRoutineSection />
+        </Suspense>
+      ),
+    })
+  if (hasPermission(permissions, RUBEUS_SECTIONS.accounts.resource, RUBEUS_SECTIONS.accounts.action))
+    sections.push({
+      value: "accounts",
+      label: "Contas Rubeus",
+      content: (
+        <Suspense fallback={<TableSkeleton />}>
+          <RubeusAccountsSection params={params} />
+        </Suspense>
+      ),
+    })
+  const active = sections.find((s) => s.value === params.section) ?? sections[0]
+  return <RubeusSectionTabs active={active.value} sections={sections} />
 }
 
 async function IntegrationSection({ integration }: { integration: IntegrationKind }) {
