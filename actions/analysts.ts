@@ -25,9 +25,9 @@ function parseAnalystForm(formData: FormData) {
   };
 }
 
-export async function listAllAnalysts() {
+export async function listAllAnalysts(opts?: { fresh?: boolean }) {
   const { organizationId } = await getRequestContext();
-  return getCachedAnalysts(organizationId);
+  return opts?.fresh === true ? analystService.listAll(organizationId) : getCachedAnalysts(organizationId);
 }
 
 export async function createAnalyst(formData: FormData) {

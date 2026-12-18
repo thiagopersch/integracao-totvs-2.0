@@ -34,6 +34,15 @@ class DepartmentRepository extends BaseRepository<Department> {
     return listInclude;
   }
 
+  protected override relationSearchClauses(search: string) {
+    const match = { contains: search, mode: "insensitive" as const };
+    return [
+      { departmentClients: { some: { client: { name: match, deletedAt: null } } } },
+      { departmentBranches: { some: { branch: { name: match, deletedAt: null } } } },
+      { departmentRequesters: { some: { requester: { name: match, deletedAt: null } } } },
+    ];
+  }
+
   protected override defaultOrderBy() {
     return { name: "asc" as const };
   }
@@ -100,8 +109,10 @@ export const departmentService = {
     scope: RegistryScope,
     clientIds: string[] = [],
     branchIds: string[] = [],
+    requesterIds: string[] = [],
   ) {
     const extraWhere = {
+      ...(requesterIds.length ? { departmentRequesters: { some: { requesterId: { in: requesterIds } } } } : {}),
       ...(clientIds.length ? { departmentClients: { some: { clientId: { in: clientIds } } } } : {}),
       ...(branchIds.length ? { departmentBranches: { some: { branchId: { in: branchIds } } } } : {}),
       ...departmentScopeWhere(scope),

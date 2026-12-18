@@ -8,9 +8,9 @@ import { createTagSchema, updateTagSchema } from "@/schemas/tag.schema";
 import { requirePermission } from "@/lib/rbac";
 import { getRequestContext } from "@/lib/tenant";
 import { formatBlockingReferences } from "@/lib/entity-relations";
-export async function listAllTags() {
+export async function listAllTags(opts?: { fresh?: boolean }) {
   const { organizationId } = await getRequestContext();
-  return getCachedTags(organizationId);
+  return opts?.fresh === true ? tagService.listAll(organizationId) : getCachedTags(organizationId);
 }
 
 export async function createTag(formData: FormData) {

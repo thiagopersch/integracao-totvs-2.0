@@ -7,7 +7,15 @@ import MuiTab from "@mui/material/Tab"
 import { cn } from "@/lib/utils"
 
 type TabValue = string | number | null
-type TabsCtx = { value: TabValue; setValue: (value: TabValue) => void; orientation: "horizontal" | "vertical" }
+type TabsCtx = {
+  value: TabValue
+  setValue: (value: TabValue) => void
+  orientation: "horizontal" | "vertical"
+  /** Tab values in trigger order (filled by TabsList) — decides which side a panel slides in from. */
+  setOrder: (order: TabValue[]) => void
+  /** -1 when the new tab sits before the previous one, 1 after. */
+  direction: 1 | -1
+}
 const TabsContext = React.createContext<TabsCtx | null>(null)
 function useTabs() {
   const ctx = React.useContext(TabsContext)
@@ -31,6 +39,16 @@ function Tabs({
 }) {
   const [inner, setInner] = React.useState<TabValue>(defaultValue ?? null)
   const current = value !== undefined ? value : inner
+  const [order, setOrder] = React.useState<TabValue[]>([])
+  const [direction, setDirection] = React.useState<1 | -1>(1)
+  const [previous, setPrevious] = React.useState<TabValue>(current)
+  // Adjusting state while rendering (not in an effect): which side the newly picked tab is on.
+  if (previous !== current) {
+    const from = order.indexOf(previous)
+    const to = order.indexOf(current)
+    setPrevious(current)
+    setDirection(from >= 0 && to >= 0 && to < from ? -1 : 1)
+  }
   const ctx = React.useMemo<TabsCtx>(
     () => ({
       value: current,
@@ -39,8 +57,10 @@ function Tabs({
         ;(onValueChange as ((v: TabValue) => void) | undefined)?.(next)
       },
       orientation,
+      setOrder,
+      direction,
     }),
-    [current, value, onValueChange, orientation]
+    [current, value, onValueChange, orientation, direction]
   )
   return (
     <TabsContext.Provider value={ctx}>
@@ -70,6 +90,11 @@ function TabsList({ className, children, variant = "default", scrollable = true 
   const values = React.Children.toArray(children)
     .filter(React.isValidElement)
     .map((child) => (child.props as { value?: TabValue }).value)
+  const { setOrder } = ctx
+  const orderKey = JSON.stringify(values)
+  React.useEffect(() => {
+    setOrder(JSON.parse(orderKey) as TabValue[])
+  }, [orderKey, setOrder])
   const selected = values.includes(ctx.value) ? ctx.value : false
   return (
     <MuiTabs
@@ -130,7 +155,23 @@ function TabsContent({
   const active = ctx.value === value
   if (!active && !keepMounted) return null
   return (
-    <div role="tabpanel" data-slot="tabs-content" hidden={!active} className={cn("flex-1 text-sm outline-none", className)} {...props}>
+    <div
+      role="tabpanel"
+      data-slot="tabs-content"
+      hidden={!active}
+      // The slide restarts whenever the panel becomes visible again (display none → block restarts a CSS animation).
+      style={
+        active && ctx.orientation === "horizontal"
+          ? ({ "--tab-from": `${ctx.direction * 40}px` } as React.CSSProperties)
+          : undefined
+      }
+      className={cn(
+        "flex-1 text-sm outline-none",
+        active && "animate-[tab-panel-in_300ms_ease-out] motion-reduce:animate-none",
+        className
+      )}
+      {...props}
+    >
       {children}
     </div>
   )

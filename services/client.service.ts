@@ -10,6 +10,14 @@ class ClientRepository extends BaseRepository<Client> {
     super(prisma.client, ["name", "legalName", "linkCrm", "document", "email"], "clients", "Client");
   }
 
+  protected override relationSearchClauses(search: string) {
+    const match = { contains: search, mode: "insensitive" as const };
+    return [
+      { branches: { some: { name: match, deletedAt: null } } },
+      { requesterClients: { some: { requester: { name: match, deletedAt: null } } } },
+    ];
+  }
+
   async buildWhere(input: ListParams & { status?: boolean }, organizationId?: string) {
     const { hasImage, ...restFilters } = input.filters ?? {};
     const where = await super.buildWhere({ ...input, filters: restFilters }, organizationId);
@@ -37,8 +45,17 @@ class ClientRepository extends BaseRepository<Client> {
 export const clientRepository = new ClientRepository();
 
 export const clientService = {
-  async list(params: Parameters<typeof clientRepository.findAll>[0], organizationId: string, allowedClientIds: string[]) {
-    return clientRepository.findAll(params, organizationId, { id: { in: allowedClientIds } });
+  async list(
+    params: Parameters<typeof clientRepository.findAll>[0],
+    organizationId: string,
+    allowedClientIds: string[],
+    links: { branchIds?: string[]; requesterIds?: string[] } = {},
+  ) {
+    return clientRepository.findAll(params, organizationId, {
+      id: { in: allowedClientIds },
+      ...(links.branchIds?.length ? { branches: { some: { id: { in: links.branchIds }, deletedAt: null } } } : {}),
+      ...(links.requesterIds?.length ? { requesterClients: { some: { requesterId: { in: links.requesterIds } } } } : {}),
+    });
   },
 
   /**

@@ -7,6 +7,16 @@ class AnalystRepository extends BaseRepository<Analyst> {
   constructor() {
     super(prisma.analyst, ["name", "email", "team"], "analysts", "Analyst");
   }
+
+  protected override relationSearchClauses(search: string) {
+    const match = { contains: search, mode: "insensitive" as const };
+    const live = { deletedAt: null };
+    return [
+      { demandAnalysts: { some: { demand: { ...live, client: { name: match } } } } },
+      { demandAnalysts: { some: { demand: { ...live, branch: { name: match } } } } },
+      { demandAnalysts: { some: { demand: { ...live, demandRequesters: { some: { requester: { name: match } } } } } } },
+    ];
+  }
 }
 
 export const analystRepository = new AnalystRepository();
@@ -45,8 +55,22 @@ async function withContractsCount<T extends { id: string }>(analysts: T[]) {
 }
 
 export const analystService = {
-  async list(params: Parameters<typeof analystRepository.findAll>[0], organizationId: string) {
-    const result = await analystRepository.findAll(params, organizationId);
+  /** `links` narrows to analysts with demands of those clients / branches / requesters. */
+  async list(
+    params: Parameters<typeof analystRepository.findAll>[0],
+    organizationId: string,
+    links: { clientIds?: string[]; branchIds?: string[]; requesterIds?: string[] } = {},
+  ) {
+    const demand = {
+      deletedAt: null,
+      ...(links.clientIds?.length ? { clientId: { in: links.clientIds } } : {}),
+      ...(links.branchIds?.length ? { branchId: { in: links.branchIds } } : {}),
+      ...(links.requesterIds?.length ? { demandRequesters: { some: { requesterId: { in: links.requesterIds } } } } : {}),
+    };
+    const extraWhere = links.clientIds?.length || links.branchIds?.length || links.requesterIds?.length
+      ? { demandAnalysts: { some: { demand } } }
+      : undefined;
+    const result = await analystRepository.findAll(params, organizationId, extraWhere);
     return { ...result, data: await withContractsCount(result.data) };
   },
 

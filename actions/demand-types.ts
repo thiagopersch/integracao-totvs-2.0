@@ -8,9 +8,9 @@ import { createDemandTypeSchema, updateDemandTypeSchema } from "@/schemas/demand
 import { requirePermission } from "@/lib/rbac";
 import { getRequestContext } from "@/lib/tenant";
 import { formatBlockingReferences } from "@/lib/entity-relations";
-export async function listAllDemandTypes() {
+export async function listAllDemandTypes(opts?: { fresh?: boolean }) {
   const { organizationId } = await getRequestContext();
-  return getCachedDemandTypes(organizationId);
+  return opts?.fresh === true ? demandTypeService.listAll(organizationId) : getCachedDemandTypes(organizationId);
 }
 
 export async function createDemandType(formData: FormData) {

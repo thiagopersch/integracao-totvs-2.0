@@ -90,7 +90,8 @@ export function RequesterTable({ data, meta, clients, branches }: RequesterTable
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "")
 
   const [branchFilter, setBranchFilter] = useState<string[]>(() => (searchParams.get("branchId") || "").split(",").filter(Boolean))
-  const filterBranchItems = branchItems(branches, clients)
+  const [clientFilter, setClientFilter] = useState<string[]>(() => (searchParams.get("clientId") || "").split(",").filter(Boolean))
+  const filterBranchItems = branchItems(branches, clients, clientFilter)
 
   const form = useForm<CreateRequesterInput>({
     mode: "onChange",
@@ -348,13 +349,31 @@ export function RequesterTable({ data, meta, clients, branches }: RequesterTable
 
   const filterPanel = (
     <DataTableFilterPanel
-      onApply={() => pushParams({ status: statusFilter || undefined, branchId: branchFilter.length ? branchFilter.join(",") : undefined, page: 1 })}
+      onApply={() =>
+        pushParams({
+          status: statusFilter || undefined,
+          clientId: clientFilter.length ? clientFilter.join(",") : undefined,
+          branchId: pruneBranchIds(branchFilter, branches, clientFilter).join(",") || undefined,
+          page: 1,
+        })
+      }
       onClear={() => {
         setStatusFilter("")
+        setClientFilter([])
         setBranchFilter([])
-        pushParams({ status: undefined, branchId: undefined, page: 1 })
+        pushParams({ status: undefined, clientId: undefined, branchId: undefined, page: 1 })
       }}
     >
+      <Field>
+        <FieldLabel>Clientes</FieldLabel>
+        <MultiSelect
+          items={clients.map((c) => ({ value: c.id, label: c.name, color: c.color }))}
+          value={clientFilter}
+          onValueChange={setClientFilter}
+          placeholder="Todos"
+          searchPlaceholder="Buscar cliente..."
+        />
+      </Field>
       <Field>
         <FieldLabel>Status</FieldLabel>
         <Select

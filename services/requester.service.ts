@@ -27,7 +27,7 @@ export type RequesterOption = Requester & { clientIds: string[]; departmentIds: 
 
 class RequesterRepository extends BaseRepository<Requester> {
   constructor() {
-    super(prisma.requester, ["name", "email"], "requesters", "Requester");
+    super(prisma.requester, ["name", "email", "phone"], "requesters", "Requester");
   }
 
   protected override defaultOrderBy() {
@@ -36,6 +36,14 @@ class RequesterRepository extends BaseRepository<Requester> {
 
   protected override listInclude() {
     return listInclude;
+  }
+
+  protected override relationSearchClauses(search: string) {
+    const match = { contains: search, mode: "insensitive" as const };
+    return [
+      { requesterClients: { some: { client: { name: match, deletedAt: null } } } },
+      { requesterBranches: { some: { branch: { name: match, deletedAt: null } } } },
+    ];
   }
 
   // Client links are part of the requester itself; department links are checked below so a
@@ -83,8 +91,9 @@ async function hiddenLinksOf(id: string, scope: RegistryScope) {
 
 export const requesterService = {
   /** `branchIds` narrows to requesters marked in any of those branches. Only requesters linked to the user's released clients/branches are listed. */
-  async list(params: Parameters<typeof requesterRepository.findAll>[0], organizationId: string, scope: RegistryScope, branchIds: string[] = []) {
+  async list(params: Parameters<typeof requesterRepository.findAll>[0], organizationId: string, scope: RegistryScope, branchIds: string[] = [], clientIds: string[] = []) {
     const extraWhere = {
+      ...(clientIds.length ? { requesterClients: { some: { clientId: { in: clientIds } } } } : {}),
       ...(branchIds.length ? { requesterBranches: { some: { branchId: { in: branchIds } } } } : {}),
       ...requesterScopeWhere(scope),
     };

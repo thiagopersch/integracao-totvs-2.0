@@ -78,6 +78,7 @@ export function DepartmentTable({ data, meta, clients, requesters, branches }: D
   const [newColor, setNewColor] = useState(randomColor)
   const [clientFilter, setClientFilter] = useState<string[]>(() => (searchParams.get("clientId") || "").split(",").filter(Boolean))
 
+  const [requesterFilter, setRequesterFilter] = useState<string[]>(() => (searchParams.get("requesterId") || "").split(",").filter(Boolean))
   const [branchFilter, setBranchFilter] = useState<string[]>(() => (searchParams.get("branchId") || "").split(",").filter(Boolean))
   const filterBranchItems = branchItems(branches, clients, clientFilter)
 
@@ -280,13 +281,15 @@ export function DepartmentTable({ data, meta, clients, requesters, branches }: D
         pushParams({
           clientId: clientFilter.length ? clientFilter.join(",") : undefined,
           branchId: pruneBranchIds(branchFilter, branches, clientFilter).join(",") || undefined,
+          requesterId: requesterFilter.length ? requesterFilter.join(",") : undefined,
           page: 1,
         })
       }
       onClear={() => {
         setClientFilter([])
         setBranchFilter([])
-        pushParams({ clientId: undefined, branchId: undefined, page: 1 })
+        setRequesterFilter([])
+        pushParams({ clientId: undefined, branchId: undefined, requesterId: undefined, page: 1 })
       }}
     >
       <Field>
@@ -305,6 +308,18 @@ export function DepartmentTable({ data, meta, clients, requesters, branches }: D
           <MultiSelect items={filterBranchItems} value={branchFilter} onValueChange={setBranchFilter} placeholder="Todas" searchPlaceholder="Buscar filial..." />
         </Field>
       )}
+      <Field>
+        <FieldLabel>Solicitantes</FieldLabel>
+        <MultiSelect
+          items={requesters
+            .filter((r) => !clientFilter.length || r.clientIds.some((id) => clientFilter.includes(id)))
+            .map((r) => ({ value: r.id, label: r.name, color: r.color }))}
+          value={requesterFilter}
+          onValueChange={setRequesterFilter}
+          placeholder="Todos"
+          searchPlaceholder="Buscar solicitante..."
+        />
+      </Field>
     </DataTableFilterPanel>
   )
 

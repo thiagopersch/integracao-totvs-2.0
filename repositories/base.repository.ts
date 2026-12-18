@@ -96,7 +96,14 @@ export class BaseRepository<T extends { id: string; deletedAt: Date | null }> {
 
     if (input.search) {
       const ids = await this.resolveSearchIds(input.search, organizationId);
-      if (ids) {
+      const related = this.relationSearchClauses(input.search);
+      if (related.length) {
+        // Own columns OR related names (client, branch, requester…). `OR` is a key the services' extraWhere never sets.
+        const own = ids
+          ? [{ id: { in: ids } }]
+          : this.searchFields.map((field) => ({ [field]: { contains: input.search, mode: "insensitive" } }));
+        where.OR = [...own, ...related];
+      } else if (ids) {
         where.id = { in: ids };
       } else {
         where.OR = this.searchFields.map((field) => ({
@@ -106,6 +113,12 @@ export class BaseRepository<T extends { id: string; deletedAt: Date | null }> {
     }
 
     return where;
+  }
+
+  /** Extra `where` clauses (OR-ed with the own columns) so the search box also matches names of related rows. */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  protected relationSearchClauses(_search: string): Record<string, unknown>[] {
+    return [];
   }
 
   /** Maps a validated sort column to a Prisma orderBy. Override to sort by a relation (e.g. `client` → `{ client: { name } }`). */

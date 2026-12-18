@@ -238,6 +238,24 @@
   border-radius: 0;
 }
 
+@keyframes page-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Tab panel entering from the side of the tab that was picked (components/ui/tabs.tsx): same 300 ms ease-out slide as SlidingPanels. */
+@keyframes tab-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--tab-from, 0px));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 /* Dialogs rise and scale in, then sink and shrink out (the backdrop fade is MUI's). Maximize /
    restore is animated by components/ui/dialog-motion.tsx. */
 @keyframes dialog-in {

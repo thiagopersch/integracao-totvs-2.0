@@ -7,10 +7,15 @@ import { cacheTag } from "next/cache";
 import { clientService } from "@/services/client.service";
 import type { ListParams } from "@/types/common";
 
-export async function listClients(params: ListParams, organizationId: string, allowedClientIds: string[]) {
+export async function listClients(
+  params: ListParams,
+  organizationId: string,
+  allowedClientIds: string[],
+  links: { branchIds?: string[]; requesterIds?: string[] } = {},
+) {
   "use cache";
-  cacheTag("clients");
-  return clientService.list(params, organizationId, allowedClientIds);
+  cacheTag("clients", "branches", "requesters");
+  return clientService.list(params, organizationId, allowedClientIds, links);
 }
 
 export async function getClientById(id: string, organizationId: string, allowedClientIds: string[]) {

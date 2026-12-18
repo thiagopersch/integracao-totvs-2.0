@@ -32,6 +32,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import { MultiSelect } from "@/components/ui/multi-select"
+import { branchItems, type BranchOption } from "@/lib/branches"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -62,6 +64,11 @@ interface ClientTableProps {
   meta: PaginationMeta
   /** Clients with a contract still without a type. */
   pendingContractClientIds?: string[]
+  /** Visible branches/requesters, for the filters (branches are grouped by client). */
+  branches?: BranchOption[]
+  /** Every visible client (the list shows one page only), to group the branch filter. */
+  allClients?: { id: string; name: string }[]
+  requesters?: { id: string; name: string; color: string; clientIds: string[] }[]
 }
 
 const SORTABLE_COLUMNS = ["name", "linkCrm", "email", "status"]
@@ -69,8 +76,11 @@ const SORTABLE_COLUMNS = ["name", "linkCrm", "email", "status"]
 const PENDING_CONTRACT_HINT = "Há contrato sem tipo. Ajuste o cadastro em Contratos."
 
 const NO_PENDING: string[] = []
+const NO_BRANCHES: BranchOption[] = []
+const NO_CLIENTS: { id: string; name: string }[] = []
+const NO_REQUESTERS: NonNullable<ClientTableProps["requesters"]> = []
 
-export function ClientTable({ data, meta, pendingContractClientIds = NO_PENDING }: ClientTableProps) {
+export function ClientTable({ data, meta, pendingContractClientIds = NO_PENDING, branches = NO_BRANCHES, allClients = NO_CLIENTS, requesters = NO_REQUESTERS }: ClientTableProps) {
   const {
     searchParams,
     deleteDialog,
@@ -106,6 +116,9 @@ export function ClientTable({ data, meta, pendingContractClientIds = NO_PENDING 
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "")
   const [favoriteFilter, setFavoriteFilter] = useState(searchParams.get("favorite") || "")
   const [hasImageFilter, setHasImageFilter] = useState(searchParams.get("hasImage") || "")
+  const [branchFilter, setBranchFilter] = useState<string[]>(() => (searchParams.get("branchId") || "").split(",").filter(Boolean))
+  const [requesterFilter, setRequesterFilter] = useState<string[]>(() => (searchParams.get("requesterId") || "").split(",").filter(Boolean))
+  const filterBranchItems = branchItems(branches, allClients)
   const colorInputRef = useRef<HTMLInputElement>(null)
   const logoField = useImageField(editDialog.entity?.image)
   const faviconField = useImageField(editDialog.entity?.favicon)
@@ -619,6 +632,8 @@ export function ClientTable({ data, meta, pendingContractClientIds = NO_PENDING 
           status: statusFilter || undefined,
           favorite: favoriteFilter || undefined,
           hasImage: hasImageFilter || undefined,
+          branchId: branchFilter.length ? branchFilter.join(",") : undefined,
+          requesterId: requesterFilter.length ? requesterFilter.join(",") : undefined,
           page: 1,
         })
       }
@@ -626,9 +641,29 @@ export function ClientTable({ data, meta, pendingContractClientIds = NO_PENDING 
         setStatusFilter("")
         setFavoriteFilter("")
         setHasImageFilter("")
-        pushParams({ status: undefined, favorite: undefined, hasImage: undefined, page: 1 })
+        setBranchFilter([])
+        setRequesterFilter([])
+        pushParams({ status: undefined, favorite: undefined, hasImage: undefined, branchId: undefined, requesterId: undefined, page: 1 })
       }}
     >
+      {filterBranchItems.length > 0 && (
+        <Field>
+          <FieldLabel>Filiais</FieldLabel>
+          <MultiSelect items={filterBranchItems} value={branchFilter} onValueChange={setBranchFilter} placeholder="Todas" searchPlaceholder="Buscar filial..." />
+        </Field>
+      )}
+      {requesters.length > 0 && (
+        <Field>
+          <FieldLabel>Solicitantes</FieldLabel>
+          <MultiSelect
+            items={requesters.map((r) => ({ value: r.id, label: r.name, color: r.color }))}
+            value={requesterFilter}
+            onValueChange={setRequesterFilter}
+            placeholder="Todos"
+            searchPlaceholder="Buscar solicitante..."
+          />
+        </Field>
+      )}
       <Field>
         <FieldLabel>Status</FieldLabel>
         <Select

@@ -26,7 +26,7 @@ async function RequestersContent({ searchParams }: { searchParams: Promise<Recor
     search: params.search,
     sort: params.sort ? { field: params.sort.split(":")[0], direction: params.sort.split(":")[1] as "asc" | "desc" } : undefined,
     filters: params.status ? { status: params.status } : undefined,
-  }, ctx.organizationId, registryScopeOf(ctx), params.branchId ? params.branchId.split(",") : []), listAllClients(), listAllBranches()])
+  }, ctx.organizationId, registryScopeOf(ctx), params.branchId ? params.branchId.split(",") : [], params.clientId ? params.clientId.split(",") : []), listAllClients(), listAllBranches()])
 
   return <RequesterTable data={data} meta={meta} clients={clients} branches={branches} />
 }

@@ -9,8 +9,8 @@ import type { RegistryScope } from "@/lib/registry-scope";
 import type { ListParams } from "@/types/common";
 
 // `scope` is part of the cache key, so each combination of released clients/branches has its own entry.
-export async function listDepartments(params: ListParams, organizationId: string, scope: RegistryScope, clientIds: string[] = [], branchIds: string[] = []) {
+export async function listDepartments(params: ListParams, organizationId: string, scope: RegistryScope, clientIds: string[] = [], branchIds: string[] = [], requesterIds: string[] = []) {
   "use cache";
-  cacheTag("departments", "branches");
-  return departmentService.list(params, organizationId, scope, clientIds, branchIds);
+  cacheTag("departments", "branches", "requesters", "clients");
+  return departmentService.list(params, organizationId, scope, clientIds, branchIds, requesterIds);
 }

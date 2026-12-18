@@ -16,6 +16,8 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { MultiSelect } from "@/components/ui/multi-select"
+import { branchItems, pruneBranchIds, type BranchOption } from "@/lib/branches"
 import { Field, FieldLabel, FieldError } from "@/components/ui/field"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -45,6 +47,10 @@ type AnalystRow = Analyst & { contractsCount: number }
 interface AnalystTableProps {
   data: AnalystRow[]
   meta: PaginationMeta
+  /** Visible registries for the filters (analysts link to them through their demands). */
+  clients?: { id: string; name: string; color: string }[]
+  branches?: BranchOption[]
+  requesters?: { id: string; name: string; color: string; clientIds: string[] }[]
 }
 
 const LEVEL_OPTIONS = [1, 2, 3, 4, 5]
@@ -68,7 +74,7 @@ const ANALYST_FIELD_TAB: Record<string, AnalystTab> = {
   color: "visual",
 }
 
-export function AnalystTable({ data, meta }: AnalystTableProps) {
+export function AnalystTable({ data, meta, clients = [], branches = [], requesters = [] }: AnalystTableProps) {
   const { resolvedTheme } = useAppTheme()
   const {
     searchParams,
@@ -95,6 +101,10 @@ export function AnalystTable({ data, meta }: AnalystTableProps) {
   const canDelete = useHasPermission("analysts", "delete")
   const [loading, setLoading] = useState(false)
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "")
+  const [clientFilter, setClientFilter] = useState<string[]>(() => (searchParams.get("clientId") || "").split(",").filter(Boolean))
+  const [branchFilter, setBranchFilter] = useState<string[]>(() => (searchParams.get("branchId") || "").split(",").filter(Boolean))
+  const [requesterFilter, setRequesterFilter] = useState<string[]>(() => (searchParams.get("requesterId") || "").split(",").filter(Boolean))
+  const filterBranchItems = branchItems(branches, clients, clientFilter)
   const [newColor, setNewColor] = useState(randomColor)
   const [tab, setTab] = useState<AnalystTab>("identificacao")
 
@@ -401,12 +411,51 @@ export function AnalystTable({ data, meta }: AnalystTableProps) {
 
   const filterPanel = (
     <DataTableFilterPanel
-      onApply={() => pushParams({ status: statusFilter || undefined, page: 1 })}
+      onApply={() =>
+        pushParams({
+          status: statusFilter || undefined,
+          clientId: clientFilter.length ? clientFilter.join(",") : undefined,
+          branchId: pruneBranchIds(branchFilter, branches, clientFilter).join(",") || undefined,
+          requesterId: requesterFilter.length ? requesterFilter.join(",") : undefined,
+          page: 1,
+        })
+      }
       onClear={() => {
         setStatusFilter("")
-        pushParams({ status: undefined, page: 1 })
+        setClientFilter([])
+        setBranchFilter([])
+        setRequesterFilter([])
+        pushParams({ status: undefined, clientId: undefined, branchId: undefined, requesterId: undefined, page: 1 })
       }}
     >
+      <Field>
+        <FieldLabel>Clientes</FieldLabel>
+        <MultiSelect
+          items={clients.map((c) => ({ value: c.id, label: c.name, color: c.color }))}
+          value={clientFilter}
+          onValueChange={setClientFilter}
+          placeholder="Todos"
+          searchPlaceholder="Buscar cliente..."
+        />
+      </Field>
+      {filterBranchItems.length > 0 && (
+        <Field>
+          <FieldLabel>Filiais</FieldLabel>
+          <MultiSelect items={filterBranchItems} value={branchFilter} onValueChange={setBranchFilter} placeholder="Todas" searchPlaceholder="Buscar filial..." />
+        </Field>
+      )}
+      <Field>
+        <FieldLabel>Solicitantes</FieldLabel>
+        <MultiSelect
+          items={requesters
+            .filter((r) => !clientFilter.length || r.clientIds.some((id) => clientFilter.includes(id)))
+            .map((r) => ({ value: r.id, label: r.name, color: r.color }))}
+          value={requesterFilter}
+          onValueChange={setRequesterFilter}
+          placeholder="Todos"
+          searchPlaceholder="Buscar solicitante..."
+        />
+      </Field>
       <Field>
         <FieldLabel>Status</FieldLabel>
         <Select

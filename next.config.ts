@@ -136,7 +136,8 @@ const nextConfig: NextConfig = {
     // @mui/material and lucide-react are optimized by default; the MUI X packages are not.
     optimizePackageImports: ["@mui/x-date-pickers", "@mui/x-charts"],
     // Client router cache: reuse a visited dynamic page for 30 s on back/forward-style navigations
-    // (mutations clear it through updateTag/refresh), prefetched/static segments for 5 min.
+    // (mutations clear it through updateTag/refresh), prefetched/static segments for 5 min. The demand
+    // form's registries are re-checked in the background (components/demands/registry-sync.tsx).
     staleTimes: {
       dynamic: 30,
       static: 300,

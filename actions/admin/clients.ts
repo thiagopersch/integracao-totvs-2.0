@@ -40,9 +40,10 @@ async function parseClientForm(formData: FormData) {
   };
 }
 
-export async function listAllClients() {
+/** `fresh` reads the database instead of the shared cache — for forms that must show a registry created seconds ago. */
+export async function listAllClients(opts?: { fresh?: boolean }) {
   const { organizationId, allowedClientIds } = await getRequestContext();
-  return listScopedClients(organizationId, allowedClientIds);
+  return listScopedClients(organizationId, allowedClientIds, opts?.fresh === true);
 }
 
 /** For the "assign clients to a user" picker only — see clientService.listAllUnrestricted. */

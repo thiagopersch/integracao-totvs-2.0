@@ -43,6 +43,7 @@ import type { Period } from "@/lib/period"
 import Link from "next/link"
 import { branchItems, pruneBranchIds } from "@/lib/branches"
 import { DemandFormDialog, type DemandFormCatalogs, type DemandFormContext } from "@/components/demands/demand-form-dialog"
+import { RegistrySync } from "@/components/demands/registry-sync"
 import { DemandBulkEditDialog } from "@/components/demands/demand-bulk-edit-dialog"
 
 type DemandRow = {
@@ -94,6 +95,8 @@ interface DemandTableProps {
   monthsByYear: Record<number, number[]>
   /** Projects to link + the user's own analyst (default "Analista"). */
   formContext: DemandFormContext
+  /** What the shared registry caches held when this page rendered (see components/demands/registry-sync.tsx). */
+  registrySignature: Record<string, string>
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -159,6 +162,7 @@ export function DemandTable({
   years,
   monthsByYear,
   formContext,
+  registrySignature,
 }: DemandTableProps) {
   const {
     router,
@@ -510,6 +514,7 @@ export function DemandTable({
 
   return (
     <>
+      <RegistrySync signature={registrySignature} paused={editDialog.open || bulkEdit.open || importOpen || exportOpen} />
       <PageHeader title="Demandas" description="Gerenciar demandas">
         <PeriodSelect years={years} monthsByYear={monthsByYear} value={period} onChange={setPeriod} />
       </PageHeader>

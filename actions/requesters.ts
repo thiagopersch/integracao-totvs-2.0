@@ -9,10 +9,11 @@ import { createRequesterSchema, updateRequesterSchema } from "@/schemas/requeste
 import { requirePermission } from "@/lib/rbac";
 import { getRequestContext } from "@/lib/tenant";
 import { formatBlockingReferences } from "@/lib/entity-relations";
-export async function listAllRequesters() {
+export async function listAllRequesters(opts?: { fresh?: boolean }) {
   const ctx = await getRequestContext();
   // The cache holds the whole organization; the user only gets the requesters of their clients/branches.
-  return scopeRequesterOptions(await getCachedRequesters(ctx.organizationId), registryScopeOf(ctx));
+  const all = opts?.fresh === true ? await requesterService.listAll(ctx.organizationId) : await getCachedRequesters(ctx.organizationId);
+  return scopeRequesterOptions(all, registryScopeOf(ctx));
 }
 
 export async function createRequester(formData: FormData) {
@@ -37,6 +38,7 @@ export async function createRequester(formData: FormData) {
     const entity = await requesterService.create(parsed.data, organizationId, registryScopeOf(ctx));
     await auditService.log({ action: "CREATE", entity: "Requester", entityId: entity.id, newData: { name: entity.name } });
     updateTag("requesters");
+    updateTag("departments");
     return { success: true, data: entity };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -80,6 +82,7 @@ export async function deleteRequester(id: string) {
     await requesterService.softDelete(id, organizationId, registryScopeOf(ctx));
     await auditService.log({ action: "DELETE", entity: "Requester", entityId: id });
     updateTag("requesters");
+    updateTag("departments");
     return { success: true };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -93,6 +96,7 @@ export async function setRequesterStatus(id: string, status: boolean) {
     await requesterService.setStatus(id, status, organizationId, registryScopeOf(ctx));
     await auditService.log({ action: status ? "ACTIVATE" : "DEACTIVATE", entity: "Requester", entityId: id });
     updateTag("requesters");
+    updateTag("departments");
     return { success: true };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -118,6 +122,7 @@ export async function bulkDeleteRequesters(ids: string[]) {
       await auditService.logBulkDeleteBlocked("Requester", result.blocked, organizationId, userId);
     }
     updateTag("requesters");
+    updateTag("departments");
     return {
       success: true,
       deletedCount: result.deletedCount,

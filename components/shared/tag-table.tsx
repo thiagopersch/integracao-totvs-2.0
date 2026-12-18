@@ -39,7 +39,7 @@ interface TagTableProps {
   meta: PaginationMeta
 }
 
-const SORTABLE_COLUMNS = ["name"]
+const SORTABLE_COLUMNS = ["name", "color"]
 
 export function TagTable({ data, meta }: TagTableProps) {
   const { resolvedTheme } = useAppTheme()
@@ -113,6 +113,23 @@ export function TagTable({ data, meta }: TagTableProps) {
           variant="outline"
         >
           <TruncatedText text={row.original.name} />
+        </Badge>
+      ),
+    },
+    {
+      accessorKey: "color",
+      header: "Cor",
+      cell: ({ row }) => (
+        <Badge
+          style={{
+            backgroundColor: `${row.original.color}22`,
+            borderColor: row.original.color,
+            color: getBadgeTextColor(row.original.color, resolvedTheme === "dark"),
+          }}
+          variant="outline"
+          className="font-mono"
+        >
+          {row.original.color.toUpperCase()}
         </Badge>
       ),
     },

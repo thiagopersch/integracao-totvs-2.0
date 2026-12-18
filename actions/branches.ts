@@ -11,9 +11,9 @@ import { getRequestContext } from "@/lib/tenant";
 import { formatBlockingReferences } from "@/lib/entity-relations";
 
 /** Branches of the user's clients — feeds the branch pickers and filters. */
-export async function listAllBranches() {
+export async function listAllBranches(opts?: { fresh?: boolean }) {
   const ctx = await getRequestContext();
-  return listScopedBranches(ctx.organizationId, registryScopeOf(ctx));
+  return listScopedBranches(ctx.organizationId, registryScopeOf(ctx), opts?.fresh === true);
 }
 
 function readForm(formData: FormData) {

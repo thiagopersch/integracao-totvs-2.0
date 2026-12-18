@@ -86,11 +86,11 @@ export const branchService = {
   },
 
   /** Every live branch of the organization; callers narrow to the user's clients. */
-  async listAll(organizationId: string): Promise<BranchOption[]> {
+  async listAll(organizationId: string): Promise<(BranchOption & { updatedAt: Date })[]> {
     return prisma.branch.findMany({
       where: { organizationId, deletedAt: null },
       orderBy: { name: "asc" },
-      select: { id: true, clientId: true, name: true, color: true, status: true },
+      select: { id: true, clientId: true, name: true, color: true, status: true, updatedAt: true },
     });
   },
 

@@ -7,6 +7,7 @@ import { listAllClients } from "@/actions/admin/clients"
 import { listAllRequesters } from "@/actions/requesters"
 import { listAllDepartments } from "@/actions/departments"
 import { listAllBranches } from "@/actions/branches"
+import { getCachedRegistryFingerprint } from "@/queries/registries"
 import { registryScopeOf } from "@/lib/registry-scope"
 import { listAllDemandTypes } from "@/actions/demand-types"
 import { listAllTags } from "@/actions/tags"
@@ -56,7 +57,7 @@ async function DemandsContent({ searchParams }: { searchParams: Promise<Record<s
   const filters = Object.fromEntries(FILTER_PARAMS.filter((key) => params[key]).map((key) => [key, params[key]]))
 
   const canCreate = hasPermission(ctx.permissions, "demands", "create")
-  const [{ data, meta, totalsByClient }, analysts, clients, filterOptions, requesters, departments, demandTypes, tags, periodOptions, formContext, branches] = await Promise.all([
+  const [{ data, meta, totalsByClient }, analysts, clients, filterOptions, requesters, departments, demandTypes, tags, periodOptions, formContext, branches, registrySignature] = await Promise.all([
     listDemands({
       page: Number(params.page) || 1,
       pageSize: Number(params.pageSize) || 10,
@@ -74,6 +75,7 @@ async function DemandsContent({ searchParams }: { searchParams: Promise<Record<s
     getDemandPeriodOptions(),
     canCreate ? getDemandFormContext() : Promise.resolve({ projects: [], myAnalystId: null }),
     listAllBranches(),
+    getCachedRegistryFingerprint(ctx.organizationId),
   ])
 
   return (
@@ -93,6 +95,7 @@ async function DemandsContent({ searchParams }: { searchParams: Promise<Record<s
       years={periodOptions.years}
       monthsByYear={periodOptions.monthsByYear}
       formContext={formContext}
+      registrySignature={registrySignature}
     />
   )
 }

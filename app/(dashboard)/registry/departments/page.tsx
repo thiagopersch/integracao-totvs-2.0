@@ -26,7 +26,7 @@ async function DepartmentsContent({ searchParams }: { searchParams: Promise<Reco
     pageSize: Number(params.pageSize) || 10,
     search: params.search,
     sort: params.sort ? { field: params.sort.split(":")[0], direction: params.sort.split(":")[1] as "asc" | "desc" } : undefined,
-  }, ctx.organizationId, registryScopeOf(ctx), params.clientId ? params.clientId.split(",") : [], params.branchId ? params.branchId.split(",") : []), listAllClients(), listAllRequesters(), listAllBranches()])
+  }, ctx.organizationId, registryScopeOf(ctx), params.clientId ? params.clientId.split(",") : [], params.branchId ? params.branchId.split(",") : [], params.requesterId ? params.requesterId.split(",") : []), listAllClients(), listAllRequesters(), listAllBranches()])
 
   return <DepartmentTable data={data} meta={meta} clients={clients} requesters={requesters} branches={branches} />
 }

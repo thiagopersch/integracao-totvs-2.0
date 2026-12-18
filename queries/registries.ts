@@ -14,6 +14,7 @@ import { tagService } from "@/services/tag.service"
 import { tbcService } from "@/services/tbc.service"
 import { branchService } from "@/services/branch.service"
 import type { RegistryScope } from "@/lib/registry-scope"
+import { fingerprintFromRows, type RegistryFingerprint } from "@/lib/registry-fingerprint"
 
 export async function getCachedAnalysts(organizationId: string) {
   "use cache: remote"
@@ -34,9 +35,10 @@ export async function getCachedClients(organizationId: string) {
  * expenses, mapeador, temas, Rubeus). Served from the shared cache; the scope is applied here,
  * outside it, so all users of an organization share one entry.
  */
-export async function listScopedClients(organizationId: string, allowedClientIds: string[]) {
+export async function listScopedClients(organizationId: string, allowedClientIds: string[], fresh = false) {
   const allowed = new Set(allowedClientIds)
-  return (await getCachedClients(organizationId)).filter((c) => allowed.has(c.id))
+  const all = fresh ? await clientService.listAllUnrestricted(organizationId) : await getCachedClients(organizationId)
+  return all.filter((c) => allowed.has(c.id))
 }
 
 export async function getCachedRequesters(organizationId: string) {
@@ -61,11 +63,11 @@ export async function getCachedBranches(organizationId: string) {
 }
 
 /** Branches the user may see: of their clients, and only the released ones where they were restricted (scope applied outside the shared cache). */
-export async function listScopedBranches(organizationId: string, scope: RegistryScope) {
+export async function listScopedBranches(organizationId: string, scope: RegistryScope, fresh = false) {
   const clients = new Set(scope.allowedClientIds)
   const unrestricted = new Set(scope.unrestrictedBranchClientIds)
   const branches = new Set(scope.allowedBranchIds)
-  return (await getCachedBranches(organizationId)).filter(
+  return (fresh ? await branchService.listAll(organizationId) : await getCachedBranches(organizationId)).filter(
     (b) => clients.has(b.clientId) && (unrestricted.has(b.clientId) || branches.has(b.id))
   )
 }
@@ -90,4 +92,22 @@ export async function getCachedTbcs(organizationId: string, allowedClientIds: st
   cacheTag("tbcs", "clients")
   cacheLife("registries")
   return tbcService.listAll(organizationId, allowedClientIds)
+}
+
+/**
+ * Signature of what the shared caches above hold right now (whole organization, so it says nothing about
+ * what any user may see). The demand screen hands it to the browser, which asks
+ * /api/registries/fingerprint whether the database has moved on.
+ */
+export async function getCachedRegistryFingerprint(organizationId: string): Promise<RegistryFingerprint> {
+  const [clients, analysts, branches, requesters, departments, demandTypes, tags] = await Promise.all([
+    getCachedClients(organizationId),
+    getCachedAnalysts(organizationId),
+    getCachedBranches(organizationId),
+    getCachedRequesters(organizationId),
+    getCachedDepartments(organizationId),
+    getCachedDemandTypes(organizationId),
+    getCachedTags(organizationId),
+  ])
+  return fingerprintFromRows({ clients, analysts, branches, requesters, departments, demandTypes, tags })
 }
