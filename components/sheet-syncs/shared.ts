@@ -63,3 +63,7 @@ export function describeSchedule(s: Pick<SheetSyncRow, "schedule" | "scheduleTim
   if (s.schedule === "WEEKLY") return `Semanal às ${time}`
   return "Sem agendamento"
 }
+
+/** Active scheduled sync whose next run already passed: the scheduler is not firing it. */
+export const isOverdue = (s: Pick<SheetSyncRow, "isActive" | "schedule" | "nextRunAt">, now = Date.now()) =>
+  s.isActive && s.schedule !== "NONE" && !!s.nextRunAt && new Date(s.nextRunAt).getTime() < now - 5 * 60_000

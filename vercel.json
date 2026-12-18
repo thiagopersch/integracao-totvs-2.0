@@ -1,5 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm run build",
-  "regions": ["cle1"]
+  "regions": ["cle1"],
+  "crons": [
+    { "path": "/api/cron/backup", "schedule": "* * * * *" },
+    { "path": "/api/cron/project-deadline", "schedule": "*/15 * * * *" },
+    { "path": "/api/cron/project-risks", "schedule": "0 8 * * *" },
+    { "path": "/api/cron/demand-report", "schedule": "* * * * *" },
+    { "path": "/api/cron/rubeus-routine", "schedule": "* * * * *" },
+    { "path": "/api/cron/rubeus-purge", "schedule": "30 7 * * *" },
+    { "path": "/api/cron/sheet-sync", "schedule": "* * * * *" }
+  ]
 }

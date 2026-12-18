@@ -32,6 +32,7 @@ import {
   STATUS_BADGE,
   describeSchedule,
   formatDateTime,
+  isOverdue,
   type GoogleAccount,
   type ClientOption,
   type SelectItemOption,
@@ -91,15 +92,39 @@ interface Props {
   extraClients?: { id: string; name: string }[]
 }
 
-export function SheetSyncTable({ data, meta, clients, branches, analysts, google, canManageGoogle, years, showUsers = false, extraClients = [] }: Props) {
-  const { searchParams, deleteDialog, setDeleteDialog, editDialog, setEditDialog, pushParams, handleDelete, handleToggleStatus, optimisticRows, sort, onSortChange, refresh, isPending } =
-    useCrudTable<SheetSyncRow>({
-      statusKey: "isActive",
-      deleteAction: deleteSheetSync,
-      setStatusAction: setSheetSyncActive,
-      deleteSuccessMessage: "Planilha removida",
-      defaultSort: { field: "name", direction: "asc" },
-    })
+export function SheetSyncTable({
+  data,
+  meta,
+  clients,
+  branches,
+  analysts,
+  google,
+  canManageGoogle,
+  years,
+  showUsers = false,
+  extraClients = [],
+}: Props) {
+  const {
+    searchParams,
+    deleteDialog,
+    setDeleteDialog,
+    editDialog,
+    setEditDialog,
+    pushParams,
+    handleDelete,
+    handleToggleStatus,
+    optimisticRows,
+    sort,
+    onSortChange,
+    refresh,
+    isPending,
+  } = useCrudTable<SheetSyncRow>({
+    statusKey: "isActive",
+    deleteAction: deleteSheetSync,
+    setStatusAction: setSheetSyncActive,
+    deleteSuccessMessage: "Planilha removida",
+    defaultSort: { field: "name", direction: "asc" },
+  })
   const canCreate = useHasPermission("sheet_syncs", "create")
   const canUpdate = useHasPermission("sheet_syncs", "update")
   const canDelete = useHasPermission("sheet_syncs", "delete")
@@ -139,7 +164,11 @@ export function SheetSyncTable({ data, meta, clients, branches, analysts, google
         header: "Status",
         meta: { width: 100, minWidth: 100, flex: 0, exportValue: (row) => (row.isActive ? "Ativo" : "Inativo") },
         cell: ({ row }) =>
-          row.original.isActive ? <ColorBadge label="Ativo" color="#22c55e" /> : <ColorBadge label="Inativo" color="#6b7280" />,
+          row.original.isActive ? (
+            <ColorBadge label="Ativo" color="#22c55e" />
+          ) : (
+            <ColorBadge label="Inativo" color="#6b7280" />
+          ),
       },
       {
         accessorKey: "name",
@@ -172,7 +201,10 @@ export function SheetSyncTable({ data, meta, clients, branches, analysts, google
               {row.original.branchIds.length > 0 && ` · ${row.original.branchIds.length} filial(is)`}
             </div>
             <div className="truncate text-muted-foreground">
-              Período: {isReportPeriodKind(row.original.period) ? REPORT_PERIOD_LABELS[row.original.period] : row.original.period}
+              Período:{" "}
+              {isReportPeriodKind(row.original.period)
+                ? REPORT_PERIOD_LABELS[row.original.period]
+                : row.original.period}
             </div>
             {row.original.analystIds.length > 0 && (
               <div className="max-w-[480px] truncate text-muted-foreground">
@@ -188,8 +220,13 @@ export function SheetSyncTable({ data, meta, clients, branches, analysts, google
               id: "users",
               header: "Usuários",
               enableSorting: false,
-              meta: { minWidth: 160, exportValue: (row: SheetSyncRow) => (row.users ?? []).map((u) => u.name).join(", ") },
-              cell: ({ row }: { row: { original: SheetSyncRow } }) => <RecordUsersCell users={row.original.users ?? []} />,
+              meta: {
+                minWidth: 160,
+                exportValue: (row: SheetSyncRow) => (row.users ?? []).map((u) => u.name).join(", "),
+              },
+              cell: ({ row }: { row: { original: SheetSyncRow } }) => (
+                <RecordUsersCell users={row.original.users ?? []} />
+              ),
             } satisfies ColumnDef<SheetSyncRow>,
           ]
         : []),
@@ -201,9 +238,14 @@ export function SheetSyncTable({ data, meta, clients, branches, analysts, google
           <div className="py-1 text-xs">
             <div>{describeSchedule(row.original)}</div>
             {row.original.isActive && row.original.schedule !== "NONE" && (
-              <div className="text-muted-foreground">Próxima: {formatDateTime(row.original.nextRunAt)}</div>
+              <div className={isOverdue(row.original) ? "text-destructive" : "text-muted-foreground"}>
+                Próxima: {formatDateTime(row.original.nextRunAt)}
+                {isOverdue(row.original) && " (atrasada)"}
+              </div>
             )}
-            {row.original.syncOnDemandChange && <div className="text-muted-foreground">+ ao lançar/alterar demanda</div>}
+            {row.original.syncOnDemandChange && (
+              <div className="text-muted-foreground">+ ao lançar/alterar demanda</div>
+            )}
             {row.original.isActive && row.original.pendingSyncAt && (
               <Badge variant="secondary" className="mt-1">
                 atualização pendente
@@ -218,7 +260,11 @@ export function SheetSyncTable({ data, meta, clients, branches, analysts, google
         meta: {
           minWidth: 160,
           exportValue: (row) =>
-            [formatDateTime(row.lastRunAt), row.lastRunStatus ? STATUS_BADGE[row.lastRunStatus]?.label : null, row.lastRunMessage]
+            [
+              formatDateTime(row.lastRunAt),
+              row.lastRunStatus ? STATUS_BADGE[row.lastRunStatus]?.label : null,
+              row.lastRunMessage,
+            ]
               .filter(Boolean)
               .join(" — "),
         },
@@ -257,7 +303,19 @@ export function SheetSyncTable({ data, meta, clients, branches, analysts, google
       })
     }
     return cols
-  }, [clients, extraClients, showUsers, analysts, google, canUpdate, canDelete, canExecute, handleToggleStatus, setDeleteDialog, setEditDialog])
+  }, [
+    clients,
+    extraClients,
+    showUsers,
+    analysts,
+    google,
+    canUpdate,
+    canDelete,
+    canExecute,
+    handleToggleStatus,
+    setDeleteDialog,
+    setEditDialog,
+  ])
 
   const filterPanel = (
     <DataTableFilterPanel
@@ -269,7 +327,12 @@ export function SheetSyncTable({ data, meta, clients, branches, analysts, google
     >
       <Field>
         <FieldLabel>Cliente</FieldLabel>
-        <ClientSelect clients={clients} value={filters.clientId} onValueChange={setFilter("clientId")} emptyLabel="Todos" />
+        <ClientSelect
+          clients={clients}
+          value={filters.clientId}
+          onValueChange={setFilter("clientId")}
+          emptyLabel="Todos"
+        />
       </Field>
       <FilterSelect
         label="Frequência"
