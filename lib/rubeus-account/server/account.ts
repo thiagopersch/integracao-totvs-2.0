@@ -109,7 +109,7 @@ function enrollmentApp(crmOrigin: string) {
 }
 
 /** "Acessar": asks Rubeus Account for the one-time CRM link and opens it (sets the CRM cookies). */
-async function openCrm(http: RubeusHttp, environment: RubeusEnvironment): Promise<string> {
+export async function openCrm(http: RubeusHttp, environment: RubeusEnvironment): Promise<string> {
   const step = "acessar"
   const res = await http.request(step, {
     method: "POST",

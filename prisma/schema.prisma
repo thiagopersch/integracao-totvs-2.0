@@ -209,6 +209,8 @@ model Organization {
   expenses               Expense[]
   shareLinks             ClientShareLink[]
   rubeusCredentials      RubeusCredential[]
+  rubeusCrmChannels      RubeusCrmChannel[]
+  rubeusCrmSearches      RubeusCrmSearch[]
   dataSourceCategories   DataSourceCategory[]
   dataSources            DataSource[]
 
@@ -315,6 +317,7 @@ model User {
   userCalendars              UserCalendar[]
   recordAccesses             RecordAccess[]
   ownedRubeusCredentials     RubeusCredential[]
+  rubeusCrmSearches          RubeusCrmSearch[]
   ownedMessageTemplates      MessageTemplate[]
   ownedDemandSheetSyncs      DemandSheetSync[]
   ownedDemandReportSchedules DemandReportSchedule[]
@@ -488,6 +491,8 @@ model Client {
   rubeusErrorGroups  RubeusErrorGroup[]
   errorAlerts        ClientErrorAlert[]
   timelineNotes      ClientNote[]
+  rubeusCrmChannels  RubeusCrmChannel[]
+  rubeusCrmSearches  RubeusCrmSearch[]
 
   @@unique([organizationId, linkCrm])
   @@map("clients")
@@ -3048,4 +3053,100 @@ model LegalDocument {
 
   @@unique([organizationId, slug])
   @@map("legal_documents")
+}
+
+/// Canal/API of a client's Rubeus CRM (Integrações > Canais/API): the `origem` code and the `token`
+/// the public CRM API (`{linkCrm}/api/...`) asks for. The token is AES-256-GCM (lib/secret-box.ts) and
+/// never leaves the server in clear text: views carry a mask, and the clear value is only returned
+/// after the user typed their own e-mail and password (action `revealRubeusCrmChannelToken`).
+model RubeusCrmChannel {
+  id             String    @id @default(uuid())
+  organizationId String    @map("organization_id")
+  clientId       String    @map("client_id")
+  name           String
+  origem         Int
+  /// Encrypted (`enc:v1:…`).
+  token          String
+  /// Last four characters of the token, kept apart so a view can show a mask without decrypting.
+  tokenLast4     String    @map("token_last4")
+  isActive       Boolean   @default(true) @map("is_active")
+  createdById    String?   @map("created_by_id")
+  createdByName  String?   @map("created_by_name")
+  updatedById    String?   @map("updated_by_id")
+  updatedByName  String?   @map("updated_by_name")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  organization Organization              @relation(fields: [organizationId], references: [id])
+  client       Client                    @relation(fields: [clientId], references: [id])
+  accesses     RubeusCrmChannelAccess[]
+  searches     RubeusCrmSearch[]
+
+  @@unique([clientId, origem])
+  @@index([organizationId, clientId, deletedAt])
+  @@map("rubeus_crm_channels")
+}
+
+enum RubeusCrmChannelAction {
+  CREATE
+  UPDATE
+  REVEAL
+  REVEAL_DENIED
+  DELETE
+}
+
+/// Append-only trail of a channel: creation, edition and every request to see the token (with the
+/// user's name as it was at the time). Rows are never updated or deleted by the app.
+model RubeusCrmChannelAccess {
+  id             String                 @id @default(uuid())
+  organizationId String                 @map("organization_id")
+  channelId      String                 @map("channel_id")
+  userId         String?                @map("user_id")
+  userName       String                 @map("user_name")
+  action         RubeusCrmChannelAction
+  ip             String?
+  createdAt      DateTime               @default(now()) @map("created_at")
+
+  channel RubeusCrmChannel @relation(fields: [channelId], references: [id])
+
+  @@index([channelId, createdAt])
+  @@index([organizationId, createdAt])
+  @@map("rubeus_crm_channel_accesses")
+}
+
+enum RubeusCrmSearchMode {
+  SEARCH
+  CONTACT
+  EVENTS
+  OPPORTUNITY
+  REQUEST
+}
+
+/// Who looked up which contact in which client's CRM, and when. `criteria` holds the masked search
+/// (never the raw CPF, e-mail or phone).
+model RubeusCrmSearch {
+  id             String              @id @default(uuid())
+  organizationId String              @map("organization_id")
+  clientId       String              @map("client_id")
+  channelId      String?             @map("channel_id")
+  userId         String?             @map("user_id")
+  userName       String              @map("user_name")
+  mode           RubeusCrmSearchMode
+  criteria       Json
+  resultCount    Int?                @map("result_count")
+  success        Boolean             @default(true)
+  errorKind      String?             @map("error_kind")
+  durationMs     Int?                @map("duration_ms")
+  createdAt      DateTime            @default(now()) @map("created_at")
+
+  organization Organization      @relation(fields: [organizationId], references: [id])
+  client       Client            @relation(fields: [clientId], references: [id])
+  channel      RubeusCrmChannel? @relation(fields: [channelId], references: [id])
+  user         User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([clientId, createdAt])
+  @@index([userId, createdAt])
+  @@map("rubeus_crm_searches")
 }

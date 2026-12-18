@@ -48,7 +48,7 @@ import type { PaginationMeta } from "@/types/common"
 import { zodResolver } from "@hookform/resolvers/zod"
 import type { Client } from "@/generated/prisma/client"
 import type { ColumnDef } from "@tanstack/react-table"
-import { Building, CalendarDays, FileSignature, History, Loader2, Pencil, Plus, ScrollText, Star } from "lucide-react"
+import { Building, CalendarDays, FileSignature, History, KeyRound, Loader2, Pencil, Plus, ScrollText, Star } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { useMemo, useRef, useState } from "react"
@@ -57,6 +57,7 @@ import { toast } from "@/lib/toast"
 import { useCrudTable } from "@/hooks/use-crud-table"
 import { useImageField } from "@/hooks/use-image-field"
 import { PendingIcon } from "@/components/shared/pending-icon"
+import { ChannelsDialog } from "@/components/rubeus-crm/channels-dialog"
 import { useHasPermission } from "@/hooks/use-permissions"
 
 interface ClientTableProps {
@@ -107,6 +108,8 @@ export function ClientTable({ data, meta, pendingContractClientIds = NO_PENDING,
   const canDelete = useHasPermission("clients", "delete")
   const router = useRouter()
   const canViewLogs = useHasPermission("ps_log_analysis", "execute")
+  const canViewChannels = useHasPermission("rubeus_crm_channels", "read")
+  const [channelsClient, setChannelsClient] = useState<{ id: string; name: string } | null>(null)
   const canViewBranches = useHasPermission("branches", "read")
   const canViewContracts = useHasPermission("contracts", "read")
   const canUpdateContracts = useHasPermission("contracts", "update")
@@ -331,6 +334,11 @@ export function ClientTable({ data, meta, pendingContractClientIds = NO_PENDING,
                   <CalendarDays className="mr-2 h-4 w-4" /> Reuniões
                 </DropdownMenuItem>
               )}
+              {canViewChannels && (
+                <DropdownMenuItem onClick={() => setChannelsClient({ id: row.original.id, name: row.original.name })}>
+                  <KeyRound className="mr-2 h-4 w-4" /> Canais/API Rubeus
+                </DropdownMenuItem>
+              )}
               {canViewLogs && (
                 <DropdownMenuItem onClick={() => router.push(`/registry/clients/${row.original.id}/logs`)}>
                   <ScrollText className="mr-2 h-4 w-4" /> Logs Inscrições e matrículas
@@ -344,7 +352,7 @@ export function ClientTable({ data, meta, pendingContractClientIds = NO_PENDING,
     // Always present: the per-client pages (history, logs, contracts) are available to readers too.
     columns.push(actionsColumn)
     return columns
-  }, [canUpdate, canDelete, setEditDialog, setDeleteDialog, handleToggleStatus, router, canViewLogs, canViewBranches, canViewContracts, canViewAgenda, canViewDashboard, canUpdateContracts, pendingContractClientIds])
+  }, [canUpdate, canDelete, setEditDialog, setDeleteDialog, handleToggleStatus, router, canViewLogs, canViewBranches, canViewContracts, canViewAgenda, canViewDashboard, canUpdateContracts, canViewChannels, pendingContractClientIds])
 
   const newDialog = (
     <Dialog
@@ -774,6 +782,15 @@ export function ClientTable({ data, meta, pendingContractClientIds = NO_PENDING,
         variant="destructive"
         onConfirm={() => deleteDialog.id && handleDelete(deleteDialog.id)}
       />
+      {channelsClient && (
+        <ChannelsDialog
+          key={channelsClient.id}
+          open
+          onOpenChange={(o) => !o && setChannelsClient(null)}
+          clientId={channelsClient.id}
+          clientName={channelsClient.name}
+        />
+      )}
     </>
   )
 }

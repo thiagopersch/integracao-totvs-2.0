@@ -1,0 +1,205 @@
+import { assertClientAllowed } from "@/lib/client-access"
+import { prisma } from "@/lib/prisma"
+import { lastFour, maskToken } from "@/lib/rubeus-crm/mask"
+import { decryptSecret, encryptUserSecret } from "@/lib/secret-box"
+import { safeOrderBy } from "@/lib/sort"
+import type { RequestContext } from "@/lib/tenant"
+import type { Prisma, RubeusCrmChannelAction } from "@/generated/prisma/client"
+import type { CreateRubeusCrmChannelInput, UpdateRubeusCrmChannelInput } from "@/schemas/rubeus-crm-channel.schema"
+import type { ListParams } from "@/types/common"
+
+/**
+ * Token + origem of a client's Rubeus CRM. The token is encrypted (AES-256-GCM, same box as the TBC
+ * passwords) and leaves this file only through `getCredentials` (straight into a CRM request, on the
+ * server) and `revealToken` (after the caller re-typed their own password). Lists, forms, audit
+ * entries and every response carry the mask `********abcd` instead.
+ */
+
+const SORTABLE_FIELDS = new Set(["name", "origem", "isActive", "createdAt", "updatedAt"])
+
+const viewSelect = {
+  id: true,
+  clientId: true,
+  name: true,
+  origem: true,
+  tokenLast4: true,
+  isActive: true,
+  createdByName: true,
+  updatedByName: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.RubeusCrmChannelSelect
+
+type Row = Prisma.RubeusCrmChannelGetPayload<{ select: typeof viewSelect }>
+export type RubeusCrmChannelView = Omit<Row, "tokenLast4"> & { tokenMask: string }
+
+const toView = ({ tokenLast4, ...row }: Row): RubeusCrmChannelView => ({ ...row, tokenMask: maskToken(tokenLast4) })
+
+type Scope = Pick<RequestContext, "organizationId" | "userId" | "allowedClientIds">
+
+async function userName(userId: string) {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } })
+  return user?.name ?? "Usuário"
+}
+
+async function log(channelId: string, scope: Scope, name: string, action: RubeusCrmChannelAction, ip?: string) {
+  await prisma.rubeusCrmChannelAccess.create({
+    data: { organizationId: scope.organizationId, channelId, userId: scope.userId, userName: name, action, ip: ip ?? null },
+  })
+}
+
+async function findOwn(id: string, scope: Scope) {
+  const row = await prisma.rubeusCrmChannel.findFirst({ where: { id, organizationId: scope.organizationId, deletedAt: null } })
+  if (!row) throw new Error("Canal não encontrado")
+  assertClientAllowed(row.clientId, scope.allowedClientIds)
+  return row
+}
+
+export const rubeusCrmChannelService = {
+  async list(clientId: string, params: ListParams, scope: Scope) {
+    assertClientAllowed(clientId, scope.allowedClientIds)
+    const page = params.page || 1
+    const pageSize = params.pageSize || 10
+    const status = (params.filters ?? {}).status
+    const where: Prisma.RubeusCrmChannelWhereInput = {
+      organizationId: scope.organizationId,
+      clientId,
+      deletedAt: null,
+      ...(status === "active" ? { isActive: true } : status === "inactive" ? { isActive: false } : {}),
+      ...(params.search ? { name: { contains: params.search, mode: "insensitive" } } : {}),
+    }
+    const orderBy = params.sort && SORTABLE_FIELDS.has(params.sort.field) ? safeOrderBy(params.sort) : { name: "asc" as const }
+    const [rows, total] = await Promise.all([
+      prisma.rubeusCrmChannel.findMany({ where, orderBy, skip: (page - 1) * pageSize, take: pageSize, select: viewSelect }),
+      prisma.rubeusCrmChannel.count({ where }),
+    ])
+    return { data: rows.map(toView), meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } }
+  },
+
+  /** Active channels of the clients the user can see — for the search screens' pickers. No token. */
+  async listUsable(scope: Scope) {
+    return prisma.rubeusCrmChannel.findMany({
+      where: { organizationId: scope.organizationId, clientId: { in: scope.allowedClientIds }, deletedAt: null, isActive: true },
+      orderBy: [{ client: { name: "asc" } }, { name: "asc" }],
+      select: { id: true, clientId: true, name: true, origem: true, client: { select: { name: true, linkCrm: true } } },
+    })
+  },
+
+  async create(input: CreateRubeusCrmChannelInput, scope: Scope, ip?: string) {
+    assertClientAllowed(input.clientId, scope.allowedClientIds)
+    const client = await prisma.client.findFirst({ where: { id: input.clientId, organizationId: scope.organizationId }, select: { id: true } })
+    if (!client) throw new Error("Cliente não encontrado")
+    const clash = await prisma.rubeusCrmChannel.findFirst({
+      where: { clientId: input.clientId, origem: input.origem },
+      select: { deletedAt: true },
+    })
+    if (clash) throw new Error(clash.deletedAt ? "Já existiu um canal com esta origem neste cliente (excluído). Use outra origem." : "Este cliente já tem um canal com esta origem")
+    const name = await userName(scope.userId)
+    const row = await prisma.rubeusCrmChannel.create({
+      data: {
+        organizationId: scope.organizationId,
+        clientId: input.clientId,
+        name: input.name,
+        origem: input.origem,
+        token: encryptUserSecret(input.token),
+        tokenLast4: lastFour(input.token),
+        isActive: input.isActive,
+        createdById: scope.userId,
+        createdByName: name,
+      },
+      select: viewSelect,
+    })
+    await log(row.id, scope, name, "CREATE", ip)
+    return toView(row)
+  },
+
+  async update(id: string, input: UpdateRubeusCrmChannelInput, scope: Scope, ip?: string) {
+    const existing = await findOwn(id, scope)
+    if (input.origem !== existing.origem) {
+      const clash = await prisma.rubeusCrmChannel.findFirst({ where: { clientId: existing.clientId, origem: input.origem, id: { not: id } }, select: { id: true } })
+      if (clash) throw new Error("Este cliente já tem um canal com esta origem")
+    }
+    const name = await userName(scope.userId)
+    const row = await prisma.rubeusCrmChannel.update({
+      where: { id },
+      data: {
+        name: input.name,
+        origem: input.origem,
+        isActive: input.isActive,
+        updatedById: scope.userId,
+        updatedByName: name,
+        ...(input.token ? { token: encryptUserSecret(input.token), tokenLast4: lastFour(input.token) } : {}),
+      },
+      select: viewSelect,
+    })
+    await log(id, scope, name, "UPDATE", ip)
+    return { view: toView(row), tokenChanged: !!input.token, originalOrigem: existing.origem }
+  },
+
+  async setActive(id: string, isActive: boolean, scope: Scope, ip?: string) {
+    await findOwn(id, scope)
+    const name = await userName(scope.userId)
+    const row = await prisma.rubeusCrmChannel.update({ where: { id }, data: { isActive, updatedById: scope.userId, updatedByName: name }, select: viewSelect })
+    await log(id, scope, name, "UPDATE", ip)
+    return toView(row)
+  },
+
+  /** Soft delete (the access history stays). A channel with searches in the history is kept for it, just hidden. */
+  async remove(id: string, scope: Scope, ip?: string) {
+    const existing = await findOwn(id, scope)
+    const name = await userName(scope.userId)
+    await prisma.rubeusCrmChannel.update({ where: { id }, data: { deletedAt: new Date(), isActive: false, updatedById: scope.userId, updatedByName: name } })
+    await log(id, scope, name, "DELETE", ip)
+    return { name: existing.name, clientId: existing.clientId, origem: existing.origem }
+  },
+
+  /** Token + origem for ONE CRM request, decrypted on the server. Never returned to a client component. */
+  async getCredentials(id: string, scope: Scope) {
+    const row = await findOwn(id, scope)
+    if (!row.isActive) throw new Error("Este canal está inativo")
+    return { channelId: row.id, clientId: row.clientId, origem: row.origem, token: decryptSecret(row.token) }
+  },
+
+  /** First active channel of a client (when the screen did not pick one). */
+  async firstActiveId(clientId: string, scope: Scope) {
+    assertClientAllowed(clientId, scope.allowedClientIds)
+    const row = await prisma.rubeusCrmChannel.findFirst({
+      where: { organizationId: scope.organizationId, clientId, deletedAt: null, isActive: true },
+      orderBy: { createdAt: "asc" },
+      select: { id: true },
+    })
+    return row?.id ?? null
+  },
+
+  /** The only way the token leaves as text. The caller has already proven who they are. */
+  async revealToken(id: string, scope: Scope, ip?: string) {
+    const row = await findOwn(id, scope)
+    await log(id, scope, await userName(scope.userId), "REVEAL", ip)
+    return decryptSecret(row.token)
+  },
+
+  async logDeniedReveal(id: string, scope: Scope, ip?: string) {
+    const row = await prisma.rubeusCrmChannel.findFirst({ where: { id, organizationId: scope.organizationId }, select: { id: true, clientId: true } })
+    if (!row) return
+    assertClientAllowed(row.clientId, scope.allowedClientIds)
+    await log(id, scope, await userName(scope.userId), "REVEAL_DENIED", ip)
+  },
+
+  async listAccesses(id: string, params: ListParams, scope: Scope) {
+    await findOwn(id, scope)
+    const page = params.page || 1
+    const pageSize = params.pageSize || 10
+    const where = { organizationId: scope.organizationId, channelId: id }
+    const [data, total] = await Promise.all([
+      prisma.rubeusCrmChannelAccess.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        select: { id: true, userName: true, action: true, ip: true, createdAt: true },
+      }),
+      prisma.rubeusCrmChannelAccess.count({ where }),
+    ])
+    return { data, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } }
+  },
+}

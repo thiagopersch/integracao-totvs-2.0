@@ -62,6 +62,8 @@ export interface RubeusRequest {
   headers?: Record<string, string>
   /** Sent as JSON. */
   json?: unknown
+  /** Sent as `application/x-www-form-urlencoded` (the CRM's own endpoints). Ignored when `json` is set. */
+  form?: string
 }
 
 export interface RubeusHttp {
@@ -75,8 +77,9 @@ export function createRubeusHttp(jar: CookieJar, options: { timeoutMs: number; s
 
   return {
     jar,
-    async request(step, { method, url, headers = {}, json }) {
-      let current = { method, url, body: json === undefined ? undefined : JSON.stringify(json) }
+    async request(step, { method, url, headers = {}, json, form }) {
+      const contentType = json === undefined && form !== undefined ? "application/x-www-form-urlencoded" : "application/json"
+      let current = { method, url, body: json === undefined ? form : JSON.stringify(json) }
       for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
         if (!isAllowedRubeusUrl(current.url)) {
           throw new RubeusAccountError("upstream", `A Rubeus indicou um endereço não permitido (${step})`, { step })
@@ -90,7 +93,7 @@ export function createRubeusHttp(jar: CookieJar, options: { timeoutMs: number; s
               body: current.body,
               headers: {
                 Accept: "application/json, text/plain, */*",
-                ...(current.body === undefined ? {} : { "Content-Type": "application/json" }),
+                ...(current.body === undefined ? {} : { "Content-Type": contentType }),
                 ...headers,
                 ...(cookie ? { Cookie: cookie } : {}),
               },

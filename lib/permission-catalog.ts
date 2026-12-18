@@ -31,6 +31,8 @@ export const RESOURCE_PAGE: Record<string, string> = {
   backups: "/totvs/backups",
   // Opened from the client registry.
   client_dashboard: "/registry/clients",
+  // "Canais/API Rubeus" is an action of the client table.
+  rubeus_crm_channels: "/registry/clients",
   mapeador_temas: "/operations/projects/mapper",
   project_tasks: "/operations/projects",
   tbc_permissions: "/totvs/tbcs",

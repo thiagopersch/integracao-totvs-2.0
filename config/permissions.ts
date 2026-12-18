@@ -102,6 +102,35 @@ export const PERMISSIONS: PermissionDef[] = [
     description: "Entrar nas ferramentas Rubeus com uma conta salva, sem digitar e-mail e senha",
     module: "integrations",
   },
+  ...crud("rubeus_crm_channels", "Canais/API Rubeus", "integrations"),
+  {
+    resource: "rubeus_crm_channels",
+    action: "reveal",
+    name: "Revelar token do Canal/API Rubeus",
+    description: "Ver o token de um Canal/API Rubeus após confirmar e-mail e senha (cada solicitação fica registrada)",
+    module: "integrations",
+  },
+  {
+    resource: "rubeus_crm",
+    action: "search",
+    name: "Consultar contatos no CRM Rubeus",
+    description: "Buscar contatos, ver oportunidades e eventos no CRM Rubeus do cliente (cada consulta fica no histórico)",
+    module: "integrations",
+  },
+  {
+    resource: "rubeus_crm",
+    action: "history",
+    name: "Ver histórico de consultas ao CRM Rubeus",
+    description: "Ver quem consultou contatos no CRM Rubeus, de qual cliente e quando",
+    module: "integrations",
+  },
+  {
+    resource: "rubeus_crm",
+    action: "request",
+    name: "Executar requisições da coleção CRM Rubeus",
+    description: "Executar as requisições pré-prontas do CRM Rubeus (somente leitura) com o canal salvo do cliente",
+    module: "integrations",
+  },
   { resource: "soap", action: "execute", name: "Executar SOAP", description: "Executar chamadas SOAP", module: "soap" },
   {
     resource: "soap",
@@ -407,6 +436,7 @@ Object.assign(resourceLabels, {
   reports: "Relatórios",
   deletion_logs: "Logs de Exclusão",
   activity_logs: "Rastreamento de Atividades",
+  rubeus_crm: "CRM Rubeus",
 })
 
 export const RESOURCE_LABELS: Record<string, string> = resourceLabels
@@ -497,7 +527,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<"ADMIN" | "MANAGER" | "USER", stri
     (p) =>
       // Share links, saved Rubeus accounts and the daily routine are managed by the team, not listed to every user.
       (p.action === "read" &&
-        !["share_links", "rubeus_credentials", "rubeus_routine", "integrator_logs"].includes(p.resource)) ||
+        !["share_links", "rubeus_credentials", "rubeus_crm_channels", "rubeus_routine", "integrator_logs"].includes(p.resource)) ||
       (p.resource === "soap" && (p.action === "execute" || p.action === "history")) ||
       (p.resource === "dashboard" && p.action === "view") ||
       (p.resource === "notifications" && p.action === "read") ||
