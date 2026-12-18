@@ -13,7 +13,7 @@ const catalogRank = (p: { resource: string; action: string }) =>
 export const roleService = {
   async list(organizationId: string) {
     const roles = await prisma.role.findMany({
-      where: { organizationId },
+      where: { organizationId, deletedAt: null },
       // Totals are counted in the database; the grants are read only for their resource, to tell
       // which sidebar modules the role reaches.
       include: {
@@ -38,7 +38,7 @@ export const roleService = {
    *  holds all of its permissions (see `denyRoleEscalation`); the others are listed but locked. */
   async listForAssignment(organizationId: string, callerPermissions: string[], callerIsAdmin: boolean) {
     const roles = await prisma.role.findMany({
-      where: { organizationId, isSystem: false },
+      where: { organizationId, isSystem: false, deletedAt: null },
       orderBy: { name: "asc" },
       select: {
         id: true,
@@ -60,7 +60,7 @@ export const roleService = {
 
   async getById(id: string, organizationId: string) {
     return prisma.role.findFirst({
-      where: { id, organizationId },
+      where: { id, organizationId, deletedAt: null },
       include: { rolePermissions: { include: { permission: true } } },
     })
   },
@@ -89,7 +89,7 @@ export const roleService = {
   },
 
   async create(input: CreateRoleInput, organizationId: string) {
-    const existing = await prisma.role.findFirst({ where: { name: input.name, organizationId } })
+    const existing = await prisma.role.findFirst({ where: { name: input.name, organizationId, deletedAt: null } })
     if (existing) {
       throw new Error("Já existe um papel com este nome")
     }
@@ -104,14 +104,14 @@ export const roleService = {
   },
 
   async update(id: string, input: UpdateRoleInput, organizationId: string) {
-    const role = await prisma.role.findFirst({ where: { id, organizationId } })
+    const role = await prisma.role.findFirst({ where: { id, organizationId, deletedAt: null } })
     if (!role) throw new Error("Papel não encontrado")
     // User profiles are linked to system roles by name (SYSTEM_ROLE_NAMES).
     if (role.isSystem && input.name && input.name !== role.name)
       throw new Error("Papéis do sistema não podem ser renomeados")
 
     if (input.name) {
-      const existing = await prisma.role.findFirst({ where: { name: input.name, organizationId, id: { not: id } } })
+      const existing = await prisma.role.findFirst({ where: { name: input.name, organizationId, deletedAt: null, id: { not: id } } })
       if (existing) throw new Error("Já existe um papel com este nome")
     }
 
@@ -130,13 +130,14 @@ export const roleService = {
   },
 
   async remove(id: string, organizationId: string) {
-    const role = await prisma.role.findFirst({ where: { id, organizationId } })
+    const role = await prisma.role.findFirst({ where: { id, organizationId, deletedAt: null } })
     if (!role) throw new Error("Papel não encontrado")
     if (role.isSystem) throw new Error("Papéis do sistema não podem ser excluídos")
 
     const inUse = await prisma.userRole.count({ where: { roleId: id } })
     if (inUse > 0) throw new Error("Não é possível excluir um papel atribuído a usuários")
 
-    await prisma.role.delete({ where: { id } })
+    // Soft delete: the permission links stay with the row; no user holds it (checked above).
+    await prisma.role.update({ where: { id }, data: { deletedAt: new Date() } })
   },
 }

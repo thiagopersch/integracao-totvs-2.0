@@ -473,7 +473,7 @@ export const soapService = {
   },
 
   async getTemplates(organizationId: string, userId?: string) {
-    const where = userId ? { organizationId, userId } : { organizationId };
+    const where = userId ? { organizationId, userId, deletedAt: null } : { organizationId, deletedAt: null };
     return prisma.soapTemplate.findMany({
       where,
       orderBy: { name: "asc" },
@@ -511,7 +511,7 @@ export const soapService = {
   },
 
   async deleteTemplate(id: string, organizationId: string) {
-    await prisma.soapTemplate.delete({ where: { id, organizationId } });
+    await prisma.soapTemplate.update({ where: { id, organizationId }, data: { deletedAt: new Date() } });
   },
 
   async deleteFavorite(id: string, userId: string, organizationId: string) {

@@ -3,6 +3,7 @@ import { listRoles } from "@/queries/admin/roles"
 import { RoleTable } from "@/components/shared/role-table"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
 import { getCurrentOrganizationId } from "@/lib/tenant"
+import { RegistrySyncBoundary } from "@/components/shared/registry-sync-boundary"
 
 export default function RolesPage() {
   return (
@@ -18,5 +19,10 @@ async function RolesContent() {
   const organizationId = await getCurrentOrganizationId()
   const roles = await listRoles(organizationId)
 
-  return <RoleTable data={roles} />
+  return (
+    <>
+      <RoleTable data={roles} />
+      <RegistrySyncBoundary organizationId={organizationId} keys={["roles"]} />
+    </>
+  )
 }

@@ -39,7 +39,7 @@ async function main() {
       string,
     ][]) {
       const role = await prisma.role.findFirst({
-        where: { organizationId: org.id, name: roleName, isSystem: true },
+        where: { organizationId: org.id, name: roleName, isSystem: true, deletedAt: null },
       })
       if (!role) continue
 
@@ -69,7 +69,7 @@ async function main() {
   for (const org of organizations) {
     for (const preset of ROLE_PRESETS) {
       const exists = await prisma.role.findFirst({
-        where: { organizationId: org.id, name: preset.name },
+        where: { organizationId: org.id, name: preset.name, deletedAt: null },
         select: { id: true },
       })
       if (exists) continue

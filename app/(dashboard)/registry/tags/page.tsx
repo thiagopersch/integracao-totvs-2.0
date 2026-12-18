@@ -3,6 +3,7 @@ import { listTags } from "@/queries/tags"
 import { TagTable } from "@/components/shared/tag-table"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
 import { getCurrentOrganizationId } from "@/lib/tenant"
+import { RegistrySyncBoundary } from "@/components/shared/registry-sync-boundary"
 
 export default function TagsPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   return (
@@ -27,5 +28,10 @@ async function TagsContent({ searchParams }: { searchParams: Promise<Record<stri
     organizationId
   )
 
-  return <TagTable data={data} meta={meta} />
+  return (
+    <>
+      <TagTable data={data} meta={meta} />
+      <RegistrySyncBoundary organizationId={organizationId} keys={["tags"]} />
+    </>
+  )
 }

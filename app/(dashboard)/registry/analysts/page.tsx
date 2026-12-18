@@ -6,6 +6,7 @@ import { getCurrentOrganizationId } from "@/lib/tenant"
 import { listAllClients } from "@/actions/admin/clients"
 import { listAllBranches } from "@/actions/branches"
 import { listAllRequesters } from "@/actions/requesters"
+import { RegistrySyncBoundary } from "@/components/shared/registry-sync-boundary"
 
 export default function AnalystsPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   return (
@@ -33,5 +34,10 @@ async function AnalystsContent({ searchParams }: { searchParams: Promise<Record<
     listAllRequesters(),
   ])
 
-  return <AnalystTable data={data} meta={meta} clients={clients} branches={branches} requesters={requesters} />
+  return (
+    <>
+      <AnalystTable data={data} meta={meta} clients={clients} branches={branches} requesters={requesters} />
+      <RegistrySyncBoundary organizationId={organizationId} keys={["analysts", "clients", "branches", "requesters"]} />
+    </>
+  )
 }

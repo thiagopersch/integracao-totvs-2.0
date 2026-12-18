@@ -16,7 +16,7 @@ export const mapeadorTemaService = {
     // Guarantees the org's editable "Padrão" tema always shows up (self-heals if ever deleted) —
     // see `getOrCreatePadrao`.
     await this.getOrCreatePadrao(organizationId);
-    const temas = await prisma.mapeadorTema.findMany({ where: { organizationId }, orderBy: { nome: "asc" } });
+    const temas = await prisma.mapeadorTema.findMany({ where: { organizationId, deletedAt: null }, orderBy: { nome: "asc" } });
     return temas.map(toDTO);
   },
 
@@ -28,7 +28,7 @@ export const mapeadorTemaService = {
   },
 
   async update(id: string, data: { nome?: string; config?: MapeadorTemaConfig }, organizationId: string): Promise<MapeadorTemaDTO> {
-    const tema = await prisma.mapeadorTema.findFirst({ where: { id, organizationId } });
+    const tema = await prisma.mapeadorTema.findFirst({ where: { id, organizationId, deletedAt: null } });
     if (!tema) throw new Error("Tema não encontrado");
 
     const updated = await prisma.mapeadorTema.update({
@@ -42,10 +42,10 @@ export const mapeadorTemaService = {
   },
 
   async delete(id: string, organizationId: string) {
-    const tema = await prisma.mapeadorTema.findFirst({ where: { id, organizationId } });
+    const tema = await prisma.mapeadorTema.findFirst({ where: { id, organizationId, deletedAt: null } });
     if (!tema) throw new Error("Tema não encontrado");
 
-    return prisma.mapeadorTema.delete({ where: { id } });
+    return prisma.mapeadorTema.update({ where: { id }, data: { deletedAt: new Date() } });
   },
 
   /**
@@ -54,7 +54,7 @@ export const mapeadorTemaService = {
    * component code, so improving "the default" is just editing this tema like any other.
    */
   async getOrCreatePadrao(organizationId: string): Promise<MapeadorTemaDTO> {
-    const existing = await prisma.mapeadorTema.findFirst({ where: { organizationId, nome: TEMA_PADRAO_NOME } });
+    const existing = await prisma.mapeadorTema.findFirst({ where: { organizationId, deletedAt: null, nome: TEMA_PADRAO_NOME } });
     if (existing) return toDTO(existing);
 
     const created = await prisma.mapeadorTema.create({

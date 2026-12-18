@@ -287,7 +287,7 @@ export const projectTaskService = {
         select: { id: true, number: true, title: true, parentId: true, status: true, assigneeId: true },
         orderBy: { number: "asc" },
       }),
-      prisma.tag.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, name: true, color: true }, orderBy: { name: "asc" } }),
+      prisma.tag.findMany({ where: { organizationId: ctx.organizationId, deletedAt: null }, select: { id: true, name: true, color: true }, orderBy: { name: "asc" } }),
     ]);
     return { tasks, tags };
   },
@@ -389,7 +389,7 @@ export const projectTaskService = {
   async assertTags(organizationId: string, tagIds: string[]) {
     if (!tagIds.length) return [];
     const unique = [...new Set(tagIds)];
-    const count = await prisma.tag.count({ where: { id: { in: unique }, organizationId } });
+    const count = await prisma.tag.count({ where: { id: { in: unique }, organizationId, deletedAt: null } });
     if (count !== unique.length) throw new Error("Tag inválida");
     return unique;
   },

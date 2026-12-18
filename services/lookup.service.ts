@@ -65,7 +65,7 @@ export const LOOKUP_ENTITIES = {
     where: (s) => Prisma.sql`${orgAndLive(s)} AND ${linkedToAllowedClient(s, "department_clients", "department_id")}`,
   },
   "demand-types": { table: "demand_types", label: Prisma.sql`t."name"`, color: true, where: orgAndLive },
-  tags: { table: "tags", label: Prisma.sql`t."name"`, color: true, where: (s) => Prisma.sql`t."organization_id" = ${s.organizationId}` },
+  tags: { table: "tags", label: Prisma.sql`t."name"`, color: true, where: orgAndLive },
   projects: {
     table: "projects",
     label: Prisma.sql`(t."code" || ' — ' || t."name")`,

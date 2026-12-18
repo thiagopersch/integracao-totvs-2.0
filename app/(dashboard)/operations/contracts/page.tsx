@@ -9,6 +9,7 @@ import { TableSkeleton } from "@/components/shared/table-skeleton"
 import { getRequestContext } from "@/lib/tenant"
 import { PERIOD_COOKIE_NAME, resolvePeriod } from "@/lib/period"
 import { formatMonthLabel, monthForPeriod } from "@/lib/contract-usage"
+import { RegistrySyncBoundary } from "@/components/shared/registry-sync-boundary"
 
 export default function ContractsPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   return (
@@ -51,6 +52,7 @@ async function ContractsContent({ searchParams }: { searchParams: Promise<Record
   ])
 
   return (
+    <>
     <ContractTable
       data={data}
       meta={meta}
@@ -62,5 +64,7 @@ async function ContractsContent({ searchParams }: { searchParams: Promise<Record
       years={periodOptions.years}
       monthsByYear={periodOptions.monthsByYear}
     />
+    <RegistrySyncBoundary organizationId={organizationId} keys={["contracts"]} />
+    </>
   )
 }

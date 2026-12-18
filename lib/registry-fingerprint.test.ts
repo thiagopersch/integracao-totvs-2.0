@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { changedRegistries, fingerprintFromRows, parseFingerprint, tagsForChanged } from "./registry-fingerprint"
+import { changedRegistries, fingerprintFromRows, parseFingerprint, parseKeys, tagsForChanged } from "./registry-fingerprint"
 
 const empty = { clients: [], analysts: [], branches: [], requesters: [], departments: [], demandTypes: [], tags: [] }
 const requester = (over: Partial<{ updatedAt: Date; clientIds: string[]; branches: unknown[]; departmentIds: string[] }> = {}) => ({
@@ -46,8 +46,17 @@ describe("registry fingerprint", () => {
 
   it("treats a missing or malformed client signature as changed", () => {
     const current = fingerprintFromRows(empty)
-    expect(changedRegistries(parseFingerprint(null), current)).toHaveLength(7)
-    expect(changedRegistries(parseFingerprint("{oops"), current)).toHaveLength(7)
+    expect(changedRegistries(parseFingerprint(null), current, parseKeys("clients,tags"))).toEqual(["clients", "tags"])
+    expect(changedRegistries(parseFingerprint("{oops"), current, parseKeys("clients"))).toEqual(["clients"])
     expect(changedRegistries(parseFingerprint(JSON.stringify(current)), current)).toEqual([])
+  })
+
+  it("limits the comparison to the requested keys and ignores unknown names", () => {
+    expect(parseKeys("tags,nope,roles")).toEqual(["tags", "roles"])
+    expect(parseKeys(null)).toContain("contracts")
+    const before = fingerprintFromRows({ ...empty, tags: [{ updatedAt: new Date("2026-12-01T10:00:00Z") }] })
+    const edited = fingerprintFromRows({ ...empty, tags: [{ updatedAt: new Date("2026-12-02T10:00:00Z") }] })
+    expect(changedRegistries(before, edited, ["clients"])).toEqual([])
+    expect(changedRegistries(before, edited, ["tags"])).toEqual(["tags"])
   })
 })

@@ -47,7 +47,7 @@ export async function deleteSoapTemplate(id: string) {
   try {
     // A template is the creator's: only they (or an admin) can delete it.
     const template = await prisma.soapTemplate.findFirst({
-      where: { id, organizationId, userId },
+      where: { id, organizationId, userId, deletedAt: null },
     })
     if (!template) return { success: false, error: "Template não encontrado" }
     await soapService.deleteTemplate(id, organizationId)
@@ -370,7 +370,7 @@ export async function updateSoapTemplate(id: string, input: Omit<SoapSavedCallIn
   if (!parsed.success) return { success: false as const, error: parsed.error.issues[0]?.message ?? "Dados inválidos" }
   const data = parsed.data
   try {
-    const old = await prisma.soapTemplate.findFirst({ where: { id, organizationId, userId } })
+    const old = await prisma.soapTemplate.findFirst({ where: { id, organizationId, userId, deletedAt: null } })
     if (!old) return { success: false as const, error: "Template não encontrado" }
     const updated = await prisma.soapTemplate.update({
       where: { id },

@@ -6,7 +6,7 @@
  * Pure, so the page, the route and the tests share the formula.
  */
 
-export const REGISTRY_KEYS = ["clients", "analysts", "branches", "requesters", "departments", "demandTypes", "tags"] as const
+export const REGISTRY_KEYS = ["clients", "analysts", "branches", "requesters", "departments", "demandTypes", "tags", "roles", "contracts"] as const
 export type RegistryKey = (typeof REGISTRY_KEYS)[number]
 export type RegistryFingerprint = Record<RegistryKey, string>
 
@@ -27,7 +27,7 @@ export function fingerprintFromRows(rows: {
   requesters: (Dated & { clientIds: string[]; branches: unknown[]; departmentIds: string[] })[]
   departments: (Dated & { clientIds: string[]; requesterIds: string[]; branches: unknown[] })[]
   demandTypes: Dated[]
-  tags: unknown[]
+  tags: Dated[]
 }): RegistryFingerprint {
   return {
     clients: signature(rows.clients.length, lastUpdate(rows.clients)),
@@ -48,14 +48,27 @@ export function fingerprintFromRows(rows: {
       sum(rows.departments, (d) => d.branches.length)
     ),
     demandTypes: signature(rows.demandTypes.length, lastUpdate(rows.demandTypes)),
-    // Tags have no update date: only additions and removals are noticed.
-    tags: signature(rows.tags.length, 0),
+    tags: signature(rows.tags.length, lastUpdate(rows.tags)),
+    // Not part of the demand form: only the screens of their own check these (see getCachedEntitySignature).
+    roles: "",
+    contracts: "",
   }
 }
 
-/** Registries whose signature differs. */
-export function changedRegistries(cached: Partial<RegistryFingerprint>, current: RegistryFingerprint): RegistryKey[] {
-  return REGISTRY_KEYS.filter((key) => cached[key] !== current[key])
+/** Registries whose signature differs (only `keys`, when given). */
+export function changedRegistries(
+  cached: Partial<RegistryFingerprint>,
+  current: Partial<RegistryFingerprint>,
+  keys: readonly RegistryKey[] = REGISTRY_KEYS
+): RegistryKey[] {
+  return keys.filter((key) => cached[key] !== current[key])
+}
+
+/** Registry keys out of a comma-separated query value (unknown names are dropped). */
+export function parseKeys(raw: string | null): RegistryKey[] {
+  const wanted = (raw ?? "").split(",").map((k) => k.trim())
+  const keys = REGISTRY_KEYS.filter((key) => wanted.includes(key))
+  return keys.length ? keys : [...REGISTRY_KEYS]
 }
 
 /**

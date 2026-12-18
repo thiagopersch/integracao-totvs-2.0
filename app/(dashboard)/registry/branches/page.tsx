@@ -5,6 +5,7 @@ import { BranchTable } from "@/components/shared/branch-table"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
 import { getRequestContext } from "@/lib/tenant"
 import { listAllClients } from "@/actions/admin/clients"
+import { RegistrySyncBoundary } from "@/components/shared/registry-sync-boundary"
 
 export default function BranchesPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   return (
@@ -35,5 +36,10 @@ async function BranchesContent({ searchParams }: { searchParams: Promise<Record<
     listAllClients(),
   ])
 
-  return <BranchTable data={data} meta={meta} clients={clients} />
+  return (
+    <>
+      <BranchTable data={data} meta={meta} clients={clients} />
+      <RegistrySyncBoundary organizationId={ctx.organizationId} keys={["branches", "clients"]} />
+    </>
+  )
 }

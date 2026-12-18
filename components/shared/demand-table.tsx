@@ -43,7 +43,7 @@ import type { Period } from "@/lib/period"
 import Link from "next/link"
 import { branchItems, pruneBranchIds } from "@/lib/branches"
 import { DemandFormDialog, type DemandFormCatalogs, type DemandFormContext } from "@/components/demands/demand-form-dialog"
-import { RegistrySync } from "@/components/demands/registry-sync"
+import { RegistrySync } from "@/components/shared/registry-sync"
 import { DemandBulkEditDialog } from "@/components/demands/demand-bulk-edit-dialog"
 
 type DemandRow = {

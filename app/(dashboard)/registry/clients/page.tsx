@@ -7,6 +7,7 @@ import { getRequestContext } from "@/lib/tenant"
 import { listAllBranches } from "@/actions/branches"
 import { listAllRequesters } from "@/actions/requesters"
 import { listAllClients } from "@/actions/admin/clients"
+import { RegistrySyncBoundary } from "@/components/shared/registry-sync-boundary"
 
 export default function ClientsPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   return (
@@ -41,5 +42,10 @@ async function ClientsContent({ searchParams }: { searchParams: Promise<Record<s
     listAllClients(),
   ])
 
-  return <ClientTable data={data} meta={meta} pendingContractClientIds={pendingContractClientIds} branches={branches} allClients={allClients} requesters={requesters} />
+  return (
+    <>
+      <ClientTable data={data} meta={meta} pendingContractClientIds={pendingContractClientIds} branches={branches} allClients={allClients} requesters={requesters} />
+      <RegistrySyncBoundary organizationId={organizationId} keys={["clients", "branches", "requesters"]} />
+    </>
+  )
 }

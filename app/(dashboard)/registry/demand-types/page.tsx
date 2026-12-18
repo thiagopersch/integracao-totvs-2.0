@@ -3,6 +3,7 @@ import { listDemandTypes } from "@/queries/demand-types"
 import { DemandTypeTable } from "@/components/shared/demand-type-table"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
 import { getCurrentOrganizationId } from "@/lib/tenant"
+import { RegistrySyncBoundary } from "@/components/shared/registry-sync-boundary"
 
 export default function DemandTypesPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   return (
@@ -24,5 +25,10 @@ async function DemandTypesContent({ searchParams }: { searchParams: Promise<Reco
     sort: params.sort ? { field: params.sort.split(":")[0], direction: params.sort.split(":")[1] as "asc" | "desc" } : undefined,
   }, organizationId)
 
-  return <DemandTypeTable data={data} meta={meta} />
+  return (
+    <>
+      <DemandTypeTable data={data} meta={meta} />
+      <RegistrySyncBoundary organizationId={organizationId} keys={["demandTypes"]} />
+    </>
+  )
 }

@@ -55,7 +55,7 @@ function omitPassword(user: User | null): SafeUser | null {
 
 async function findSystemRoleId(level: UserRoleLevel, organizationId: string) {
   const name = SYSTEM_ROLE_NAMES[level]
-  const role = await prisma.role.findFirst({ where: { organizationId, isSystem: true, name }, select: { id: true } })
+  const role = await prisma.role.findFirst({ where: { organizationId, isSystem: true, name, deletedAt: null }, select: { id: true } })
   // Saving without the link would create an account that signs in and can open nothing.
   if (!role)
     throw new Error(`Papel do sistema "${name}" não encontrado nesta organização. O usuário ficaria sem acesso.`)
@@ -83,7 +83,7 @@ async function findOrganizationClientIds(clientIds: string[], organizationId: st
  *  System roles are tied to the user's profile and are never assigned this way. */
 async function findCustomRoleIds(roleIds: string[], organizationId: string) {
   const roles = await prisma.role.findMany({
-    where: { id: { in: roleIds }, organizationId, isSystem: false },
+    where: { id: { in: roleIds }, organizationId, isSystem: false, deletedAt: null },
     select: { id: true },
   })
   return roles.map((r) => r.id)

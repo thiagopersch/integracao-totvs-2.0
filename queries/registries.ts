@@ -14,7 +14,8 @@ import { tagService } from "@/services/tag.service"
 import { tbcService } from "@/services/tbc.service"
 import { branchService } from "@/services/branch.service"
 import type { RegistryScope } from "@/lib/registry-scope"
-import { fingerprintFromRows, type RegistryFingerprint } from "@/lib/registry-fingerprint"
+import { fingerprintFromRows, type RegistryFingerprint, type RegistryKey } from "@/lib/registry-fingerprint"
+import { registryFingerprintService } from "@/services/registry-fingerprint.service"
 
 export async function getCachedAnalysts(organizationId: string) {
   "use cache: remote"
@@ -99,7 +100,7 @@ export async function getCachedTbcs(organizationId: string, allowedClientIds: st
  * what any user may see). The demand screen hands it to the browser, which asks
  * /api/registries/fingerprint whether the database has moved on.
  */
-export async function getCachedRegistryFingerprint(organizationId: string): Promise<RegistryFingerprint> {
+export async function getCachedRegistryFingerprint(organizationId: string): Promise<Partial<RegistryFingerprint>> {
   const [clients, analysts, branches, requesters, departments, demandTypes, tags] = await Promise.all([
     getCachedClients(organizationId),
     getCachedAnalysts(organizationId),
@@ -109,5 +110,34 @@ export async function getCachedRegistryFingerprint(organizationId: string): Prom
     getCachedDemandTypes(organizationId),
     getCachedTags(organizationId),
   ])
-  return fingerprintFromRows({ clients, analysts, branches, requesters, departments, demandTypes, tags })
+  // Only what the demand form lists; roles and contracts have their own screens.
+  const { roles: _roles, contracts: _contracts, ...formRegistries } = fingerprintFromRows({ clients, analysts, branches, requesters, departments, demandTypes, tags })
+  void _roles
+  void _contracts
+  return formRegistries
+}
+
+/** Tags the cached list queries of each registry carry — the entity signature ages with them. */
+const SIGNATURE_TAGS: Record<RegistryKey, string[]> = {
+  clients: ["clients"],
+  analysts: ["analysts"],
+  branches: ["branches"],
+  requesters: ["requesters", "branches", "clients", "departments"],
+  departments: ["departments", "branches", "requesters", "clients"],
+  demandTypes: ["demandTypes"],
+  tags: ["tags"],
+  roles: ["roles"],
+  contracts: ["contracts"],
+}
+
+/**
+ * What the list screens' caches hold, as a signature: it is read from the database inside a cache
+ * entry tagged like the lists, so it is exactly as old as they are. The browser sends it to
+ * /api/registries/fingerprint; if the database has moved on, the tags expire and the page refreshes.
+ */
+export async function getCachedEntitySignature(organizationId: string, key: RegistryKey): Promise<string> {
+  "use cache: remote"
+  cacheTag(...SIGNATURE_TAGS[key])
+  cacheLife("registries")
+  return (await registryFingerprintService.current(organizationId, [key]))[key] ?? ""
 }

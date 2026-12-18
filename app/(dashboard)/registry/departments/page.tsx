@@ -7,6 +7,7 @@ import { registryScopeOf } from "@/lib/registry-scope"
 import { listAllClients } from "@/actions/admin/clients"
 import { listAllRequesters } from "@/actions/requesters"
 import { listAllBranches } from "@/actions/branches"
+import { RegistrySyncBoundary } from "@/components/shared/registry-sync-boundary"
 
 export default function DepartmentsPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   return (
@@ -28,5 +29,10 @@ async function DepartmentsContent({ searchParams }: { searchParams: Promise<Reco
     sort: params.sort ? { field: params.sort.split(":")[0], direction: params.sort.split(":")[1] as "asc" | "desc" } : undefined,
   }, ctx.organizationId, registryScopeOf(ctx), params.clientId ? params.clientId.split(",") : [], params.branchId ? params.branchId.split(",") : [], params.requesterId ? params.requesterId.split(",") : []), listAllClients(), listAllRequesters(), listAllBranches()])
 
-  return <DepartmentTable data={data} meta={meta} clients={clients} requesters={requesters} branches={branches} />
+  return (
+    <>
+      <DepartmentTable data={data} meta={meta} clients={clients} requesters={requesters} branches={branches} />
+      <RegistrySyncBoundary organizationId={ctx.organizationId} keys={["departments", "requesters", "clients", "branches"]} />
+    </>
+  )
 }

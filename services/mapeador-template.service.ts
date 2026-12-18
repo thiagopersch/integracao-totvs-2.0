@@ -22,7 +22,7 @@ function toModelo(row: { id: string; nome: string; informacoesAdicionais: unknow
 
 export const mapeadorTemplateService = {
   async listSummaries(organizationId: string): Promise<MapeadorTemplateSummary[]> {
-    const rows = await prisma.mapeadorTemplateProjeto.findMany({ where: { organizationId }, orderBy: { nome: "asc" } });
+    const rows = await prisma.mapeadorTemplateProjeto.findMany({ where: { organizationId, deletedAt: null }, orderBy: { nome: "asc" } });
     return rows.map((row) => {
       const etapas = (row.etapas as MapeadorTemplateEtapa[] | null) ?? [];
       return {
@@ -36,7 +36,7 @@ export const mapeadorTemplateService = {
   },
 
   async get(id: string, organizationId: string): Promise<MapeadorTemplateModelo | null> {
-    const row = await prisma.mapeadorTemplateProjeto.findFirst({ where: { id, organizationId } });
+    const row = await prisma.mapeadorTemplateProjeto.findFirst({ where: { id, organizationId, deletedAt: null } });
     return row ? toModelo(row) : null;
   },
 
@@ -65,9 +65,9 @@ export const mapeadorTemplateService = {
   },
 
   async delete(id: string, organizationId: string) {
-    const row = await prisma.mapeadorTemplateProjeto.findFirst({ where: { id, organizationId } });
+    const row = await prisma.mapeadorTemplateProjeto.findFirst({ where: { id, organizationId, deletedAt: null } });
     if (!row) throw new Error("Modelo não encontrado");
-    return prisma.mapeadorTemplateProjeto.delete({ where: { id } });
+    return prisma.mapeadorTemplateProjeto.update({ where: { id }, data: { deletedAt: new Date() } });
   },
 
   /** Marks this modelo as the org's default for its `nome` — it then replaces the static "Padrão
@@ -75,12 +75,12 @@ export const mapeadorTemplateService = {
    *  `findPadraoByNomes`, used by mapeadorService.listTemplates/createProjetosFromTemplates). Only
    *  one modelo per `nome` can be the default, so any sibling is unset first. */
   async setPadrao(id: string, organizationId: string): Promise<MapeadorTemplateModelo> {
-    const row = await prisma.mapeadorTemplateProjeto.findFirst({ where: { id, organizationId } });
+    const row = await prisma.mapeadorTemplateProjeto.findFirst({ where: { id, organizationId, deletedAt: null } });
     if (!row) throw new Error("Modelo não encontrado");
 
     const [, updated] = await prisma.$transaction([
       prisma.mapeadorTemplateProjeto.updateMany({
-        where: { organizationId, nome: row.nome, isPadrao: true, id: { not: id } },
+        where: { organizationId, deletedAt: null, nome: row.nome, isPadrao: true, id: { not: id } },
         data: { isPadrao: false },
       }),
       prisma.mapeadorTemplateProjeto.update({ where: { id }, data: { isPadrao: true } }),
@@ -92,7 +92,7 @@ export const mapeadorTemplateService = {
    *  "Padrão Rubeus" template of the same name. */
   async findPadraoByNomes(nomes: string[], organizationId: string): Promise<Map<string, MapeadorTemplateModelo>> {
     if (!nomes.length) return new Map();
-    const rows = await prisma.mapeadorTemplateProjeto.findMany({ where: { organizationId, isPadrao: true, nome: { in: nomes } } });
+    const rows = await prisma.mapeadorTemplateProjeto.findMany({ where: { organizationId, deletedAt: null, isPadrao: true, nome: { in: nomes } } });
     return new Map(rows.map((row) => [row.nome, toModelo(row)]));
   },
 };

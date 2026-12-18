@@ -6,6 +6,7 @@ import { getRequestContext } from "@/lib/tenant"
 import { registryScopeOf } from "@/lib/registry-scope"
 import { listAllClients } from "@/actions/admin/clients"
 import { listAllBranches } from "@/actions/branches"
+import { RegistrySyncBoundary } from "@/components/shared/registry-sync-boundary"
 
 export default function RequestersPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   return (
@@ -28,5 +29,10 @@ async function RequestersContent({ searchParams }: { searchParams: Promise<Recor
     filters: params.status ? { status: params.status } : undefined,
   }, ctx.organizationId, registryScopeOf(ctx), params.branchId ? params.branchId.split(",") : [], params.clientId ? params.clientId.split(",") : []), listAllClients(), listAllBranches()])
 
-  return <RequesterTable data={data} meta={meta} clients={clients} branches={branches} />
+  return (
+    <>
+      <RequesterTable data={data} meta={meta} clients={clients} branches={branches} />
+      <RegistrySyncBoundary organizationId={ctx.organizationId} keys={["requesters", "clients", "branches", "departments"]} />
+    </>
+  )
 }
