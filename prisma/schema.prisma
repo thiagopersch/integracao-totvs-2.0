@@ -67,6 +67,18 @@ enum MessageTemplateEvent {
   SOAP_FAILED
   GENERAL
   DEMAND_REPORT
+  BACKUP_SUCCEEDED
+  LOGIN_SUSPICIOUS
+  INTEGRATION_TEST_FAILED
+  SHEET_SYNC_FAILED
+  RUBEUS_SYNC_FAILED
+  RUBEUS_ERRORS_SPIKE
+  TASK_ASSIGNED
+  TASK_DUE_SOON
+  TASK_OVERDUE
+  TASK_DUE_DIGEST
+  TASK_HOURS_EXCEEDED
+  RISKS_DETECTED
 }
 
 /// PER_CLIENT = one email per client (default). ALL_CLIENTS = one email listing every client
@@ -479,6 +491,7 @@ model Client {
   userClients        UserClient[]
   mapeadorProjetos   MapeadorProjeto[]
   usageAlerts        ContractUsageAlert[]
+  usageEmails        ContractUsageEmail[]
   projects           Project[]
   requesterClients   RequesterClient[]
   departmentClients  DepartmentClient[]
@@ -1317,6 +1330,24 @@ model ContractUsageAlert {
   @@map("contract_usage_alerts")
 }
 
+/// One row per (client, month, template, threshold) already e-mailed to the client — each % chosen in a
+/// CONTRACT_USAGE template is sent once per month. Claimed before sending, removed when the send fails.
+model ContractUsageEmail {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  clientId       String   @map("client_id")
+  templateId     String   @map("template_id")
+  period         String
+  threshold      Int
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, period, templateId, threshold])
+  @@index([organizationId])
+  @@map("contract_usage_emails")
+}
+
 /// Email/WhatsApp message template. For EMAIL, `content` (block tree, see
 /// lib/message-templates/block-types.ts) is the source of truth and `bodyHtml` a render cache;
 /// for WHATSAPP, `bodyText` holds the message with WhatsApp markup. The newest active template
@@ -1336,6 +1367,11 @@ model MessageTemplate {
   emailWidth      Int                  @default(600) @map("email_width")
   /// Generated files attached on send (EMAIL only) — e.g. the demands spreadsheet (see lib/message-templates/attachments.ts).
   attachments     Json?
+  /// E-mails em cópia (CC) — CONTRACT_USAGE e DEMAND_REPORT (somam-se aos da regra de envio / alerta do contrato).
+  ccEmails        String[]             @default([]) @map("cc_emails")
+  /// CONTRACT_USAGE por cliente: % de consumo que dispara este template (uma vez por cliente/mês/%).
+  /// Vazio = comportamento anterior (usado nos avisos a partir de 80% e no reenvio manual).
+  usageThresholds Int[]                @default([]) @map("usage_thresholds")
   isActive        Boolean              @default(true) @map("is_active")
   createdByUserId String?              @map("created_by_user_id")
   createdAt       DateTime             @default(now()) @map("created_at")

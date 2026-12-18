@@ -1,0 +1,2 @@
+-- RenameIndex
+ALTER INDEX "contract_usage_emails_client_id_period_template_id_threshold_ke" RENAME TO "contract_usage_emails_client_id_period_template_id_threshol_key";

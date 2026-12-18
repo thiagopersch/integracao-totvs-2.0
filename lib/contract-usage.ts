@@ -65,6 +65,46 @@ export function pendingThresholds(percent: number, alreadyAlerted: Iterable<numb
   return crossedThresholds(percent).filter((t) => !done.has(t));
 }
 
+/** Bounds of a template's usage threshold (%) — above 100 covers "horas excedentes" warnings. */
+export const TEMPLATE_THRESHOLD_MIN = 1;
+export const TEMPLATE_THRESHOLD_MAX = 500;
+
+/** Template thresholds cleaned up: integers within the bounds, unique, ascending. */
+export function normalizeUsageThresholds(values: readonly number[]): number[] {
+  const valid = values.filter((v) => Number.isInteger(v) && v >= TEMPLATE_THRESHOLD_MIN && v <= TEMPLATE_THRESHOLD_MAX);
+  return [...new Set(valid)].sort((a, b) => a - b);
+}
+
+/**
+ * What one template (with its own thresholds) owes the client at `percent`: the HIGHEST threshold
+ * reached and not yet e-mailed is the one sent (`send`), and every reached one is recorded (`claim`)
+ * so a jump from 70% to 92% with 80/90 sends the 90% e-mail once and never the 80% one afterwards.
+ */
+export function templateThresholdsDue(
+  percent: number,
+  thresholds: readonly number[],
+  alreadySent: Iterable<number>
+): { send: number | null; claim: number[] } {
+  const done = new Set(alreadySent);
+  const claim = normalizeUsageThresholds(thresholds).filter((t) => percent >= t && !done.has(t));
+  return { send: claim.length ? claim[claim.length - 1] : null, claim };
+}
+
+/** Index of the template a manual resend should use: the one with the highest threshold already reached. */
+export function bestTemplateForPercent(percent: number, templates: readonly { thresholds: readonly number[] }[]): number {
+  let best = -1;
+  let bestThreshold = -1;
+  templates.forEach((template, index) => {
+    for (const t of template.thresholds) {
+      if (percent >= t && t > bestThreshold) {
+        best = index;
+        bestThreshold = t;
+      }
+    }
+  });
+  return best;
+}
+
 /** "2026-10" — the dedup key stored in `contract_usage_alerts.period`. */
 export function periodKey(period: { year: number; month: number }): string {
   return `${period.year}-${String(period.month).padStart(2, "0")}`;

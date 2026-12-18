@@ -14,7 +14,162 @@ interface DefaultTemplate {
 
 const text = (id: string, html: string) => ({ id, name: id, type: "text" as const, props: { html } });
 
+type NoticeEvent = Exclude<MessageTemplateEvent, "CONTRACT_USAGE" | "BACKUP_FAILED" | "SOAP_FAILED" | "DEMAND_REPORT" | "GENERAL">;
+
+const NOTICE_TONES = {
+  info: { bg: "#eff6ff", border: "#bfdbfe", button: "#2563eb" },
+  success: { bg: "#f0fdf4", border: "#bbf7d0", button: "#16a34a" },
+  warning: { bg: "#fffbeb", border: "#fde68a", button: "#d97706" },
+  danger: { bg: "#fef2f2", border: "#fecaca", button: "#dc2626" },
+} as const;
+
+/** Built-in e-mail of a system notification: heading, the notification text in a tinted box, a details table and a button to the related screen. */
+function notice(o: {
+  subject: string;
+  heading: string;
+  tone: keyof typeof NOTICE_TONES;
+  rows: [string, string][];
+  whatsapp: string;
+}): DefaultTemplate {
+  const tone = NOTICE_TONES[o.tone];
+  return {
+    subject: o.subject,
+    content: [
+      text("text1", `<h2>${o.heading}</h2><p>Olá, <strong>{{recipientName}}</strong>.</p>`),
+      {
+        id: "container1",
+        name: "container1",
+        type: "container" as const,
+        props: {
+          marginY: 8,
+          marginX: 0,
+          paddingY: 12,
+          paddingX: 16,
+          backgroundColor: tone.bg,
+          borderColor: tone.border,
+          borderRadius: 6,
+        },
+        children: [text("text2", "<p>{{message}}</p>")] as never,
+      },
+      ...(o.rows.length
+        ? [{ id: "table1", name: "table1", type: "table" as const, props: { hasHeader: false, cells: o.rows.map(([k, v]) => [k, v]) } }]
+        : []),
+      {
+        id: "button1",
+        name: "button1",
+        type: "button" as const,
+        props: {
+          label: "Abrir no sistema",
+          href: "{{notificationLink}}",
+          linkType: "url" as const,
+          bgColor: tone.button,
+          textColor: "#ffffff",
+          radius: 6,
+          paddingY: 10,
+          paddingX: 20,
+          align: "left" as const,
+        },
+      },
+      { id: "divider1", name: "divider1", type: "divider", props: { color: "#e2e8f0", thickness: 1, marginY: 16 } },
+      text("text3", '<p style="color:#6b7280;font-size:13px">Você recebeu este e-mail porque as notificações por e-mail estão ativadas no seu perfil.</p>'),
+    ],
+    whatsapp: o.whatsapp,
+  };
+}
+
+const PROJECT_ROWS: [string, string][] = [["Projeto", "{{projectCode}} — {{projectName}}"]];
+const TASK_ROWS: [string, string][] = [...PROJECT_ROWS, ["Tarefa", "{{taskCode}} {{taskTitle}}"], ["Prazo", "{{dueDate}}"]];
+
+/** One built-in default per notification type (each notification type has its own event). */
+const NOTICE_DEFAULTS: Record<NoticeEvent, DefaultTemplate> = {
+  BACKUP_SUCCEEDED: notice({
+    subject: "Backup concluído — {{filterLabel}}",
+    heading: "Backup concluído",
+    tone: "success",
+    rows: [["Cliente", "{{clientName}}"], ["TBC", "{{tbcName}}"], ["Filtro para backup", "{{filterLabel}}"]],
+    whatsapp: "*Backup concluído*\n{{message}}\n\nTBC: {{tbcName}}",
+  }),
+  LOGIN_SUSPICIOUS: notice({
+    subject: "Alerta de segurança — tentativas de login suspeitas",
+    heading: "Tentativas de login suspeitas",
+    tone: "danger",
+    rows: [["Usuário", "{{loginEmail}}"], ["Tentativas", "{{loginAttempts}}"], ["Verificado em", "{{currentDateTime}}"]],
+    whatsapp: "*Tentativas de login suspeitas*\n{{message}}",
+  }),
+  INTEGRATION_TEST_FAILED: notice({
+    subject: "Falha ao testar integração — {{integration}}",
+    heading: "Falha no teste de integração",
+    tone: "danger",
+    rows: [["Integração", "{{integration}}"], ["Tipo de erro", "{{errorKind}}"], ["Erro", "{{errorMessage}}"]],
+    whatsapp: "*Falha no teste de integração*\n{{message}}\n\nErro: {{errorMessage}}",
+  }),
+  SHEET_SYNC_FAILED: notice({
+    subject: "Falha ao atualizar planilha — {{clientName}}",
+    heading: "Falha na atualização de planilha",
+    tone: "danger",
+    rows: [["Cliente", "{{clientName}}"], ["Origem", "{{sourceLabel}}"], ["Tipo de erro", "{{errorKind}}"], ["Erro", "{{errorMessage}}"]],
+    whatsapp: "*Falha na atualização de planilha*\n{{message}}",
+  }),
+  RUBEUS_SYNC_FAILED: notice({
+    subject: "Rotina Rubeus com falha — {{clientName}}",
+    heading: "Falha na rotina Rubeus",
+    tone: "danger",
+    rows: [["Cliente(s)", "{{clientName}}"], ["Tipo de erro", "{{errorKind}}"], ["Erro", "{{errorMessage}}"]],
+    whatsapp: "*Falha na rotina Rubeus*\n{{message}}",
+  }),
+  RUBEUS_ERRORS_SPIKE: notice({
+    subject: "Pico de erros na Rubeus — {{clientName}}",
+    heading: "Pico de erros na Rubeus",
+    tone: "warning",
+    rows: [["Cliente", "{{clientName}}"], ["Ocorrência", "{{errorMessage}}"]],
+    whatsapp: "*Pico de erros na Rubeus*\n{{message}}",
+  }),
+  TASK_ASSIGNED: notice({
+    subject: "Nova tarefa: {{taskCode}} {{taskTitle}}",
+    heading: "Você recebeu uma nova tarefa",
+    tone: "info",
+    rows: TASK_ROWS,
+    whatsapp: "*Nova tarefa*\n{{taskCode}} {{taskTitle}}\nPrazo: {{dueDate}}",
+  }),
+  TASK_DUE_SOON: notice({
+    subject: "Prazo próximo: {{taskCode}} {{taskTitle}}",
+    heading: "Prazo de tarefa próximo",
+    tone: "warning",
+    rows: TASK_ROWS,
+    whatsapp: "*Prazo próximo*\n{{taskCode}} {{taskTitle}}\nPrazo: {{dueDate}}",
+  }),
+  TASK_OVERDUE: notice({
+    subject: "Tarefa atrasada: {{taskCode}} {{taskTitle}}",
+    heading: "Tarefa atrasada",
+    tone: "danger",
+    rows: TASK_ROWS,
+    whatsapp: "*Tarefa atrasada*\n{{taskCode}} {{taskTitle}}\nPrazo: {{dueDate}}",
+  }),
+  TASK_DUE_DIGEST: notice({
+    subject: "{{title}}",
+    heading: "Resumo de prazos de tarefas",
+    tone: "warning",
+    rows: [],
+    whatsapp: "*Resumo de prazos*\n{{message}}",
+  }),
+  TASK_HOURS_EXCEEDED: notice({
+    subject: "Horas excedidas: {{taskCode}} {{taskTitle}}",
+    heading: "Horas da tarefa excedidas",
+    tone: "warning",
+    rows: [...PROJECT_ROWS, ["Tarefa", "{{taskCode}} {{taskTitle}}"], ["Horas apontadas", "{{loggedHours}}"], ["Horas estimadas", "{{estimateHours}}"]],
+    whatsapp: "*Horas excedidas*\n{{taskCode}} {{taskTitle}}\nApontadas: {{loggedHours}} de {{estimateHours}}",
+  }),
+  RISKS_DETECTED: notice({
+    subject: "[{{projectCode}}] Novos riscos detectados no projeto {{projectName}}",
+    heading: "Riscos automáticos detectados",
+    tone: "warning",
+    rows: PROJECT_ROWS,
+    whatsapp: "*Riscos detectados*\n{{message}}",
+  }),
+};
+
 const DEFAULTS: Record<MessageTemplateEvent, DefaultTemplate> = {
+  ...NOTICE_DEFAULTS,
   CONTRACT_USAGE: {
     subject: "[Atenção] Contrato {{clientName}} — consumo de {{usagePercent}} das horas de {{periodLabel}}",
     content: [

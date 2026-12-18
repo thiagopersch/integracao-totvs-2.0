@@ -281,7 +281,7 @@ describe("schema, defaults and catalog", () => {
   })
 
   it("filters variable groups by event and builds contract usage vars", () => {
-    expect(variableGroupsForEvent("GENERAL").map((g) => g.id)).toEqual(["recipient", "organization", "general"])
+    expect(variableGroupsForEvent("GENERAL").map((g) => g.id)).toEqual(["recipient", "organization", "notificationLink", "general"])
     const vars = buildContractUsageVars({
       client: { name: "ITE" },
       usedHours: 42.5,

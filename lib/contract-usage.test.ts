@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { crossedThresholds, formatMonthLabel, monthForPeriod, pendingThresholds, periodKey, periodKeysInRange, sumMinutesByClient, usageLevel, usagePercent, usageTone, isClosedScope, scopeBalanceBefore } from "./contract-usage";
+import { bestTemplateForPercent, normalizeUsageThresholds, templateThresholdsDue, crossedThresholds, formatMonthLabel, monthForPeriod, pendingThresholds, periodKey, periodKeysInRange, sumMinutesByClient, usageLevel, usagePercent, usageTone, isClosedScope, scopeBalanceBefore } from "./contract-usage";
 
 describe("contract usage thresholds", () => {
   it("computes the usage percentage", () => {
@@ -99,5 +99,36 @@ describe("escopo fechado", () => {
     expect(isClosedScope({ type: "CLOSED_SCOPE" })).toBe(true);
     expect(isClosedScope({ type: "COMMIT" })).toBe(false);
     expect(isClosedScope({ type: null })).toBe(false);
+  });
+});
+
+describe("limiares por template", () => {
+  it("normaliza: inteiros válidos, únicos e em ordem", () => {
+    expect(normalizeUsageThresholds([90, 80, 80, 0, 1.5, 501, 100])).toEqual([80, 90, 100]);
+    expect(normalizeUsageThresholds([])).toEqual([]);
+  });
+
+  it("não envia abaixo do primeiro limiar", () => {
+    expect(templateThresholdsDue(79.9, [80, 90], [])).toEqual({ send: null, claim: [] });
+  });
+
+  it("envia só o maior limiar atingido e registra todos os atingidos", () => {
+    expect(templateThresholdsDue(92, [80, 90, 100], [])).toEqual({ send: 90, claim: [80, 90] });
+  });
+
+  it("não repete um limiar já enviado no mês", () => {
+    expect(templateThresholdsDue(85, [80, 90], [80])).toEqual({ send: null, claim: [] });
+    expect(templateThresholdsDue(91, [80, 90], [80])).toEqual({ send: 90, claim: [90] });
+  });
+
+  it("100% e acima disparam o limiar de 100", () => {
+    expect(templateThresholdsDue(130, [100], [])).toEqual({ send: 100, claim: [100] });
+  });
+
+  it("reenvio manual escolhe o template do maior limiar já atingido", () => {
+    const templates = [{ thresholds: [80] }, { thresholds: [90] }, { thresholds: [100] }];
+    expect(bestTemplateForPercent(95, templates)).toBe(1);
+    expect(bestTemplateForPercent(100, templates)).toBe(2);
+    expect(bestTemplateForPercent(50, templates)).toBe(-1);
   });
 });

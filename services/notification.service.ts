@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { emitToUser } from "@/lib/notification-events"
 import { sendEmail } from "@/lib/mailer"
 import { eventForNotificationType } from "@/lib/message-templates/events"
-import { buildFailureVars, buildGeneralVars } from "@/lib/message-templates/vars-builder"
+import { buildFailureVars, buildGeneralVars, buildNotificationVars } from "@/lib/message-templates/vars-builder"
 import { messageRenderService } from "@/services/message-render.service"
 import type { Notification, NotificationChannel, Prisma, UserRoleLevel } from "@/generated/prisma/client"
 import { safeOrderBy } from "@/lib/sort"
@@ -90,11 +90,17 @@ async function resolveTbcLink(data: Record<string, unknown>): Promise<string | n
 /** Email for a notification through the organization's active template for its event (see
  *  lib/message-templates/events.ts) — null when there's none, keeping the plain-text email. */
 async function renderNotificationEmail(notification: Notification, user: { email: string; name: string }) {
-  const event = eventForNotificationType(notification.type)
-  if (!(await messageRenderService.hasActiveEmailTemplate(notification.organizationId, event))) return null
+  // The notification type's own template; without one, the organization's "Geral" template (as before
+  // each type had its own event); without either, the plain-text email.
+  let event = eventForNotificationType(notification.type)
+  if (!(await messageRenderService.hasActiveEmailTemplate(notification.organizationId, event))) {
+    event = "GENERAL"
+    if (!(await messageRenderService.hasActiveEmailTemplate(notification.organizationId, event))) return null
+  }
   const data = (notification.data ?? {}) as Record<string, unknown>
   return messageRenderService.renderEmail(notification.organizationId, event, {
     ...buildFailureVars(data, { occurredAt: notification.createdAt, tbcLink: await resolveTbcLink(data) }),
+    ...buildNotificationVars(data),
     ...buildGeneralVars({
       title: notification.title,
       message: notification.body,

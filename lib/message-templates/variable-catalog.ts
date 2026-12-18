@@ -44,7 +44,7 @@ export const VARIABLE_CATALOG: VariableGroup[] = [
   {
     id: "client",
     label: "Cliente",
-    events: ["CONTRACT_USAGE", "BACKUP_FAILED", "SOAP_FAILED", "DEMAND_REPORT"],
+    events: ["CONTRACT_USAGE", "BACKUP_FAILED", "SOAP_FAILED", "DEMAND_REPORT", "BACKUP_SUCCEEDED", "INTEGRATION_TEST_FAILED", "SHEET_SYNC_FAILED", "RUBEUS_SYNC_FAILED", "RUBEUS_ERRORS_SPIKE"],
     fields: [
       { key: "clientName", label: "Nome", example: "ITE - Toledo" },
       { key: "clientLegalName", label: "Razão social", example: "ITE Toledo Ltda." },
@@ -69,6 +69,7 @@ export const VARIABLE_CATALOG: VariableGroup[] = [
       { key: "remainingHours", label: "Saldo de horas", example: "6h" },
       { key: "exceededHours", label: "Horas excedentes", example: "0h" },
       { key: "usagePercent", label: "Percentual consumido", example: "85%" },
+      { key: "usageThreshold", label: "Porcentagem do template que disparou o aviso", example: "85%" },
       { key: "remainingPercent", label: "Percentual restante", example: "15%" },
       { key: "usageLevel", label: "Situação (Normal/Atenção/Crítico/Excedido)", example: "Atenção" },
       { key: "demandsCount", label: "Demandas lançadas no mês", example: "12" },
@@ -148,7 +149,7 @@ export const VARIABLE_CATALOG: VariableGroup[] = [
   {
     id: "failure",
     label: "Falhas",
-    events: ["BACKUP_FAILED", "SOAP_FAILED"],
+    events: ["BACKUP_FAILED", "SOAP_FAILED", "BACKUP_SUCCEEDED", "INTEGRATION_TEST_FAILED", "SHEET_SYNC_FAILED", "RUBEUS_SYNC_FAILED", "RUBEUS_ERRORS_SPIKE"],
     fields: [
       { key: "errorMessage", label: "Mensagem de erro", example: "connect ETIMEDOUT 10.0.0.1:8051" },
       { key: "errorKind", label: "Tipo de erro", example: "Tempo esgotado (timeout)" },
@@ -160,6 +161,47 @@ export const VARIABLE_CATALOG: VariableGroup[] = [
       { key: "wsName", label: "Web service", example: "wsDataServer" },
       { key: "filterLabel", label: "Filtro para backup", example: "Cliente X | TBC Produção | Sentenças RH" },
     ],
+  },
+  {
+    id: "project",
+    label: "Projeto",
+    events: ["TASK_ASSIGNED", "TASK_DUE_SOON", "TASK_OVERDUE", "TASK_HOURS_EXCEEDED", "RISKS_DETECTED"],
+    fields: [
+      { key: "projectCode", label: "Código do projeto", example: "PRJ-12" },
+      { key: "projectName", label: "Nome do projeto", example: "Implantação do módulo acadêmico" },
+    ],
+  },
+  {
+    id: "task",
+    label: "Tarefa",
+    events: ["TASK_ASSIGNED", "TASK_DUE_SOON", "TASK_OVERDUE", "TASK_HOURS_EXCEEDED"],
+    fields: [
+      { key: "taskCode", label: "Código da tarefa", example: "PRJ-12-34" },
+      { key: "taskTitle", label: "Título da tarefa", example: "Configurar fórmula visual de matrícula" },
+      { key: "dueDate", label: "Prazo da tarefa", example: "15/10/2026" },
+      { key: "loggedHours", label: "Horas apontadas", example: "12h" },
+      { key: "estimateHours", label: "Horas estimadas", example: "10h" },
+    ],
+  },
+  {
+    id: "security",
+    label: "Detalhes da notificação",
+    events: ["LOGIN_SUSPICIOUS", "INTEGRATION_TEST_FAILED"],
+    fields: [
+      { key: "loginEmail", label: "E-mail do usuário com tentativas", example: "usuario@empresa.com.br" },
+      { key: "loginAttempts", label: "Quantidade de tentativas", example: "5" },
+      { key: "integration", label: "Integração", example: "Rubeus" },
+    ],
+  },
+  {
+    id: "notificationLink",
+    label: "Link para o sistema",
+    events: [
+      "BACKUP_FAILED", "SOAP_FAILED", "GENERAL", "BACKUP_SUCCEEDED", "LOGIN_SUSPICIOUS", "INTEGRATION_TEST_FAILED",
+      "SHEET_SYNC_FAILED", "RUBEUS_SYNC_FAILED", "RUBEUS_ERRORS_SPIKE", "TASK_ASSIGNED", "TASK_DUE_SOON", "TASK_OVERDUE",
+      "TASK_DUE_DIGEST", "TASK_HOURS_EXCEEDED", "RISKS_DETECTED",
+    ],
+    fields: [{ key: "notificationLink", label: "Link da tela relacionada no sistema", example: "https://app.exemplo.com.br/operations/projects/123" }],
   },
   {
     id: "general",

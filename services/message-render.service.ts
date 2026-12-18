@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { appUrl, buildGeneralVars, buildOrganizationVars, type TemplateVars } from "@/lib/message-templates/vars-builder";
 import type { BlockTree } from "@/lib/message-templates/block-types";
 import type { MessageTemplateEvent } from "@/lib/message-templates/events";
+import type { MessageTemplate } from "@/generated/prisma/client";
 import { messageTemplateService } from "@/services/message-template.service";
 
 export interface RenderedEmail {
@@ -60,6 +61,15 @@ export const messageRenderService = {
     }
     const fallback = defaultTemplate(event);
     return { ...renderEmailFromContent(fallback.subject, fallback.content, vars), templateId: null };
+  },
+
+  /** Email of one specific stored template (e.g. the one chosen by a usage threshold). */
+  async renderWithTemplate(organizationId: string, template: MessageTemplate, specificVars: TemplateVars): Promise<RenderedEmail> {
+    const vars = { ...(await baseVars(organizationId)), ...specificVars };
+    return {
+      ...renderEmailFromContent(template.subject, (template.content ?? []) as unknown as BlockTree, vars, undefined, { emailWidth: template.emailWidth }),
+      templateId: template.id,
+    };
   },
 
   /** Whether the organization has an active EMAIL template for the event (vs. the plain-text legacy email). */

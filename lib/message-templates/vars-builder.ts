@@ -108,6 +108,8 @@ export interface ContractUsageVarsInput {
   contracts: { startDate: Date; endDate: Date | null; status: string; notes?: string | null }[];
   /** Hours worked in the month per analyst, priced by each analyst's own hourly rate. */
   analystUsage?: { hours: number; hourlyRate: number | null }[];
+  /** The template threshold (%) that fired this e-mail — absent on manual/legacy sends (the current % is used). */
+  threshold?: number | null;
 }
 
 export function buildContractUsageVars(input: ContractUsageVarsInput): TemplateVars {
@@ -133,6 +135,7 @@ export function buildContractUsageVars(input: ContractUsageVarsInput): TemplateV
     remainingHours: formatHours(Math.max(balance, 0)),
     exceededHours: formatHours(Math.max(-balance, 0)),
     usagePercent: fmtPercent(input.percent),
+    usageThreshold: input.threshold != null ? `${input.threshold}%` : fmtPercent(input.percent),
     remainingPercent: fmtPercent(Math.max(round2(100 - input.percent), 0)),
     usageLevel: USAGE_LEVEL_LABELS[input.level],
     demandsCount: input.demandsCount !== undefined ? String(input.demandsCount) : "",
@@ -292,6 +295,32 @@ export function buildAllClientsUsageVars(input: AllClientsUsageVarsInput): Templ
     grandContractedHours: formatHours(contracted),
     grandUsedHours: formatHours(used),
     grandRemainingHours: formatHours(Math.max(round2(contracted - used), 0)),
+  };
+}
+
+/**
+ * Variables of the notification e-mails that are not failures (tasks, projects, login, integrations…),
+ * read from Notification.data: whatever a notification doesn't carry stays empty.
+ */
+export function buildNotificationVars(data: Record<string, unknown> | null | undefined): TemplateVars {
+  const d = data ?? {};
+  const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
+  const hours = (v: unknown) => (typeof v === "number" ? formatHours(v) : "");
+  const projectCode = str(d.projectCode);
+  const due = d.dueDate ? new Date(str(d.dueDate)) : null;
+  const href = str(d.href);
+  return {
+    notificationLink: `${appUrl()}${href.startsWith("/") ? href : href ? `/${href}` : ""}`,
+    integration: str(d.integration),
+    loginEmail: str(d.email),
+    loginAttempts: str(d.attempts),
+    projectCode,
+    projectName: str(d.projectName),
+    taskCode: projectCode && d.taskNumber != null ? `${projectCode}-${str(d.taskNumber)}` : "",
+    taskTitle: str(d.taskTitle),
+    dueDate: due && !Number.isNaN(due.getTime()) ? formatUtcDate(due) : "",
+    loggedHours: hours(d.loggedHours),
+    estimateHours: hours(d.estimateHours),
   };
 }
 

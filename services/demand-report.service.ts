@@ -424,7 +424,7 @@ export const demandReportService = {
       // The e-mail log belongs to who runs it, or to the rule's creator on an unattended run.
       const status = await sendEmail(schedule.organizationId, recipients, rendered.subject, rendered.text, userId ?? schedule.createdByUserId ?? undefined, {
         html: rendered.html,
-        cc: schedule.ccEmails,
+        cc: [...new Set([...schedule.ccEmails, ...template.ccEmails])],
         attachments,
         clientId: client.id,
         onError: (message) => (sendError = message),
@@ -496,7 +496,7 @@ export const demandReportService = {
 
     const status = await sendEmail(schedule.organizationId, recipients, rendered.subject, rendered.text, userId ?? schedule.createdByUserId ?? undefined, {
       html: rendered.html,
-      cc: schedule.ccEmails,
+      cc: [...new Set([...schedule.ccEmails, ...template.ccEmails])],
       attachments,
     });
     if (status === "SKIPPED") throw new Error("Envio de e-mail desativado — configure o SMTP em Configurações > E-mail (SMTP)");

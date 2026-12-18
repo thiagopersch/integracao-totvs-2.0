@@ -16,7 +16,7 @@ import {
   type DragStartEvent,
   type Over,
 } from "@dnd-kit/core"
-import { ArrowLeft, Eye, Loader2, Save, Send } from "lucide-react"
+import { ArrowLeft, Eye, LayoutTemplate, Loader2, Save, Send } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -47,6 +47,8 @@ import {
   MESSAGE_SCOPE_DESCRIPTIONS,
   MESSAGE_SCOPE_LABELS,
   supportsAllClients,
+  supportsCc,
+  supportsUsageThresholds,
   type MessageChannel,
   type MessageTemplateEvent,
   type MessageTemplateScope,
@@ -66,6 +68,11 @@ import { PreviewDialog } from "./preview-dialog"
 import { WhatsAppEditor } from "./whatsapp-editor"
 import { AttachmentsEditor } from "./attachments-editor"
 import { EmailWidthField } from "./email-width-field"
+import { UsageThresholdsField } from "./usage-thresholds-field"
+import { ModelPickerDialog } from "./model-picker-dialog"
+import { EmailListInput } from "@/components/shared/email-list-input"
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
+import type { MessageModel } from "@/lib/message-templates/models"
 import { DEFAULT_EMAIL_WIDTH } from "@/lib/message-templates/render-email"
 import { WithTooltip } from "@/components/shared/with-tooltip"
 import { ActionBar } from "@/components/shared/action-bar"
@@ -82,6 +89,10 @@ export interface TemplateBuilderValue {
   isActive: boolean
   /** Body width in px (MessageTemplate.emailWidth). */
   emailWidth: number
+  /** E-mails in copy (consumo de horas / relatório de demandas). */
+  ccEmails: string[]
+  /** CONTRACT_USAGE por cliente: % de consumo que dispara o e-mail. */
+  usageThresholds: number[]
 }
 
 interface TemplateBuilderProps {
@@ -106,6 +117,8 @@ function initialValue(template: TemplateBuilderProps["template"]): TemplateBuild
     bodyText: d.whatsapp,
     isActive: true,
     emailWidth: DEFAULT_EMAIL_WIDTH,
+    ccEmails: [],
+    usageThresholds: [],
   }
 }
 
@@ -150,6 +163,7 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
   const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null)
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [modelsOpen, setModelsOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -181,6 +195,8 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
         ...v,
         event,
         scope,
+        ccEmails: supportsCc(event, v.channel) ? v.ccEmails : [],
+        usageThresholds: supportsUsageThresholds(event, scope, v.channel) ? v.usageThresholds : [],
         subject: next.subject,
         content: next.content,
         // The all-clients defaults are email-only — keep the WhatsApp text of the per-client one.
@@ -191,8 +207,35 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
     } else {
       // Drop attachments the new event/scope can't generate.
       const allowed = allowedAttachmentTypes(event, scope)
-      setValue((v) => ({ ...v, event, scope, attachments: v.attachments.filter((a) => allowed.includes(a.type)) }))
+      setValue((v) => ({
+        ...v,
+        event,
+        scope,
+        attachments: v.attachments.filter((a) => allowed.includes(a.type)),
+        ccEmails: supportsCc(event, v.channel) ? v.ccEmails : [],
+        usageThresholds: supportsUsageThresholds(event, scope, v.channel) ? v.usageThresholds : [],
+      }))
     }
+  }
+
+  /** Loads a COPY of a pre-defined model into the editor (the model itself is fixed in code). */
+  function applyModel(model: MessageModel) {
+    setValue((v) => ({
+      ...v,
+      name: v.name.trim() ? v.name : model.name,
+      channel: model.channel,
+      event: model.event,
+      scope: model.scope,
+      subject: model.subject,
+      content: model.content,
+      bodyText: model.bodyText,
+      attachments: model.attachments,
+      usageThresholds: model.usageThresholds,
+      ccEmails: supportsCc(model.event, model.channel) ? v.ccEmails : [],
+    }))
+    setSelectedId(null)
+    setModelsOpen(false)
+    toast.success("Modelo copiado — altere o que precisar e salve")
   }
 
   const api: BuilderApi = useMemo(
@@ -383,7 +426,16 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
             if (!v) return
             const channel = v as MessageChannel
             // "Todos os clientes" is email-only.
-            setValue((cur) => ({ ...cur, channel, scope: channel === "EMAIL" ? cur.scope : "PER_CLIENT" }))
+            setValue((cur) => {
+              const nextScope = channel === "EMAIL" ? cur.scope : "PER_CLIENT"
+              return {
+                ...cur,
+                channel,
+                scope: nextScope,
+                ccEmails: supportsCc(cur.event, channel) ? cur.ccEmails : [],
+                usageThresholds: supportsUsageThresholds(cur.event, nextScope, channel) ? cur.usageThresholds : [],
+              }
+            })
           }}
         >
           <SelectTrigger className="w-full md:w-36">
@@ -447,6 +499,11 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
           <Button type="button" variant="ghost" onClick={handleCancel}>
             Cancelar
           </Button>
+          {!template && canSave && (
+            <Button type="button" variant="outline" onClick={() => setModelsOpen(true)}>
+              <LayoutTemplate className="mr-2 h-4 w-4" /> Usar modelo
+            </Button>
+          )}
           <Button type="button" variant="outline" onClick={() => setPreviewOpen(true)}>
             <Eye className="mr-2 h-4 w-4" /> Preview
           </Button>
@@ -489,6 +546,31 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
             />
             {errors.subject && <p className="text-xs text-destructive">{errors.subject}</p>}
           </div>
+          {supportsUsageThresholds(value.event, value.scope, value.channel) && (
+            <UsageThresholdsField
+              value={value.usageThresholds}
+              onChange={(usageThresholds) => patch({ usageThresholds })}
+              error={errors.usageThresholds}
+            />
+          )}
+          {supportsCc(value.event, value.channel) && (
+            <Field className="max-w-3xl">
+              <FieldLabel htmlFor="tpl-cc">Em cópia (CC)</FieldLabel>
+              <EmailListInput
+                id="tpl-cc"
+                value={value.ccEmails}
+                onChange={(ccEmails) => patch({ ccEmails })}
+                placeholder="responsavel@empresa.com.br"
+                invalid={!!errors.ccEmails}
+              />
+              <FieldDescription>
+                {value.event === "CONTRACT_USAGE"
+                  ? "O destinatário é o e-mail do cadastro do cliente; estes endereços recebem uma cópia de cada aviso."
+                  : "Somam-se aos e-mails em cópia da regra de envio."}
+              </FieldDescription>
+              {errors.ccEmails && <FieldError>{errors.ccEmails}</FieldError>}
+            </Field>
+          )}
           <AttachmentsEditor
             value={value.attachments}
             onChange={(attachments) => patch({ attachments })}
@@ -551,6 +633,7 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
         />
       )}
 
+      <ModelPickerDialog open={modelsOpen} onOpenChange={setModelsOpen} onPick={applyModel} />
       <PreviewDialog
         open={previewOpen}
         onOpenChange={setPreviewOpen}

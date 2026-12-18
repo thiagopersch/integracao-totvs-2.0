@@ -7,6 +7,8 @@ import type { MessageTemplateInput } from "@/schemas/message-template.schema";
 import type { ListParams } from "@/types/common";
 import type { BulkDeleteResult } from "@/repositories/base.repository";
 import { safeOrderBy } from "@/lib/sort";
+import { normalizeUsageThresholds } from "@/lib/contract-usage";
+import { supportsCc, supportsUsageThresholds } from "@/lib/message-templates/events";
 import { isAdminScope, listRecordUsers, visibleWhere } from "@/lib/record-access";
 import type { RequestContext } from "@/lib/tenant";
 
@@ -33,6 +35,8 @@ function toData(input: MessageTemplateInput) {
     content: isEmail ? (input.content as Prisma.InputJsonValue) : ([] as Prisma.InputJsonValue),
     attachments: (isEmail ? input.attachments : []) as unknown as Prisma.InputJsonValue,
     emailWidth: isEmail ? input.emailWidth : DEFAULT_EMAIL_WIDTH,
+    ccEmails: supportsCc(input.event, input.channel) ? [...new Set(input.ccEmails)] : [],
+    usageThresholds: supportsUsageThresholds(input.event, input.scope, input.channel) ? normalizeUsageThresholds(input.usageThresholds) : [],
     bodyHtml: isEmail ? renderBlockTree(input.content as BlockTree, { emailWidth: input.emailWidth }) : "",
     bodyText: isEmail ? "" : input.bodyText,
   };
@@ -104,6 +108,25 @@ export const messageTemplateService = {
   },
 
   /**
+   * Active PER_CLIENT consumption e-mails that choose their own thresholds (newest first). When there
+   * are any, they drive the automatic client e-mails instead of the legacy "80%+ on every demand".
+   */
+  async listUsageThresholdTemplates(organizationId: string) {
+    return prisma.messageTemplate.findMany({
+      where: {
+        organizationId,
+        event: "CONTRACT_USAGE",
+        channel: "EMAIL",
+        scope: "PER_CLIENT",
+        isActive: true,
+        deletedAt: null,
+        NOT: { usageThresholds: { isEmpty: true } },
+      },
+      orderBy: { updatedAt: "desc" },
+    });
+  },
+
+  /**
    * Newest active PER_CLIENT template for an (event, channel) pair — the one used by the automatic
    * sends. ALL_CLIENTS templates are only sent by the report schedules that reference them.
    */
@@ -148,6 +171,9 @@ export const messageTemplateService = {
         attachments: (existing.attachments ?? []) as Prisma.InputJsonValue,
         bodyHtml: existing.bodyHtml,
         bodyText: existing.bodyText,
+        emailWidth: existing.emailWidth,
+        ccEmails: existing.ccEmails,
+        usageThresholds: existing.usageThresholds,
         // A copy starts inactive so it never silently replaces the template in use.
         isActive: false,
       },

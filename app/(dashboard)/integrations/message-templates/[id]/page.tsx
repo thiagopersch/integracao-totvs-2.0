@@ -36,6 +36,8 @@ async function EditMessageTemplateContent({ params }: { params: Promise<{ id: st
         bodyText: template.bodyText,
         isActive: template.isActive,
         emailWidth: template.emailWidth,
+        ccEmails: template.ccEmails,
+        usageThresholds: template.usageThresholds,
       }}
     />
   )

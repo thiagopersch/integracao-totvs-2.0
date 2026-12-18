@@ -220,7 +220,7 @@ export function buildLoginSuspiciousNotification(params: { email: string; attemp
     type: NOTIFICATION_TYPES.AUTH_LOGIN_SUSPICIOUS,
     title: "Tentativas de login suspeitas",
     body: `${params.attempts} tentativas de login falharam para o usuário ${params.email} nos últimos 15 minutos.`,
-    data: { email: params.email, href: "/admin/users" },
+    data: { email: params.email, attempts: params.attempts, href: "/admin/users" },
   };
 }
 
@@ -288,7 +288,11 @@ function projectTaskData(ref: ProjectTaskRef, extra: Record<string, unknown> = {
     source: "project",
     sourceLabel: `Projeto ${ref.projectCode} — ${ref.projectName}`,
     projectId: ref.projectId,
+    projectCode: ref.projectCode,
+    projectName: ref.projectName,
     taskId: ref.taskId,
+    taskNumber: ref.taskNumber,
+    taskTitle: ref.taskTitle,
     ...extra,
   };
 }
@@ -353,6 +357,6 @@ export function buildProjectRisksDetectedNotification(params: { projectId: strin
     type: NOTIFICATION_TYPES.PROJECT_RISKS_DETECTED,
     title: `Riscos automáticos: ${params.projectCode} — ${params.risks.length} novo(s)`,
     body: `O projeto ${params.projectName} tem ${params.risks.length} novo(s) risco(s): ${params.risks.slice(0, 5).join("; ")}${params.risks.length > 5 ? "; …" : ""}.`,
-    data: { href: `/operations/projects/${params.projectId}?view=overview`, source: "project", sourceLabel: `Projeto ${params.projectCode} — ${params.projectName}`, projectId: params.projectId },
+    data: { href: `/operations/projects/${params.projectId}?view=overview`, source: "project", sourceLabel: `Projeto ${params.projectCode} — ${params.projectName}`, projectId: params.projectId, projectCode: params.projectCode, projectName: params.projectName },
   };
 }

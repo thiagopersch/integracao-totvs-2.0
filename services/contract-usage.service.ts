@@ -6,6 +6,8 @@ import { logger } from "@/lib/logger";
 import { sendEmail, type EmailSendStatus } from "@/lib/mailer";
 import { periodToDateRange } from "@/lib/period";
 import {
+  bestTemplateForPercent,
+  templateThresholdsDue,
   CONTRACT_ATTENTION_PERCENT,
   formatMonthLabel,
   sumMinutesByClient,
@@ -24,6 +26,8 @@ import {
 import { buildContractUsageThresholdNotification } from "@/lib/notification-types";
 import { notificationService } from "@/services/notification.service";
 import { messageRenderService } from "@/services/message-render.service";
+import { messageTemplateService } from "@/services/message-template.service";
+import type { MessageTemplate } from "@/generated/prisma/client";
 import { buildContractUsageVars, buildDemandVars, buildGeneralVars } from "@/lib/message-templates/vars-builder";
 
 type Month = { year: number; month: number };
@@ -347,24 +351,33 @@ export type UsageNotifyResult = {
 };
 
 /** Email recipients: the client (when the contract opts in and it has an email) with the
- *  contract-alert address in CC — otherwise just the contract-alert address. */
-async function resolveRecipients(organizationId: string, usage: ClientMonthlyUsage) {
+ *  contract-alert address and the template's CC list in CC — otherwise the contract-alert address
+ *  alone (still with the template's CC). Nobody appears twice, and the recipient is never in CC. */
+async function resolveRecipients(organizationId: string, usage: ClientMonthlyUsage, templateCc: string[] = []) {
   const settings = await prisma.emailSettings.findUnique({ where: { organizationId }, select: { contractAlertEmail: true } });
   const alertEmail = settings?.contractAlertEmail?.trim() || null;
-  const clientEmail = usage.notifyClient ? usage.clientEmail : null;
+  const clientEmail = usage.notifyClient ? usage.clientEmail?.trim() || null : null;
   const to = clientEmail ?? alertEmail;
-  const cc =
-    clientEmail && alertEmail && alertEmail.toLowerCase() !== clientEmail.toLowerCase() ? [alertEmail] : undefined;
-  return { to, cc, sentToClient: !!clientEmail };
+  const seen = new Set(to ? [to.toLowerCase()] : []);
+  const cc: string[] = [];
+  for (const address of [...(clientEmail && alertEmail ? [alertEmail] : []), ...templateCc]) {
+    const key = address.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    cc.push(address.trim());
+  }
+  return { to, cc: cc.length ? cc : undefined, sentToClient: !!clientEmail };
 }
 
 async function sendUsageEmail(
   organizationId: string,
   usage: ClientMonthlyUsage,
   month: Month,
-  demandId?: string
+  demandId?: string,
+  /** Template chosen by a threshold (and the threshold itself); absent → the organization's active template. */
+  chosen?: { template: MessageTemplate; threshold: number | null }
 ): Promise<UsageNotifyResult> {
-  const { to, cc, sentToClient } = await resolveRecipients(organizationId, usage);
+  const { to, cc, sentToClient } = await resolveRecipients(organizationId, usage, chosen?.template.ccEmails ?? []);
   if (!to) return { status: "NO_RECIPIENT", percent: usage.percent };
 
   const [client, contracts, demand, minutesByAnalyst] = await Promise.all([
@@ -421,12 +434,57 @@ async function sendUsageEmail(
       demandsCount: usage.demandsCount,
       contracts,
       analystUsage,
+      threshold: chosen?.threshold,
     }),
     ...buildDemandVars(demand),
   };
-  const email = await messageRenderService.renderEmail(organizationId, "CONTRACT_USAGE", vars);
-  const status = await sendEmail(organizationId, to, email.subject, email.text, undefined, { cc, html: email.html });
+  const email = chosen
+    ? await messageRenderService.renderWithTemplate(organizationId, chosen.template, vars)
+    : await messageRenderService.renderEmail(organizationId, "CONTRACT_USAGE", vars);
+  const status = await sendEmail(organizationId, to, email.subject, email.text, undefined, {
+    cc,
+    html: email.html,
+    clientId: usage.clientId,
+  });
   return { status, to, cc, percent: usage.percent };
+}
+
+/**
+ * E-mails of the templates that choose their own thresholds: each one sends the highest percentage
+ * reached and not yet sent this month (once per client/month/template/percentage). A percentage is
+ * reserved before sending, so concurrent checks can't send it twice, and released when the send
+ * doesn't succeed (SMTP off, no recipient yet…) so a later check retries it.
+ */
+async function sendThresholdEmails(
+  organizationId: string,
+  usage: ClientMonthlyUsage,
+  month: Month,
+  period: string,
+  templates: MessageTemplate[],
+  demandId?: string
+): Promise<UsageNotifyResult> {
+  const sentRows = await prisma.contractUsageEmail.findMany({
+    where: { clientId: usage.clientId, period },
+    select: { templateId: true, threshold: true },
+  });
+  let result: UsageNotifyResult = { status: "NOT_DUE", percent: usage.percent };
+  for (const template of templates) {
+    const done = sentRows.filter((row) => row.templateId === template.id).map((row) => row.threshold);
+    const { send, claim } = templateThresholdsDue(usage.percent, template.usageThresholds, done);
+    if (send === null) continue;
+    const claimed = await prisma.contractUsageEmail.createManyAndReturn({
+      data: claim.map((threshold) => ({ organizationId, clientId: usage.clientId, templateId: template.id, period, threshold })),
+      skipDuplicates: true,
+      select: { id: true, threshold: true },
+    });
+    if (!claimed.some((row) => row.threshold === send)) continue;
+    const attempt = await sendUsageEmail(organizationId, usage, month, demandId, { template, threshold: send });
+    if (attempt.status !== "SENT") {
+      await prisma.contractUsageEmail.deleteMany({ where: { id: { in: claimed.map((row) => row.id) } } });
+    }
+    if (result.status !== "SENT") result = attempt;
+  }
+  return result;
 }
 
 /**
@@ -487,6 +545,20 @@ async function checkAndNotify(
         periodLabel: usagePeriodLabel(usage, month),
       })
     );
+  }
+
+  // Templates that choose their own percentages drive the client e-mails (once per % per month)…
+  const thresholdTemplates = await messageTemplateService.listUsageThresholdTemplates(organizationId);
+  if (thresholdTemplates.length > 0) {
+    if (trigger !== "manual") return sendThresholdEmails(organizationId, usage, month, period, thresholdTemplates, demandId);
+    // …and a manual resend uses the one of the highest percentage already reached (else the active template).
+    const index = bestTemplateForPercent(
+      usage.percent,
+      thresholdTemplates.map((t) => ({ thresholds: t.usageThresholds }))
+    );
+    const template = thresholdTemplates[index];
+    const threshold = template ? Math.max(...template.usageThresholds.filter((t) => usage.percent >= t)) : null;
+    return sendUsageEmail(organizationId, usage, month, demandId, template ? { template, threshold } : undefined);
   }
 
   const shouldEmail =
