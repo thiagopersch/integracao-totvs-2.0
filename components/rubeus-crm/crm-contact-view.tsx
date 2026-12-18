@@ -1,22 +1,20 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useMemo, useState, useTransition } from "react"
-import { AlertTriangle, ArrowLeft, Loader2 } from "lucide-react"
+import { useEffect, useState } from "react"
+import { AlertTriangle, ArrowLeft } from "lucide-react"
 import { listUsableRubeusCredentials } from "@/actions/admin/rubeus-credentials"
-import { getCrmContact, listCrmContactEvents } from "@/actions/rubeus-crm"
+import { getCrmContact } from "@/actions/rubeus-crm"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { formatDocument, formatPhone } from "@/lib/masks"
-import { formatBirthDate, formatMinutes } from "@/lib/rubeus-crm/format"
-import { countOpportunities, groupByProcess } from "@/lib/rubeus-crm/group-opportunities"
-import type { CrmContactDetail, CrmEvent, CrmOpportunity, CrmProcess } from "@/lib/rubeus-crm/types"
-import { toast } from "@/lib/toast"
-import { CrmRegistroDialog } from "./crm-registro-dialog"
+import { formatBirthDate } from "@/lib/rubeus-crm/format"
+import type { CrmContactDetail, CrmOpportunity, CrmProcess } from "@/lib/rubeus-crm/types"
+import { CrmRegistrosSection } from "./crm-registros-section"
 import { Info, TextList, ValueList, yesNo } from "./value-list"
 
 interface Props {
@@ -36,9 +34,6 @@ export function CrmContactView({ clientId, contactId, channelId }: Props) {
   const [accountId, setAccountId] = useState(NO_ACCOUNT)
   const [data, setData] = useState<Loaded | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [events, setEvents] = useState<CrmEvent[] | null>(null)
-  const [loadingEvents, startEvents] = useTransition()
-  const [registro, setRegistro] = useState<{ id: string; title: string } | null>(null)
 
   // The saved Rubeus accounts the user may use; the first one is picked so the complete screen loads.
   useEffect(() => {
@@ -67,20 +62,9 @@ export function CrmContactView({ clientId, contactId, channelId }: Props) {
     }
   }, [accounts, accountId, clientId, channelId, contactId])
 
-  const groups = useMemo(() => (data ? groupByProcess(data.opportunities, data.processes ?? undefined) : []), [data])
-  const total = countOpportunities(groups)
   const c = data?.contact
   const credentialId = accountId === NO_ACCOUNT ? null : accountId
   const accountItems = [{ value: NO_ACCOUNT, label: "Sem conta (API pública — dados básicos)" }, ...(accounts ?? []).map((a) => ({ value: a.id, label: `${a.name} (${a.email})` }))]
-
-  function loadEvents() {
-    if (!credentialId) return
-    startEvents(async () => {
-      const res = await listCrmContactEvents({ clientId, channelId, contactId, credentialId })
-      if (res.success) setEvents(res.events)
-      else toast.error(res.error)
-    })
-  }
 
   return (
     <>
@@ -97,7 +81,6 @@ export function CrmContactView({ clientId, contactId, channelId }: Props) {
             setAccountId(v)
             setData(null)
             setError(null)
-            setEvents(null)
           }}>
           <SelectTrigger className="w-full">
             <SelectValue />
@@ -139,8 +122,6 @@ export function CrmContactView({ clientId, contactId, channelId }: Props) {
               <TabsTrigger value="more">Mais informações</TabsTrigger>
               <TabsTrigger value="custom">Campos personalizados ({c.camposPersonalizados.length})</TabsTrigger>
               <TabsTrigger value="lgpd">LGPD</TabsTrigger>
-              <TabsTrigger value="opportunities">Oportunidades ({total})</TabsTrigger>
-              <TabsTrigger value="events">Eventos</TabsTrigger>
             </TabsList>
 
             <TabsContent value="basic" className="pt-4">
@@ -231,130 +212,22 @@ export function CrmContactView({ clientId, contactId, channelId }: Props) {
               </dl>
             </TabsContent>
 
-            <TabsContent value="opportunities" className="pt-4">
-              {data.processes === null && groups.length > 0 && (
-                <p className="mb-3 text-xs text-muted-foreground">Permissões por processo não verificadas (sem conta Rubeus): mostrando todos os processos do contato.</p>
-              )}
-              {groups.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Sem oportunidades{data.processes ? " nos processos que esta conta pode ver" : ""}.</p>
-              ) : (
-                <Tabs defaultValue={groups[0].id}>
-                  <TabsList className="flex-wrap">
-                    {groups.map((g) => (
-                      <TabsTrigger key={g.id} value={g.id}>
-                        {g.nome} ({g.opportunities.length})
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                  {groups.map((g) => (
-                    <TabsContent key={g.id} value={g.id} className="pt-3">
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Curso</TableHead>
-                            <TableHead>Processo seletivo</TableHead>
-                            <TableHead>Etapa</TableHead>
-                            <TableHead>Status</TableHead>
-                            <TableHead>Origem</TableHead>
-                            <TableHead>Local de oferta</TableHead>
-                            <TableHead>Unidade</TableHead>
-                            <TableHead>Responsável</TableHead>
-                            <TableHead>Na etapa há</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {g.opportunities.map((o) => (
-                            <TableRow key={o.id}>
-                              <TableCell className="font-medium">
-                                <button
-                                  type="button"
-                                  className="text-left underline underline-offset-2 hover:text-primary"
-                                  onClick={() => setRegistro({ id: o.id, title: o.curso ?? `Registro ${o.id}` })}
-                                >
-                                  {o.curso ?? `Registro ${o.id}`}
-                                </button>
-                              </TableCell>
-                              <TableCell>{dash(o.processoSeletivo)}</TableCell>
-                              <TableCell>{dash(o.etapa)}</TableCell>
-                              <TableCell>{dash(o.status)}</TableCell>
-                              <TableCell>{dash(o.origem)}</TableCell>
-                              <TableCell>{dash(o.localOferta)}</TableCell>
-                              <TableCell>{dash(o.unidade)}</TableCell>
-                              <TableCell>{dash(o.responsavel)}</TableCell>
-                              <TableCell>{dash(formatMinutes(o.minutosEtapa))}</TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </TabsContent>
-                  ))}
-                </Tabs>
-              )}
-            </TabsContent>
-
-            <TabsContent value="events" className="space-y-3 pt-4">
-              <p className="text-sm text-muted-foreground">
-                Os eventos não existem na API pública do CRM: a consulta usa a conta Rubeus escolhida acima e faz uma única requisição. Ordem: do mais antigo para o mais recente (por momento).
-              </p>
-              {events === null &&
-                (credentialId ? (
-                  <Button onClick={loadEvents} disabled={loadingEvents}>
-                    {loadingEvents && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    Carregar eventos
-                  </Button>
-                ) : (
-                  <p className="text-sm text-muted-foreground">Escolha uma conta Rubeus acima para consultar os eventos.</p>
-                ))}
-              {loadingEvents && <Skeleton className="h-32 w-full" />}
-              {events && (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Momento</TableHead>
-                      <TableHead>Tipo</TableHead>
-                      <TableHead>Descrição</TableHead>
-                      <TableHead>Origem</TableHead>
-                      <TableHead>Usuário</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {events.length === 0 && (
-                      <TableRow>
-                        <TableCell colSpan={5} className="text-center text-muted-foreground">
-                          Nenhum evento retornado.
-                        </TableCell>
-                      </TableRow>
-                    )}
-                    {events.map((e, i) => (
-                      <TableRow key={`${e.id}-${i}`}>
-                        <TableCell className="whitespace-nowrap">{dash(e.momento)}</TableCell>
-                        <TableCell>{dash(e.tipo)}</TableCell>
-                        <TableCell className="max-w-96 truncate" title={e.descricao ?? undefined}>
-                          {dash(e.descricao)}
-                        </TableCell>
-                        <TableCell>{dash(e.origem)}</TableCell>
-                        <TableCell>{dash(e.usuario)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </TabsContent>
           </Tabs>
+
+          <Separator className="my-6" />
+
+          <CrmRegistrosSection
+            key={`${contactId}-${credentialId ?? "none"}`}
+            clientId={clientId}
+            contactId={contactId}
+            channelId={channelId}
+            credentialId={credentialId}
+            opportunities={data.opportunities}
+            processes={data.processes}
+          />
         </>
       )}
 
-      {registro && (
-        <CrmRegistroDialog
-          key={registro.id}
-          clientId={clientId}
-          channelId={channelId}
-          credentialId={credentialId}
-          registroId={registro.id}
-          title={registro.title}
-          onClose={() => setRegistro(null)}
-        />
-      )}
     </>
   )
 }

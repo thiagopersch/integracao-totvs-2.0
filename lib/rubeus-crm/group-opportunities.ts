@@ -1,3 +1,4 @@
+import { normName } from "./group-events"
 import type { CrmOpportunity, CrmProcess } from "./types"
 
 export interface ProcessGroup {
@@ -16,7 +17,7 @@ export function groupByProcess(opportunities: CrmOpportunity[], permitted?: CrmP
   const key = (o: CrmOpportunity) => o.processoId ?? `nome:${o.processo ?? ""}`
   if (permitted) {
     return permitted
-      .map((p) => ({ id: p.id, nome: p.nome, opportunities: opportunities.filter((o) => o.processoId === p.id) }))
+      .map((p) => ({ id: p.id, nome: p.nome, opportunities: opportunities.filter((o) => o.processoId === p.id || (!o.processoId?.match(/^\d+$/) && normName(o.processo ?? o.processoId) === normName(p.nome))) }))
       .filter((g) => g.opportunities.length > 0)
   }
   const groups = new Map<string, ProcessGroup>()

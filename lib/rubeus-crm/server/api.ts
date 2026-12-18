@@ -4,8 +4,8 @@ import { RubeusAccountError } from "@/lib/rubeus-account/server/errors"
 import { isAllowedRubeusUrl, createRubeusHttp, type RubeusHttp, type Send } from "@/lib/rubeus-account/server/http"
 import { crmHost, findEnvironment } from "@/lib/rubeus-account/server/match"
 import { listEnvironments, login, openCrm } from "@/lib/rubeus-account/server/account"
-import { normalizeContactDetail, normalizeContactScreen, normalizeContacts, normalizeEvents, normalizeOpportunities, normalizeRegistro, unwrapDados, type CrmContactScreen } from "@/lib/rubeus-crm/normalize"
-import type { CrmContact, CrmContactDetail, CrmEvent, CrmOpportunity, CrmRegistroDetail } from "@/lib/rubeus-crm/types"
+import { normalizeContactDetail, normalizeContactScreen, normalizeContacts, normalizeEventLog, normalizeEvents, normalizeOpportunities, normalizeRegistro, unwrapDados, type CrmContactScreen } from "@/lib/rubeus-crm/normalize"
+import type { CrmContact, CrmContactDetail, CrmEvent, CrmEventLog, CrmOpportunity, CrmRegistroDetail } from "@/lib/rubeus-crm/types"
 import type { CrmSearchField } from "@/lib/rubeus-crm/mask"
 import { CrmError } from "./errors"
 import { cached, scheduleForHost } from "./gateway"
@@ -241,6 +241,15 @@ export async function listEvents(session: CrmSession, userId: string, contactId:
   const data = await callInternal(session, userId, "Pessoa/listarEventos", { id: contactId, indiceFilaRequisicao: 1 }, DETAIL_TTL_MS)
   if ((data as { success?: unknown } | null)?.success === false) throw new CrmError("session", "O CRM não devolveu os eventos deste contato (sessão sem permissão?).")
   return normalizeEvents(data)
+}
+
+/** What the CRM received and answered for one event (`Evento/dadosLogChamada`), masked. One request. */
+export async function getEventLog(session: CrmSession, userId: string, eventId: string, tipo: string): Promise<CrmEventLog> {
+  if (!/^\d+$/.test(eventId)) throw new CrmError("invalid", "Identificador de evento inválido.")
+  const data = await callInternal(session, userId, "Evento/dadosLogChamada", { id: eventId, tipo: tipo.slice(0, 200), indiceFilaRequisicao: 1 }, DETAIL_TTL_MS)
+  const log = normalizeEventLog(data)
+  if (!log) throw new CrmError("session", "O CRM não guardou os dados deste evento.")
+  return log
 }
 
 /**

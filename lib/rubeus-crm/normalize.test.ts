@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { normalizeContactDetail, normalizeContactScreen, normalizeContacts, normalizeEvents, normalizeOpportunities, normalizeRegistro, sortEventsAscending } from "./normalize"
+import { normalizeContactDetail, normalizeContactScreen, normalizeContacts, normalizeEventLog, normalizeEvents, normalizeOpportunities, normalizeRegistro, sortEventsAscending } from "./normalize"
 
 // Fictional data shaped like the CRM's answers.
 const person = {
@@ -48,7 +48,7 @@ describe("rubeus-crm normalize", () => {
   })
 
   it("is stable for equal moments", () => {
-    const e = [{ id: "a", momento: "2026-01-01 00:00:00" }, { id: "b", momento: "2026-01-01 00:00:00" }].map((x) => ({ ...x, tipo: null, descricao: null, origem: null, usuario: null }))
+    const e = [{ id: "a", momento: "2026-01-01 00:00:00" }, { id: "b", momento: "2026-01-01 00:00:00" }].map((x) => ({ ...x, tipo: null, codTipo: null, descricao: null, origem: null, usuario: null, registroId: null, tituloPagina: null, linkPagina: null, temLog: false }))
     expect(sortEventsAscending(e).map((x) => x.id)).toEqual(["a", "b"])
   })
 
@@ -153,5 +153,35 @@ describe("normalizeRegistro", () => {
   it("returns null without an id", () => {
     expect(normalizeRegistro({ success: true, dados: {} })).toBeNull()
     expect(normalizeRegistro(undefined)).toBeNull()
+  })
+})
+
+describe("events (list with groups and log)", () => {
+  const body = {
+    success: true,
+    dados: [
+      { agrupado: 1, processoNavegacao: "p", eventos: [{ id: "5", momento: "2026-01-01 10:00:00", tipoNome: "Visualizou a página", oportunidade: null, tituloPagina: "Pág", linkPagina: "https://example.com/x", logChamada: "9" }] },
+      { id: "6", momento: "2026-01-01 09:00:00", tipoNome: "E-mail automático", codTipo: "EMAIL_AUTOMATICO", descricao: "<p><b>Modelo: </b>X</p>", oportunidade: "77", curso: "1", logChamada: null },
+    ],
+  }
+  it("flattens groups, sorts ascending and keeps the registro link", () => {
+    const events = normalizeEvents(body)
+    expect(events.map((e) => e.id)).toEqual(["6", "5"])
+    expect(events[0]).toMatchObject({ registroId: "77", codTipo: "EMAIL_AUTOMATICO", temLog: false })
+    expect(events[1]).toMatchObject({ registroId: null, tituloPagina: "Pág", temLog: true })
+  })
+  it("parses the JSON-in-string log and masks secrets", () => {
+    const log = normalizeEventLog({
+      success: true,
+      dados: { dados: JSON.stringify({ tipo: "152", token: "abc", historicoNavegacao: { dispositivo: "Computador" } }), resultado: JSON.stringify({ success: true }), momento: "2026-01-01 10:00:00" },
+    })!
+    expect(JSON.parse(log.received!)).toEqual({ tipo: "152", token: "********", historicoNavegacao: { dispositivo: "Computador" } })
+    expect(JSON.parse(log.result!)).toEqual({ success: true })
+    expect(log.momento).toBe("2026-01-01 10:00:00")
+  })
+  it("returns null for a refused or empty log", () => {
+    expect(normalizeEventLog({ success: false })).toBeNull()
+    expect(normalizeEventLog({ success: true, dados: {} })).toBeNull()
+    expect(normalizeEventLog(null)).toBeNull()
   })
 })

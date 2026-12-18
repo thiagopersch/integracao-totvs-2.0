@@ -22,6 +22,11 @@ describe("groupByProcess", () => {
     expect(countOpportunities(groups)).toBe(4)
   })
 
+  it("matches the process by name when the opportunity carries the name instead of the id", () => {
+    const groups = groupByProcess([opp("9", "Graduação - EAD", "Graduação - EAD")], [{ id: "4", nome: "Graduação -  EAD" }])
+    expect(groups.map((g) => g.opportunities.length)).toEqual([1])
+  })
+
   it("an empty permitted list shows nothing", () => {
     expect(groupByProcess(all, [])).toEqual([])
   })

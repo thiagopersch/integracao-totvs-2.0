@@ -1,5 +1,6 @@
 import { formatMinutes } from "./format"
-import type { CrmContact, CrmContactDetail, CrmCustomField, CrmEvent, CrmOpportunity, CrmProcess, CrmRegistroDetail, CrmRegistroField, CrmValue } from "./types"
+import { maskJson, maskSecrets } from "./format-content"
+import type { CrmContact, CrmContactDetail, CrmCustomField, CrmEvent, CrmEventLog, CrmOpportunity, CrmProcess, CrmRegistroDetail, CrmRegistroField, CrmValue } from "./types"
 
 /**
  * The CRM answers with loose JSON: numbers as strings, `null` everywhere, envelopes that change per
@@ -198,9 +199,14 @@ export function normalizeEvent(raw: unknown): CrmEvent {
     id: first(o, ["id", "eventoId"]) ?? "",
     momento: first(o, ["momento", "data", "criadoEm", "dataEvento"]),
     tipo: first(o, ["tipoNome", "tipoEvento", "titulo", "tipo", "nome"]),
+    codTipo: first(o, ["codTipo"]),
     descricao: first(o, ["descricao", "descricaoEvento", "texto"]),
     origem: first(o, ["origemNome", "canalNome"]),
     usuario: first(o, ["usuarioNome", "usuarioCriacaoNome", "responsavelNome"]),
+    registroId: first(o, ["oportunidade", "registro"]),
+    tituloPagina: first(o, ["tituloPagina"]),
+    linkPagina: first(o, ["linkPagina"]),
+    temLog: first(o, ["logChamada"]) !== null,
   }
 }
 
@@ -216,14 +222,43 @@ export function sortEventsAscending(events: CrmEvent[]): CrmEvent[] {
     .map((x) => x.event)
 }
 
-/** The events list of `Pessoa/listarEventos` (array at `dados`, `dados.eventos`, `dados.lista`…). */
+/**
+ * The events of `Pessoa/listarEventos`: a list at `dados` where an item is an event or a group
+ * (`agrupado: 1`, page views) with its events inside `eventos` — groups are flattened.
+ */
 export function normalizeEvents(body: unknown): CrmEvent[] {
   const dados = unwrapDados(body)
   const o = obj(dados)
   const list = Array.isArray(dados) ? dados : arr(o.eventos ?? o.lista ?? o.registros ?? o.historico)
-  return sortEventsAscending(list.map(normalizeEvent).filter((e) => e.id || e.momento || e.descricao))
+  const flat = list.flatMap((item) => {
+    const inner = obj(item).eventos
+    return Array.isArray(inner) ? inner : [item]
+  })
+  return sortEventsAscending(flat.map(normalizeEvent).filter((e) => e.id || e.momento || e.descricao))
 }
 
+/** `Evento/dadosLogChamada`: `dados.dados` and `dados.resultado` are JSON inside strings. Never throws. */
+export function normalizeEventLog(body: unknown): CrmEventLog | null {
+  const root = obj(body)
+  if (root.success === false) return null
+  const d = obj(root.dados ?? unwrapDados(body))
+  const side = (v: unknown): string | null => {
+    if (v === null || v === undefined || v === "") return null
+    let parsed: unknown = v
+    if (typeof v === "string") {
+      try {
+        parsed = JSON.parse(v)
+      } catch {
+        return maskSecrets(v)
+      }
+    }
+    return JSON.stringify(maskJson(parsed), null, 2)
+  }
+  const received = side(d.dados)
+  const result = side(d.resultado)
+  if (!received && !result) return null
+  return { momento: str(d.momento), received, result }
+}
 
 /* ----------------------------- registro (Oportunidade/dados) ----------------------------- */
 

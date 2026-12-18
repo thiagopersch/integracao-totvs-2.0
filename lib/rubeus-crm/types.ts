@@ -90,9 +90,25 @@ export interface CrmEvent {
   id: string
   momento: string | null
   tipo: string | null
+  /** The event type's code ("EMAIL_AUTOMATICO"…), when it has one. */
+  codTipo: string | null
+  /** HTML or plain text exactly as the CRM wrote it — only ever shown through the content formatter. */
   descricao: string | null
   origem: string | null
   usuario: string | null
+  /** The registro (opportunity) the event belongs to, when it does. */
+  registroId: string | null
+  tituloPagina: string | null
+  linkPagina: string | null
+  /** The CRM kept the raw call behind this event (`Evento/dadosLogChamada`). */
+  temLog: boolean
+}
+
+/** The raw call behind an event: what the CRM received and what it answered, both already masked. */
+export interface CrmEventLog {
+  momento: string | null
+  received: string | null
+  result: string | null
 }
 
 export interface CrmRegistroField {
