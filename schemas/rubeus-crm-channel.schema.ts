@@ -5,6 +5,7 @@ const origem = z.coerce.number({ message: "Informe a origem/canal (número)" }).
 
 export const createRubeusCrmChannelSchema = z.object({
   clientId: z.string().uuid("Cliente inválido"),
+  branchId: z.string().uuid("Filial inválida").nullish(),
   name,
   origem,
   // Trimmed: pasted tokens often carry a trailing newline.
@@ -14,6 +15,7 @@ export const createRubeusCrmChannelSchema = z.object({
 
 /** Editing keeps the saved token unless a new one is typed — the saved one is never sent to the form. */
 export const updateRubeusCrmChannelSchema = z.object({
+  branchId: z.string().uuid("Filial inválida").nullish(),
   name,
   origem,
   token: z.string().trim().max(500).optional(),

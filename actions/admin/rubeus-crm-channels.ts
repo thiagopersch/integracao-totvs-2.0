@@ -31,6 +31,11 @@ export async function getRubeusCrmChannels(clientId: string, params: ListParams)
   return rubeusCrmChannelService.list(clientId, params, ctx)
 }
 
+export async function getRubeusCrmChannelBranches(clientId: string) {
+  const ctx = await requirePermission("rubeus_crm_channels", "read")
+  return rubeusCrmChannelService.listBranchOptions(clientId, ctx)
+}
+
 export async function getRubeusCrmChannelAccesses(channelId: string, params: ListParams) {
   const ctx = await requirePermission("rubeus_crm_channels", "read")
   return rubeusCrmChannelService.listAccesses(channelId, params, ctx)
@@ -47,7 +52,7 @@ export async function createRubeusCrmChannel(input: unknown) {
       entity: ENTITY,
       entityId: channel.id,
       clientId: channel.clientId,
-      newData: { clientId: channel.clientId, name: channel.name, origem: channel.origem, isActive: channel.isActive, hasToken: true },
+      newData: { clientId: channel.clientId, name: channel.name, origem: channel.origem, branchId: channel.branchId, isActive: channel.isActive, hasToken: true },
     })
     return { success: true as const }
   } catch (e) {
@@ -66,7 +71,7 @@ export async function updateRubeusCrmChannel(id: string, input: unknown) {
       entity: ENTITY,
       entityId: id,
       clientId: view.clientId,
-      newData: { name: view.name, origem: view.origem, isActive: view.isActive, tokenChanged },
+      newData: { name: view.name, origem: view.origem, branchId: view.branchId, isActive: view.isActive, tokenChanged },
       notify: false,
     })
     return { success: true as const }

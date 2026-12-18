@@ -1371,6 +1371,7 @@ model Branch {
   departmentBranches DepartmentBranch[]
   requesterBranches  RequesterBranch[]
   userBranches       UserBranch[]
+  rubeusCrmChannels  RubeusCrmChannel[]
 
   @@index([organizationId, deletedAt])
   @@index([clientId])
@@ -3063,6 +3064,8 @@ model RubeusCrmChannel {
   id             String    @id @default(uuid())
   organizationId String    @map("organization_id")
   clientId       String    @map("client_id")
+  /// Filial a que o token/origem pertence (só quando o cliente tem filiais; null = canal do cliente todo).
+  branchId       String?   @map("branch_id")
   name           String
   origem         Int
   /// Encrypted (`enc:v1:…`).
@@ -3080,11 +3083,13 @@ model RubeusCrmChannel {
 
   organization Organization              @relation(fields: [organizationId], references: [id])
   client       Client                    @relation(fields: [clientId], references: [id])
+  branch       Branch?                   @relation(fields: [branchId], references: [id])
   accesses     RubeusCrmChannelAccess[]
   searches     RubeusCrmSearch[]
 
   @@unique([clientId, origem])
   @@index([organizationId, clientId, deletedAt])
+  @@index([branchId])
   @@map("rubeus_crm_channels")
 }
 

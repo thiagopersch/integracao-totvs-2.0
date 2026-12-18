@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Eye, History, KeyRound, Pencil, Plus, 
 import {
   deleteRubeusCrmChannel,
   getRubeusCrmChannelAccesses,
+  getRubeusCrmChannelBranches,
   getRubeusCrmChannels,
   setRubeusCrmChannelActive,
 } from "@/actions/admin/rubeus-crm-channels"
@@ -12,6 +13,8 @@ import { ColorBadge } from "@/components/shared/color-badge"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Field, FieldLabel } from "@/components/ui/field"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -22,7 +25,8 @@ import { ChannelFormDialog } from "./channel-form-dialog"
 import { ChannelRevealDialog } from "./channel-reveal-dialog"
 import { ACCESS_ACTION_LABELS, type ChannelRow } from "./channel-types"
 
-type SortField = "name" | "origem" | "isActive" | "createdAt" | "updatedAt"
+type SortField = "name" | "origem" | "isActive" | "createdAt" | "updatedAt" | "branchId"
+type BranchOption = { id: string; name: string; code: string | null }
 type Access = { id: string; userName: string; action: string; ip: string | null; createdAt: Date }
 
 interface Props {
@@ -51,6 +55,8 @@ export function ChannelsDialog({ open, onOpenChange, clientId, clientName }: Pro
   const canReveal = useHasPermission("rubeus_crm_channels", "reveal")
 
   const [rows, setRows] = useState<ChannelRow[] | null>(null)
+  const [branches, setBranches] = useState<BranchOption[]>([])
+  const [branchFilter, setBranchFilter] = useState("")
   const [sort, setSort] = useState<{ field: SortField; direction: "asc" | "desc" }>({ field: "name", direction: "asc" })
   const [pending, startTransition] = useTransition()
   const [form, setForm] = useState<{ open: boolean; key: number; channel?: ChannelRow }>({ open: false, key: 0 })
@@ -60,17 +66,20 @@ export function ChannelsDialog({ open, onOpenChange, clientId, clientName }: Pro
   const [accessFor, setAccessFor] = useState<ChannelRow | null>(null)
 
   const load = useCallback(
-    (next = sort) => {
+    (next = sort, branch = branchFilter) => {
       startTransition(async () => {
-        const result = await getRubeusCrmChannels(clientId, { page: 1, pageSize: 100, sort: next })
+        const result = await getRubeusCrmChannels(clientId, { page: 1, pageSize: 100, sort: next, filters: branch ? { branchId: branch } : {} })
         setRows(result.data)
       })
     },
-    [clientId, sort]
+    [clientId, sort, branchFilter]
   )
 
   useEffect(() => {
-    if (open) load()
+    if (open) {
+      load()
+      void getRubeusCrmChannelBranches(clientId).then((r) => setBranches(r.branches))
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
@@ -128,6 +137,32 @@ export function ChannelsDialog({ open, onOpenChange, clientId, clientName }: Pro
                     </Button>
                   )}
                 </div>
+                {branches.length > 0 && (
+                  <Field className="max-w-xs">
+                    <FieldLabel>Filial</FieldLabel>
+                    <Select
+                      items={[{ value: "all", label: "Todas as filiais" }, ...branches.map((b) => ({ value: b.id, label: b.name }))]}
+                      value={branchFilter || "all"}
+                      onValueChange={(v) => {
+                        const next = !v || v === "all" ? "" : v
+                        setBranchFilter(next)
+                        load(sort, next)
+                      }}
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Todas as filiais</SelectItem>
+                        {branches.map((b) => (
+                          <SelectItem key={b.id} value={b.id}>
+                            {b.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                )}
                 {rows === null ? (
                   <div className="space-y-2">
                     <Skeleton className="h-9 w-full" />
@@ -139,6 +174,7 @@ export function ChannelsDialog({ open, onOpenChange, clientId, clientName }: Pro
                       <TableHeader>
                         <TableRow>
                           <SortHead field="name" label="Nome" sort={sort} onSort={onSort} />
+                          {branches.length > 0 && <SortHead field="branchId" label="Filial" sort={sort} onSort={onSort} />}
                           <SortHead field="origem" label="Origem" sort={sort} onSort={onSort} />
                           <TableHead>Token</TableHead>
                           <SortHead field="isActive" label="Status" sort={sort} onSort={onSort} />
@@ -150,7 +186,7 @@ export function ChannelsDialog({ open, onOpenChange, clientId, clientName }: Pro
                       <TableBody>
                         {rows.length === 0 && (
                           <TableRow>
-                            <TableCell colSpan={7} className="text-center text-muted-foreground">
+                            <TableCell colSpan={8} className="text-center text-muted-foreground">
                               Nenhum canal cadastrado para este cliente.
                             </TableCell>
                           </TableRow>
@@ -158,6 +194,7 @@ export function ChannelsDialog({ open, onOpenChange, clientId, clientName }: Pro
                         {rows.map((c) => (
                           <TableRow key={c.id}>
                             <TableCell className="font-medium">{c.name}</TableCell>
+                            {branches.length > 0 && <TableCell>{c.branchName ?? "—"}</TableCell>}
                             <TableCell>{c.origem}</TableCell>
                             <TableCell className="font-mono text-xs">{c.tokenMask}</TableCell>
                             <TableCell>
@@ -252,6 +289,7 @@ export function ChannelsDialog({ open, onOpenChange, clientId, clientName }: Pro
           open
           onOpenChange={(o) => setForm((f) => ({ ...f, open: o }))}
           clientId={clientId}
+          branches={branches}
           channel={form.channel}
           onSaved={() => load()}
         />

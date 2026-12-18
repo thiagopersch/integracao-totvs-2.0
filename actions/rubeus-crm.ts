@@ -135,7 +135,13 @@ export async function listCrmContactEvents(input: unknown): Promise<{ success: t
 export async function listCrmTargets() {
   const ctx = await requirePermission("rubeus_crm", "search")
   const channels = await rubeusCrmChannelService.listUsable(ctx)
-  return channels.map((c) => ({ channelId: c.id, clientId: c.clientId, clientName: c.client.name, channelName: c.name, origem: c.origem }))
+  return channels.map((c) => ({
+    channelId: c.id,
+    clientId: c.clientId,
+    clientName: c.client.name,
+    channelName: c.branch ? `${c.branch.name} — ${c.name}` : c.name,
+    origem: c.origem,
+  }))
 }
 
 const HISTORY_SORT = new Set(["createdAt", "userName", "mode", "resultCount", "durationMs", "success"])

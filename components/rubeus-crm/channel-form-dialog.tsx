@@ -9,6 +9,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { PasswordInput } from "@/components/ui/password-input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/lib/toast"
 import type { ChannelRow } from "./channel-types"
@@ -17,22 +18,31 @@ interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   clientId: string
+  /** Active branches of the client. Empty = the client has none: no branch field, channel stays at client level. */
+  branches: { id: string; name: string; code: string | null }[]
   /** Channel being edited; absent when creating. The parent remounts the dialog (`key`) per opening. */
   channel?: ChannelRow
   onSaved: () => void
 }
 
-export function ChannelFormDialog({ open, onOpenChange, clientId, channel, onSaved }: Props) {
+export function ChannelFormDialog({ open, onOpenChange, clientId, branches, channel, onSaved }: Props) {
+  const hasBranches = branches.length > 0
+  const [branchId, setBranchId] = useState(channel?.branchId ?? "")
   const [name, setName] = useState(channel?.name ?? "")
   const [origem, setOrigem] = useState(channel ? String(channel.origem) : "")
   // Never prefilled: the saved token does not come back to the browser, only its mask.
   const [token, setToken] = useState("")
   const [isActive, setIsActive] = useState(channel?.isActive ?? true)
   const [saving, setSaving] = useState(false)
+  const branchItems = branches.map((b) => ({ value: b.id, label: b.code ? `${b.name} (${b.code})` : b.name }))
 
   async function handleSave() {
+    if (hasBranches && !branchId) {
+      toast.error("Selecione a filial a que este token/origem pertence")
+      return
+    }
     setSaving(true)
-    const payload = { name, origem, isActive, ...(token ? { token } : {}) }
+    const payload = { name, origem, isActive, branchId: hasBranches ? branchId : null, ...(token ? { token } : {}) }
     const result = channel ? await updateRubeusCrmChannel(channel.id, payload) : await createRubeusCrmChannel({ ...payload, clientId, token })
     setSaving(false)
     setToken("")
@@ -54,6 +64,24 @@ export function ChannelFormDialog({ open, onOpenChange, clientId, channel, onSav
           </DialogTitle>
         </DialogHeader>
         <DialogBody className="space-y-4">
+          {hasBranches && (
+            <Field>
+              <FieldLabel>Filial</FieldLabel>
+              <Select items={branchItems} value={branchId} onValueChange={(v) => v && setBranchId(v)}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Selecione a filial" />
+                </SelectTrigger>
+                <SelectContent>
+                  {branchItems.map((i) => (
+                    <SelectItem key={i.value} value={i.value}>
+                      {i.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FieldDescription>Este cliente tem filiais: o token e a origem valem para a filial escolhida.</FieldDescription>
+            </Field>
+          )}
           <Field>
             <FieldLabel htmlFor="ch-name">Nome</FieldLabel>
             <Input id="ch-name" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Integração de leitura" />

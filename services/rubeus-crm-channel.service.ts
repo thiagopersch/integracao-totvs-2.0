@@ -1,5 +1,6 @@
-import { assertClientAllowed } from "@/lib/client-access"
+import { assertClientAllowed, branchIdScopeWhere, branchScopeWhere } from "@/lib/client-access"
 import { prisma } from "@/lib/prisma"
+import { resolveChannelBranch } from "@/lib/rubeus-crm/branch-rule"
 import { lastFour, maskToken } from "@/lib/rubeus-crm/mask"
 import { decryptSecret, encryptUserSecret } from "@/lib/secret-box"
 import { safeOrderBy } from "@/lib/sort"
@@ -15,11 +16,13 @@ import type { ListParams } from "@/types/common"
  * entries and every response carry the mask `********abcd` instead.
  */
 
-const SORTABLE_FIELDS = new Set(["name", "origem", "isActive", "createdAt", "updatedAt"])
+const SORTABLE_FIELDS = new Set(["name", "origem", "isActive", "createdAt", "updatedAt", "branchId"])
 
 const viewSelect = {
   id: true,
   clientId: true,
+  branchId: true,
+  branch: { select: { name: true, code: true } },
   name: true,
   origem: true,
   tokenLast4: true,
@@ -31,11 +34,15 @@ const viewSelect = {
 } satisfies Prisma.RubeusCrmChannelSelect
 
 type Row = Prisma.RubeusCrmChannelGetPayload<{ select: typeof viewSelect }>
-export type RubeusCrmChannelView = Omit<Row, "tokenLast4"> & { tokenMask: string }
+export type RubeusCrmChannelView = Omit<Row, "tokenLast4" | "branch"> & { tokenMask: string; branchName: string | null }
 
-const toView = ({ tokenLast4, ...row }: Row): RubeusCrmChannelView => ({ ...row, tokenMask: maskToken(tokenLast4) })
+const toView = ({ tokenLast4, branch, ...row }: Row): RubeusCrmChannelView => ({
+  ...row,
+  tokenMask: maskToken(tokenLast4),
+  branchName: branch ? (branch.code ? `${branch.name} (${branch.code})` : branch.name) : null,
+})
 
-type Scope = Pick<RequestContext, "organizationId" | "userId" | "allowedClientIds">
+type Scope = Pick<RequestContext, "organizationId" | "userId" | "allowedClientIds" | "unrestrictedBranchClientIds" | "allowedBranchIds">
 
 async function userName(userId: string) {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } })
@@ -48,8 +55,25 @@ async function log(channelId: string, scope: Scope, name: string, action: Rubeus
   })
 }
 
+/** Active branches of a client the user may use. `hasBranches` counts all of them (the rule is about the client). */
+async function branchChoices(clientId: string, scope: Scope) {
+  const where = { clientId, organizationId: scope.organizationId, deletedAt: null, status: true }
+  const [total, branches] = await Promise.all([
+    prisma.branch.count({ where }),
+    prisma.branch.findMany({ where: { ...where, ...branchScopeWhere(scope) }, orderBy: { name: "asc" }, select: { id: true, name: true, code: true } }),
+  ])
+  return { hasBranches: total > 0, branches }
+}
+
+async function pickBranch(clientId: string, branchId: string | null | undefined, scope: Scope) {
+  const { hasBranches, branches } = await branchChoices(clientId, scope)
+  const result = resolveChannelBranch({ hasBranches, branchId, branchBelongs: !!branchId && branches.some((b) => b.id === branchId) })
+  if (!result.ok) throw new Error(result.error)
+  return result.branchId
+}
+
 async function findOwn(id: string, scope: Scope) {
-  const row = await prisma.rubeusCrmChannel.findFirst({ where: { id, organizationId: scope.organizationId, deletedAt: null } })
+  const row = await prisma.rubeusCrmChannel.findFirst({ where: { id, organizationId: scope.organizationId, deletedAt: null, AND: [branchIdScopeWhere(scope)] } })
   if (!row) throw new Error("Canal não encontrado")
   assertClientAllowed(row.clientId, scope.allowedClientIds)
   return row
@@ -65,10 +89,17 @@ export const rubeusCrmChannelService = {
       organizationId: scope.organizationId,
       clientId,
       deletedAt: null,
+      AND: [branchIdScopeWhere(scope)],
+      ...(typeof (params.filters ?? {}).branchId === "string" && params.filters?.branchId ? { branchId: String(params.filters.branchId) } : {}),
       ...(status === "active" ? { isActive: true } : status === "inactive" ? { isActive: false } : {}),
       ...(params.search ? { name: { contains: params.search, mode: "insensitive" } } : {}),
     }
-    const orderBy = params.sort && SORTABLE_FIELDS.has(params.sort.field) ? safeOrderBy(params.sort) : { name: "asc" as const }
+    const orderBy: Prisma.RubeusCrmChannelOrderByWithRelationInput =
+      params.sort?.field === "branchId"
+        ? { branch: { name: params.sort.direction === "desc" ? "desc" : "asc" } }
+        : params.sort && SORTABLE_FIELDS.has(params.sort.field)
+          ? safeOrderBy(params.sort)
+          : { name: "asc" }
     const [rows, total] = await Promise.all([
       prisma.rubeusCrmChannel.findMany({ where, orderBy, skip: (page - 1) * pageSize, take: pageSize, select: viewSelect }),
       prisma.rubeusCrmChannel.count({ where }),
@@ -79,9 +110,9 @@ export const rubeusCrmChannelService = {
   /** Active channels of the clients the user can see — for the search screens' pickers. No token. */
   async listUsable(scope: Scope) {
     return prisma.rubeusCrmChannel.findMany({
-      where: { organizationId: scope.organizationId, clientId: { in: scope.allowedClientIds }, deletedAt: null, isActive: true },
+      where: { organizationId: scope.organizationId, clientId: { in: scope.allowedClientIds }, deletedAt: null, isActive: true, AND: [branchIdScopeWhere(scope)] },
       orderBy: [{ client: { name: "asc" } }, { name: "asc" }],
-      select: { id: true, clientId: true, name: true, origem: true, client: { select: { name: true, linkCrm: true } } },
+      select: { id: true, clientId: true, name: true, origem: true, branch: { select: { name: true, code: true } }, client: { select: { name: true, linkCrm: true } } },
     })
   },
 
@@ -94,11 +125,13 @@ export const rubeusCrmChannelService = {
       select: { deletedAt: true },
     })
     if (clash) throw new Error(clash.deletedAt ? "Já existiu um canal com esta origem neste cliente (excluído). Use outra origem." : "Este cliente já tem um canal com esta origem")
+    const branchId = await pickBranch(input.clientId, input.branchId, scope)
     const name = await userName(scope.userId)
     const row = await prisma.rubeusCrmChannel.create({
       data: {
         organizationId: scope.organizationId,
         clientId: input.clientId,
+        branchId,
         name: input.name,
         origem: input.origem,
         token: encryptUserSecret(input.token),
@@ -119,10 +152,12 @@ export const rubeusCrmChannelService = {
       const clash = await prisma.rubeusCrmChannel.findFirst({ where: { clientId: existing.clientId, origem: input.origem, id: { not: id } }, select: { id: true } })
       if (clash) throw new Error("Este cliente já tem um canal com esta origem")
     }
+    const branchId = await pickBranch(existing.clientId, input.branchId, scope)
     const name = await userName(scope.userId)
     const row = await prisma.rubeusCrmChannel.update({
       where: { id },
       data: {
+        branchId,
         name: input.name,
         origem: input.origem,
         isActive: input.isActive,
@@ -134,6 +169,13 @@ export const rubeusCrmChannelService = {
     })
     await log(id, scope, name, "UPDATE", ip)
     return { view: toView(row), tokenChanged: !!input.token, originalOrigem: existing.origem }
+  },
+
+  /** Active branches of the client for the channel form; empty = the client has none (or none for this user). */
+  async listBranchOptions(clientId: string, scope: Scope) {
+    assertClientAllowed(clientId, scope.allowedClientIds)
+    const { hasBranches, branches } = await branchChoices(clientId, scope)
+    return { hasBranches, branches }
   },
 
   async setActive(id: string, isActive: boolean, scope: Scope, ip?: string) {
