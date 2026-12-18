@@ -4,8 +4,8 @@ import { RubeusAccountError } from "@/lib/rubeus-account/server/errors"
 import { isAllowedRubeusUrl, createRubeusHttp, type RubeusHttp, type Send } from "@/lib/rubeus-account/server/http"
 import { crmHost, findEnvironment } from "@/lib/rubeus-account/server/match"
 import { listEnvironments, login, openCrm } from "@/lib/rubeus-account/server/account"
-import { normalizeContactDetail, normalizeContacts, normalizeEvents, normalizeOpportunities, unwrapDados } from "@/lib/rubeus-crm/normalize"
-import type { CrmContact, CrmContactDetail, CrmEvent, CrmOpportunity } from "@/lib/rubeus-crm/types"
+import { normalizeContactDetail, normalizeContactScreen, normalizeContacts, normalizeEvents, normalizeOpportunities, normalizeRegistro, unwrapDados, type CrmContactScreen } from "@/lib/rubeus-crm/normalize"
+import type { CrmContact, CrmContactDetail, CrmEvent, CrmOpportunity, CrmRegistroDetail } from "@/lib/rubeus-crm/types"
 import type { CrmSearchField } from "@/lib/rubeus-crm/mask"
 import { CrmError } from "./errors"
 import { cached, scheduleForHost } from "./gateway"
@@ -241,6 +241,35 @@ export async function listEvents(session: CrmSession, userId: string, contactId:
   const data = await callInternal(session, userId, "Pessoa/listarEventos", { id: contactId, indiceFilaRequisicao: 1 }, DETAIL_TTL_MS)
   if ((data as { success?: unknown } | null)?.success === false) throw new CrmError("session", "O CRM não devolveu os eventos deste contato (sessão sem permissão?).")
   return normalizeEvents(data)
+}
+
+/**
+ * The CRM's own contact screen: contact, opportunities and the processes the account can see in ONE
+ * request (a large answer, so it is cached 60 s and only asked when the user opens a contact).
+ */
+export async function getContactScreen(session: CrmSession, userId: string, contactId: string): Promise<CrmContactScreen> {
+  if (!/^\d+$/.test(contactId)) throw new CrmError("invalid", "Identificador de contato inválido.")
+  const data = await callInternal(session, userId, `Navegacao/Tela/5/2/?id=${contactId}`, {}, DETAIL_TTL_MS, "GET")
+  const screen = normalizeContactScreen(data)
+  if (!screen) throw new CrmError("session", "O CRM não devolveu a ficha deste contato (sessão sem permissão ou contato inexistente).")
+  return screen
+}
+
+/** One registro with every field (`Oportunidade/dados`, session). */
+export async function getRegistroViaSession(session: CrmSession, userId: string, registroId: string): Promise<CrmRegistroDetail> {
+  if (!/^\d+$/.test(registroId)) throw new CrmError("invalid", "Identificador de registro inválido.")
+  const data = await callInternal(session, userId, "Oportunidade/dados", { id: registroId, apenasOpcoesHabilitados: 1, indiceFilaRequisicao: 1 }, DETAIL_TTL_MS)
+  const registro = normalizeRegistro(data)
+  if (!registro) throw new CrmError("session", "O CRM não devolveu os dados deste registro.")
+  return registro
+}
+
+/** Public `Registro/dados` (token + origem): the answer is undocumented, so whatever comes is normalized the same way. */
+export async function getRegistroViaPublic(auth: CrmChannelAuth, registroId: string): Promise<CrmRegistroDetail> {
+  if (!/^\d+$/.test(registroId)) throw new CrmError("invalid", "Identificador de registro inválido.")
+  const registro = normalizeRegistro(await callPublic(auth, "Registro/dados", { id: Number(registroId) }, DETAIL_TTL_MS))
+  if (!registro) throw new CrmError("upstream", "O CRM não devolveu os dados deste registro.")
+  return registro
 }
 
 export type { CrmSession }

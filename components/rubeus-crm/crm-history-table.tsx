@@ -41,7 +41,7 @@ const ALL = "all"
 interface Props {
   data: HistoryRow[]
   meta: PaginationMeta
-  clients: { id: string; name: string }[]
+  clients: { id: string; name: string; color: string }[]
 }
 
 export function CrmHistoryTable({ data, meta, clients }: Props) {
@@ -82,7 +82,7 @@ export function CrmHistoryTable({ data, meta, clients }: Props) {
     []
   )
 
-  const clientItems = [{ value: ALL, label: "Todos os clientes" }, ...clients.map((c) => ({ value: c.id, label: c.name }))]
+  const clientItems = [{ value: ALL, label: "Todos os clientes" }, ...clients.map((c) => ({ value: c.id, label: <ColorBadge label={c.name} color={c.color} solid className="max-w-full" /> }))]
   const modeItems = [{ value: ALL, label: "Todos os tipos" }, ...Object.entries(MODES).map(([value, label]) => ({ value, label }))]
   const statusItems = [
     { value: ALL, label: "Todos" },
@@ -90,7 +90,7 @@ export function CrmHistoryTable({ data, meta, clients }: Props) {
     { value: "error", label: "Somente falhas" },
   ]
 
-  const select = (label: string, items: { value: string; label: string }[], value: string, set: (v: string) => void) => (
+  const select = (label: string, items: { value: string; label: React.ReactNode }[], value: string, set: (v: string) => void) => (
     <Field>
       <FieldLabel>{label}</FieldLabel>
       <Select items={items} value={value || ALL} onValueChange={(v) => set(!v || v === ALL ? "" : v)}>

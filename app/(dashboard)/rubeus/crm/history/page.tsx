@@ -32,7 +32,7 @@ async function CrmHistoryContent({ searchParams }: { searchParams: Promise<Recor
   const params = await searchParams
   const filters = Object.fromEntries(FILTER_KEYS.filter((key) => params[key]).map((key) => [key, params[key]]))
   let result: Awaited<ReturnType<typeof listCrmSearchHistory>>
-  let clients: { id: string; name: string }[]
+  let clients: { id: string; name: string; color: string }[]
   try {
     const ctx = await getRequestContext()
     result = await listCrmSearchHistory({
@@ -42,7 +42,7 @@ async function CrmHistoryContent({ searchParams }: { searchParams: Promise<Recor
       sort: params.sort ? { field: params.sort.split(":")[0], direction: params.sort.split(":")[1] as "asc" | "desc" } : undefined,
       filters,
     })
-    clients = await prisma.client.findMany({ where: { id: { in: ctx.allowedClientIds }, organizationId: ctx.organizationId }, orderBy: { name: "asc" }, select: { id: true, name: true } })
+    clients = await prisma.client.findMany({ where: { id: { in: ctx.allowedClientIds }, organizationId: ctx.organizationId }, orderBy: { name: "asc" }, select: { id: true, name: true, color: true } })
   } catch (error) {
     if (!isMissingTableError(error)) throw error
     logMigrationPending("Histórico CRM Rubeus", error)

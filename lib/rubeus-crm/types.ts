@@ -14,19 +14,64 @@ export interface CrmContact {
   mesclada: boolean
 }
 
+/** A value that can be the contact's main one (e-mail, phone). */
+export interface CrmValue {
+  value: string
+  principal: boolean
+}
+
+export interface CrmCustomField {
+  nome: string
+  valor: string
+  /** Name of the field type in the CRM ("Texto", "Data", "Lógico"…), when it comes. */
+  tipo?: string | null
+  /** Where the CRM keeps it: "1" contact, "2" registro de processo. */
+  local?: string | null
+}
+
 export interface CrmContactDetail extends CrmContact {
-  emailsSecundarios: string[]
-  telefonesSecundarios: string[]
-  endereco: string | null
-  cidade: string | null
+  /** "session" = the CRM's own contact screen (complete); "public" = the public API (basic data). */
+  source: "session" | "public"
+  emails: CrmValue[]
+  phones: CrmValue[]
+  origens: { id: string; titulo: string }[]
+  tiposPessoas: string[]
+  naturezaJuridica: string | null
+  sexo: string | null
+  estadoCivil: string | null
+  cor: string | null
+  grauInstrucao: string | null
+  profissao: string | null
+  escolaOrigem: string | null
+  anoFormacao: string | null
+  nacionalidade: string | null
+  naturalidade: string | null
+  aluno: boolean | null
+  exAluno: boolean | null
+  canhoto: boolean | null
+  naoPermitirComunicacao: boolean | null
+  deficiencias: string[]
   tags: string[]
-  origens: string[]
-  camposPersonalizados: { nome: string; valor: string }[]
+  endereco: string | null
+  numero: string | null
+  bairro: string | null
+  cep: string | null
+  cidade: string | null
+  basesLegais: string[]
+  assinaturas: string[]
+  camposPersonalizados: CrmCustomField[]
+}
+
+/** A process of the CRM the connected account can see (with its stages). */
+export interface CrmProcess {
+  id: string
+  nome: string
 }
 
 export interface CrmOpportunity {
   id: string
   curso: string | null
+  processoId: string | null
   processo: string | null
   etapa: string | null
   status: string | null
@@ -48,6 +93,23 @@ export interface CrmEvent {
   descricao: string | null
   origem: string | null
   usuario: string | null
+}
+
+export interface CrmRegistroField {
+  key: string
+  label: string
+  value: string
+  kind: "text" | "moment" | "date"
+}
+
+/** Everything the CRM knows about one registro (opportunity), for the detail dialog. */
+export interface CrmRegistroDetail {
+  id: string
+  fields: CrmRegistroField[]
+  contexto: { label: string; value: string }[]
+  customFields: CrmCustomField[]
+  people: { nome: string; tipo: string | null; principal: boolean; emails: CrmValue[]; phones: CrmValue[] }[]
+  history: { momento: string | null; responsavel: string | null; usuario: string | null; persona: string | null }[]
 }
 
 export type CrmSearchMode = "SEARCH" | "CONTACT" | "EVENTS" | "OPPORTUNITY" | "REQUEST"

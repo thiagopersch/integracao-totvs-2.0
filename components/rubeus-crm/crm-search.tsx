@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatDocument, formatPhone } from "@/lib/masks"
 import type { CrmSearchField } from "@/lib/rubeus-crm/mask"
+import { TargetLabel } from "./target-label"
 import type { CrmContact } from "@/lib/rubeus-crm/types"
 import { toast } from "@/lib/toast"
 
@@ -21,6 +22,7 @@ export interface CrmTarget {
   channelId: string
   clientId: string
   clientName: string
+  clientColor: string
   channelName: string
   origem: number
 }
@@ -46,7 +48,7 @@ export function CrmSearch({ targets }: { targets: CrmTarget[] }) {
 
   const target = targets.find((t) => t.channelId === channelId)
   const fieldInfo = FIELDS.find((f) => f.value === field)!
-  const targetItems = targets.map((t) => ({ value: t.channelId, label: `${t.clientName} — ${t.channelName} (origem ${t.origem})` }))
+  const targetItems = targets.map((t) => ({ value: t.channelId, label: <TargetLabel clientName={t.clientName} color={t.clientColor} detail={`${t.channelName} (origem ${t.origem})`} /> }))
   const fieldItems = FIELDS.map((f) => ({ value: f.value, label: f.label }))
 
   function submit() {

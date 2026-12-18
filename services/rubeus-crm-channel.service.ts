@@ -112,7 +112,7 @@ export const rubeusCrmChannelService = {
     return prisma.rubeusCrmChannel.findMany({
       where: { organizationId: scope.organizationId, clientId: { in: scope.allowedClientIds }, deletedAt: null, isActive: true, AND: [branchIdScopeWhere(scope)] },
       orderBy: [{ client: { name: "asc" } }, { name: "asc" }],
-      select: { id: true, clientId: true, name: true, origem: true, branch: { select: { name: true, code: true } }, client: { select: { name: true, linkCrm: true } } },
+      select: { id: true, clientId: true, name: true, origem: true, branch: { select: { name: true, code: true } }, client: { select: { name: true, color: true, linkCrm: true } } },
     })
   },
 

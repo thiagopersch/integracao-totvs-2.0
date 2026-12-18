@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { CRM_COLLECTION } from "@/lib/rubeus-crm/collection"
 import { toast } from "@/lib/toast"
 import type { CrmTarget } from "./crm-search"
+import { TargetLabel } from "./target-label"
 
 interface Props {
   targets: CrmTarget[]
@@ -32,7 +33,7 @@ export function CrmRequests({ targets, accounts }: Props) {
 
   const def = CRM_COLLECTION.find((r) => r.id === requestId)!
   const target = targets.find((t) => t.channelId === channelId)
-  const targetItems = targets.map((t) => ({ value: t.channelId, label: `${t.clientName} — ${t.channelName}` }))
+  const targetItems = targets.map((t) => ({ value: t.channelId, label: <TargetLabel clientName={t.clientName} color={t.clientColor} detail={t.channelName} /> }))
   const requestItems = useMemo(() => CRM_COLLECTION.map((r) => ({ value: r.id, label: `${r.folder} › ${r.name}` })), [])
   const accountItems = accounts.map((a) => ({ value: a.id, label: `${a.name} (${a.email})` }))
 
@@ -63,7 +64,7 @@ export function CrmRequests({ targets, accounts }: Props) {
     toast.success("Coleção exportada (sem token)")
   }
 
-  const pick = (items: { value: string; label: string }[], value: string, set: (v: string) => void, width = "w-full") => (
+  const pick = (items: { value: string; label: React.ReactNode }[], value: string, set: (v: string) => void, width = "w-full") => (
     <Select items={items} value={value} onValueChange={(v) => v && set(v)}>
       <SelectTrigger className={width}>
         <SelectValue />
