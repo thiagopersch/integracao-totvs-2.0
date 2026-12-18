@@ -2,9 +2,8 @@
 
 import Link from "next/link"
 import { useEffect, useState } from "react"
-import { AlertTriangle, ArrowLeft } from "lucide-react"
+import { AlertTriangle, ArrowLeft, RefreshCw } from "lucide-react"
 import { listUsableRubeusCredentials } from "@/actions/admin/rubeus-credentials"
-import { getCrmContact } from "@/actions/rubeus-crm"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -13,8 +12,8 @@ import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { formatDocument, formatPhone } from "@/lib/masks"
 import { formatBirthDate } from "@/lib/rubeus-crm/format"
-import type { CrmContactDetail, CrmOpportunity, CrmProcess } from "@/lib/rubeus-crm/types"
 import { CrmRegistrosSection } from "./crm-registros-section"
+import { useCrmContactLoader } from "./use-crm-contact-loader"
 import { Info, TextList, ValueList, yesNo } from "./value-list"
 
 interface Props {
@@ -27,13 +26,11 @@ const NO_ACCOUNT = "none"
 const dash = (v: string | null | undefined) => v || "—"
 const GRID = "grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
 
-type Loaded = { contact: CrmContactDetail | null; opportunities: CrmOpportunity[]; processes: CrmProcess[] | null; warning?: string }
+const STEP_LABEL = { base: "dados do contato", opps: "oportunidades", events: "histórico de eventos" } as const
 
 export function CrmContactView({ clientId, contactId, channelId }: Props) {
   const [accounts, setAccounts] = useState<{ id: string; name: string; email: string }[] | null>(null)
   const [accountId, setAccountId] = useState(NO_ACCOUNT)
-  const [data, setData] = useState<Loaded | null>(null)
-  const [error, setError] = useState<string | null>(null)
 
   // The saved Rubeus accounts the user may use; the first one is picked so the complete screen loads.
   useEffect(() => {
@@ -48,39 +45,30 @@ export function CrmContactView({ clientId, contactId, channelId }: Props) {
     }
   }, [])
 
-  // One round per contact/account — never on re-render. With an account it is ONE request to the CRM.
-  useEffect(() => {
-    if (accounts === null) return
-    let alive = true
-    void getCrmContact({ clientId, channelId, contactId, credentialId: accountId === NO_ACCOUNT ? null : accountId }).then((res) => {
-      if (!alive) return
-      if (res.success) setData({ contact: res.contact, opportunities: res.opportunities, processes: res.processes, warning: res.warning })
-      else setError(res.error)
-    })
-    return () => {
-      alive = false
-    }
-  }, [accounts, accountId, clientId, channelId, contactId])
-
-  const c = data?.contact
   const credentialId = accountId === NO_ACCOUNT ? null : accountId
+  const loader = useCrmContactLoader({ clientId, channelId, contactId, credentialId, enabled: accounts !== null })
+  const c = loader.contact
+  const error = loader.errors.base ?? null
+  const working = (["base", "opps", "events"] as const).find((id) => loader.status[id] === "loading")
   const accountItems = [{ value: NO_ACCOUNT, label: "Sem conta (API pública — dados básicos)" }, ...(accounts ?? []).map((a) => ({ value: a.id, label: `${a.name} (${a.email})` }))]
 
   return (
     <>
+      <Button variant="ghost" size="sm" className="-ml-2 mb-2" nativeButton={false} render={<Link href="/rubeus/crm" />}>
+        <ArrowLeft className="mr-2 h-4 w-4" /> Voltar à busca
+      </Button>
       <PageHeader title={c ? c.nome : "Contato no CRM"} description={c?.nomeSocial ? `Nome social: ${c.nomeSocial}` : undefined}>
-        <Button variant="outline" nativeButton={false} render={<Link href="/rubeus/crm" />}>
-          <ArrowLeft className="mr-2 h-4 w-4" /> Voltar à busca
+        <Button variant="outline" onClick={() => void loader.revalidate()} disabled={loader.revalidating || accounts === null}>
+          <RefreshCw className={`mr-2 h-4 w-4 ${loader.revalidating ? "animate-spin" : ""}`} /> Revalidar Cache
         </Button>
       </PageHeader>
+      {working && <p className="-mt-4 mb-3 text-xs text-muted-foreground">Carregando {STEP_LABEL[working]}…</p>}
 
       <div className="mb-4 max-w-xl">
         <p className="mb-1 text-xs text-muted-foreground">Conta Rubeus (dados completos e permissões por processo)</p>
         <Select items={accountItems} value={accountId} onValueChange={(v) => {
             if (!v) return
             setAccountId(v)
-            setData(null)
-            setError(null)
           }}>
           <SelectTrigger className="w-full">
             <SelectValue />
@@ -97,7 +85,7 @@ export function CrmContactView({ clientId, contactId, channelId }: Props) {
 
       {error ? (
         <p className="rounded-md border border-destructive/40 p-4 text-sm text-destructive">{error}</p>
-      ) : !data ? (
+      ) : loader.status.base !== "done" || accounts === null ? (
         <div className="space-y-2">
           <Skeleton className="h-10 w-full" />
           <Skeleton className="h-40 w-full" />
@@ -106,12 +94,12 @@ export function CrmContactView({ clientId, contactId, channelId }: Props) {
         <p className="rounded-md border p-4 text-sm text-muted-foreground">Contato não encontrado no CRM.</p>
       ) : (
         <>
-          {data.warning && (
+          {loader.warning && (
             <p className="mb-4 flex items-start gap-2 rounded-md border p-3 text-sm text-muted-foreground">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {data.warning}
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {loader.warning}
             </p>
           )}
-          {c.source === "public" && !data.warning && (
+          {c.source === "public" && !loader.warning && (
             <p className="mb-4 text-xs text-muted-foreground">Dados básicos da API pública. Escolha uma conta Rubeus para ver a ficha completa e os processos permitidos.</p>
           )}
           <Tabs defaultValue="basic">
@@ -219,11 +207,17 @@ export function CrmContactView({ clientId, contactId, channelId }: Props) {
           <CrmRegistrosSection
             key={`${contactId}-${credentialId ?? "none"}`}
             clientId={clientId}
-            contactId={contactId}
             channelId={channelId}
             credentialId={credentialId}
-            opportunities={data.opportunities}
-            processes={data.processes}
+            scope={loader.scope}
+            revision={loader.revision}
+            processes={loader.processes}
+            opportunities={loader.opportunities}
+            oppStatus={loader.status.opps}
+            oppError={loader.errors.opps ?? null}
+            events={loader.events}
+            eventsStatus={loader.status.events}
+            eventsError={loader.errors.events ?? null}
           />
         </>
       )}

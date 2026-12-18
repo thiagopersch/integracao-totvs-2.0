@@ -9,6 +9,7 @@ import { assertClientAllowed } from "@/lib/client-access"
 import { maskCriteria, type CrmSearchField } from "@/lib/rubeus-crm/mask"
 import type { CrmContactDetail, CrmEvent, CrmEventLog, CrmOpportunity, CrmProcess, CrmRegistroDetail } from "@/lib/rubeus-crm/types"
 import { crmBaseUrl, getContact, getContactScreen, getEventLog, getRegistroViaPublic, getRegistroViaSession, listEvents, listOpportunities, openCrmSession, searchContacts, type CrmChannelAuth, type SearchResult } from "@/lib/rubeus-crm/server/api"
+import { crmCached } from "@/lib/rubeus-crm/server/cache"
 import { CrmError } from "@/lib/rubeus-crm/server/errors"
 import { recordCrmQuery } from "@/lib/rubeus-crm/server/record"
 import { safeOrderBy } from "@/lib/sort"
@@ -27,7 +28,7 @@ import type { Prisma } from "@/generated/prisma/client"
 const SEARCH_WINDOW_MS = 60_000
 const SEARCH_MAX = 20
 const EVENTS_WINDOW_MS = 15 * 60_000
-const EVENTS_MAX = 15
+const SESSION_MAX = 40
 
 type Failure = { success: false; error: string; kind: string }
 const fail = (e: unknown): Failure =>
@@ -79,14 +80,18 @@ export async function searchCrmContacts(input: unknown): Promise<({ success: tru
 const contactInput = target.extend({
   contactId: z.string().regex(/^\d{1,18}$/, "Contato inválido"),
   credentialId: z.string().uuid().nullish(),
+  /** Skips the 30-minute cache and replaces it with a fresh read. */
+  revalidate: z.boolean().optional(),
 })
 const eventsInput = contactInput.extend({ credentialId: z.string().uuid("Selecione a conta Rubeus") })
 const eventLogInput = target.extend({
+  revalidate: z.boolean().optional(),
   eventId: z.string().regex(/^\d{1,18}$/, "Evento inválido"),
   tipo: z.string().trim().max(200).default(""),
   credentialId: z.string().uuid("Selecione a conta Rubeus"),
 })
 const registroInput = target.extend({
+  revalidate: z.boolean().optional(),
   registroId: z.string().regex(/^\d{1,18}$/, "Registro inválido"),
   credentialId: z.string().uuid().nullish(),
 })
@@ -101,99 +106,166 @@ async function sessionFor(ctx: RequestContext, clientId: string, credentialId: s
   const credential = await rubeusCredentialService.getForLogin(credentialId, ctx.organizationId, ctx.userId).catch(() => {
     throw new CrmError("session", "Conta Rubeus não encontrada, inativa ou sem permissão de uso.")
   })
-  return { client, session: await openCrmSession({ userId: ctx.userId, clientId: client.id, linkCrm: client.linkCrm, credential, timeoutMs }) }
+  // The login is lazy: a cache hit costs the CRM nothing, not even a sign-in.
+  return {
+    client,
+    openSession: () => openCrmSession({ userId: ctx.userId, clientId: client.id, linkCrm: client.linkCrm, credential, timeoutMs }),
+  }
 }
 
-export type CrmContactResult =
-  | { success: true; contact: CrmContactDetail | null; opportunities: CrmOpportunity[]; processes: CrmProcess[] | null; warning?: string }
-  | Failure
+/** Counts one real request to the CRM against the user's session budget (cache hits never get here). */
+async function sessionBudget(userId: string) {
+  if (!(await rateLimit(`rubeus-crm-session:${userId}`, EVENTS_WINDOW_MS, SESSION_MAX)).allowed) {
+    throw new CrmError("rate_limited", "Muitas consultas ao CRM em pouco tempo. Aguarde alguns minutos.")
+  }
+}
+
+/** Records the consultation only when the CRM was really asked (a cache hit is not a consultation). */
+async function readThrough<T>(
+  ctx: RequestContext,
+  info: { clientId: string; channelId: string | null; mode: "CONTACT" | "EVENTS" | "OPPORTUNITY"; criteria: Record<string, unknown>; count: (v: T) => number },
+  parts: Array<string | null | undefined>,
+  load: () => Promise<T>,
+  revalidate: boolean | undefined
+): Promise<T> {
+  let fetched = false
+  const startedAt = Date.now()
+  try {
+    const value = await crmCached(
+      parts,
+      async () => {
+        fetched = true
+        return load()
+      },
+      { force: revalidate }
+    )
+    if (fetched) await recordCrmQuery({ ctx, clientId: info.clientId, channelId: info.channelId, mode: info.mode, criteria: info.criteria, resultCount: info.count(value), startedAt })
+    return value
+  } catch (e) {
+    await recordCrmQuery({ ctx, clientId: info.clientId, channelId: info.channelId, mode: info.mode, criteria: info.criteria, startedAt, error: e }).catch(() => undefined)
+    throw e
+  }
+}
+
+export type CrmContactBase = { success: true; contact: CrmContactDetail | null; processes: CrmProcess[] | null; warning?: string } | Failure
 
 /**
- * Contact, opportunities and (with a Rubeus account) the processes that account can see.
- * With an account: ONE request to the CRM's contact screen; if the session fails, the public API
- * answers (two requests) and a warning says the permissions could not be checked. Without an account: public only.
+ * Step 1 of the contact screen: the contact (every tab of information, custom fields included) and,
+ * with a Rubeus account, the processes that account can see — ONE request to the CRM's contact screen.
+ * If the session fails, the public API answers and a warning says the permissions were not checked.
+ * Kept 30 minutes; `revalidate` replaces it.
  */
-export async function getCrmContact(input: unknown): Promise<CrmContactResult> {
+export async function getCrmContactBase(input: unknown): Promise<CrmContactBase> {
   const ctx = await requirePermission("rubeus_crm", "search")
   const parsed = contactInput.safeParse(input)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos", kind: "invalid" }
-  const { clientId, contactId, credentialId } = parsed.data
-  if (credentialId && !(await rateLimit(`rubeus-crm-events:${ctx.userId}`, EVENTS_WINDOW_MS, EVENTS_MAX)).allowed) {
-    return { success: false, error: "Muitas consultas completas em pouco tempo. Aguarde alguns minutos.", kind: "rate_limited" }
-  }
-  const startedAt = Date.now()
+  const { clientId, contactId, credentialId, revalidate } = parsed.data
   let channelId: string | null = parsed.data.channelId ?? null
   try {
-    let warning: string | undefined
-    let screen: Awaited<ReturnType<typeof getContactScreen>> | null = null
+    const info = { clientId, channelId, mode: "CONTACT" as const, criteria: { contactId }, count: () => 1 }
     if (credentialId) {
+      const { openSession } = await sessionFor(ctx, clientId, credentialId)
       try {
-        const { session } = await sessionFor(ctx, clientId, credentialId)
-        screen = await getContactScreen(session, ctx.userId, contactId)
+        const screen = await readThrough(ctx, { ...info, criteria: { contactId, via: "session" } }, ["screen", ctx.organizationId, credentialId, clientId, contactId], async () => {
+          await sessionBudget(ctx.userId)
+          return getContactScreen(await openSession(), ctx.userId, contactId)
+        }, revalidate)
+        return { success: true, contact: screen.contact, processes: screen.processes }
       } catch (e) {
-        if (!(e instanceof CrmError) || e.kind === "config" || e.kind === "invalid") throw e
-        warning = `${e.message} Mostrando os dados básicos da API pública (permissões por processo não verificadas).`
+        if (!(e instanceof CrmError) || e.kind === "config" || e.kind === "invalid" || e.kind === "rate_limited") throw e
+        // fall through to the public API
+        const resolved = await resolveChannel(parsed.data, ctx)
+        channelId = resolved.channelId
+        const contact = await readThrough(ctx, { ...info, channelId, criteria: { contactId, via: "public" } }, ["contact", ctx.organizationId, channelId, contactId], () => getContact(resolved.auth, contactId), revalidate)
+        return { success: true, contact, processes: null, warning: `${e.message} Mostrando os dados básicos da API pública (permissões por processo não verificadas).` }
       }
     }
-    // The contact screen carries no opportunities: the registros always come from the public API.
     const resolved = await resolveChannel(parsed.data, ctx)
     channelId = resolved.channelId
-    const contact = screen ? screen.contact : await getContact(resolved.auth, contactId)
-    const opportunities = await listOpportunities(resolved.auth, contactId)
-    await recordCrmQuery({ ctx, clientId: resolved.client.id, channelId, mode: "CONTACT", criteria: { contactId, via: screen ? "session+public" : "public" }, resultCount: opportunities.length, startedAt })
-    return { success: true, contact, opportunities, processes: screen ? screen.processes : null, ...(warning ? { warning } : {}) }
+    const contact = await readThrough(ctx, { ...info, channelId, criteria: { contactId, via: "public" } }, ["contact", ctx.organizationId, channelId, contactId], () => getContact(resolved.auth, contactId), revalidate)
+    return { success: true, contact, processes: null }
   } catch (e) {
-    await recordCrmQuery({ ctx, clientId, channelId, mode: "CONTACT", criteria: { contactId }, startedAt, error: e }).catch(() => undefined)
     return fail(e)
   }
 }
 
-/** What the CRM received and answered for one event (session only; one request per click). */
+/** Step 2: the contact's registros (public API: the CRM's contact screen carries none). Kept 30 minutes. */
+export async function getCrmOpportunities(input: unknown): Promise<{ success: true; opportunities: CrmOpportunity[] } | Failure> {
+  const ctx = await requirePermission("rubeus_crm", "search")
+  const parsed = contactInput.safeParse(input)
+  if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos", kind: "invalid" }
+  const { contactId, revalidate } = parsed.data
+  try {
+    const resolved = await resolveChannel(parsed.data, ctx)
+    const opportunities = await readThrough(
+      ctx,
+      { clientId: resolved.client.id, channelId: resolved.channelId, mode: "OPPORTUNITY", criteria: { contactId, list: true }, count: (v: CrmOpportunity[]) => v.length },
+      ["opps", ctx.organizationId, resolved.channelId, contactId],
+      () => listOpportunities(resolved.auth, contactId),
+      revalidate
+    )
+    return { success: true, opportunities }
+  } catch (e) {
+    return fail(e)
+  }
+}
+
+/** What the CRM received and answered for one event (session only). Kept 30 minutes. */
 export async function getCrmEventLog(input: unknown): Promise<{ success: true; log: CrmEventLog } | Failure> {
   const ctx = await requirePermission("rubeus_crm", "search")
   const parsed = eventLogInput.safeParse(input)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos", kind: "invalid" }
-  const { clientId, eventId, tipo, credentialId } = parsed.data
-  if (!(await rateLimit(`rubeus-crm-registro:${ctx.userId}`, SEARCH_WINDOW_MS, SEARCH_MAX)).allowed) {
-    return { success: false, error: "Muitas consultas em pouco tempo. Aguarde um minuto.", kind: "rate_limited" }
-  }
-  const startedAt = Date.now()
+  const { clientId, eventId, tipo, credentialId, revalidate } = parsed.data
   try {
-    const { session } = await sessionFor(ctx, clientId, credentialId)
-    const log = await getEventLog(session, ctx.userId, eventId, tipo)
-    await recordCrmQuery({ ctx, clientId, channelId: parsed.data.channelId ?? null, mode: "EVENTS", criteria: { eventId }, resultCount: 1, startedAt })
+    const { openSession } = await sessionFor(ctx, clientId, credentialId)
+    const log = await readThrough(
+      ctx,
+      { clientId, channelId: parsed.data.channelId ?? null, mode: "EVENTS", criteria: { eventId }, count: () => 1 },
+      ["event-log", ctx.organizationId, credentialId, clientId, eventId],
+      async () => {
+        await sessionBudget(ctx.userId)
+        return getEventLog(await openSession(), ctx.userId, eventId, tipo)
+      },
+      revalidate
+    )
     return { success: true, log }
   } catch (e) {
-    await recordCrmQuery({ ctx, clientId, channelId: parsed.data.channelId ?? null, mode: "EVENTS", criteria: { eventId }, startedAt, error: e }).catch(() => undefined)
     return fail(e)
   }
 }
 
-/** Every field of one registro (opportunity): session `Oportunidade/dados` when an account is given, else public `Registro/dados`. */
+/** Every field of one registro (opportunity): session `Oportunidade/dados` with an account, else public `Registro/dados`. Kept 30 minutes. */
 export async function getCrmRegistro(input: unknown): Promise<{ success: true; registro: CrmRegistroDetail } | Failure> {
   const ctx = await requirePermission("rubeus_crm", "search")
   const parsed = registroInput.safeParse(input)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos", kind: "invalid" }
-  const { clientId, registroId, credentialId } = parsed.data
-  if (!(await rateLimit(`rubeus-crm-registro:${ctx.userId}`, SEARCH_WINDOW_MS, SEARCH_MAX)).allowed) {
-    return { success: false, error: "Muitas consultas em pouco tempo. Aguarde um minuto.", kind: "rate_limited" }
-  }
-  const startedAt = Date.now()
-  let channelId: string | null = parsed.data.channelId ?? null
+  const { clientId, registroId, credentialId, revalidate } = parsed.data
   try {
     let registro: CrmRegistroDetail
     if (credentialId) {
-      const { session } = await sessionFor(ctx, clientId, credentialId)
-      registro = await getRegistroViaSession(session, ctx.userId, registroId)
+      const { openSession } = await sessionFor(ctx, clientId, credentialId)
+      registro = await readThrough(
+        ctx,
+        { clientId, channelId: parsed.data.channelId ?? null, mode: "OPPORTUNITY", criteria: { registroId }, count: () => 1 },
+        ["registro", ctx.organizationId, credentialId, clientId, registroId],
+        async () => {
+          await sessionBudget(ctx.userId)
+          return getRegistroViaSession(await openSession(), ctx.userId, registroId)
+        },
+        revalidate
+      )
     } else {
       const resolved = await resolveChannel(parsed.data, ctx)
-      channelId = resolved.channelId
-      registro = await getRegistroViaPublic(resolved.auth, registroId)
+      registro = await readThrough(
+        ctx,
+        { clientId, channelId: resolved.channelId, mode: "OPPORTUNITY", criteria: { registroId }, count: () => 1 },
+        ["registro-public", ctx.organizationId, resolved.channelId, registroId],
+        () => getRegistroViaPublic(resolved.auth, registroId),
+        revalidate
+      )
     }
-    await recordCrmQuery({ ctx, clientId, channelId, mode: "OPPORTUNITY", criteria: { registroId }, resultCount: 1, startedAt })
     return { success: true, registro }
   } catch (e) {
-    await recordCrmQuery({ ctx, clientId, channelId, mode: "OPPORTUNITY", criteria: { registroId }, startedAt, error: e }).catch(() => undefined)
     return fail(e)
   }
 }
@@ -201,32 +273,27 @@ export async function getCrmRegistro(input: unknown): Promise<{ success: true; r
 /**
  * Events of one contact, oldest first by `momento`. The CRM's public API has no such list, so this one
  * signs in (once, session kept 10 minutes in memory only) with the user's own saved Rubeus account and
- * makes ONE request to the CRM's `Pessoa/listarEventos`.
+ * makes ONE request to the CRM's `Pessoa/listarEventos`. Kept 30 minutes.
  */
 export async function listCrmContactEvents(input: unknown): Promise<{ success: true; events: CrmEvent[] } | Failure> {
   const ctx = await requirePermission("rubeus_crm", "search")
   const parsed = eventsInput.safeParse(input)
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos", kind: "invalid" }
-  if (!(await rateLimit(`rubeus-crm-events:${ctx.userId}`, EVENTS_WINDOW_MS, EVENTS_MAX)).allowed) {
-    return { success: false, error: "Muitas consultas de eventos. Aguarde alguns minutos.", kind: "rate_limited" }
-  }
-  const startedAt = Date.now()
+  const { clientId, contactId, credentialId, revalidate } = parsed.data
   try {
-    assertClientAllowed(parsed.data.clientId, ctx.allowedClientIds)
-    const client = await prisma.client.findFirst({ where: { id: parsed.data.clientId, organizationId: ctx.organizationId }, select: { id: true, linkCrm: true } })
-    if (!client) throw new CrmError("config", "Cliente não encontrado")
-    crmBaseUrl(client.linkCrm)
-    const { timeoutMs } = await getIntegrationConfig(ctx.organizationId, "RUBEUS")
-    // Only the owner (or a user the account was released to) signs in with it; the password goes straight into the login.
-    const credential = await rubeusCredentialService.getForLogin(parsed.data.credentialId, ctx.organizationId, ctx.userId).catch(() => {
-      throw new CrmError("session", "Conta Rubeus não encontrada, inativa ou sem permissão de uso.")
-    })
-    const session = await openCrmSession({ userId: ctx.userId, clientId: client.id, linkCrm: client.linkCrm, credential, timeoutMs })
-    const events = await listEvents(session, ctx.userId, parsed.data.contactId)
-    await recordCrmQuery({ ctx, clientId: client.id, channelId: parsed.data.channelId ?? null, mode: "EVENTS", criteria: { contactId: parsed.data.contactId }, resultCount: events.length, startedAt })
+    const { openSession } = await sessionFor(ctx, clientId, credentialId)
+    const events = await readThrough(
+      ctx,
+      { clientId, channelId: parsed.data.channelId ?? null, mode: "EVENTS", criteria: { contactId }, count: (v: CrmEvent[]) => v.length },
+      ["events", ctx.organizationId, credentialId, clientId, contactId],
+      async () => {
+        await sessionBudget(ctx.userId)
+        return listEvents(await openSession(), ctx.userId, contactId)
+      },
+      revalidate
+    )
     return { success: true, events }
   } catch (e) {
-    await recordCrmQuery({ ctx, clientId: parsed.data.clientId, channelId: parsed.data.channelId ?? null, mode: "EVENTS", criteria: { contactId: parsed.data.contactId }, startedAt, error: e }).catch(() => undefined)
     return fail(e)
   }
 }

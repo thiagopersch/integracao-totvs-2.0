@@ -37,3 +37,12 @@ describe("groupEventsByProcess", () => {
     expect(normName("Graduação -  EAD")).toBe(normName("graduacao - ead"))
   })
 })
+
+describe("groupEventsByOrigin", () => {
+  it("splits by origin, biggest first, without origin last", async () => {
+    const { groupEventsByOrigin } = await import("./group-events")
+    const e = (id: string, origem: string | null): CrmEvent => ({ ...ev(id, "2026-01-01 10:00:00", null), origem })
+    const groups = groupEventsByOrigin([e("1", "CRM"), e("2", "Ficha de Inscrição"), e("3", "Ficha de Inscrição"), e("4", null), e("5", "Monitoramento de páginas")])
+    expect(groups.map((g) => [g.nome, g.events.length])).toEqual([["Ficha de Inscrição", 2], ["CRM", 1], ["Monitoramento de páginas", 1], ["Sem origem", 1]])
+  })
+})

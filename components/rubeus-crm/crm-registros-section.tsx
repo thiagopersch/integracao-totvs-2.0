@@ -2,33 +2,38 @@
 
 import { useMemo, useState } from "react"
 import { ChevronDown, ChevronRight, Eye } from "lucide-react"
-import { listCrmContactEvents } from "@/actions/rubeus-crm"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { formatMinutes, formatMoment } from "@/lib/rubeus-crm/format"
-import { isRichContent, plainPreview } from "@/lib/rubeus-crm/format-content"
-import { groupEventsByProcess } from "@/lib/rubeus-crm/group-events"
+import { groupEventsByOrigin, groupEventsByProcess } from "@/lib/rubeus-crm/group-events"
 import { countOpportunities, groupByProcess } from "@/lib/rubeus-crm/group-opportunities"
+import type { StepState } from "@/lib/rubeus-crm/load-sequence"
 import type { CrmEvent, CrmOpportunity, CrmProcess } from "@/lib/rubeus-crm/types"
 import { CrmEventContentDialog } from "./crm-event-content-dialog"
 import { CrmRegistroDetail } from "./crm-registro-detail"
 
 interface Props {
   clientId: string
-  contactId: string
   channelId: string | null
   credentialId: string | null
-  opportunities: CrmOpportunity[]
+  scope: string
+  revision: number
   processes: CrmProcess[] | null
+  opportunities: CrmOpportunity[] | null
+  oppStatus: StepState
+  oppError: string | null
+  events: CrmEvent[] | null
+  eventsStatus: StepState
+  eventsError: string | null
 }
 
 const dash = (v: string | null | undefined) => v || "—"
 
-/** One registro: a summary line that expands into everything `Oportunidade/dados` has (one request, on expand). */
-function RegistroCard({ o, defaultOpen, ...ctx }: { o: CrmOpportunity; defaultOpen: boolean; clientId: string; channelId: string | null; credentialId: string | null }) {
+/** One registro: a summary line that expands into everything `Oportunidade/dados` has (one request, on expand, kept 30 min). */
+function RegistroCard({ o, defaultOpen, ...ctx }: { o: CrmOpportunity; defaultOpen: boolean; clientId: string; channelId: string | null; credentialId: string | null; scope: string; revision: number }) {
   const [open, setOpen] = useState(defaultOpen)
   const Icon = open ? ChevronDown : ChevronRight
   return (
@@ -59,74 +64,75 @@ function EventsTable({ events, onView }: { events: CrmEvent[]; onView: (e: CrmEv
         <TableRow>
           <TableHead>Momento</TableHead>
           <TableHead>Tipo</TableHead>
-          <TableHead>Origem</TableHead>
-          <TableHead>Descrição</TableHead>
+          <TableHead>Usuário</TableHead>
           <TableHead className="w-12" />
         </TableRow>
       </TableHeader>
       <TableBody>
-        {events.map((e, i) => {
-          const rich = isRichContent(e.descricao) || e.temLog || !!e.linkPagina
-          return (
-            <TableRow key={`${e.id}-${i}`}>
-              <TableCell className="whitespace-nowrap">{dash(formatMoment(e.momento))}</TableCell>
-              <TableCell>{dash(e.tipo)}</TableCell>
-              <TableCell>{dash(e.origem)}</TableCell>
-              <TableCell className="max-w-96 truncate" title={plainPreview(e.descricao, 300) || e.tituloPagina || undefined}>
-                {plainPreview(e.descricao) || dash(e.tituloPagina)}
-              </TableCell>
-              <TableCell>
-                {rich && (
-                  <Button variant="ghost" size="icon" aria-label="Ver conteúdo do evento" onClick={() => onView(e)}>
-                    <Eye className="h-4 w-4" />
-                  </Button>
-                )}
-              </TableCell>
-            </TableRow>
-          )
-        })}
+        {events.map((e, i) => (
+          <TableRow key={`${e.id}-${i}`}>
+            <TableCell className="whitespace-nowrap">{dash(formatMoment(e.momento))}</TableCell>
+            <TableCell>{dash(e.tipo)}</TableCell>
+            <TableCell>{dash(e.usuario)}</TableCell>
+            <TableCell>
+              {(e.descricao || e.temLog || e.linkPagina) && (
+                <Button variant="ghost" size="icon" aria-label="Ver conteúdo do evento" onClick={() => onView(e)}>
+                  <Eye className="h-4 w-4" />
+                </Button>
+              )}
+            </TableCell>
+          </TableRow>
+        ))}
       </TableBody>
     </Table>
   )
 }
 
-/** "Registros": the contact's opportunities and event history, each split by process. */
-export function CrmRegistrosSection({ clientId, contactId, channelId, credentialId, opportunities, processes }: Props) {
-  const oppGroups = useMemo(() => groupByProcess(opportunities, processes ?? undefined), [opportunities, processes])
+/** Processo → origem: each process has its own history, split by where each event came from. */
+function ProcessEvents({ events, onView }: { events: CrmEvent[]; onView: (e: CrmEvent) => void }) {
+  const origins = useMemo(() => groupEventsByOrigin(events), [events])
+  return (
+    <Tabs defaultValue={origins[0]?.id}>
+      <TabsList className="flex-wrap">
+        {origins.map((g) => (
+          <TabsTrigger key={g.id} value={g.id}>
+            {g.nome} ({g.events.length})
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {origins.map((g) => (
+        <TabsContent key={g.id} value={g.id} className="pt-3">
+          <p className="mb-2 text-xs text-muted-foreground">Do mais antigo para o mais recente.</p>
+          <EventsTable events={g.events} onView={onView} />
+        </TabsContent>
+      ))}
+    </Tabs>
+  )
+}
+
+/** "Registros": the contact's opportunities and event history, each split by process (events also by origin). */
+export function CrmRegistrosSection({ clientId, channelId, credentialId, scope, revision, processes, opportunities, oppStatus, oppError, events, eventsStatus, eventsError }: Props) {
+  const oppGroups = useMemo(() => (opportunities ? groupByProcess(opportunities, processes ?? undefined) : []), [opportunities, processes])
   const total = countOpportunities(oppGroups)
-  const [events, setEvents] = useState<CrmEvent[] | null>(null)
-  const [eventsError, setEventsError] = useState<string | null>(null)
-  const [loadingEvents, setLoadingEvents] = useState(false)
   const [viewing, setViewing] = useState<CrmEvent | null>(null)
-  const eventGroups = useMemo(() => (events ? groupEventsByProcess(events, opportunities, processes ?? []) : []), [events, opportunities, processes])
+  const eventGroups = useMemo(() => (events ? groupEventsByProcess(events, opportunities ?? [], processes ?? []) : []), [events, opportunities, processes])
+  const ctx = { clientId, channelId, credentialId, scope, revision }
 
-  // One request, only when the user opens the tab (and only with a Rubeus account).
-  function onSection(value: string) {
-    if (value !== "events" || events || loadingEvents || !credentialId) return
-    setLoadingEvents(true)
-    setEventsError(null)
-    void listCrmContactEvents({ clientId, channelId, contactId, credentialId }).then((res) => {
-      if (res.success) setEvents(res.events)
-      else setEventsError(res.error)
-      setLoadingEvents(false)
-    })
-  }
-
-  const ctx = { clientId, channelId, credentialId }
   return (
     <section aria-label="Registros" className="space-y-3">
       <h2 className="font-heading text-lg font-semibold">Registros</h2>
-      <Tabs defaultValue="opportunities" onValueChange={onSection as (v: never) => void}>
+      <Tabs defaultValue="opportunities">
         <TabsList>
-          <TabsTrigger value="opportunities">Oportunidades ({total})</TabsTrigger>
+          <TabsTrigger value="opportunities">Oportunidades{opportunities ? ` (${total})` : ""}</TabsTrigger>
           <TabsTrigger value="events">Histórico de eventos{events ? ` (${events.length})` : ""}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="opportunities" className="pt-3">
-          {processes === null && oppGroups.length > 0 && <p className="mb-3 text-xs text-muted-foreground">Permissões por processo não verificadas (sem conta Rubeus): mostrando todos os processos do contato.</p>}
-          {oppGroups.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Este contato não tem registros{processes ? " nos processos que a conta pode ver" : ""}.</p>
-          ) : (
+          {oppError && <p className="text-sm text-destructive">{oppError}</p>}
+          {!opportunities && !oppError && <Skeleton className="h-32 w-full" />}
+          {opportunities && processes === null && oppGroups.length > 0 && <p className="mb-3 text-xs text-muted-foreground">Permissões por processo não verificadas (sem conta Rubeus): mostrando todos os processos do contato.</p>}
+          {opportunities && oppGroups.length === 0 && <p className="text-sm text-muted-foreground">Este contato não tem registros{processes ? " nos processos que a conta pode ver" : ""}.</p>}
+          {opportunities && oppGroups.length > 0 && (
             <Tabs defaultValue={oppGroups[0].id}>
               <TabsList className="flex-wrap">
                 {oppGroups.map((g) => (
@@ -144,11 +150,12 @@ export function CrmRegistrosSection({ clientId, contactId, channelId, credential
               ))}
             </Tabs>
           )}
+          {oppStatus === "loading" && opportunities && <Skeleton className="mt-3 h-2 w-full" />}
         </TabsContent>
 
         <TabsContent value="events" className="space-y-3 pt-3">
           {!credentialId && <p className="text-sm text-muted-foreground">O histórico de eventos não existe na API pública: escolha uma conta Rubeus no topo da página.</p>}
-          {loadingEvents && <Skeleton className="h-40 w-full" />}
+          {credentialId && !events && !eventsError && <Skeleton className="h-40 w-full" />}
           {eventsError && <p className="text-sm text-destructive">{eventsError}</p>}
           {events && eventGroups.length === 0 && <p className="text-sm text-muted-foreground">Nenhum evento retornado.</p>}
           {events && eventGroups.length > 0 && (
@@ -162,12 +169,12 @@ export function CrmRegistrosSection({ clientId, contactId, channelId, credential
               </TabsList>
               {eventGroups.map((g) => (
                 <TabsContent key={g.id} value={g.id} className="pt-3">
-                  <p className="mb-2 text-xs text-muted-foreground">Do mais antigo para o mais recente.</p>
-                  <EventsTable events={g.events} onView={setViewing} />
+                  <ProcessEvents events={g.events} onView={setViewing} />
                 </TabsContent>
               ))}
             </Tabs>
           )}
+          {eventsStatus === "loading" && events && <Skeleton className="h-2 w-full" />}
         </TabsContent>
       </Tabs>
 

@@ -63,4 +63,21 @@ export function groupEventsByProcess(events: CrmEvent[], opportunities: CrmOppor
   })
 }
 
+/** Events of one process split by where they came from (`origem`): biggest first, "Sem origem" last. */
+export function groupEventsByOrigin(events: CrmEvent[]): EventGroup[] {
+  const groups = new Map<string, EventGroup>()
+  for (const e of events) {
+    const nome = e.origem?.trim() || "Sem origem"
+    const id = e.origem?.trim() ? `origem:${normName(nome)}` : "origem:__sem"
+    const g = groups.get(id) ?? { id, nome, events: [] }
+    g.events.push(e)
+    groups.set(id, g)
+  }
+  return [...groups.values()].sort((a, b) => {
+    if (a.id === "origem:__sem") return 1
+    if (b.id === "origem:__sem") return -1
+    return b.events.length - a.events.length || a.nome.localeCompare(b.nome, "pt-BR")
+  })
+}
+
 export type { CrmProcess }

@@ -20,7 +20,8 @@ import { cached, scheduleForHost } from "./gateway"
  */
 
 export const SEARCH_TTL_MS = 60_000
-export const DETAIL_TTL_MS = 60_000
+/** Raw answers are not kept (the normalized result is, 30 min, in `cache.ts`); only concurrent twins share one call. */
+export const DETAIL_TTL_MS = 0
 export const MAX_RESULTS = 100
 export const MIN_TERM_LENGTH = 3
 

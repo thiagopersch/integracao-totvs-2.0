@@ -5,6 +5,7 @@ import { getCrmRegistro } from "@/actions/rubeus-crm"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
+import { cacheGet, cacheSet } from "@/lib/rubeus-crm/client-cache"
 import { formatBirthDate, formatMoment } from "@/lib/rubeus-crm/format"
 import type { CrmRegistroDetail } from "@/lib/rubeus-crm/types"
 import { Info, ValueList } from "./value-list"
@@ -14,27 +15,47 @@ interface Props {
   channelId: string | null
   credentialId: string | null
   registroId: string
+  /** Where the page keeps this contact's reads (see `client-cache`). */
+  scope: string
+  /** Bumps when "Revalidar Cache" finished: the card re-reads what the cache now holds. */
+  revision: number
 }
 
 const SECTION = "mb-3 font-heading text-sm font-semibold"
 
 /** Everything the CRM knows about one registro (`Oportunidade/dados`), loaded when it is mounted — one request. */
-export function CrmRegistroDetail({ clientId, channelId, credentialId, registroId }: Props) {
+export function CrmRegistroDetail({ clientId, channelId, credentialId, registroId, scope, revision }: Props) {
   const [registro, setRegistro] = useState<CrmRegistroDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [showEmpty, setShowEmpty] = useState(false)
 
   useEffect(() => {
     let alive = true
-    void getCrmRegistro({ clientId, channelId, credentialId, registroId }).then((res) => {
-      if (!alive) return
-      if (res.success) setRegistro(res.registro)
-      else setError(res.error)
-    })
+    const key = `${scope}reg:${registroId}`
+    const hit = cacheGet<CrmRegistroDetail>(key)
+    if (hit) {
+      // Already read in the last 30 minutes (or just refreshed): no request.
+      void Promise.resolve().then(() => alive && setRegistro(hit))
+      return () => {
+        alive = false
+      }
+    }
+    const read = async (revalidate: boolean) => {
+      const res = await getCrmRegistro({ clientId, channelId, credentialId, registroId, revalidate })
+      if (!res.success) throw new Error(res.error)
+      cacheSet(key, res.registro, async () => {
+        await read(true)
+      })
+      return res.registro
+    }
+    void read(false).then(
+      (r) => alive && setRegistro(r),
+      (e: Error) => alive && setError(e.message)
+    )
     return () => {
       alive = false
     }
-  }, [clientId, channelId, credentialId, registroId])
+  }, [clientId, channelId, credentialId, registroId, scope, revision])
 
   const show = (v: string, kind: "text" | "moment" | "date") => (!v ? "—" : kind === "moment" ? (formatMoment(v) ?? v) : kind === "date" ? (formatBirthDate(v) ?? v) : v)
 
