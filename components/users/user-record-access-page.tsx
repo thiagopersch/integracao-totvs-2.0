@@ -85,7 +85,13 @@ export function UserRecordAccessPage({ userId, userName, data }: Props) {
     [initial, selection]
   )
   const dirty = changed.length > 0
-  const { guard, confirm } = useLeaveGuard(dirty && !saving)
+  // Discarding goes back to what was loaded: Next keeps the page alive after we leave it.
+  const { guard, confirm } = useLeaveGuard(dirty && !saving, {
+    onDiscard: () => {
+      setSelection(initial)
+      setSearch("")
+    },
+  })
 
   async function handleSave() {
     setSaving(true)

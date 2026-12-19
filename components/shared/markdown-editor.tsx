@@ -10,7 +10,10 @@ import { cn } from "@/lib/utils"
 import "@uiw/react-md-editor/markdown-editor.css"
 
 // The editor touches `window` on import — client only.
-const MDEditor = dynamic(() => import("@uiw/react-md-editor"), { ssr: false, loading: () => <Skeleton className="h-full min-h-24 w-full" /> })
+const MDEditor = dynamic(() => import("@uiw/react-md-editor"), {
+  ssr: false,
+  loading: () => <Skeleton className="h-full min-h-24 w-full" />,
+})
 const MDPreview = dynamic(() => import("@uiw/react-md-editor").then((m) => m.default.Markdown), { ssr: false })
 
 /** "light" | "dark" for the editor's own palette, following the app theme (not only the OS). */
@@ -90,7 +93,7 @@ export function MarkdownEditor({
         />
       </div>
 
-      <Dialog open={expanded} onOpenChange={setExpanded}>
+      <Dialog open={expanded} dirty={false} onOpenChange={setExpanded}>
         <DialogContent
           showCloseButton={false}
           size="fullscreen"
@@ -110,7 +113,13 @@ export function MarkdownEditor({
                 visibleDragbar={false}
                 autoFocus
                 textareaProps={{ placeholder }}
-                extraCommands={[codeEdit, codeLive, codePreview, divider, fullscreenCommand(() => setExpanded(false), true)]}
+                extraCommands={[
+                  codeEdit,
+                  codeLive,
+                  codePreview,
+                  divider,
+                  fullscreenCommand(() => setExpanded(false), true),
+                ]}
               />
             </div>
           )}

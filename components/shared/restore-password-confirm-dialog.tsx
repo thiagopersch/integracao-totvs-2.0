@@ -80,6 +80,7 @@ export function RestorePasswordConfirmDialog({
   return (
     <Dialog
       open={open}
+      dirty={false}
       onOpenChange={(v) => {
         onOpenChange(v)
         if (!v) reset()
@@ -91,7 +92,8 @@ export function RestorePasswordConfirmDialog({
         </DialogHeader>
         <DialogBody>
           <p className="text-sm text-muted-foreground">
-            Esta ação irá restaurar as sentenças do filtro para backup selecionado no TOTVS RM. Digite sua senha para confirmar.
+            Esta ação irá restaurar as sentenças do filtro para backup selecionado no TOTVS RM. Digite sua senha para
+            confirmar.
           </p>
           <Field>
             <FieldLabel htmlFor="restore-password">Senha</FieldLabel>
@@ -106,7 +108,13 @@ export function RestorePasswordConfirmDialog({
           </Field>
         </DialogBody>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={loading} className="w-full md:w-auto">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={loading}
+            className="w-full md:w-auto"
+          >
             Cancelar
           </Button>
           <Button type="button" onClick={handleConfirm} disabled={loading || !password} className="w-full md:w-auto">

@@ -55,7 +55,7 @@ export function ChangeOptionsDialog({
   const confirm = (sendUpdates: SendUpdates) => request?.confirm(request.recurring ? scope : "this", sendUpdates)
 
   return (
-    <Dialog open={!!request} onOpenChange={(open) => !open && !busy && close()}>
+    <Dialog open={!!request} dirty={false} onOpenChange={(open) => !open && !busy && close()}>
       <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle>{remove ? "Excluir evento" : "Salvar evento"}</DialogTitle>

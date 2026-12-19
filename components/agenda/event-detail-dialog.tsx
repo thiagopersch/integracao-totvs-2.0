@@ -148,7 +148,7 @@ export function EventDetailDialog({
 
   return (
     <>
-      <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <Dialog open dirty={false} onOpenChange={(open) => !open && !busy && onClose()}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="leading-snug break-words">{eventTitle(shown)}</DialogTitle>

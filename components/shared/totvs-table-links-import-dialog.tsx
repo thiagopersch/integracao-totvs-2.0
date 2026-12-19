@@ -174,6 +174,7 @@ export function TotvsTableLinksImportDialog({
   return (
     <Dialog
       open={open}
+      dirty={false}
       onOpenChange={(next) => {
         if (running) return
         if (!next) reset()

@@ -79,7 +79,10 @@ export function ReportButton({
   defaultBranchId: string
 }) {
   const [branchId, setBranchId] = useState("")
-  const branchItems = [{ value: "all", label: "Todas as filiais" }, ...branches.map((b) => ({ value: b.id, label: b.name }))]
+  const branchItems = [
+    { value: "all", label: "Todas as filiais" },
+    ...branches.map((b) => ({ value: b.id, label: b.name })),
+  ]
   const [open, setOpen] = useState(false)
   const [months] = useState(monthOptions)
   const [month, setMonth] = useState(months[1].value)
@@ -139,11 +142,19 @@ export function ReportButton({
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => { setBranchId(defaultBranchId); setOpen(true) }}>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          setBranchId(defaultBranchId)
+          setOpen(true)
+        }}
+      >
         <FileText className="mr-2 h-4 w-4" /> Relatório mensal
       </Button>
       <Dialog
         open={open}
+        dirty={false}
         onOpenChange={(next) => {
           setOpen(next)
           // The report holds client data: it is not kept after the window closes.
@@ -183,7 +194,11 @@ export function ReportButton({
                 {branches.length > 0 && (
                   <Field>
                     <FieldLabel>Filial</FieldLabel>
-                    <Select items={branchItems} value={branchId || "all"} onValueChange={(v) => v && setBranchId(v === "all" ? "" : v)}>
+                    <Select
+                      items={branchItems}
+                      value={branchId || "all"}
+                      onValueChange={(v) => v && setBranchId(v === "all" ? "" : v)}
+                    >
                       <SelectTrigger className="w-full">
                         <SelectValue />
                       </SelectTrigger>

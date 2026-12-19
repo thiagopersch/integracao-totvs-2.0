@@ -238,7 +238,17 @@ export function UsersTable({ data, meta, clients, branches, roles, canReleaseRec
     }
     if (canUpdate || canDelete) columns.push(actionsColumn)
     return columns
-  }, [canUpdate, canDelete, canReleaseRecords, router, setEditDialog, setDeleteDialog, handleToggleStatus, openClientsDialog, setResetConfirm])
+  }, [
+    canUpdate,
+    canDelete,
+    canReleaseRecords,
+    router,
+    setEditDialog,
+    setDeleteDialog,
+    handleToggleStatus,
+    openClientsDialog,
+    setResetConfirm,
+  ])
 
   const newDialog = (
     <Dialog
@@ -384,6 +394,7 @@ export function UsersTable({ data, meta, clients, branches, roles, canReleaseRec
 
       <Dialog
         open={resetResult.open}
+        dirty={false}
         onOpenChange={(open) => setResetResult({ open, tempPassword: open ? resetResult.tempPassword : undefined })}
       >
         <DialogContent size="sm">

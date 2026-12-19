@@ -40,23 +40,26 @@ export function PreviewDialog({
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop")
   const [withExamples, setWithExamples] = useState(true)
 
-  const examples = useMemo(() => ({ ...exampleVariables(), appUrl: typeof window !== "undefined" ? window.location.origin : "" }), [])
+  const examples = useMemo(
+    () => ({ ...exampleVariables(), appUrl: typeof window !== "undefined" ? window.location.origin : "" }),
+    []
+  )
   const fill = (text: string, escape = true) => (withExamples ? interpolate(text, examples, { escape }) : text)
 
   const doc = useMemo(() => {
     if (channel !== "EMAIL") return ""
-    const html = renderBlockTree(content, { baseUrl: typeof window !== "undefined" ? window.location.origin : "", emailWidth })
+    const html = renderBlockTree(content, {
+      baseUrl: typeof window !== "undefined" ? window.location.origin : "",
+      emailWidth,
+    })
     // ALL_CLIENTS: the repeated containers show the sample clients, one under the other.
     const clients = scope === "ALL_CLIENTS" ? exampleClients() : undefined
     return wrapPreviewDocument(withExamples ? fillTemplateHtml(html, examples, clients) : html, emailWidth)
   }, [channel, content, withExamples, examples, scope, emailWidth])
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        size="fullscreen"
-        style={{ width: `min(${Math.max(960, emailWidth + 160)}px, 95vw)` }}
-      >
+    <Dialog open={open} dirty={false} onOpenChange={onOpenChange}>
+      <DialogContent size="fullscreen" style={{ width: `min(${Math.max(960, emailWidth + 160)}px, 95vw)` }}>
         <DialogHeader>
           <DialogTitle>Pré-visualização — {channel === "EMAIL" ? "E-mail" : "WhatsApp"}</DialogTitle>
         </DialogHeader>
@@ -118,7 +121,11 @@ export function WhatsAppBubble({ html }: { html: string }) {
   return (
     <div className="flex min-h-0 flex-1 justify-center overflow-auto rounded-md bg-[#efeae2] p-6 dark:bg-[#0b141a]">
       <div className="h-fit max-w-[420px] rounded-lg rounded-tr-none bg-[#d9fdd3] px-3 py-2 text-[14px] leading-snug text-[#111b21] shadow-sm dark:bg-[#005c4b] dark:text-[#e9edef]">
-        {html ? <div className="break-words" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(html) }} /> : <span className="opacity-60">(mensagem vazia)</span>}
+        {html ? (
+          <div className="break-words" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(html) }} />
+        ) : (
+          <span className="opacity-60">(mensagem vazia)</span>
+        )}
         <div className="mt-1 text-right text-[11px] opacity-60">
           {new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} ✓✓
         </div>

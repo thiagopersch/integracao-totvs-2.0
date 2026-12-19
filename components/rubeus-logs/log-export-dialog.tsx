@@ -4,9 +4,22 @@ import { useState } from "react"
 import { Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Progress } from "@/components/ui/progress"
-import { DEFAULT_LOG_EXPORT_KEYS, LOG_EXPORT_FIELDS, type LogExportField, type LogExportFieldKey } from "@/lib/rubeus-logs/format"
+import {
+  DEFAULT_LOG_EXPORT_KEYS,
+  LOG_EXPORT_FIELDS,
+  type LogExportField,
+  type LogExportFieldKey,
+} from "@/lib/rubeus-logs/format"
 
 export type LogExportTarget = "csv" | "xlsx" | "pdf" | "sheets"
 
@@ -54,13 +67,28 @@ function FieldGroup({
     <section className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">
-          {title} <span className="font-normal text-muted-foreground">({count}/{keys.length})</span>
+          {title}{" "}
+          <span className="font-normal text-muted-foreground">
+            ({count}/{keys.length})
+          </span>
         </h3>
         <div className="flex gap-1">
-          <Button type="button" variant="ghost" size="sm" disabled={disabled || count === keys.length} onClick={() => onSetAll(keys, true)}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={disabled || count === keys.length}
+            onClick={() => onSetAll(keys, true)}
+          >
             Marcar todos
           </Button>
-          <Button type="button" variant="ghost" size="sm" disabled={disabled || count === 0} onClick={() => onSetAll(keys, false)}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={disabled || count === 0}
+            onClick={() => onSetAll(keys, false)}
+          >
             Limpar
           </Button>
         </div>
@@ -104,14 +132,21 @@ export function LogExportDialog({ target, rowCount, progress, onConfirm, onCance
   const confirm = () => onConfirm(LOG_EXPORT_FIELDS.filter((f) => selected.has(f.key)).map((f) => f.key))
 
   return (
-    <Dialog open={!!target} onOpenChange={(open) => !open && onCancel()}>
+    <Dialog open={!!target} dirty={false} onOpenChange={(open) => !open && onCancel()}>
       <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>{target ? TITLES[target] : ""}</DialogTitle>
           <DialogDescription>Escolha os campos a exportar dos {rowCount} log(s) listados.</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-5">
-          <FieldGroup title="Campos da tabela" fields={TABLE_FIELDS} selected={selected} disabled={busy} onToggle={toggle} onSetAll={setAll} />
+          <FieldGroup
+            title="Campos da tabela"
+            fields={TABLE_FIELDS}
+            selected={selected}
+            disabled={busy}
+            onToggle={toggle}
+            onSetAll={setAll}
+          />
           <FieldGroup
             title="Demais informações (detalhe do log)"
             fields={DETAIL_FIELDS}

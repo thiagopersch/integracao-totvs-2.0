@@ -11,12 +11,24 @@ import { toast } from "@/lib/toast"
 import { DICTIONARY_IMPORT_BATCH } from "@/schemas/totvs-dictionary.schema"
 
 type ImportMode = "merge" | "replace"
-type ImportSummary = { mode: ImportMode; read: number; skipped: number; inserted: number; updated: number; removed: number; total: number }
+type ImportSummary = {
+  mode: ImportMode
+  read: number
+  skipped: number
+  inserted: number
+  updated: number
+  removed: number
+  total: number
+}
 type ImportResult = ({ success: true } & ImportSummary) | { success: false; error: string }
 type ImportPhase = "reading" | "sending" | "finishing"
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024
-const PHASE_LABEL: Record<ImportPhase, string> = { reading: "Lendo arquivo…", sending: "Enviando registros…", finishing: "Finalizando…" }
+const PHASE_LABEL: Record<ImportPhase, string> = {
+  reading: "Lendo arquivo…",
+  sending: "Enviando registros…",
+  finishing: "Finalizando…",
+}
 
 interface TotvsDictionaryImportDialogProps {
   open: boolean
@@ -26,7 +38,10 @@ interface TotvsDictionaryImportDialogProps {
 }
 
 class StepError extends Error {
-  constructor(message: string, readonly retryable: boolean) {
+  constructor(
+    message: string,
+    readonly retryable: boolean
+  ) {
     super(message)
   }
 }
@@ -35,7 +50,11 @@ class StepError extends Error {
 async function postStep<T>(body: unknown, retries = 1): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
-      const response = await fetch("/api/totvs-dictionary/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => {
+      const response = await fetch("/api/totvs-dictionary/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }).catch(() => {
         throw new StepError("Falha de conexão com o servidor", true)
       })
       const data = (await response.json().catch(() => null)) as (T & { error?: string }) | null
@@ -50,7 +69,12 @@ async function postStep<T>(body: unknown, retries = 1): Promise<T> {
 
 /** Reads a .csv/.xlsx in the spreadsheet layout (TABELA | COLUNA | DESCRICAO) in the browser and sends
  *  it in small JSON batches — no request-size limit, real progress per batch. */
-export function TotvsDictionaryImportDialog({ open, onOpenChange, canReplace, onImported }: TotvsDictionaryImportDialogProps) {
+export function TotvsDictionaryImportDialog({
+  open,
+  onOpenChange,
+  canReplace,
+  onImported,
+}: TotvsDictionaryImportDialogProps) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [mode, setMode] = useState<ImportMode>("merge")
@@ -80,10 +104,16 @@ export function TotvsDictionaryImportDialog({ open, onOpenChange, canReplace, on
       // Lazy: the xlsx parser is only downloaded when an import actually runs.
       const { parseDictionaryFile } = await import("@/lib/totvs-dictionary")
       const parsed = parseDictionaryFile(new Uint8Array(await file.arrayBuffer()))
-      if (parsed.rows.length === 0) throw new Error("Nenhuma linha válida — o arquivo precisa das colunas TABELA, COLUNA e DESCRICAO")
+      if (parsed.rows.length === 0)
+        throw new Error("Nenhuma linha válida — o arquivo precisa das colunas TABELA, COLUNA e DESCRICAO")
 
       setPhase("sending")
-      const { startedAt } = await postStep<{ startedAt: string }>({ step: "start", mode, fileName: file.name, total: parsed.rows.length })
+      const { startedAt } = await postStep<{ startedAt: string }>({
+        step: "start",
+        mode,
+        fileName: file.name,
+        total: parsed.rows.length,
+      })
       const batches = Math.ceil(parsed.rows.length / DICTIONARY_IMPORT_BATCH)
       let inserted = 0
       let updated = 0
@@ -93,7 +123,12 @@ export function TotvsDictionaryImportDialog({ open, onOpenChange, canReplace, on
         const r = await postStep<{ inserted: number; updated: number }>({ step: "batch", rows })
         inserted += r.inserted
         updated += r.updated
-        setProgress({ done: Math.min((b + 1) * DICTIONARY_IMPORT_BATCH, parsed.rows.length), total: parsed.rows.length, batch: b + 1, batches })
+        setProgress({
+          done: Math.min((b + 1) * DICTIONARY_IMPORT_BATCH, parsed.rows.length),
+          total: parsed.rows.length,
+          batch: b + 1,
+          batches,
+        })
       }
 
       setPhase("finishing")
@@ -107,12 +142,24 @@ export function TotvsDictionaryImportDialog({ open, onOpenChange, canReplace, on
         inserted,
         updated,
       })
-      setResult({ success: true, mode, read: parsed.read, skipped: parsed.skipped, inserted, updated, removed: fin.removed, total: fin.total })
+      setResult({
+        success: true,
+        mode,
+        read: parsed.read,
+        skipped: parsed.skipped,
+        inserted,
+        updated,
+        removed: fin.removed,
+        total: fin.total,
+      })
       toast.success("Dicionário importado")
       onImported()
     } catch (error) {
       const message = (error as Error).message
-      setResult({ success: false, error: mode === "replace" ? `${message}. Nenhum registro anterior foi removido.` : message })
+      setResult({
+        success: false,
+        error: mode === "replace" ? `${message}. Nenhum registro anterior foi removido.` : message,
+      })
       toast.error(message)
     } finally {
       setRunning(false)
@@ -125,6 +172,7 @@ export function TotvsDictionaryImportDialog({ open, onOpenChange, canReplace, on
   return (
     <Dialog
       open={open}
+      dirty={false}
       onOpenChange={(next) => {
         if (running) return
         if (!next) reset()
@@ -138,8 +186,9 @@ export function TotvsDictionaryImportDialog({ open, onOpenChange, canReplace, on
         <DialogBody>
           <div className="space-y-4 text-sm">
             <p className="text-muted-foreground">
-              Envie um arquivo <b>.csv</b> ou <b>.xlsx</b> no mesmo formato da planilha: colunas <code>TABELA</code>, <code>COLUNA</code> e <code>DESCRICAO</code>. A
-              linha com <code>COLUNA = #</code> é a descrição da própria tabela.
+              Envie um arquivo <b>.csv</b> ou <b>.xlsx</b> no mesmo formato da planilha: colunas <code>TABELA</code>,{" "}
+              <code>COLUNA</code> e <code>DESCRICAO</code>. A linha com <code>COLUNA = #</code> é a descrição da própria
+              tabela.
             </p>
 
             <div className="flex flex-wrap items-center gap-3">
@@ -154,10 +203,20 @@ export function TotvsDictionaryImportDialog({ open, onOpenChange, canReplace, on
                   e.target.value = ""
                 }}
               />
-              <Button type="button" variant="outline" size="sm" disabled={running} onClick={() => fileRef.current?.click()}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={running}
+                onClick={() => fileRef.current?.click()}
+              >
                 <FileUp className="h-4 w-4 mr-2" /> {file ? "Trocar arquivo" : "Selecionar arquivo"}
               </Button>
-              <span className="text-muted-foreground">{file ? `${file.name} (${(file.size / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB)` : "Nenhum arquivo selecionado"}</span>
+              <span className="text-muted-foreground">
+                {file
+                  ? `${file.name} (${(file.size / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB)`
+                  : "Nenhum arquivo selecionado"}
+              </span>
             </div>
 
             <ToggleButtonGroup
@@ -180,21 +239,24 @@ export function TotvsDictionaryImportDialog({ open, onOpenChange, canReplace, on
 
             {mode === "replace" && (
               <label className="flex items-start gap-2 rounded-md border border-amber-500/50 bg-amber-500/10 p-3 cursor-pointer">
-                <input type="checkbox" className="mt-0.5" checked={confirmReplace} disabled={running} onChange={(e) => setConfirmReplace(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={confirmReplace}
+                  disabled={running}
+                  onChange={(e) => setConfirmReplace(e.target.checked)}
+                />
                 <span className="flex gap-2">
                   <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
-                  Entendo que todos os registros atuais do dicionário serão apagados e trocados pelo conteúdo do arquivo (inclusive os editados manualmente).
+                  Entendo que todos os registros atuais do dicionário serão apagados e trocados pelo conteúdo do arquivo
+                  (inclusive os editados manualmente).
                 </span>
               </label>
             )}
 
             {running && phase && (
               <div className="space-y-1">
-                {progress ? (
-                  <Progress value={(progress.done / Math.max(progress.total, 1)) * 100} />
-                ) : (
-                  <Progress />
-                )}
+                {progress ? <Progress value={(progress.done / Math.max(progress.total, 1)) * 100} /> : <Progress />}
                 <p className="text-xs text-muted-foreground">
                   {PHASE_LABEL[phase]}
                   {progress &&
@@ -208,8 +270,12 @@ export function TotvsDictionaryImportDialog({ open, onOpenChange, canReplace, on
                 <p className="font-medium">Importação concluída</p>
                 <p className="text-muted-foreground">
                   {result.inserted.toLocaleString("pt-BR")} novos · {result.updated.toLocaleString("pt-BR")} atualizados
-                  {result.skipped ? ` · ${result.skipped.toLocaleString("pt-BR")} linhas ignoradas (sem tabela/coluna)` : ""}
-                  {result.mode === "replace" ? ` · ${result.removed.toLocaleString("pt-BR")} registros anteriores substituídos` : ""}
+                  {result.skipped
+                    ? ` · ${result.skipped.toLocaleString("pt-BR")} linhas ignoradas (sem tabela/coluna)`
+                    : ""}
+                  {result.mode === "replace"
+                    ? ` · ${result.removed.toLocaleString("pt-BR")} registros anteriores substituídos`
+                    : ""}
                 </p>
                 <p className="text-muted-foreground">Total no dicionário: {result.total.toLocaleString("pt-BR")}</p>
               </div>
@@ -221,7 +287,12 @@ export function TotvsDictionaryImportDialog({ open, onOpenChange, canReplace, on
           <Button type="button" variant="outline" disabled={running} onClick={() => (reset(), onOpenChange(false))}>
             {result?.success ? "Fechar" : "Cancelar"}
           </Button>
-          <Button type="button" variant={mode === "replace" ? "destructive" : "default"} disabled={blocked} onClick={() => void handleImport()}>
+          <Button
+            type="button"
+            variant={mode === "replace" ? "destructive" : "default"}
+            disabled={blocked}
+            onClick={() => void handleImport()}
+          >
             {running && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
             {mode === "replace" ? "Substituir dicionário" : "Importar"}
           </Button>

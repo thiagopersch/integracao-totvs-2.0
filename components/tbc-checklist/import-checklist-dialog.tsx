@@ -10,7 +10,10 @@ import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { importTbcChecklistStructure, listTbcChecklistImportSources } from "@/actions/integrations/tbc-checklist-templates"
+import {
+  importTbcChecklistStructure,
+  listTbcChecklistImportSources,
+} from "@/actions/integrations/tbc-checklist-templates"
 import type { TbcChecklistImportSource, TbcChecklistView } from "@/services/tbc-checklist.service"
 
 type ImportMode = "merge" | "replace"
@@ -57,7 +60,10 @@ export function ImportChecklistDialog({ target, onOpenChange, onImported }: Impo
   async function handleImport() {
     if (!source) return
     setImporting(true)
-    const result = await importTbcChecklistStructure(target.id, { sourceId: source.id, mode: targetHasStructure ? mode : "replace" })
+    const result = await importTbcChecklistStructure(target.id, {
+      sourceId: source.id,
+      mode: targetHasStructure ? mode : "replace",
+    })
     setImporting(false)
     if (!result.success) {
       toast.error(result.error)
@@ -67,7 +73,7 @@ export function ImportChecklistDialog({ target, onOpenChange, onImported }: Impo
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !importing && onOpenChange(open)}>
+    <Dialog open dirty={false} onOpenChange={(open) => !importing && onOpenChange(open)}>
       <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle>Importar estrutura para &quot;{target.name}&quot;</DialogTitle>
@@ -90,21 +96,25 @@ export function ImportChecklistDialog({ target, onOpenChange, onImported }: Impo
             )}
             {source && (
               <p className="text-xs text-muted-foreground">
-                {plural(source.dataserverCount, "Data Server", "Data Servers")} · {plural(source.fieldCount, "campo", "campos")}
+                {plural(source.dataserverCount, "Data Server", "Data Servers")} ·{" "}
+                {plural(source.fieldCount, "campo", "campos")}
               </p>
             )}
           </Field>
 
           {targetHasStructure && (
             <Field>
-              <FieldLabel>Este checklist já tem {plural(target.dataservers.length, "Data Server", "Data Servers")}. Como importar?</FieldLabel>
+              <FieldLabel>
+                Este checklist já tem {plural(target.dataservers.length, "Data Server", "Data Servers")}. Como importar?
+              </FieldLabel>
               <RadioGroup value={mode} onValueChange={(v) => setMode(v as ImportMode)}>
                 <div className="flex items-start gap-2">
                   <RadioGroupItem value="merge" id="import-merge" className="mt-0.5" />
                   <Label htmlFor="import-merge" className="flex flex-col items-start gap-0.5 font-normal">
                     <span className="font-medium">Mesclar</span>
                     <span className="text-xs text-muted-foreground">
-                      Adiciona os Data Servers que faltam e junta os campos dos que já existem. Nada deste checklist é perdido.
+                      Adiciona os Data Servers que faltam e junta os campos dos que já existem. Nada deste checklist é
+                      perdido.
                     </span>
                   </Label>
                 </div>
@@ -112,7 +122,9 @@ export function ImportChecklistDialog({ target, onOpenChange, onImported }: Impo
                   <RadioGroupItem value="replace" id="import-replace" className="mt-0.5" />
                   <Label htmlFor="import-replace" className="flex flex-col items-start gap-0.5 font-normal">
                     <span className="font-medium">Substituir</span>
-                    <span className="text-xs text-muted-foreground">Troca a estrutura deste checklist pela do checklist de origem.</span>
+                    <span className="text-xs text-muted-foreground">
+                      Troca a estrutura deste checklist pela do checklist de origem.
+                    </span>
                   </Label>
                 </div>
               </RadioGroup>
@@ -126,8 +138,8 @@ export function ImportChecklistDialog({ target, onOpenChange, onImported }: Impo
           )}
 
           <p className="text-xs text-muted-foreground">
-            O contexto (coligada, filial, tipo de curso) e a configuração da listagem de processos só são copiados se este checklist
-            ainda não tiver um contexto salvo.
+            O contexto (coligada, filial, tipo de curso) e a configuração da listagem de processos só são copiados se
+            este checklist ainda não tiver um contexto salvo.
           </p>
         </DialogBody>
         <DialogFooter>

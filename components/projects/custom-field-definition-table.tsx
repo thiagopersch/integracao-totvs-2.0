@@ -320,6 +320,9 @@ function ReorderDialog({ orderLists }: { orderLists: Record<CustomFieldEntity, C
     )
   }
 
+  // Dragging is the only edit here (it is no input event), and picking another entity is not one.
+  const orderChanged = items.some((d, i) => d.id !== orderLists[entity][i]?.id)
+
   async function save() {
     setSaving(true)
     const result = await reorderCustomFieldDefinitions({ entity, ids: items.map((d) => d.id) })
@@ -334,6 +337,7 @@ function ReorderDialog({ orderLists }: { orderLists: Record<CustomFieldEntity, C
   return (
     <Dialog
       open={open}
+      dirty={orderChanged}
       onOpenChange={(next) => {
         setOpen(next)
         if (next) selectEntity(entity)

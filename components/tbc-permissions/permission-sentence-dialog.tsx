@@ -208,7 +208,7 @@ export function PermissionSentenceDialog({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} dirty={false} onOpenChange={onOpenChange}>
         <DialogContent size="lg">
           <DialogHeader>
             <DialogTitle>Consulta de permissões do usuário</DialogTitle>

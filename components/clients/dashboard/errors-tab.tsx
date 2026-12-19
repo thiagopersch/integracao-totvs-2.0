@@ -208,7 +208,7 @@ function GroupDialog({
   )
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open dirty={false} onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle className="break-words">{group?.title ?? "Carregando..."}</DialogTitle>

@@ -77,7 +77,7 @@ export function FreeSlotsSheet({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} dirty={false} onOpenChange={onOpenChange}>
       <SheetContent className="gap-0 md:max-w-md">
         <SheetHeader>
           <SheetTitle>Encontrar horário livre</SheetTitle>

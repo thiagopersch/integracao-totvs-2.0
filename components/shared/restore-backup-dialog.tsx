@@ -75,7 +75,7 @@ export function RestoreBackupDialog({
   }
 
   return (
-    <Dialog open={open && !!scope} onOpenChange={onOpenChange}>
+    <Dialog open={open && !!scope} dirty={false} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Restaurar Backup</DialogTitle>
@@ -99,8 +99,8 @@ export function RestoreBackupDialog({
             </div>
           </RadioGroup>
 
-          {target === "other" && (
-            loadingTbcs ? (
+          {target === "other" &&
+            (loadingTbcs ? (
               <Skeleton className="h-9 w-full" />
             ) : (
               <Combobox
@@ -111,8 +111,7 @@ export function RestoreBackupDialog({
                 searchPlaceholder="Buscar TBC..."
                 emptyText="Nenhum TBC encontrado."
               />
-            )
-          )}
+            ))}
         </DialogBody>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="w-full md:w-auto">

@@ -31,9 +31,9 @@ interface DocumentEditorProps {
  * Warns before the text is lost: closing/reloading the tab (browser prompt) and clicking a link
  * inside the app (the app's "Descartar alterações?" dialog). Returns the dialog to render.
  */
-function useUnsavedWarning(dirty: boolean) {
+function useUnsavedWarning(dirty: boolean, onDiscard: () => void) {
   const router = useRouter()
-  const { guard, confirm } = useLeaveGuard(dirty)
+  const { guard, confirm } = useLeaveGuard(dirty, { onDiscard })
   useEffect(() => {
     if (!dirty) return
     const click = (e: MouseEvent) => {
@@ -55,6 +55,8 @@ function useUnsavedWarning(dirty: boolean) {
 
 export function DocumentEditor({ id, title, category, content, version: loadedVersion, canEdit }: DocumentEditorProps) {
   const version = useRef(loadedVersion)
+  // What the server has (the loaded text, then whatever was last saved): where "Descartar" goes back to.
+  const savedDoc = useRef<DocNode>(content)
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [transcribing, setTranscribing] = useState(0)
@@ -101,7 +103,11 @@ export function DocumentEditor({ id, title, category, content, version: loadedVe
   }, [editor])
 
   const uploading = useImageAdoption(editor, id)
-  const leaveConfirm = useUnsavedWarning(dirty && !saving)
+  // Discarding goes back to the last saved text: Next keeps the page alive after we leave it.
+  const leaveConfirm = useUnsavedWarning(dirty && !saving, () => {
+    editor?.commands.setContent(savedDoc.current, { emitUpdate: false })
+    setDirty(false)
+  })
 
   const transcribe = useCallback(
     async (count: number) => {
@@ -141,6 +147,7 @@ export function DocumentEditor({ id, title, category, content, version: loadedVe
         return
       }
       version.current = result.version
+      savedDoc.current = json
       // Text typed while saving stays marked as unsaved.
       if (editor.state.doc.eq(before)) setDirty(false)
       toast.success("Documento salvo")
@@ -178,7 +185,15 @@ export function DocumentEditor({ id, title, category, content, version: loadedVe
         <Button variant="outline" render={<Link href="/totvs/data-sources" />} nativeButton={false}>
           <ArrowLeft className="mr-2 h-4 w-4" /> Voltar
         </Button>
-        {editor && <DocumentFileActions editor={editor} dataSourceId={id} title={title} category={category} canImport={canEdit} />}
+        {editor && (
+          <DocumentFileActions
+            editor={editor}
+            dataSourceId={id}
+            title={title}
+            category={category}
+            canImport={canEdit}
+          />
+        )}
         {canEdit && (
           <Button onClick={() => void save()} disabled={saving || uploading > 0 || !dirty}>
             {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
@@ -189,7 +204,9 @@ export function DocumentEditor({ id, title, category, content, version: loadedVe
 
       <div className="mx-auto w-full max-w-4xl">
         {editor && canEdit && <DocumentToolbar editor={editor} onFiles={(files) => void insertFiles(files)} />}
-        <p aria-live="polite" className="min-h-5 py-0.5 text-right text-xs text-muted-foreground">{status}</p>
+        <p aria-live="polite" className="min-h-5 py-0.5 text-right text-xs text-muted-foreground">
+          {status}
+        </p>
         <div className={cn("rounded-md border shadow-sm", styles.sheet)}>
           <EditorContent editor={editor} />
         </div>

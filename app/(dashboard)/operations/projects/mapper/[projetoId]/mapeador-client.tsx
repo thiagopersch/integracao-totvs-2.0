@@ -298,7 +298,11 @@ export function MapeadorClient({ initialProjeto, clientes }: MapeadorClientProps
           </DialogContent>
         </Dialog>
 
-        <Dialog open={finalizarStep !== "closed"} onOpenChange={(open) => !open && setFinalizarStep("closed")}>
+        <Dialog
+          open={finalizarStep !== "closed"}
+          dirty={false}
+          onOpenChange={(open) => !open && setFinalizarStep("closed")}
+        >
           <DialogContent>
             {finalizarStep === "pergunta" && (
               <>

@@ -151,7 +151,9 @@ export function ActivityLogTable({
   const [tipoFilter, setTipoFilter] = useState(searchParams.get("tipo") || "")
   const [methodFilter, setMethodFilter] = useState(searchParams.get("method") || "")
   const [dataserverProcessFilter, setDataserverProcessFilter] = useState(searchParams.get("dataserverProcess") || "")
-  const [statusFilter, setStatusFilter] = useState<string[]>(searchParams.get("status")?.split(",").filter(Boolean) || [])
+  const [statusFilter, setStatusFilter] = useState<string[]>(
+    searchParams.get("status")?.split(",").filter(Boolean) || []
+  )
   const [minDuration, setMinDuration] = useState(Number(searchParams.get("minDuration")) || 0)
   const [dateRange, setDateRange] = useState<DateRange | undefined>(() => {
     const from = searchParams.get("dateFrom")
@@ -160,7 +162,12 @@ export function ActivityLogTable({
   })
 
   const filteredTbcs = clientFilter ? tbcs.filter((t) => t.client?.id === clientFilter) : []
-  const tipoItems = [...tipoOptions.crud, ...tipoOptions.deletion, ...tipoOptions.api, ...endpointTypes.map((t) => ({ value: `soap:${t.id}`, label: `SOAP — ${t.label}` }))]
+  const tipoItems = [
+    ...tipoOptions.crud,
+    ...tipoOptions.deletion,
+    ...tipoOptions.api,
+    ...endpointTypes.map((t) => ({ value: `soap:${t.id}`, label: `SOAP — ${t.label}` })),
+  ]
 
   const selectedEndpointType = tipoFilter.startsWith("soap:")
     ? endpointTypes.find((t) => `soap:${t.id}` === tipoFilter)
@@ -294,7 +301,10 @@ export function ActivityLogTable({
       <Field>
         <FieldLabel>Fonte</FieldLabel>
         <Select
-          items={[{ value: "all", label: "Todas" }, ...Object.entries(SOURCE_LABELS).map(([value, label]) => ({ value, label }))]}
+          items={[
+            { value: "all", label: "Todas" },
+            ...Object.entries(SOURCE_LABELS).map(([value, label]) => ({ value, label })),
+          ]}
           value={sourceFilter || "all"}
           onValueChange={(v) => setSourceFilter(!v || v === "all" ? "" : v)}
         >
@@ -383,76 +393,89 @@ export function ActivityLogTable({
     </DataTableFilterPanel>
   )
 
-  const columns: ColumnDef<ActivityRow>[] = useMemo(() => [
-    {
-      id: "source",
-      header: "Fonte",
-      meta: { width: 120 },
-      cell: ({ row }) => {
-        const Icon = SOURCE_ICONS[row.original.source]
-        return (
-          <Badge variant="outline" className="gap-1">
-            <Icon className="h-3 w-3" />
-            {SOURCE_LABELS[row.original.source]}
-          </Badge>
-        )
+  const columns: ColumnDef<ActivityRow>[] = useMemo(
+    () => [
+      {
+        id: "source",
+        header: "Fonte",
+        meta: { width: 120 },
+        cell: ({ row }) => {
+          const Icon = SOURCE_ICONS[row.original.source]
+          return (
+            <Badge variant="outline" className="gap-1">
+              <Icon className="h-3 w-3" />
+              {SOURCE_LABELS[row.original.source]}
+            </Badge>
+          )
+        },
       },
-    },
-    {
-      accessorKey: "summary",
-      header: "Resumo",
-      meta: { flex: 3, minWidth: 260 },
-      cell: ({ row }) => <TruncatedText text={row.original.summary} className="max-w-[480px]" />,
-    },
-    { accessorKey: "actorName", header: "Usuário", meta: { flex: 1, minWidth: 180 }, cell: ({ row }) => row.original.actorName || "Sistema" },
-    {
-      id: "status",
-      header: "Status",
-      meta: { width: 110 },
-      cell: ({ row }) => <Badge variant={statusVariant(row.original.status)}>{statusLabel(row.original.status)}</Badge>,
-    },
-    {
-      accessorKey: "durationMs",
-      header: "Duração",
-      meta: { width: 110, align: "right" },
-      cell: ({ row }) => (row.original.durationMs ? formatDuration(row.original.durationMs) : "-"),
-    },
-    {
-      accessorKey: "createdAt",
-      header: "Data",
-      meta: { width: 200 },
-      cell: ({ row }) => (
-        <span className="whitespace-nowrap tabular-nums">{formatDate(row.original.createdAt)}</span>
-      ),
-    },
-    {
-      id: "actions",
-      meta: { width: 96 },
-      cell: ({ row }) => {
-        if (row.original.source !== "SOAP" || !canReexecuteSoap) return null
-        return (
-          <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-            <WithTooltip label="Ver detalhes">
-              <Button variant="ghost" size="icon-sm" onClick={() => setDetail(row.original)} aria-label="Ver detalhes">
-                <Eye className="h-4 w-4" />
-              </Button>
-            </WithTooltip>
-            <WithTooltip label="Reexecutar" disabledSafe>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                disabled={executing === row.original.id}
-                onClick={() => setReexecuteRow(row.original)}
-                aria-label="Reexecutar"
-              >
-                <RotateCcw className={cn("h-4 w-4", executing === row.original.id && "animate-spin")} />
-              </Button>
-            </WithTooltip>
-          </div>
-        )
+      {
+        accessorKey: "summary",
+        header: "Resumo",
+        meta: { flex: 3, minWidth: 260 },
+        cell: ({ row }) => <TruncatedText text={row.original.summary} className="max-w-[480px]" />,
       },
-    },
-  ], [canReexecuteSoap, executing])
+      {
+        accessorKey: "actorName",
+        header: "Usuário",
+        meta: { flex: 1, minWidth: 180 },
+        cell: ({ row }) => row.original.actorName || "Sistema",
+      },
+      {
+        id: "status",
+        header: "Status",
+        meta: { width: 110 },
+        cell: ({ row }) => (
+          <Badge variant={statusVariant(row.original.status)}>{statusLabel(row.original.status)}</Badge>
+        ),
+      },
+      {
+        accessorKey: "durationMs",
+        header: "Duração",
+        meta: { width: 110, align: "right" },
+        cell: ({ row }) => (row.original.durationMs ? formatDuration(row.original.durationMs) : "-"),
+      },
+      {
+        accessorKey: "createdAt",
+        header: "Data",
+        meta: { width: 200 },
+        cell: ({ row }) => <span className="whitespace-nowrap tabular-nums">{formatDate(row.original.createdAt)}</span>,
+      },
+      {
+        id: "actions",
+        meta: { width: 96 },
+        cell: ({ row }) => {
+          if (row.original.source !== "SOAP" || !canReexecuteSoap) return null
+          return (
+            <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+              <WithTooltip label="Ver detalhes">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => setDetail(row.original)}
+                  aria-label="Ver detalhes"
+                >
+                  <Eye className="h-4 w-4" />
+                </Button>
+              </WithTooltip>
+              <WithTooltip label="Reexecutar" disabledSafe>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={executing === row.original.id}
+                  onClick={() => setReexecuteRow(row.original)}
+                  aria-label="Reexecutar"
+                >
+                  <RotateCcw className={cn("h-4 w-4", executing === row.original.id && "animate-spin")} />
+                </Button>
+              </WithTooltip>
+            </div>
+          )
+        },
+      },
+    ],
+    [canReexecuteSoap, executing]
+  )
 
   return (
     <>
@@ -493,7 +516,15 @@ export function ActivityLogTable({
   )
 }
 
-function ActivityDetailDialog({ open, onOpenChange, row: current }: { open: boolean; onOpenChange: (open: boolean) => void; row: ActivityRow | null }) {
+function ActivityDetailDialog({
+  open,
+  onOpenChange,
+  row: current,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  row: ActivityRow | null
+}) {
   const [expanded, setExpanded] = useState(false)
   // Keeps the last record while the dialog animates out (the parent clears it on close).
   const [row, setRow] = useState(current)
@@ -510,7 +541,14 @@ function ActivityDetailDialog({ open, onOpenChange, row: current }: { open: bool
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { onOpenChange(next); if (!next) setExpanded(false) }}>
+    <Dialog
+      open={open}
+      dirty={false}
+      onOpenChange={(next) => {
+        onOpenChange(next)
+        if (!next) setExpanded(false)
+      }}
+    >
       <DialogContent
         size={expanded ? "fullscreen" : "lg"}
         headerActions={
@@ -577,11 +615,7 @@ function DetailSection({ title, children }: { title: string; children: ReactNode
 }
 
 function DetailGrid({ wide, children }: { wide?: boolean; children: ReactNode }) {
-  return (
-    <dl className={cn("grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-2", wide && "lg:grid-cols-4")}>
-      {children}
-    </dl>
-  )
+  return <dl className={cn("grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-2", wide && "lg:grid-cols-4")}>{children}</dl>
 }
 
 function DetailField({
@@ -700,8 +734,12 @@ function DeletionDetail({ raw }: { raw: AuditLog }) {
     <DetailSection title="Exclusão">
       <DetailGrid>
         <DetailField label="Cadastro">{ENTITY_LABELS[raw.entity] ?? raw.entity}</DetailField>
-        <DetailField label="Registro" mono>{raw.entityId}</DetailField>
-        <DetailField label="Motivo / Vinculado a" full>{formatBlockingReferences(reasons) || "-"}</DetailField>
+        <DetailField label="Registro" mono>
+          {raw.entityId}
+        </DetailField>
+        <DetailField label="Motivo / Vinculado a" full>
+          {formatBlockingReferences(reasons) || "-"}
+        </DetailField>
       </DetailGrid>
     </DetailSection>
   )
@@ -739,7 +777,9 @@ function SoapDetail({ raw }: { raw: Omit<SoapLog, "xmlResponse" | "jsonResponse"
               {entity.name}
             </DetailField>
           )}
-          <DetailField label="Endpoint (TBC)" mono full>{raw.dataserver || "-"}</DetailField>
+          <DetailField label="Endpoint (TBC)" mono full>
+            {raw.dataserver || "-"}
+          </DetailField>
         </DetailGrid>
         <DetailError error={raw.error} />
       </DetailSection>
@@ -787,8 +827,12 @@ function EmailDetail({ raw }: { raw: EmailLog }) {
   return (
     <DetailSection title="E-mail">
       <DetailGrid>
-        <DetailField label="Destinatário" full>{raw.to}</DetailField>
-        <DetailField label="Assunto" full>{raw.subject}</DetailField>
+        <DetailField label="Destinatário" full>
+          {raw.to}
+        </DetailField>
+        <DetailField label="Assunto" full>
+          {raw.subject}
+        </DetailField>
       </DetailGrid>
       <DetailError error={raw.error} />
     </DetailSection>
@@ -801,7 +845,9 @@ function ApiDetail({ raw }: { raw: ApiLog }) {
       <DetailSection title="API">
         <DetailGrid>
           <DetailField label="Status HTTP">{raw.httpStatus ?? "-"}</DetailField>
-          <DetailField label="URL" mono full>{raw.url}</DetailField>
+          <DetailField label="URL" mono full>
+            {raw.url}
+          </DetailField>
         </DetailGrid>
         <DetailError error={raw.error} />
       </DetailSection>

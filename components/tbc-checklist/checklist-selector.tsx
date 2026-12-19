@@ -13,7 +13,11 @@ import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTi
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { ImportChecklistDialog } from "@/components/tbc-checklist/import-checklist-dialog"
 import { ChecklistSqlDialog } from "@/components/tbc-checklist/checklist-sql-dialog"
-import { createTbcChecklist, deleteTbcChecklist, renameTbcChecklist } from "@/actions/integrations/tbc-checklist-templates"
+import {
+  createTbcChecklist,
+  deleteTbcChecklist,
+  renameTbcChecklist,
+} from "@/actions/integrations/tbc-checklist-templates"
 import type { ChecklistContext } from "@/actions/integrations/tbc-checklist"
 import type { TbcChecklistImportSource, TbcChecklistView } from "@/services/tbc-checklist.service"
 
@@ -72,7 +76,9 @@ export function ChecklistSelector({
     if (!nameDialog) return
     setSaving(true)
     const result =
-      nameDialog.kind === "create" ? await createTbcChecklist(tbcId, name) : await renameTbcChecklist(nameDialog.checklist.id, name)
+      nameDialog.kind === "create"
+        ? await createTbcChecklist(tbcId, name)
+        : await renameTbcChecklist(nameDialog.checklist.id, name)
     setSaving(false)
     if (!result.success) {
       toast.error(result.error)
@@ -129,7 +135,12 @@ export function ChecklistSelector({
       <Tooltip>
         <TooltipTrigger
           render={
-            <Button type="button" variant="outline" disabled={!active?.dataservers.length} onClick={() => setSqlOpen(true)}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!active?.dataservers.length}
+              onClick={() => setSqlOpen(true)}
+            >
               <FileCode className="mr-2 h-4 w-4" />
               Gerar SQL
             </Button>
@@ -176,7 +187,7 @@ export function ChecklistSelector({
         <TooltipContent>Excluir checklist</TooltipContent>
       </Tooltip>
 
-      <Dialog open={nameDialog !== null} onOpenChange={(open) => !open && !saving && setNameDialog(null)}>
+      <Dialog open={nameDialog !== null} dirty={false} onOpenChange={(open) => !open && !saving && setNameDialog(null)}>
         <DialogContent size="sm">
           <DialogHeader>
             <DialogTitle>{nameDialog?.kind === "rename" ? "Renomear checklist" : "Novo checklist"}</DialogTitle>
@@ -191,7 +202,12 @@ export function ChecklistSelector({
             >
               <Field>
                 <FieldLabel>Nome</FieldLabel>
-                <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Processo seletivo — graduação" />
+                <Input
+                  autoFocus
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Ex.: Processo seletivo — graduação"
+                />
               </Field>
             </form>
           </DialogBody>
@@ -221,7 +237,9 @@ export function ChecklistSelector({
       </DialogPresence>
 
       <DialogPresence open={!!(sqlOpen && active)}>
-        {sqlOpen && active && <ChecklistSqlDialog tbcId={tbcId} checklist={active} context={sqlContext} onOpenChange={setSqlOpen} />}
+        {sqlOpen && active && (
+          <ChecklistSqlDialog tbcId={tbcId} checklist={active} context={sqlContext} onOpenChange={setSqlOpen} />
+        )}
       </DialogPresence>
 
       <ConfirmDialog

@@ -54,7 +54,10 @@ export function RoleForm({ role, permissions, canSave }: RoleFormProps) {
     },
   })
 
-  const { guard, confirm: leaveConfirm } = useLeaveGuard(form.formState.isDirty && !loading)
+  // Discarding goes back to what was loaded: Next keeps the page alive after we leave it.
+  const { guard, confirm: leaveConfirm } = useLeaveGuard(form.formState.isDirty && !loading, {
+    onDiscard: () => form.reset(),
+  })
 
   const selectedIds: string[] = form.watch("permissionIds") || []
 

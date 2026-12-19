@@ -133,10 +133,13 @@ export function DiscardConfirmDialog({
   open,
   onOpenChange,
   onConfirm,
+  loading = false,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onConfirm: () => void
+  /** Leaving is in progress (navigation pending): spinner on "Descartar", dialog cannot be dismissed. */
+  loading?: boolean
 }) {
   return (
     <ConfirmDialog
@@ -146,6 +149,8 @@ export function DiscardConfirmDialog({
       description="As alterações não salvas serão perdidas. Deseja realmente sair?"
       cancelLabel="Continuar editando"
       confirmLabel="Descartar"
+      loading={loading}
+      loadingLabel="Saindo..."
       variant="destructive"
       onConfirm={onConfirm}
     />

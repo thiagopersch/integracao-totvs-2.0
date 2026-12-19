@@ -18,7 +18,7 @@ interface Props {
 export function DemandExportDialog({ clients, branches, years, monthsByYear, open, onOpenChange }: Props) {
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} dirty={false} onOpenChange={onOpenChange}>
         <DialogContent size="sm">
           <DialogHeader>
             <DialogTitle>Exportar Demandas</DialogTitle>

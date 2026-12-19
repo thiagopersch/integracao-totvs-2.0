@@ -3,7 +3,14 @@
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Controller, useFieldArray, useForm, type FieldErrors, type Resolver, type UseFormReturn } from "react-hook-form"
+import {
+  Controller,
+  useFieldArray,
+  useForm,
+  type FieldErrors,
+  type Resolver,
+  type UseFormReturn,
+} from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { toast } from "@/lib/toast"
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
@@ -63,7 +70,12 @@ export type ProjectPickerOptions = Awaited<ReturnType<typeof projectService.list
 type FormValues = ProjectFormValues
 type Form = UseFormReturn<FormValues, unknown, ProjectInput>
 
-const CONTRACT_STATUS_LABELS: Record<string, string> = { ACTIVE: "Ativo", SUSPENDED: "Suspenso", EXPIRED: "Expirado", CANCELLED: "Cancelado" }
+const CONTRACT_STATUS_LABELS: Record<string, string> = {
+  ACTIVE: "Ativo",
+  SUSPENDED: "Suspenso",
+  EXPIRED: "Expirado",
+  CANCELLED: "Cancelado",
+}
 
 const TABS = [
   { value: "geral", label: "Geral" },
@@ -166,7 +178,13 @@ function toFormValues(project?: ProjectRow | null): FormValues {
     budgetAmount: project.budgetAmount,
     color: project.color,
     settings: project.settings,
-    stages: project.stages.map((s) => ({ id: s.id, name: s.name, color: s.color, category: s.category, wipLimit: s.wipLimit })),
+    stages: project.stages.map((s) => ({
+      id: s.id,
+      name: s.name,
+      color: s.color,
+      category: s.category,
+      wipLimit: s.wipLimit,
+    })),
     phases: project.phases.map((p) => ({
       id: p.id,
       name: p.name,
@@ -195,9 +213,19 @@ function SortableRow({ id, children, className }: { id: string; children: React.
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn("flex items-start gap-2 rounded-md border bg-background p-2", isDragging && "z-10 shadow-md", className)}
+      className={cn(
+        "flex items-start gap-2 rounded-md border bg-background p-2",
+        isDragging && "z-10 shadow-md",
+        className
+      )}
     >
-      <button type="button" className="mt-2 cursor-grab touch-none text-muted-foreground" aria-label="Arrastar para reordenar" {...attributes} {...listeners}>
+      <button
+        type="button"
+        className="mt-2 cursor-grab touch-none text-muted-foreground"
+        aria-label="Arrastar para reordenar"
+        {...attributes}
+        {...listeners}
+      >
         <GripVertical className="h-4 w-4" />
       </button>
       {children}
@@ -209,13 +237,22 @@ function StagesEditor({ form }: { form: Form }) {
   const { fields, append, remove, move } = useFieldArray({ control: form.control, name: "stages", keyName: "_key" })
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
   const errors = form.formState.errors.stages
-  const rootError = (errors as { message?: string; root?: { message?: string } } | undefined)?.message ?? (errors as { root?: { message?: string } } | undefined)?.root?.message
-  const categoryOptions = (Object.keys(STAGE_CATEGORY_LABELS) as TaskStatus[]).map((c) => ({ value: c, label: STAGE_CATEGORY_LABELS[c], color: TASK_STATUS_COLORS[c] }))
+  const rootError =
+    (errors as { message?: string; root?: { message?: string } } | undefined)?.message ??
+    (errors as { root?: { message?: string } } | undefined)?.root?.message
+  const categoryOptions = (Object.keys(STAGE_CATEGORY_LABELS) as TaskStatus[]).map((c) => ({
+    value: c,
+    label: STAGE_CATEGORY_LABELS[c],
+    color: TASK_STATUS_COLORS[c],
+  }))
 
   function onDragEnd(event: DragEndEvent) {
     const { active, over } = event
     if (!over || active.id === over.id) return
-    move(fields.findIndex((f) => f._key === active.id), fields.findIndex((f) => f._key === over.id))
+    move(
+      fields.findIndex((f) => f._key === active.id),
+      fields.findIndex((f) => f._key === over.id)
+    )
   }
 
   return (
@@ -236,15 +273,31 @@ function StagesEditor({ form }: { form: Form }) {
               return (
                 <SortableRow key={field._key} id={field._key}>
                   <div className="grid flex-1 grid-cols-[44px_1fr] gap-2 md:grid-cols-[44px_1fr_220px_110px]">
-                    <Input type="color" className="h-9 w-11 p-1" aria-label="Cor da etapa" {...form.register(`stages.${index}.color`)} />
+                    <Input
+                      type="color"
+                      className="h-9 w-11 p-1"
+                      aria-label="Cor da etapa"
+                      {...form.register(`stages.${index}.color`)}
+                    />
                     <div>
-                      <Input placeholder="Ex.: Homologação" aria-invalid={!!rowErrors?.name} {...form.register(`stages.${index}.name`)} />
+                      <Input
+                        placeholder="Ex.: Homologação"
+                        aria-invalid={!!rowErrors?.name}
+                        {...form.register(`stages.${index}.name`)}
+                      />
                       <FieldError errors={[rowErrors?.name]} />
                     </div>
                     <Controller
                       control={form.control}
                       name={`stages.${index}.category`}
-                      render={({ field: f }) => <OptionSelect options={categoryOptions} value={f.value} onChange={(v) => f.onChange(v || "TODO")} className="col-span-2 md:col-span-1" />}
+                      render={({ field: f }) => (
+                        <OptionSelect
+                          options={categoryOptions}
+                          value={f.value}
+                          onChange={(v) => f.onChange(v || "TODO")}
+                          className="col-span-2 md:col-span-1"
+                        />
+                      )}
                     />
                     <Controller
                       control={form.control}
@@ -264,8 +317,18 @@ function StagesEditor({ form }: { form: Form }) {
                       )}
                     />
                   </div>
-                  <WithTooltip label={fields.length <= 1 ? "O projeto precisa de ao menos uma etapa" : "Remover etapa"} disabledSafe>
-                    <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" onClick={() => remove(index)} disabled={fields.length <= 1}>
+                  <WithTooltip
+                    label={fields.length <= 1 ? "O projeto precisa de ao menos uma etapa" : "Remover etapa"}
+                    disabledSafe
+                  >
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-9 w-9 shrink-0"
+                      onClick={() => remove(index)}
+                      disabled={fields.length <= 1}
+                    >
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </WithTooltip>
@@ -276,7 +339,12 @@ function StagesEditor({ form }: { form: Form }) {
         </SortableContext>
       </DndContext>
       {rootError && <p className="text-sm text-destructive">{rootError}</p>}
-      <Button type="button" variant="outline" size="sm" onClick={() => append({ name: "", color: "#64748b", category: "IN_PROGRESS", wipLimit: null })}>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => append({ name: "", color: "#64748b", category: "IN_PROGRESS", wipLimit: null })}
+      >
         <Plus className="mr-1 h-4 w-4" /> Adicionar etapa
       </Button>
     </div>
@@ -290,7 +358,10 @@ function PhasesEditor({ form }: { form: Form }) {
   function onDragEnd(event: DragEndEvent) {
     const { active, over } = event
     if (!over || active.id === over.id) return
-    move(fields.findIndex((f) => f._key === active.id), fields.findIndex((f) => f._key === over.id))
+    move(
+      fields.findIndex((f) => f._key === active.id),
+      fields.findIndex((f) => f._key === over.id)
+    )
   }
 
   return (
@@ -298,7 +369,14 @@ function PhasesEditor({ form }: { form: Form }) {
       {fields.length === 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
           Nenhuma fase definida — as tarefas ficam numa lista única no cronograma.
-          <Button type="button" variant="outline" size="sm" onClick={() => SUGGESTED_PHASES.forEach((p) => append({ ...p, description: "", startDate: "", endDate: "" }))}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              SUGGESTED_PHASES.forEach((p) => append({ ...p, description: "", startDate: "", endDate: "" }))
+            }
+          >
             <Sparkles className="mr-1 h-4 w-4" /> Usar fases sugeridas (PMBOK)
           </Button>
         </div>
@@ -311,22 +389,43 @@ function PhasesEditor({ form }: { form: Form }) {
               return (
                 <SortableRow key={field._key} id={field._key}>
                   <div className="grid flex-1 grid-cols-[44px_1fr] gap-2 md:grid-cols-[44px_1fr_170px_170px]">
-                    <Input type="color" className="h-9 w-11 p-1" aria-label="Cor da fase" {...form.register(`phases.${index}.color`)} />
+                    <Input
+                      type="color"
+                      className="h-9 w-11 p-1"
+                      aria-label="Cor da fase"
+                      {...form.register(`phases.${index}.color`)}
+                    />
                     <div>
-                      <Input placeholder="Ex.: Planejamento" aria-invalid={!!rowErrors?.name} {...form.register(`phases.${index}.name`)} />
+                      <Input
+                        placeholder="Ex.: Planejamento"
+                        aria-invalid={!!rowErrors?.name}
+                        {...form.register(`phases.${index}.name`)}
+                      />
                       <FieldError errors={[rowErrors?.name]} />
                     </div>
                     <Controller
                       control={form.control}
                       name={`phases.${index}.startDate`}
-                      render={({ field: f }) => <DatePicker value={f.value ?? ""} onValueChange={f.onChange} placeholder="Início" className="col-span-2 md:col-span-1" />}
+                      render={({ field: f }) => (
+                        <DatePicker
+                          value={f.value ?? ""}
+                          onValueChange={f.onChange}
+                          placeholder="Início"
+                          className="col-span-2 md:col-span-1"
+                        />
+                      )}
                     />
                     <Controller
                       control={form.control}
                       name={`phases.${index}.endDate`}
                       render={({ field: f, fieldState }) => (
                         <div className="col-span-2 md:col-span-1">
-                          <DatePicker value={f.value ?? ""} onValueChange={f.onChange} placeholder="Fim" aria-invalid={!!fieldState.error} />
+                          <DatePicker
+                            value={f.value ?? ""}
+                            onValueChange={f.onChange}
+                            placeholder="Fim"
+                            aria-invalid={!!fieldState.error}
+                          />
                           <FieldError errors={[fieldState.error]} />
                         </div>
                       )}
@@ -339,7 +438,13 @@ function PhasesEditor({ form }: { form: Form }) {
                     />
                   </div>
                   <WithTooltip label="Remover fase">
-                    <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" onClick={() => remove(index)}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-9 w-9 shrink-0"
+                      onClick={() => remove(index)}
+                    >
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </WithTooltip>
@@ -350,7 +455,12 @@ function PhasesEditor({ form }: { form: Form }) {
         </SortableContext>
       </DndContext>
       {fields.length > 0 && (
-        <Button type="button" variant="outline" size="sm" onClick={() => append({ name: "", color: "#0ea5e9", description: "", startDate: "", endDate: "" })}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => append({ name: "", color: "#0ea5e9", description: "", startDate: "", endDate: "" })}
+        >
           <Plus className="mr-1 h-4 w-4" /> Adicionar fase
         </Button>
       )}
@@ -381,14 +491,19 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
   const managerId = form.watch("managerId") || ""
   const settings = form.watch("settings")
   const backHref = project ? `/operations/projects/${project.id}` : "/operations/projects"
-  const { guard, confirm: leaveConfirm } = useLeaveGuard(form.formState.isDirty && !saving)
+  // Discarding goes back to what was loaded: Next keeps the page alive after we leave it.
+  const { guard, confirm: leaveConfirm } = useLeaveGuard(form.formState.isDirty && !saving, {
+    onDiscard: () => form.reset(),
+  })
   const leave = () => guard(() => router.push(backHref))
 
   // Options are active contracts only; an inactive contract the project already uses is kept so the select still shows it.
   const clientContracts = useMemo(() => {
     const active = options.contracts.filter((c) => c.clientId === clientId)
     const current = project?.contract
-    return current && project?.client?.id === clientId && !active.some((c) => c.id === current.id) ? [current, ...active] : active
+    return current && project?.client?.id === clientId && !active.some((c) => c.id === current.id)
+      ? [current, ...active]
+      : active
   }, [options.contracts, clientId, project])
   const usersWithoutAccess = useMemo(() => {
     if (!clientId) return []
@@ -417,9 +532,15 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
 
   function toggleView(view: WorkspaceView, checked: boolean) {
     const current = settings.enabledViews ?? []
-    const next = checked ? WORKSPACE_VIEWS.filter((v) => v === view || current.includes(v)) : current.filter((v) => v !== view)
+    const next = checked
+      ? WORKSPACE_VIEWS.filter((v) => v === view || current.includes(v))
+      : current.filter((v) => v !== view)
     const defaultView = next.includes(settings.defaultView) ? settings.defaultView : (next[0] ?? settings.defaultView)
-    form.setValue("settings", { ...settings, enabledViews: next, defaultView }, { shouldValidate: true, shouldDirty: true })
+    form.setValue(
+      "settings",
+      { ...settings, enabledViews: next, defaultView },
+      { shouldValidate: true, shouldDirty: true }
+    )
   }
 
   const tabHasError = (value: Tab) => Object.keys(errors).some((key) => FIELD_TABS[key] === value)
@@ -434,13 +555,18 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
               e.preventDefault()
               leave()
             }}
-            className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+            className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+          >
             <ArrowLeft className="h-4 w-4" /> {project ? project.name : "Projetos"}
           </Link>
-          <h1 className="text-xl md:text-2xl font-bold tracking-tight">{project ? `Configurações — ${project.code}` : "Novo projeto"}</h1>
+          <h1 className="text-xl md:text-2xl font-bold tracking-tight">
+            {project ? `Configurações — ${project.code}` : "Novo projeto"}
+          </h1>
         </div>
         <ActionBar className="max-md:w-full">
-          <Button type="button" variant="outline" onClick={leave} disabled={saving}>Cancelar</Button>
+          <Button type="button" variant="outline" onClick={leave} disabled={saving}>
+            Cancelar
+          </Button>
           <Button type="submit" disabled={saving}>
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {project ? "Salvar alterações" : "Criar projeto"}
@@ -453,7 +579,9 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
           {TABS.map((t) => (
             <TabsTrigger key={t.value} value={t.value}>
               {t.label}
-              {tabHasError(t.value) && <span className="ml-1.5 h-1.5 w-1.5 rounded-full bg-destructive" aria-label="contém erros" />}
+              {tabHasError(t.value) && (
+                <span className="ml-1.5 h-1.5 w-1.5 rounded-full bg-destructive" aria-label="contém erros" />
+              )}
             </TabsTrigger>
           ))}
         </ScrollableTabsList>
@@ -461,7 +589,12 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
         <TabsContent value="geral" className="mt-4">
           <Card>
             <CardContent className="space-y-4 pt-6">
-              <div className={cn("grid grid-cols-1 gap-4", project ? "md:grid-cols-[160px_1fr_120px]" : "md:grid-cols-[1fr_120px]")}>
+              <div
+                className={cn(
+                  "grid grid-cols-1 gap-4",
+                  project ? "md:grid-cols-[160px_1fr_120px]" : "md:grid-cols-[1fr_120px]"
+                )}
+              >
                 {/* The code is generated on create (PRJ-0001…) and kept on update. */}
                 {project && (
                   <Field>
@@ -472,7 +605,12 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
                 )}
                 <Field>
                   <FieldLabel htmlFor="name">Nome do projeto</FieldLabel>
-                  <Input id="name" {...form.register("name")} placeholder="Ex.: Implantação TOTVS RM — Financeiro" aria-invalid={!!errors.name} />
+                  <Input
+                    id="name"
+                    {...form.register("name")}
+                    placeholder="Ex.: Implantação TOTVS RM — Financeiro"
+                    aria-invalid={!!errors.name}
+                  />
                   <FieldError errors={[errors.name]} />
                 </Field>
                 <Field>
@@ -499,7 +637,9 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
                       }
                     }}
                   />
-                  <FieldDescription>Necessário para apontar horas (as horas viram demandas do cliente).</FieldDescription>
+                  <FieldDescription>
+                    Necessário para apontar horas (as horas viram demandas do cliente).
+                  </FieldDescription>
                 </Field>
                 <Field>
                   <FieldLabel>Contrato de referência</FieldLabel>
@@ -531,7 +671,11 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
                     control={form.control}
                     name="status"
                     render={({ field }) => (
-                      <OptionSelect options={toOptions(PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS)} value={field.value} onChange={(v) => field.onChange((v || "PLANNING") as ProjectStatus)} />
+                      <OptionSelect
+                        options={toOptions(PROJECT_STATUS_LABELS, PROJECT_STATUS_COLORS)}
+                        value={field.value}
+                        onChange={(v) => field.onChange((v || "PLANNING") as ProjectStatus)}
+                      />
                     )}
                   />
                 </Field>
@@ -556,14 +700,23 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
                     control={form.control}
                     name="priority"
                     render={({ field }) => (
-                      <OptionSelect options={toOptions(PRIORITY_LABELS, PRIORITY_COLORS)} value={field.value} onChange={(v) => field.onChange((v || "MEDIUM") as Priority)} />
+                      <OptionSelect
+                        options={toOptions(PRIORITY_LABELS, PRIORITY_COLORS)}
+                        value={field.value}
+                        onChange={(v) => field.onChange((v || "MEDIUM") as Priority)}
+                      />
                     )}
                   />
                 </Field>
               </div>
               <Field>
                 <FieldLabel htmlFor="description">Descrição</FieldLabel>
-                <Textarea id="description" rows={3} {...form.register("description")} placeholder="Resumo do projeto em poucas linhas" />
+                <Textarea
+                  id="description"
+                  rows={3}
+                  {...form.register("description")}
+                  placeholder="Resumo do projeto em poucas linhas"
+                />
                 <FieldError errors={[errors.description]} />
               </Field>
             </CardContent>
@@ -574,7 +727,9 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Por quê</CardTitle>
-              <CardDescription>O problema ou oportunidade que justifica o projeto e o resultado de negócio esperado.</CardDescription>
+              <CardDescription>
+                O problema ou oportunidade que justifica o projeto e o resultado de negócio esperado.
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <Field>
@@ -583,7 +738,15 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
                   control={form.control}
                   name="objective"
                   render={({ field }) => (
-                    <MarkdownEditor id="objective" label="Objetivo e justificativa" value={field.value ?? ""} onChange={field.onChange} height={160} invalid={!!errors.objective} placeholder="Ex.: Automatizar o fechamento financeiro, reduzindo de 5 para 2 dias o ciclo mensal." />
+                    <MarkdownEditor
+                      id="objective"
+                      label="Objetivo e justificativa"
+                      value={field.value ?? ""}
+                      onChange={field.onChange}
+                      height={160}
+                      invalid={!!errors.objective}
+                      placeholder="Ex.: Automatizar o fechamento financeiro, reduzindo de 5 para 2 dias o ciclo mensal."
+                    />
                   )}
                 />
                 <FieldError errors={[errors.objective]} />
@@ -593,7 +756,9 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
           <Card>
             <CardHeader>
               <CardTitle className="text-base">O quê</CardTitle>
-              <CardDescription>Deixe explícito o que será entregue e o que não faz parte — evita aumento de escopo sem controle.</CardDescription>
+              <CardDescription>
+                Deixe explícito o que será entregue e o que não faz parte — evita aumento de escopo sem controle.
+              </CardDescription>
             </CardHeader>
             <CardContent className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <Field>
@@ -602,7 +767,15 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
                   control={form.control}
                   name="scope"
                   render={({ field }) => (
-                    <MarkdownEditor id="scope" label="Escopo incluído (entregas)" value={field.value ?? ""} onChange={field.onChange} height={200} invalid={!!errors.scope} placeholder={"- Parametrização do módulo X\n- Integração com Y\n- Treinamento da equipe"} />
+                    <MarkdownEditor
+                      id="scope"
+                      label="Escopo incluído (entregas)"
+                      value={field.value ?? ""}
+                      onChange={field.onChange}
+                      height={200}
+                      invalid={!!errors.scope}
+                      placeholder={"- Parametrização do módulo X\n- Integração com Y\n- Treinamento da equipe"}
+                    />
                   )}
                 />
                 <FieldError errors={[errors.scope]} />
@@ -613,7 +786,15 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
                   control={form.control}
                   name="outOfScope"
                   render={({ field }) => (
-                    <MarkdownEditor id="outOfScope" label="Fora do escopo" value={field.value ?? ""} onChange={field.onChange} height={200} invalid={!!errors.outOfScope} placeholder={"- Migração de dados históricos\n- Customizações de relatórios"} />
+                    <MarkdownEditor
+                      id="outOfScope"
+                      label="Fora do escopo"
+                      value={field.value ?? ""}
+                      onChange={field.onChange}
+                      height={200}
+                      invalid={!!errors.outOfScope}
+                      placeholder={"- Migração de dados históricos\n- Customizações de relatórios"}
+                    />
                   )}
                 />
                 <FieldError errors={[errors.outOfScope]} />
@@ -623,7 +804,9 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Condições</CardTitle>
-              <CardDescription>O que se assume como verdadeiro, os limites do projeto e como as entregas serão aceitas.</CardDescription>
+              <CardDescription>
+                O que se assume como verdadeiro, os limites do projeto e como as entregas serão aceitas.
+              </CardDescription>
             </CardHeader>
             <CardContent className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <Field>
@@ -632,7 +815,17 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
                   control={form.control}
                   name="assumptions"
                   render={({ field }) => (
-                    <MarkdownEditor id="assumptions" label="Premissas e restrições" value={field.value ?? ""} onChange={field.onChange} height={180} invalid={!!errors.assumptions} placeholder={"Premissas: ambiente de homologação disponível\nRestrições: entrada em produção até 30/11"} />
+                    <MarkdownEditor
+                      id="assumptions"
+                      label="Premissas e restrições"
+                      value={field.value ?? ""}
+                      onChange={field.onChange}
+                      height={180}
+                      invalid={!!errors.assumptions}
+                      placeholder={
+                        "Premissas: ambiente de homologação disponível\nRestrições: entrada em produção até 30/11"
+                      }
+                    />
                   )}
                 />
                 <FieldError errors={[errors.assumptions]} />
@@ -643,7 +836,15 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
                   control={form.control}
                   name="successCriteria"
                   render={({ field }) => (
-                    <MarkdownEditor id="successCriteria" label="Critérios de sucesso e aceite" value={field.value ?? ""} onChange={field.onChange} height={180} invalid={!!errors.successCriteria} placeholder={"- Fechamento executado sem retrabalho manual\n- Aceite formal do patrocinador"} />
+                    <MarkdownEditor
+                      id="successCriteria"
+                      label="Critérios de sucesso e aceite"
+                      value={field.value ?? ""}
+                      onChange={field.onChange}
+                      height={180}
+                      invalid={!!errors.successCriteria}
+                      placeholder={"- Fechamento executado sem retrabalho manual\n- Aceite formal do patrocinador"}
+                    />
                   )}
                 />
                 <FieldError errors={[errors.successCriteria]} />
@@ -656,15 +857,33 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
           <Card>
             <CardContent className="space-y-6 pt-6">
               <div className="space-y-3">
-                <SectionTitle title="Prazos" description="O início real é preenchido ao entrar em andamento e o término real ao concluir." />
+                <SectionTitle
+                  title="Prazos"
+                  description="O início real é preenchido ao entrar em andamento e o término real ao concluir."
+                />
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
                   {(["plannedStartDate", "plannedEndDate", "actualStartDate", "actualEndDate"] as const).map((name) => (
                     <Field key={name}>
-                      <FieldLabel>{{ plannedStartDate: "Início previsto", plannedEndDate: "Término previsto", actualStartDate: "Início real", actualEndDate: "Término real" }[name]}</FieldLabel>
+                      <FieldLabel>
+                        {
+                          {
+                            plannedStartDate: "Início previsto",
+                            plannedEndDate: "Término previsto",
+                            actualStartDate: "Início real",
+                            actualEndDate: "Término real",
+                          }[name]
+                        }
+                      </FieldLabel>
                       <Controller
                         control={form.control}
                         name={name}
-                        render={({ field, fieldState }) => <DatePicker value={field.value ?? ""} onValueChange={field.onChange} aria-invalid={!!fieldState.error} />}
+                        render={({ field, fieldState }) => (
+                          <DatePicker
+                            value={field.value ?? ""}
+                            onValueChange={field.onChange}
+                            aria-invalid={!!fieldState.error}
+                          />
+                        )}
                       />
                       <FieldError errors={[errors[name]]} />
                     </Field>
@@ -682,7 +901,9 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
                       min={0}
                       step="0.5"
                       placeholder="0"
-                      {...form.register("budgetHours", { setValueAs: (v) => (v === "" || v === null ? null : Number(v)) })}
+                      {...form.register("budgetHours", {
+                        setValueAs: (v) => (v === "" || v === null ? null : Number(v)),
+                      })}
                     />
                     <FieldError errors={[errors.budgetHours]} />
                   </Field>
@@ -692,7 +913,13 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
                       control={form.control}
                       name="budgetAmount"
                       render={({ field, fieldState }) => (
-                        <CurrencyInput id="budgetAmount" value={field.value} onValueChange={field.onChange} onBlur={field.onBlur} aria-invalid={!!fieldState.error} />
+                        <CurrencyInput
+                          id="budgetAmount"
+                          value={field.value}
+                          onValueChange={field.onChange}
+                          onBlur={field.onBlur}
+                          aria-invalid={!!fieldState.error}
+                        />
                       )}
                     />
                     <FieldError errors={[errors.budgetAmount]} />
@@ -732,14 +959,21 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
                 <Field>
                   <FieldLabel>Gerente do projeto</FieldLabel>
                   <Combobox
-                    items={[{ value: "", label: "Sem gerente" }, ...options.users.map((u) => ({ value: u.id, label: u.name }))]}
+                    items={[
+                      { value: "", label: "Sem gerente" },
+                      ...options.users.map((u) => ({ value: u.id, label: u.name })),
+                    ]}
                     value={managerId}
                     onValueChange={(v) => form.setValue("managerId", v, { shouldValidate: true })}
                   />
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="sponsorName">Patrocinador (sponsor)</FieldLabel>
-                  <Input id="sponsorName" {...form.register("sponsorName")} placeholder="Quem patrocina e aprova o projeto" />
+                  <Input
+                    id="sponsorName"
+                    {...form.register("sponsorName")}
+                    placeholder="Quem patrocina e aprova o projeto"
+                  />
                 </Field>
               </div>
               <Field>
@@ -750,11 +984,14 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
                   onValueChange={(v) => form.setValue("memberIds", v, { shouldValidate: true })}
                   placeholder="Selecione os membros"
                 />
-                <FieldDescription>O gerente entra automaticamente na equipe. Só membros podem ser responsáveis por tarefas.</FieldDescription>
+                <FieldDescription>
+                  O gerente entra automaticamente na equipe. Só membros podem ser responsáveis por tarefas.
+                </FieldDescription>
                 {usersWithoutAccess.length > 0 && (
                   <p className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400">
                     <TriangleAlert className="h-3.5 w-3.5 shrink-0" />
-                    Sem acesso ao cliente selecionado: {usersWithoutAccess.join(", ")}. Libere o cliente no cadastro do usuário.
+                    Sem acesso ao cliente selecionado: {usersWithoutAccess.join(", ")}. Libere o cliente no cadastro do
+                    usuário.
                   </p>
                 )}
               </Field>
@@ -766,7 +1003,10 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Fases do projeto</CardTitle>
-              <CardDescription>Grandes blocos do ciclo de vida, com datas. Agrupam as tarefas no cronograma e mostram o avanço por fase.</CardDescription>
+              <CardDescription>
+                Grandes blocos do ciclo de vida, com datas. Agrupam as tarefas no cronograma e mostram o avanço por
+                fase.
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <PhasesEditor form={form} />
@@ -776,7 +1016,8 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
             <CardHeader>
               <CardTitle className="text-base">Fluxo de trabalho (colunas do Kanban)</CardTitle>
               <CardDescription>
-                Etapas pelas quais cada tarefa passa, na ordem das colunas. O tipo define como a etapa conta no progresso e na saúde do projeto.
+                Etapas pelas quais cada tarefa passa, na ordem das colunas. O tipo define como a etapa conta no
+                progresso e na saúde do projeto.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -785,10 +1026,12 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
                 <div className="flex gap-2 text-xs leading-relaxed text-muted-foreground">
                   <Info className="mt-0.5 h-4 w-4 shrink-0" />
                   <p>
-                    <strong className="text-foreground">WIP (trabalho em andamento)</strong> é o máximo de tarefas que podem estar ao mesmo tempo numa etapa.
-                    Limitar o WIP reduz a troca de contexto e expõe gargalos: com a coluna cheia, a equipe termina o que começou antes de puxar algo novo.
-                    Defina limites nas etapas de execução (ex.: Em andamento = nº de pessoas da equipe) e deixe em branco onde não houver limite.
-                    Com o bloqueio ligado, o Kanban impede mover tarefas para uma etapa cheia; desligado, a coluna apenas fica em vermelho.
+                    <strong className="text-foreground">WIP (trabalho em andamento)</strong> é o máximo de tarefas que
+                    podem estar ao mesmo tempo numa etapa. Limitar o WIP reduz a troca de contexto e expõe gargalos: com
+                    a coluna cheia, a equipe termina o que começou antes de puxar algo novo. Defina limites nas etapas
+                    de execução (ex.: Em andamento = nº de pessoas da equipe) e deixe em branco onde não houver limite.
+                    Com o bloqueio ligado, o Kanban impede mover tarefas para uma etapa cheia; desligado, a coluna
+                    apenas fica em vermelho.
                   </p>
                 </div>
                 <Field orientation="horizontal" className="items-center">
@@ -797,7 +1040,9 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
                     checked={!!settings.wipEnforced}
                     onCheckedChange={(c) => form.setValue("settings", { ...settings, wipEnforced: c })}
                   />
-                  <FieldLabel htmlFor="wipEnforced" className="whitespace-nowrap">Bloquear ao exceder o WIP</FieldLabel>
+                  <FieldLabel htmlFor="wipEnforced" className="whitespace-nowrap">
+                    Bloquear ao exceder o WIP
+                  </FieldLabel>
                 </Field>
               </div>
             </CardContent>
@@ -840,7 +1085,14 @@ export function ProjectSettingsForm({ project, options, defs }: ProjectSettingsF
                 <OptionSelect
                   options={settings.enabledViews.map((v) => ({ value: v, label: WORKSPACE_VIEW_LABELS[v] }))}
                   value={settings.defaultView}
-                  onChange={(v) => v && form.setValue("settings", { ...settings, defaultView: v as WorkspaceView }, { shouldValidate: true })}
+                  onChange={(v) =>
+                    v &&
+                    form.setValue(
+                      "settings",
+                      { ...settings, defaultView: v as WorkspaceView },
+                      { shouldValidate: true }
+                    )
+                  }
                 />
                 <FieldError errors={[errors.settings?.defaultView]} />
               </Field>

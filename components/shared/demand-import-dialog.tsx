@@ -17,10 +17,19 @@ interface Props {
 }
 
 /** Opened from the demands table's "Processos" menu. */
-export function DemandImportDialog({ clients, branches, analysts, requesters, departments, demandTypes, open, onOpenChange }: Props) {
+export function DemandImportDialog({
+  clients,
+  branches,
+  analysts,
+  requesters,
+  departments,
+  demandTypes,
+  open,
+  onOpenChange,
+}: Props) {
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} dirty={false} onOpenChange={onOpenChange}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Importar Demandas</DialogTitle>

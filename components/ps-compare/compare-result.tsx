@@ -41,11 +41,17 @@ export function CompareResultView({ result }: { result: CompareResult }) {
   const [showEqual, setShowEqual] = useState(true)
   const [selected, setSelected] = useState<ChecklistRow | null>(null)
 
-  const tipos = useMemo(() => [...new Set(allRows.map((r) => r.tipo))].sort((a, b) => a.localeCompare(b, "pt-BR")), [allRows])
+  const tipos = useMemo(
+    () => [...new Set(allRows.map((r) => r.tipo))].sort((a, b) => a.localeCompare(b, "pt-BR")),
+    [allRows]
+  )
   const rows = useMemo(
     () =>
       allRows.filter(
-        (r) => (showEqual || r.status !== "igual" || statusFilter === "igual") && (!statusFilter || r.status === statusFilter) && (!tipoFilter || r.tipo === tipoFilter)
+        (r) =>
+          (showEqual || r.status !== "igual" || statusFilter === "igual") &&
+          (!statusFilter || r.status === statusFilter) &&
+          (!tipoFilter || r.tipo === tipoFilter)
       ),
     [allRows, showEqual, statusFilter, tipoFilter]
   )
@@ -69,7 +75,11 @@ export function CompareResultView({ result }: { result: CompareResult }) {
         meta: { width: 100, align: "center", exportValue: (r) => (checked.has(r.id) ? "Sim" : "Não") },
         cell: ({ row }) =>
           row.original.status === "igual" ? null : (
-            <Checkbox checked={checked.has(row.original.id)} onCheckedChange={(v) => toggle(row.original.id, v)} aria-label="Marcar como ajustado" />
+            <Checkbox
+              checked={checked.has(row.original.id)}
+              onCheckedChange={(v) => toggle(row.original.id, v)}
+              aria-label="Marcar como ajustado"
+            />
           ),
       },
       {
@@ -80,10 +90,30 @@ export function CompareResultView({ result }: { result: CompareResult }) {
         cell: ({ row }) => <StatusBadge status={row.original.status} />,
       },
       { accessorKey: "tipo", header: "Tipo", meta: { width: 120 } },
-      { accessorKey: "caminho", header: "Caminho", meta: { minWidth: 260 }, cell: ({ row }) => <Truncated value={row.original.caminho} /> },
-      { accessorKey: "propriedade", header: "Propriedade", meta: { minWidth: 200 }, cell: ({ row }) => <Truncated value={row.original.propriedade} /> },
-      { accessorKey: "valorA", header: "Valor em A", meta: { minWidth: 200 }, cell: ({ row }) => <Truncated value={row.original.valorA} /> },
-      { accessorKey: "valorB", header: "Valor em B", meta: { minWidth: 200 }, cell: ({ row }) => <Truncated value={row.original.valorB} /> },
+      {
+        accessorKey: "caminho",
+        header: "Caminho",
+        meta: { minWidth: 260 },
+        cell: ({ row }) => <Truncated value={row.original.caminho} />,
+      },
+      {
+        accessorKey: "propriedade",
+        header: "Propriedade",
+        meta: { minWidth: 200 },
+        cell: ({ row }) => <Truncated value={row.original.propriedade} />,
+      },
+      {
+        accessorKey: "valorA",
+        header: "Valor em A",
+        meta: { minWidth: 200 },
+        cell: ({ row }) => <Truncated value={row.original.valorA} />,
+      },
+      {
+        accessorKey: "valorB",
+        header: "Valor em B",
+        meta: { minWidth: 200 },
+        cell: ({ row }) => <Truncated value={row.original.valorB} />,
+      },
     ],
     [checked]
   )
@@ -91,7 +121,10 @@ export function CompareResultView({ result }: { result: CompareResult }) {
   async function exportXlsx() {
     try {
       const out = await buildCompareWorkbook(result, checked)
-      downloadBlob(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), compareFileName(result))
+      downloadBlob(
+        new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+        compareFileName(result)
+      )
     } catch (e) {
       toast.error(`Falha ao exportar: ${(e as Error).message}`)
     }
@@ -121,7 +154,11 @@ export function CompareResultView({ result }: { result: CompareResult }) {
       </Field>
       <Field>
         <FieldLabel>Tipo de elemento</FieldLabel>
-        <Select items={[{ value: "all", label: "Todos" }, ...tipos.map((t) => ({ value: t, label: t }))]} value={tipoFilter || "all"} onValueChange={(v) => setTipoFilter(!v || v === "all" ? "" : v)}>
+        <Select
+          items={[{ value: "all", label: "Todos" }, ...tipos.map((t) => ({ value: t, label: t }))]}
+          value={tipoFilter || "all"}
+          onValueChange={(v) => setTipoFilter(!v || v === "all" ? "" : v)}
+        >
           <SelectTrigger className="w-full">
             <SelectValue placeholder="Todos" />
           </SelectTrigger>
@@ -189,11 +226,21 @@ export function CompareResultView({ result }: { result: CompareResult }) {
               filterPanel={filterPanel}
               onRowClick={setSelected}
               toolbarActions={
-                <Button variant="outline" size="sm" className="h-9" onClick={exportXlsx} disabled={allRows.length === 0}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9"
+                  onClick={exportXlsx}
+                  disabled={allRows.length === 0}
+                >
                   <FileSpreadsheet className="size-4" /> Baixar Excel
                 </Button>
               }
-              emptyMessage={allRows.some((r) => r.status !== "igual") ? "Nenhum item para os filtros informados." : "Nenhuma diferença — os dois processos estão iguais."}
+              emptyMessage={
+                allRows.some((r) => r.status !== "igual")
+                  ? "Nenhum item para os filtros informados."
+                  : "Nenhuma diferença — os dois processos estão iguais."
+              }
             />
           </TabsContent>
           <TabsContent value="estrutura" className="mt-4">
@@ -202,7 +249,7 @@ export function CompareResultView({ result }: { result: CompareResult }) {
         </Tabs>
       </CardContent>
 
-      <Dialog open={!!selected} onOpenChange={(open) => !open && setSelected(null)}>
+      <Dialog open={!!selected} dirty={false} onOpenChange={(open) => !open && setSelected(null)}>
         <DialogContent size="lg">
           <DialogHeader>
             <DialogTitle>{selected?.propriedade}</DialogTitle>
@@ -215,14 +262,17 @@ export function CompareResultView({ result }: { result: CompareResult }) {
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {(["valorA", "valorB"] as const).map((k) => (
                   <div key={k} className="rounded-md border p-3">
-                    <div className="mb-1 text-xs font-medium text-muted-foreground uppercase">{k === "valorA" ? "PS A" : "PS B"}</div>
+                    <div className="mb-1 text-xs font-medium text-muted-foreground uppercase">
+                      {k === "valorA" ? "PS A" : "PS B"}
+                    </div>
                     <div className="text-sm break-words whitespace-pre-wrap">{dash(selected[k])}</div>
                   </div>
                 ))}
               </div>
               {selected.status !== "igual" && (
                 <label className="flex items-center gap-2 text-sm">
-                  <Checkbox checked={checked.has(selected.id)} onCheckedChange={(v) => toggle(selected.id, v)} /> Marcar como ajustado
+                  <Checkbox checked={checked.has(selected.id)} onCheckedChange={(v) => toggle(selected.id, v)} /> Marcar
+                  como ajustado
                 </label>
               )}
             </DialogBody>

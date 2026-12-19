@@ -3,7 +3,15 @@
 import { Fragment, useRef, useState } from "react"
 import { ChevronDown, FileText, Pencil, Upload, X } from "lucide-react"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -21,8 +29,7 @@ import {
 import type { PrototipoScreen } from "@/components/mapeador/prototipo/screens"
 import { Field, FieldLabel } from "@/components/ui/field"
 
-const DEFAULT_BG =
-  "https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1200&q=60"
+const DEFAULT_BG = "https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1200&q=60"
 
 const GRID_GAP_PX = 20
 const LARGURA_PRESETS: { label: string; largura: MapeadorCampoLargura }[] = [
@@ -132,7 +139,9 @@ function StatusRowTooltip({ etapa, currentFeedback, children }: StatusRowTooltip
   if (!comLogica.length) return <>{children}</>
   return (
     <Tooltip>
-      <TooltipTrigger render={<div className="cursor-help underline decoration-dotted underline-offset-2" />}>{children}</TooltipTrigger>
+      <TooltipTrigger render={<div className="cursor-help underline decoration-dotted underline-offset-2" />}>
+        {children}
+      </TooltipTrigger>
       <TooltipContent className="w-72 max-w-72 flex-col items-start gap-0 p-0" side="top">
         <div className="w-full border-b border-background/20 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide opacity-70">
           {comLogica.length} situações possíveis nesta etapa
@@ -160,7 +169,7 @@ interface LoginDialogProps {
 
 function LoginDialog({ open, onOpenChange }: LoginDialogProps) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} dirty={false} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Login</DialogTitle>
@@ -196,7 +205,7 @@ interface PopupCampoDialogProps {
 /** Opens a passo marked tipo "popup" as a modal — triggered by a botao campo whose acaoBotao is "popup". Reuses the same renderCampo closure as the surrounding screen so popup fields behave identically to normal form fields. */
 function PopupCampoDialog({ passo, onClose, renderCampo, container }: PopupCampoDialogProps) {
   return (
-    <Dialog open={!!passo} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={!!passo} dirty={false} onOpenChange={(open) => !open && onClose()}>
       <DialogContent container={container} size="sm">
         <DialogHeader>
           <DialogTitle>{passo?.titulo || "Pop-up"}</DialogTitle>
@@ -256,11 +265,13 @@ interface DownloadSuccessDialogProps {
 
 function DownloadSuccessDialog({ open, mensagem, onClose, onContinuar, container }: DownloadSuccessDialogProps) {
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={open} dirty={false} onOpenChange={(o) => !o && onClose()}>
       <DialogContent container={container} size="sm">
         <DialogHeader>
           <DialogTitle>{mensagem}</DialogTitle>
-          <DialogDescription>Download realizado com sucesso, caso precise, você poderá voltar e baixar novamente.</DialogDescription>
+          <DialogDescription>
+            Download realizado com sucesso, caso precise, você poderá voltar e baixar novamente.
+          </DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button onClick={onContinuar}>Portal do candidato</Button>
@@ -280,7 +291,7 @@ interface DocumentoPreviewDialogProps {
 /** Generic illustrative "paper" preview — reusable for any simulated file/report download, not boleto-specific. */
 function DocumentoPreviewDialog({ open, nomeArquivo, onClose, container }: DocumentoPreviewDialogProps) {
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={open} dirty={false} onOpenChange={(o) => !o && onClose()}>
       <DialogContent container={container} size="sm">
         <DialogHeader>
           <DialogTitle>{nomeArquivo}</DialogTitle>
@@ -350,7 +361,11 @@ export function PrototipoPreview({
   // must portal inside this ref instead of document.body — otherwise their content falls outside the
   // ".mapeador-proto" subtree that prototipoCss's descendant selectors are scoped to.
   const formRootRef = useRef<HTMLDivElement>(null)
-  const [downloadInfo, setDownloadInfo] = useState<{ campo: MapeadorCampo; nomeArquivo: string; mensagem: string } | null>(null)
+  const [downloadInfo, setDownloadInfo] = useState<{
+    campo: MapeadorCampo
+    nomeArquivo: string
+    mensagem: string
+  } | null>(null)
   const [downloadSuccessOpen, setDownloadSuccessOpen] = useState(false)
   const [docPreviewOpen, setDocPreviewOpen] = useState(false)
 
@@ -376,7 +391,10 @@ export function PrototipoPreview({
   function renderCampo(campo: MapeadorCampo) {
     const hasError = errors.has(campo.id)
     const larguraCss = larguraStyle(normalizeLargura(campo.largura))
-    const textoEstiloCss: React.CSSProperties = { textAlign: campo.alinhamento ?? "left", color: campo.cor || undefined }
+    const textoEstiloCss: React.CSSProperties = {
+      textAlign: campo.alinhamento ?? "left",
+      color: campo.cor || undefined,
+    }
 
     let content: React.ReactNode
     switch (campo.tipo) {
@@ -424,7 +442,11 @@ export function PrototipoPreview({
             onClick={() => {
               if (campo.acaoBotao === "popup" && campo.popupPassoId) return setPopupPassoId(campo.popupPassoId)
               if (campo.acaoBotao === "download") {
-                setDownloadInfo({ campo, nomeArquivo: campo.downloadNomeArquivo || "Documento.pdf", mensagem: campo.downloadMensagem || "Arquivo gerado com sucesso!" })
+                setDownloadInfo({
+                  campo,
+                  nomeArquivo: campo.downloadNomeArquivo || "Documento.pdf",
+                  mensagem: campo.downloadMensagem || "Arquivo gerado com sucesso!",
+                })
                 setDownloadSuccessOpen(true)
                 return
               }
@@ -440,7 +462,11 @@ export function PrototipoPreview({
             <label className="p-lbl">
               {campo.label} {campo.obrigatorio && <span className="p-req">*</span>}
             </label>
-            <select className="p-ctl" value={(values[campo.id] as string) ?? ""} onChange={(e) => setValue(campo.id, e.target.value)}>
+            <select
+              className="p-ctl"
+              value={(values[campo.id] as string) ?? ""}
+              onChange={(e) => setValue(campo.id, e.target.value)}
+            >
               <option value="" disabled>
                 Selecionar
               </option>
@@ -463,7 +489,12 @@ export function PrototipoPreview({
               {(campo.opcoesLista ?? []).map((o) => (
                 <label key={o} className="p-radio">
                   <span className={cn("p-dot", values[campo.id] === o && "on")} />
-                  <input type="radio" className="sr-only" checked={values[campo.id] === o} onChange={() => setValue(campo.id, o)} />
+                  <input
+                    type="radio"
+                    className="sr-only"
+                    checked={values[campo.id] === o}
+                    onChange={() => setValue(campo.id, o)}
+                  />
                   {o}
                 </label>
               ))}
@@ -487,7 +518,9 @@ export function PrototipoPreview({
                       type="checkbox"
                       className="sr-only"
                       checked={selected.includes(o)}
-                      onChange={() => setValue(campo.id, selected.includes(o) ? selected.filter((s) => s !== o) : [...selected, o])}
+                      onChange={() =>
+                        setValue(campo.id, selected.includes(o) ? selected.filter((s) => s !== o) : [...selected, o])
+                      }
                     />
                     {o}
                   </label>
@@ -499,7 +532,12 @@ export function PrototipoPreview({
           content = (
             <label className="p-chk">
               <span className={cn("p-box", !!values[campo.id] && "on")}>{values[campo.id] ? "✓" : ""}</span>
-              <input type="checkbox" className="sr-only" checked={!!values[campo.id]} onChange={(e) => setValue(campo.id, e.target.checked)} />
+              <input
+                type="checkbox"
+                className="sr-only"
+                checked={!!values[campo.id]}
+                onChange={(e) => setValue(campo.id, e.target.checked)}
+              />
               {campo.label} {campo.obrigatorio && <span className="p-req">*</span>}
             </label>
           )
@@ -512,7 +550,12 @@ export function PrototipoPreview({
             <label className="p-lbl">
               {campo.label} {campo.obrigatorio && <span className="p-req">*</span>}
             </label>
-            <input type="date" className="p-ctl" value={(values[campo.id] as string) ?? ""} onChange={(e) => setValue(campo.id, e.target.value)} />
+            <input
+              type="date"
+              className="p-ctl"
+              value={(values[campo.id] as string) ?? ""}
+              onChange={(e) => setValue(campo.id, e.target.value)}
+            />
           </div>
         )
         break
@@ -532,7 +575,11 @@ export function PrototipoPreview({
             <span className="p-upload-btn">
               <Upload className="h-3.5 w-3.5" /> Anexar
             </span>
-            <input type="file" className="sr-only" onChange={(e) => setValue(campo.id, e.target.files?.[0]?.name ?? "")} />
+            <input
+              type="file"
+              className="sr-only"
+              onChange={(e) => setValue(campo.id, e.target.files?.[0]?.name ?? "")}
+            />
           </label>
         )
         break
@@ -553,7 +600,12 @@ export function PrototipoPreview({
               {(campo.opcoesLista?.length ? campo.opcoesLista : ["Boleto", "Pix", "Cartão de crédito"]).map((o) => (
                 <label key={o} className="p-radio">
                   <span className={cn("p-dot", values[campo.id] === o && "on")} />
-                  <input type="radio" className="sr-only" checked={values[campo.id] === o} onChange={() => setValue(campo.id, o)} />
+                  <input
+                    type="radio"
+                    className="sr-only"
+                    checked={values[campo.id] === o}
+                    onChange={() => setValue(campo.id, o)}
+                  />
                   {o}
                 </label>
               ))}
@@ -599,7 +651,9 @@ export function PrototipoPreview({
     // block within its grid column when alinhamento is set, without disturbing the default (left) layout.
     const aplicaAlinhamentoBloco =
       (campo.alinhamento === "center" || campo.alinhamento === "right") &&
-      !["divisor", "condicional", "agrupamento", "titulo_pagina", "label_destaque", "texto_informativo"].includes(campo.tipo)
+      !["divisor", "condicional", "agrupamento", "titulo_pagina", "label_destaque", "texto_informativo"].includes(
+        campo.tipo
+      )
     const wrapperStyle: React.CSSProperties = aplicaAlinhamentoBloco
       ? { ...larguraCss, display: "flex", justifyContent: campo.alinhamento === "center" ? "center" : "flex-end" }
       : larguraCss
@@ -621,7 +675,13 @@ export function PrototipoPreview({
           {logoUrl ? (
             <img loading="lazy" decoding="async" src={logoUrl} alt="Logo" className="h-8" />
           ) : (
-            <EditableText id="brand.fallback" value={t("brand.fallback", "EXEMPLO")} editing={editingTextos} onChange={onTextoChange} className="p-brand" />
+            <EditableText
+              id="brand.fallback"
+              value={t("brand.fallback", "EXEMPLO")}
+              editing={editingTextos}
+              onChange={onTextoChange}
+              className="p-brand"
+            />
           )}
           <button
             className="p-login"
@@ -631,21 +691,45 @@ export function PrototipoPreview({
               setLoginOpen(true)
             }}
           >
-            <EditableText id="btn.login" value={t("btn.login", "LOGIN")} editing={editingTextos} onChange={onTextoChange} />
+            <EditableText
+              id="btn.login"
+              value={t("btn.login", "LOGIN")}
+              editing={editingTextos}
+              onChange={onTextoChange}
+            />
           </button>
         </div>
         <div
           className="flex min-h-[420px] flex-1 items-center justify-center p-10 text-center"
-          style={{ backgroundImage: `linear-gradient(rgba(0,0,0,.4),rgba(0,0,0,.4)), url(${bg})`, backgroundSize: "cover", backgroundPosition: "center" }}
+          style={{
+            backgroundImage: `linear-gradient(rgba(0,0,0,.4),rgba(0,0,0,.4)), url(${bg})`,
+            backgroundSize: "cover",
+            backgroundPosition: "center",
+          }}
         >
           <div className="mx-auto max-w-md text-white">
             <h2 className="mb-4 text-xl md:text-2xl font-bold">
-              <EditableText id="landing.titulo" value={t("landing.titulo", "Escolha o processo seletivo")} editing={editingTextos} onChange={onTextoChange} />
+              <EditableText
+                id="landing.titulo"
+                value={t("landing.titulo", "Escolha o processo seletivo")}
+                editing={editingTextos}
+                onChange={onTextoChange}
+              />
             </h2>
             <label className="p-lbl !text-white text-left block">
-              <EditableText id="landing.selectLabel" value={t("landing.selectLabel", "Selecione uma opção *")} editing={editingTextos} onChange={onTextoChange} />
+              <EditableText
+                id="landing.selectLabel"
+                value={t("landing.selectLabel", "Selecione uma opção *")}
+                editing={editingTextos}
+                onChange={onTextoChange}
+              />
             </label>
-            <select className="p-ctl mb-4" style={{ background: "#fff" }} disabled={adjustMode || projetos.length <= 1} defaultValue={projetos[0]?.id}>
+            <select
+              className="p-ctl mb-4"
+              style={{ background: "#fff" }}
+              disabled={adjustMode || projetos.length <= 1}
+              defaultValue={projetos[0]?.id}
+            >
               {projetos.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.nome}
@@ -661,7 +745,12 @@ export function PrototipoPreview({
                   onAdvanceFromPortal()
                 }}
               >
-                <EditableText id="btn.avancar" value={t("btn.avancar", "AVANÇAR")} editing={editingTextos} onChange={onTextoChange} />
+                <EditableText
+                  id="btn.avancar"
+                  value={t("btn.avancar", "AVANÇAR")}
+                  editing={editingTextos}
+                  onChange={onTextoChange}
+                />
               </button>
             </div>
           </div>
@@ -684,10 +773,22 @@ export function PrototipoPreview({
           {logoUrl ? (
             <img loading="lazy" decoding="async" src={logoUrl} alt="Logo" className="h-8" />
           ) : (
-            <EditableText id="brand.fallback" value={t("brand.fallback", "EXEMPLO")} editing={editingTextos} onChange={onTextoChange} className="p-brand" />
+            <EditableText
+              id="brand.fallback"
+              value={t("brand.fallback", "EXEMPLO")}
+              editing={editingTextos}
+              onChange={onTextoChange}
+              className="p-brand"
+            />
           )}
           <button className="p-profile" disabled={adjustMode}>
-            <EditableText id="portal.perfilNome" value={t("portal.perfilNome", "Pedro")} editing={editingTextos} onChange={onTextoChange} /> <ChevronDown className="h-3.5 w-3.5" />
+            <EditableText
+              id="portal.perfilNome"
+              value={t("portal.perfilNome", "Pedro")}
+              editing={editingTextos}
+              onChange={onTextoChange}
+            />{" "}
+            <ChevronDown className="h-3.5 w-3.5" />
           </button>
         </div>
         <div className="p-portal overflow-y-auto" style={{ backgroundImage: `url(${bg})` }}>
@@ -702,9 +803,17 @@ export function PrototipoPreview({
             <div className="p-card">
               <div className="mb-3 flex items-center justify-between">
                 <div className="p-card-value">{detalhesTitulo}</div>
-                <button className="p-btn ghost !shadow-none !bg-white border !px-2.5 !py-1.5 !text-xs" disabled={adjustMode}>
+                <button
+                  className="p-btn ghost !shadow-none !bg-white border !px-2.5 !py-1.5 !text-xs"
+                  disabled={adjustMode}
+                >
                   <Pencil className="mr-1 inline h-3 w-3" />{" "}
-                  <EditableText id="portal.editarDetalhes" value={t("portal.editarDetalhes", "Editar")} editing={editingTextos} onChange={onTextoChange} />
+                  <EditableText
+                    id="portal.editarDetalhes"
+                    value={t("portal.editarDetalhes", "Editar")}
+                    editing={editingTextos}
+                    onChange={onTextoChange}
+                  />
                 </button>
               </div>
               {detalhesCampos.map((c) => (
@@ -717,7 +826,12 @@ export function PrototipoPreview({
           </div>
           <div className="p-card min-w-[280px] flex-1 !p-0 overflow-hidden">
             <div className="bg-[var(--brand)] p-4 text-center text-sm font-semibold text-white">
-              <EditableText id="portal.titulo" value={t("portal.titulo", "Acompanhe aqui o status da sua inscrição")} editing={editingTextos} onChange={onTextoChange} />
+              <EditableText
+                id="portal.titulo"
+                value={t("portal.titulo", "Acompanhe aqui o status da sua inscrição")}
+                editing={editingTextos}
+                onChange={onTextoChange}
+              />
             </div>
             <div className="space-y-0 p-5">
               {etapasConcluidas.map((e, index) => {
@@ -737,11 +851,15 @@ export function PrototipoPreview({
                     style={isPositivo ? { background: "var(--brand)" } : undefined}
                     key={e.id}
                   >
-                    <span className={cn("p-status-ic", isPositivo && "!border-white !bg-transparent !text-white")}>{icone}</span>
+                    <span className={cn("p-status-ic", isPositivo && "!border-white !bg-transparent !text-white")}>
+                      {icone}
+                    </span>
                     <div>
                       <div className={cn("p-card-value", isPositivo && "!text-white")}>{e.nome}</div>
                       <StatusRowTooltip etapa={e} currentFeedback={fb?.feedback}>
-                        <div className={cn("text-xs italic", isPositivo ? "!text-white/85" : "text-muted-foreground")}>{fb?.feedback || "Concluída"}</div>
+                        <div className={cn("text-xs italic", isPositivo ? "!text-white/85" : "text-muted-foreground")}>
+                          {fb?.feedback || "Concluída"}
+                        </div>
                       </StatusRowTooltip>
                     </div>
                   </div>
@@ -755,7 +873,12 @@ export function PrototipoPreview({
                       <div className="p-card-value">{nextEtapa.nome}</div>
                       <StatusRowTooltip etapa={nextEtapa}>
                         <div className="text-xs italic text-muted-foreground">
-                          <EditableText id="portal.statusAguardando" value={t("portal.statusAguardando", "Aguardando conclusão")} editing={editingTextos} onChange={onTextoChange} />
+                          <EditableText
+                            id="portal.statusAguardando"
+                            value={t("portal.statusAguardando", "Aguardando conclusão")}
+                            editing={editingTextos}
+                            onChange={onTextoChange}
+                          />
                         </div>
                       </StatusRowTooltip>
                     </div>
@@ -770,7 +893,12 @@ export function PrototipoPreview({
                       }}
                     >
                       {feedbackPositivo?.botaoLabel || (
-                        <EditableText id="portal.btnAcessarPadrao" value={t("portal.btnAcessarPadrao", "Acessar")} editing={editingTextos} onChange={onTextoChange} />
+                        <EditableText
+                          id="portal.btnAcessarPadrao"
+                          value={t("portal.btnAcessarPadrao", "Acessar")}
+                          editing={editingTextos}
+                          onChange={onTextoChange}
+                        />
                       )}
                     </button>
                   )}
@@ -792,7 +920,13 @@ export function PrototipoPreview({
         {logoUrl ? (
           <img loading="lazy" decoding="async" src={logoUrl} alt="Logo" className="h-8" />
         ) : (
-          <EditableText id="brand.fallback" value={t("brand.fallback", "EXEMPLO")} editing={editingTextos} onChange={onTextoChange} className="p-brand" />
+          <EditableText
+            id="brand.fallback"
+            value={t("brand.fallback", "EXEMPLO")}
+            editing={editingTextos}
+            onChange={onTextoChange}
+            className="p-brand"
+          />
         )}
         <button
           className="p-login"
@@ -802,7 +936,12 @@ export function PrototipoPreview({
             setLoginOpen(true)
           }}
         >
-          <EditableText id="btn.login" value={t("btn.login", "LOGIN")} editing={editingTextos} onChange={onTextoChange} />
+          <EditableText
+            id="btn.login"
+            value={t("btn.login", "LOGIN")}
+            editing={editingTextos}
+            onChange={onTextoChange}
+          />
         </button>
       </div>
       <div className="p-body">
@@ -813,16 +952,33 @@ export function PrototipoPreview({
             {etapa.camposPorEtapa.map((p, i) =>
               p.tipo === "popup" ? null : (
                 <li key={p.id} className={i > screen.passoIndex ? "todo" : undefined}>
-                  <span className={cn("ic", i < screen.passoIndex && "done")}>{i < screen.passoIndex ? "✓" : i + 1}</span>
+                  <span className={cn("ic", i < screen.passoIndex && "done")}>
+                    {i < screen.passoIndex ? "✓" : i + 1}
+                  </span>
                   <div>
                     <div className="nm">{p.titulo}</div>
                     <div className="st">
                       {i < screen.passoIndex ? (
-                        <EditableText id="portal.statusConcluido" value={t("portal.statusConcluido", "Concluído")} editing={editingTextos} onChange={onTextoChange} />
+                        <EditableText
+                          id="portal.statusConcluido"
+                          value={t("portal.statusConcluido", "Concluído")}
+                          editing={editingTextos}
+                          onChange={onTextoChange}
+                        />
                       ) : i === screen.passoIndex ? (
-                        <EditableText id="portal.statusAguardando" value={t("portal.statusAguardando", "Aguardando conclusão")} editing={editingTextos} onChange={onTextoChange} />
+                        <EditableText
+                          id="portal.statusAguardando"
+                          value={t("portal.statusAguardando", "Aguardando conclusão")}
+                          editing={editingTextos}
+                          onChange={onTextoChange}
+                        />
                       ) : (
-                        <EditableText id="portal.statusPendente" value={t("portal.statusPendente", "Pendente")} editing={editingTextos} onChange={onTextoChange} />
+                        <EditableText
+                          id="portal.statusPendente"
+                          value={t("portal.statusPendente", "Pendente")}
+                          editing={editingTextos}
+                          onChange={onTextoChange}
+                        />
                       )}
                     </div>
                   </div>
@@ -835,24 +991,29 @@ export function PrototipoPreview({
           {passo ? (
             <>
               <h2 className="p-h1">{passo.titulo}</h2>
-              <div className="p-grid">{passo.campos.filter((c) => c.tipo !== "botao" && isCampoVisible(c)).map(renderCampo)}</div>
+              <div className="p-grid">
+                {passo.campos.filter((c) => c.tipo !== "botao" && isCampoVisible(c)).map(renderCampo)}
+              </div>
               <div className="p-actions">
-                {passo.campos.filter((c) => c.tipo === "botao").length > 0 ? (
-                  passo.campos.filter((c) => c.tipo === "botao").map(renderCampo)
-                ) : (
-                  !passo.ocultarBotaoAvancar && (
-                    <button
-                      className="p-btn solid ml-auto"
-                      disabled={adjustMode}
-                      onClick={() => {
-                        if (editingTextos) return
-                        onBotaoClick({ id: "__auto__", tipo: "botao", label: t("btn.avancar", "Avançar") })
-                      }}
-                    >
-                      <EditableText id="btn.avancar" value={t("btn.avancar", "AVANÇAR")} editing={editingTextos} onChange={onTextoChange} />
-                    </button>
-                  )
-                )}
+                {passo.campos.filter((c) => c.tipo === "botao").length > 0
+                  ? passo.campos.filter((c) => c.tipo === "botao").map(renderCampo)
+                  : !passo.ocultarBotaoAvancar && (
+                      <button
+                        className="p-btn solid ml-auto"
+                        disabled={adjustMode}
+                        onClick={() => {
+                          if (editingTextos) return
+                          onBotaoClick({ id: "__auto__", tipo: "botao", label: t("btn.avancar", "Avançar") })
+                        }}
+                      >
+                        <EditableText
+                          id="btn.avancar"
+                          value={t("btn.avancar", "AVANÇAR")}
+                          editing={editingTextos}
+                          onChange={onTextoChange}
+                        />
+                      </button>
+                    )}
               </div>
             </>
           ) : (
@@ -867,7 +1028,13 @@ export function PrototipoPreview({
         renderCampo={renderCampo}
         container={formRootRef}
       />
-      {downloadInfo && <DownloadToast nomeArquivo={downloadInfo.nomeArquivo} onClose={() => setDownloadInfo(null)} onOpenPreview={() => setDocPreviewOpen(true)} />}
+      {downloadInfo && (
+        <DownloadToast
+          nomeArquivo={downloadInfo.nomeArquivo}
+          onClose={() => setDownloadInfo(null)}
+          onOpenPreview={() => setDocPreviewOpen(true)}
+        />
+      )}
       <DownloadSuccessDialog
         open={downloadSuccessOpen}
         mensagem={downloadInfo?.mensagem ?? ""}

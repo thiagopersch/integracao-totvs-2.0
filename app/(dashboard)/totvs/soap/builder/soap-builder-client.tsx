@@ -631,7 +631,9 @@ export function SoapBuilderClient({
             setPrimaryKeyFields(pkFields)
             const savedParts = saved ? xmlLeafValue(saved, "PrimaryKey").split(";") : []
             setPrimaryKeyValues(
-              Object.fromEntries(pkFields.map((f, i) => [f.name, savedParts[i] === f.name ? "" : (savedParts[i] ?? "")]))
+              Object.fromEntries(
+                pkFields.map((f, i) => [f.name, savedParts[i] === f.name ? "" : (savedParts[i] ?? "")])
+              )
             )
             const operation =
               METHOD_OPERATION[(selectedMethod ?? "") as keyof typeof METHOD_OPERATION] ?? selectedMethod
@@ -762,7 +764,14 @@ export function SoapBuilderClient({
       context,
       timeout,
       ...(isConsultaSqlMethod
-        ? { sql: { codColigada: sqlCodColigada, codSentenca: sqlCodSentenca, parameters: sqlParameters, context: sqlContext } }
+        ? {
+            sql: {
+              codColigada: sqlCodColigada,
+              codSentenca: sqlCodSentenca,
+              parameters: sqlParameters,
+              context: sqlContext,
+            },
+          }
         : {}),
     }
     return {
@@ -1286,7 +1295,9 @@ export function SoapBuilderClient({
                 <Input
                   type="number"
                   value={context.levelEducation ?? ""}
-                  onChange={(e) => setContext({ levelEducation: e.target.value === "" ? null : Number(e.target.value) })}
+                  onChange={(e) =>
+                    setContext({ levelEducation: e.target.value === "" ? null : Number(e.target.value) })
+                  }
                   onBlur={maybeAutoExecute}
                   className="w-full"
                 />
@@ -1423,7 +1434,9 @@ export function SoapBuilderClient({
                     <p className="text-sm text-muted-foreground">Esta sentença não possui parâmetros.</p>
                   ) : (
                     <Field>
-                      <FieldLabel>Parâmetros (ex.: CODUSUARIO=MESTRE — múltiplos separados por &quot;;&quot;)</FieldLabel>
+                      <FieldLabel>
+                        Parâmetros (ex.: CODUSUARIO=MESTRE — múltiplos separados por &quot;;&quot;)
+                      </FieldLabel>
                       <Input
                         value={sqlParameters}
                         onChange={(e) => handleSqlFieldChange("parameters", e.target.value)}
@@ -1554,9 +1567,14 @@ export function SoapBuilderClient({
                     }))}
                 />
               ))}
-              {recordKeyTables.length === 0 && isXmlParamMethod && selectedType?.type === "dataserver" && !guidedParamsPending && (
-                <p className="text-sm text-muted-foreground">Este Data Server não declara chave primária no schema.</p>
-              )}
+              {recordKeyTables.length === 0 &&
+                isXmlParamMethod &&
+                selectedType?.type === "dataserver" &&
+                !guidedParamsPending && (
+                  <p className="text-sm text-muted-foreground">
+                    Este Data Server não declara chave primária no schema.
+                  </p>
+                )}
 
               {processKey ? (
                 <div className="space-y-2">
@@ -1572,12 +1590,15 @@ export function SoapBuilderClient({
                   />
                   {processKey.fields.some((f) => !f.path) && (
                     <p className="text-xs text-muted-foreground">
-                      O processo declara a chave, mas o modelo não traz onde gravar o valor — informe em &quot;Ver requisição&quot;.
+                      O processo declara a chave, mas o modelo não traz onde gravar o valor — informe em &quot;Ver
+                      requisição&quot;.
                     </p>
                   )}
                 </div>
               ) : (
-                hasProcessFields && <p className="text-sm text-muted-foreground">Este processo não declara chave primária.</p>
+                hasProcessFields && (
+                  <p className="text-sm text-muted-foreground">Este processo não declara chave primária.</p>
+                )
               )}
 
               {schemaFailed && (
@@ -1589,7 +1610,10 @@ export function SoapBuilderClient({
           )}
 
           <div className="flex items-center justify-between gap-2">
-            <Button onClick={handleExecute} disabled={loading || guidedParamsPending || consultaSqlMissingRequired || primaryKeyMissing}>
+            <Button
+              onClick={handleExecute}
+              disabled={loading || guidedParamsPending || consultaSqlMissingRequired || primaryKeyMissing}
+            >
               {loading || guidedParamsLoading ? (
                 <Loader2 className="h-4 w-4 animate-spin mr-2" />
               ) : (
@@ -1597,7 +1621,7 @@ export function SoapBuilderClient({
               )}
               Executar
             </Button>
-            <Dialog open={requestDialogOpen} onOpenChange={setRequestDialogOpen}>
+            <Dialog open={requestDialogOpen} dirty={false} onOpenChange={setRequestDialogOpen}>
               <DialogTrigger
                 render={
                   <Button variant="outline">

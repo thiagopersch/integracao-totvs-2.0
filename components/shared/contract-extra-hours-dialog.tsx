@@ -54,7 +54,7 @@ export function ContractExtraHoursDialog({
 }: ContractExtraHoursDialogProps) {
   const period = periodKey(month)
   return (
-    <Dialog open={!!contract} onOpenChange={onOpenChange}>
+    <Dialog open={!!contract} dirty={false} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Horas extras — {monthLabel}</DialogTitle>

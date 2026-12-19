@@ -126,13 +126,18 @@ const SCOPES: MessageTemplateScope[] = ["PER_CLIENT", "ALL_CLIENTS"]
 
 /** Spreadsheets the built-in default of an event/scope starts with. */
 function defaultAttachments(event: MessageTemplateEvent, scope: MessageTemplateScope): TemplateAttachment[] {
-  return allowedAttachmentTypes(event, scope).map((type) => ({ type, fileName: defaultAttachmentFileName(type, scope) }))
+  return allowedAttachmentTypes(event, scope).map((type) => ({
+    type,
+    fileName: defaultAttachmentFileName(type, scope),
+  }))
 }
 
-const isNestedZone = (id: unknown) => typeof id === "string" && (id.startsWith("column:") || id.startsWith("container:"))
+const isNestedZone = (id: unknown) =>
+  typeof id === "string" && (id.startsWith("column:") || id.startsWith("container:"))
 
 /** What's being dragged: a palette item (new block) or an existing block of the canvas. */
-type ActiveDrag = { kind: "palette"; type: PaletteBlockType } | { kind: "block"; id: string; type: PaletteBlockType; name?: string }
+type ActiveDrag =
+  { kind: "palette"; type: PaletteBlockType } | { kind: "block"; id: string; type: PaletteBlockType; name?: string }
 
 const dragInfo = (active: Active) => {
   const data = active.data.current
@@ -172,10 +177,21 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
   const variableGroups = useMemo(() => variableGroupsForEvent(value.event, value.scope), [value.event, value.scope])
   const canChooseScope = value.channel === "EMAIL" && supportsAllClients(value.event)
 
-  const { guard, confirm: leaveConfirm } = useLeaveGuard(dirty)
+  // Discarding goes back to what was loaded: Next keeps the page alive after we leave it.
+  const { guard, confirm: leaveConfirm } = useLeaveGuard(dirty, {
+    onDiscard: () => {
+      setValue(initial)
+      setSavedSnapshot(JSON.stringify(initial))
+      setSelectedId(null)
+      setErrors({})
+    },
+  })
 
   const patch = useCallback((p: Partial<TemplateBuilderValue>) => setValue((v) => ({ ...v, ...p })), [])
-  const setTree = useCallback((fn: (tree: BlockTree) => BlockTree) => setValue((v) => ({ ...v, content: fn(v.content) })), [])
+  const setTree = useCallback(
+    (fn: (tree: BlockTree) => BlockTree) => setValue((v) => ({ ...v, content: fn(v.content) })),
+    []
+  )
 
   /**
    * On a brand-new template still showing a built-in default, switching event or scope loads that
@@ -287,7 +303,11 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
       const location = c.data.current?.location as treeUtils.BlockLocation | undefined
       const nested = isNestedZone(id) || (id.startsWith("block:") && location?.type !== "top")
       if (nested && !leaf) return false
-      if (blockId && (id === `container:${blockId}` || (location?.type === "container" && location.containerId === blockId))) return false
+      if (
+        blockId &&
+        (id === `container:${blockId}` || (location?.type === "container" && location.containerId === blockId))
+      )
+        return false
       return true
     })
     const within = pointerWithin({ ...args, droppableContainers })
@@ -316,7 +336,11 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
     if (blockId) {
       // Right before or after itself: the block wouldn't move — no indicator.
       const found = treeUtils.findBlock(value.content, blockId)
-      if (found && treeUtils.sameLocation(found.location, target.location) && (target.index === found.index || target.index === found.index + 1)) {
+      if (
+        found &&
+        treeUtils.sameLocation(found.location, target.location) &&
+        (target.index === found.index || target.index === found.index + 1)
+      ) {
         return null
       }
     }
@@ -476,7 +500,11 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
             value={value.scope}
             onValueChange={(v) => v && changeKind(value.event, v as MessageTemplateScope)}
           >
-            <SelectTrigger className="w-full md:w-44" title={MESSAGE_SCOPE_DESCRIPTIONS[value.scope]} aria-label="Escopo">
+            <SelectTrigger
+              className="w-full md:w-44"
+              title={MESSAGE_SCOPE_DESCRIPTIONS[value.scope]}
+              aria-label="Escopo"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -618,7 +646,11 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
             <DragOverlay dropAnimation={{ duration: 150, easing: "ease-out" }}>
               {activeDrag ? (
                 <div className="w-max max-w-64">
-                  <BlockTypeCard type={activeDrag.type} name={activeDrag.kind === "block" ? activeDrag.name : undefined} dragging />
+                  <BlockTypeCard
+                    type={activeDrag.type}
+                    name={activeDrag.kind === "block" ? activeDrag.name : undefined}
+                    dragging
+                  />
                 </div>
               ) : null}
             </DragOverlay>

@@ -10,7 +10,12 @@ import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { DraggableBubble } from "@/components/ai-assistant/draggable-bubble"
-import { getAiAssistantData, getAiConversation, saveAiConversation, type proposeRecordsWithAi } from "@/actions/ai-assistant"
+import {
+  getAiAssistantData,
+  getAiConversation,
+  saveAiConversation,
+  type proposeRecordsWithAi,
+} from "@/actions/ai-assistant"
 import {
   AI_ENTITIES,
   orderForCreation,
@@ -38,7 +43,10 @@ type StreamPreview = { reply: string; records: number; status?: string }
  *  The route streams NDJSON: tool-call JSON fragments as the model writes them (`onPreview` gets the
  *  partially parsed reply and record count, token by token), then the validated result.
  *  Never throws — network failures and gateway timeouts come back as an error result. */
-async function requestProposals(messages: AiChatMessage[], onPreview: (preview: StreamPreview) => void): Promise<ProposeResult> {
+async function requestProposals(
+  messages: AiChatMessage[],
+  onPreview: (preview: StreamPreview) => void
+): Promise<ProposeResult> {
   try {
     const response = await fetch("/api/ai-assistant/propose", {
       method: "POST",
@@ -68,9 +76,7 @@ async function requestProposals(messages: AiChatMessage[], onPreview: (preview: 
         buffer = buffer.slice(newline + 1)
         if (!line) continue
         const event = JSON.parse(line) as
-          | { type: "delta"; chunk: string }
-          | { type: "status"; label: string }
-          | { type: "done"; result: ProposeResult }
+          { type: "delta"; chunk: string } | { type: "status"; label: string } | { type: "done"; result: ProposeResult }
         if (event.type === "done") return event.result
         if (event.type === "status") {
           onPreview({ reply: "", records: 0, status: event.label })
@@ -109,7 +115,7 @@ interface ChatEntry {
 }
 
 const EXAMPLE =
-  "Ex.: \"Quantas horas o cliente ACME consumiu este mês?\", \"Cadastra o cliente ACME e um projeto de implantação do RM para ele, com início em 01/11\" ou \"Lança 3 demandas para o ITE Toledo ontem das 08:00 às 10:00, ajuste no relatório de matrícula\"."
+  'Ex.: "Quantas horas o cliente ACME consumiu este mês?", "Cadastra o cliente ACME e um projeto de implantação do RM para ele, com início em 01/11" ou "Lança 3 demandas para o ITE Toledo ontem das 08:00 às 10:00, ajuste no relatório de matrícula".'
 
 /** Panel width: dragged from its left edge, between MIN_WIDTH and half the screen. */
 const MIN_WIDTH = 380
@@ -132,7 +138,9 @@ const nextKey = () => `p${++keySeq}`
 /** Re-checks every pending proposal against the catalogs and the rest of the batch. */
 function revalidate(list: ProposalState[], catalogs: AiCatalogs, analystScope: string | null): ProposalState[] {
   const batch = list.filter((p) => !p.created)
-  return list.map((p) => (p.created ? p : { ...p, errors: validateRecord(p.entity, p.values, { catalogs, batch, analystScope }) }))
+  return list.map((p) =>
+    p.created ? p : { ...p, errors: validateRecord(p.entity, p.values, { catalogs, batch, analystScope }) }
+  )
 }
 
 export function AiAssistant({ onCreated }: AiAssistantProps) {
@@ -232,7 +240,10 @@ export function AiAssistant({ onCreated }: AiAssistantProps) {
     const newlyCreated = proposals.filter((p) => p.created && !p.reported)
     const content = newlyCreated.length
       ? `${text}\n\n[Já criados no sistema — não proponha novamente: ${newlyCreated
-          .map((p) => `${AI_ENTITIES[p.entity].label} "${recordTitle(p.entity, p.values)}"${p.createdId ? ` (id ${p.createdId})` : ""}`)
+          .map(
+            (p) =>
+              `${AI_ENTITIES[p.entity].label} "${recordTitle(p.entity, p.values)}"${p.createdId ? ` (id ${p.createdId})` : ""}`
+          )
           .join("; ")}]`
       : text
     const nextChat: ChatEntry[] = [...chatRef.current, { role: "user", display: text, content }]
@@ -255,11 +266,17 @@ export function AiAssistant({ onCreated }: AiAssistantProps) {
     setPreview(null)
     if (!result.success) {
       toast.error(result.error)
-      setChatNow([...chatRef.current, { role: "assistant", display: `⚠️ ${result.error}`, content: "Não foi possível processar o pedido." }])
+      setChatNow([
+        ...chatRef.current,
+        { role: "assistant", display: `⚠️ ${result.error}`, content: "Não foi possível processar o pedido." },
+      ])
       return
     }
     const display = withSources(result.reply, result.sources)
-    setChatNow([...chatRef.current, { role: "assistant", display, questions: result.questions, content: result.assistantMessage }])
+    setChatNow([
+      ...chatRef.current,
+      { role: "assistant", display, questions: result.questions, content: result.assistantMessage },
+    ])
     // A list replaces the pending cards (records already created stay above it); an answer without
     // records is just conversation and leaves them as they are.
     const reportedKeys = new Set(newlyCreated.map((p) => p.key))
@@ -338,7 +355,9 @@ export function AiAssistant({ onCreated }: AiAssistantProps) {
         .filter((p) => p.key !== key)
         .map((p) => ({
           ...p,
-          values: Object.fromEntries(Object.entries(p.values).map(([k, v]) => [k, removed && v === `@${removed.tempId}` ? "" : v])),
+          values: Object.fromEntries(
+            Object.entries(p.values).map(([k, v]) => [k, removed && v === `@${removed.tempId}` ? "" : v])
+          ),
         }))
     )
   }
@@ -365,7 +384,9 @@ export function AiAssistant({ onCreated }: AiAssistantProps) {
     if (!result.success) {
       const error = result.error ?? "Erro ao criar o registro"
       // Server errors are kept as-is (not revalidated) until the user edits the card.
-      const failed = proposalsRef.current.map((p) => (p.key === key ? { ...p, saving: false, errors: { ...result.errors, _form: error } } : p))
+      const failed = proposalsRef.current.map((p) =>
+        p.key === key ? { ...p, saving: false, errors: { ...result.errors, _form: error } } : p
+      )
       proposalsRef.current = failed
       setProposals(failed)
       toast.error(error)
@@ -384,7 +405,10 @@ export function AiAssistant({ onCreated }: AiAssistantProps) {
             : undefined
       nextCatalogs = {
         ...nextCatalogs,
-        [def.catalog]: [...(nextCatalogs[def.catalog] ?? []), { id: result.id, name: recordTitle(proposal.entity, proposal.values), parentId }],
+        [def.catalog]: [
+          ...(nextCatalogs[def.catalog] ?? []),
+          { id: result.id, name: recordTitle(proposal.entity, proposal.values), parentId },
+        ],
       }
       // A new department also becomes an owner of its requester, so the demand card accepts the pair.
       if (proposal.entity === "department" && proposal.values.requesterId) {
@@ -454,10 +478,14 @@ export function AiAssistant({ onCreated }: AiAssistantProps) {
 
   return (
     <>
-      <DraggableBubble onActivate={openAssistant} label="Assistente IA" title="Assistente IA — pergunte ou cadastre conversando (arraste para mover)">
+      <DraggableBubble
+        onActivate={openAssistant}
+        label="Assistente IA"
+        title="Assistente IA — pergunte ou cadastre conversando (arraste para mover)"
+      >
         <Sparkles className="size-5" />
       </DraggableBubble>
-      <Sheet open={open} onOpenChange={(next) => (next ? setOpen(true) : requestClose())}>
+      <Sheet open={open} dirty={false} onOpenChange={(next) => (next ? setOpen(true) : requestClose())}>
         <SheetContent
           side="right"
           className="gap-0 p-0 data-[side=right]:w-full data-[side=right]:md:w-(--ai-panel-width) data-[side=right]:sm:max-w-[50vw]"
@@ -501,103 +529,120 @@ export function AiAssistant({ onCreated }: AiAssistantProps) {
               />
             </div>
           ) : (
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-            {loading && (
-              <ListSkeleton rows={3} />
-            )}
-            {chat.length === 0 && (
-              <div className="space-y-2 text-xs text-muted-foreground">
-                <p>{EXAMPLE}</p>
-                {entities.length > 0 && <p>Posso cadastrar: {entities.map((e) => AI_ENTITIES[e].label).join(", ")}.</p>}
-              </div>
-            )}
-            {chat.map((m, i) => (
-              <div
-                key={i}
-                className={cn(
-                  "max-w-[90%] rounded-lg px-3 py-2 text-sm",
-                  m.role === "user" ? "ml-auto bg-primary whitespace-pre-wrap text-primary-foreground" : "bg-muted"
-                )}
-              >
-                {m.role === "assistant" ? <ChatMarkdown>{m.display}</ChatMarkdown> : m.display}
-                {m.questions && m.questions.length > 0 && (
-                  <ul className="mt-2 list-disc space-y-0.5 pl-4 text-xs">
-                    {m.questions.map((q) => (
-                      <li key={q}>{q}</li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            ))}
-            {thinking && (
-              <div className="space-y-1 text-xs text-muted-foreground" aria-live="polite">
-                {preview?.reply ? (
-                  <div className="rounded-lg bg-muted px-3 py-2 text-sm text-foreground">
-                    <ChatMarkdown>{preview.reply}</ChatMarkdown>
-                  </div>
-                ) : null}
-                <div className="flex items-center gap-2">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  {preview?.records ? `Montando ${preview.records} registro(s)...` : preview?.reply ? "Escrevendo..." : (preview?.status ?? "Pensando...")}
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+              {loading && <ListSkeleton rows={3} />}
+              {chat.length === 0 && (
+                <div className="space-y-2 text-xs text-muted-foreground">
+                  <p>{EXAMPLE}</p>
+                  {entities.length > 0 && (
+                    <p>Posso cadastrar: {entities.map((e) => AI_ENTITIES[e].label).join(", ")}.</p>
+                  )}
                 </div>
-              </div>
-            )}
+              )}
+              {chat.map((m, i) => (
+                <div
+                  key={i}
+                  className={cn(
+                    "max-w-[90%] rounded-lg px-3 py-2 text-sm",
+                    m.role === "user" ? "ml-auto bg-primary whitespace-pre-wrap text-primary-foreground" : "bg-muted"
+                  )}
+                >
+                  {m.role === "assistant" ? <ChatMarkdown>{m.display}</ChatMarkdown> : m.display}
+                  {m.questions && m.questions.length > 0 && (
+                    <ul className="mt-2 list-disc space-y-0.5 pl-4 text-xs">
+                      {m.questions.map((q) => (
+                        <li key={q}>{q}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ))}
+              {thinking && (
+                <div className="space-y-1 text-xs text-muted-foreground" aria-live="polite">
+                  {preview?.reply ? (
+                    <div className="rounded-lg bg-muted px-3 py-2 text-sm text-foreground">
+                      <ChatMarkdown>{preview.reply}</ChatMarkdown>
+                    </div>
+                  ) : null}
+                  <div className="flex items-center gap-2">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    {preview?.records
+                      ? `Montando ${preview.records} registro(s)...`
+                      : preview?.reply
+                        ? "Escrevendo..."
+                        : (preview?.status ?? "Pensando...")}
+                  </div>
+                </div>
+              )}
 
-            {proposals.map((p, index) => (
-              <ProposalCard
-                key={p.key}
-                proposal={p}
-                index={index}
-                catalogs={catalogs}
-                batch={pending}
-                waitingFor={p.created ? null : waitingFor(p)}
-                busy={busy}
-                onChange={update}
-                onConfirm={confirmOne}
-                onDiscard={discard}
-              />
-            ))}
-            <div ref={bottomRef} />
-          </div>
+              {proposals.map((p, index) => (
+                <ProposalCard
+                  key={p.key}
+                  proposal={p}
+                  index={index}
+                  catalogs={catalogs}
+                  batch={pending}
+                  waitingFor={p.created ? null : waitingFor(p)}
+                  busy={busy}
+                  onChange={update}
+                  onConfirm={confirmOne}
+                  onDiscard={discard}
+                />
+              ))}
+              <div ref={bottomRef} />
+            </div>
           )}
 
           {!showHistory && (
-          <div className="shrink-0 space-y-2 border-t p-4">
-            {pending.length > 0 && (
-              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span>
-                  {pendingReady} de {pending.length} pronto(s) para criar
-                </span>
-                <Button size="sm" onClick={confirmAll} disabled={!pendingReady || busy}>
-                  {confirmingAll ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="mr-1 h-3.5 w-3.5" />}
-                  Confirmar todos
+            <div className="shrink-0 space-y-2 border-t p-4">
+              {pending.length > 0 && (
+                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span>
+                    {pendingReady} de {pending.length} pronto(s) para criar
+                  </span>
+                  <Button size="sm" onClick={confirmAll} disabled={!pendingReady || busy}>
+                    {confirmingAll ? (
+                      <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
+                    )}
+                    Confirmar todos
+                  </Button>
+                </div>
+              )}
+              <Textarea
+                rows={3}
+                className="max-h-[40vh] resize-none overflow-y-auto"
+                value={input}
+                placeholder="Pergunte ou peça um cadastro (Enter envia, Shift+Enter quebra linha)"
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  // isComposing: Enter that only closes an accent/IME composition.
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault()
+                    void send()
+                  }
+                }}
+              />
+              <div className="flex justify-between">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={reset}
+                  disabled={thinking || (!chat.length && !proposals.length)}
+                >
+                  <RotateCcw className="mr-1 h-3.5 w-3.5" /> Nova conversa
+                </Button>
+                <Button size="sm" onClick={send} disabled={thinking || loading || !input.trim()}>
+                  {thinking ? (
+                    <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Send className="mr-1 h-3.5 w-3.5" />
+                  )}
+                  Enviar
                 </Button>
               </div>
-            )}
-            <Textarea
-              rows={3}
-              className="max-h-[40vh] resize-none overflow-y-auto"
-              value={input}
-              placeholder="Pergunte ou peça um cadastro (Enter envia, Shift+Enter quebra linha)"
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                // isComposing: Enter that only closes an accent/IME composition.
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault()
-                  void send()
-                }
-              }}
-            />
-            <div className="flex justify-between">
-              <Button variant="ghost" size="sm" onClick={reset} disabled={thinking || (!chat.length && !proposals.length)}>
-                <RotateCcw className="mr-1 h-3.5 w-3.5" /> Nova conversa
-              </Button>
-              <Button size="sm" onClick={send} disabled={thinking || loading || !input.trim()}>
-                {thinking ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-1 h-3.5 w-3.5" />}
-                Enviar
-              </Button>
             </div>
-          </div>
           )}
         </SheetContent>
       </Sheet>

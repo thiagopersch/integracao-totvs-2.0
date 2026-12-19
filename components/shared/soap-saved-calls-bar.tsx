@@ -9,14 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,7 +18,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { createSoapFavorite, saveSoapTemplate, toggleSoapFavorite, updateSoapFavorite, updateSoapTemplate, type SoapSavedCallInput } from "@/actions/soap"
+import {
+  createSoapFavorite,
+  saveSoapTemplate,
+  toggleSoapFavorite,
+  updateSoapFavorite,
+  updateSoapTemplate,
+  type SoapSavedCallInput,
+} from "@/actions/soap"
 import type { SoapBuilderSnapshot, SoapSavedCall } from "@/types/soap"
 
 /** Same call = same endpoint type, method, TBC and catalog entry (mirrors `sameCall` in actions/soap.ts). */
@@ -73,7 +73,15 @@ export function savedCallChanged(loaded: SoapSavedCall | null | undefined, curre
 }
 
 /** Favoritar / Salvar template / Abrir — the SOAP builder's saved-calls controls. */
-export function SoapSavedCallsBar({ favorites, templates, current, suggestedName, onOpen, loaded, onLoadedChange }: Props) {
+export function SoapSavedCallsBar({
+  favorites,
+  templates,
+  current,
+  suggestedName,
+  onOpen,
+  loaded,
+  onLoadedChange,
+}: Props) {
   const router = useRouter()
   const [localFavorites, setLocalFavorites] = useState(favorites)
   const [localTemplates, setLocalTemplates] = useState(templates)
@@ -91,7 +99,9 @@ export function SoapSavedCallsBar({ favorites, templates, current, suggestedName
   const [templateDescription, setTemplateDescription] = useState("")
   const [savingTemplate, setSavingTemplate] = useState(false)
 
-  const currentFavorite = current ? localFavorites.find((f) => isSameSoapCall(current.snapshot as SoapBuilderSnapshot, f.snapshot)) : undefined
+  const currentFavorite = current
+    ? localFavorites.find((f) => isSameSoapCall(current.snapshot as SoapBuilderSnapshot, f.snapshot))
+    : undefined
   const changed = savedCallChanged(loaded, current)
   // "Atualizar existente" or "Criar novo" — asked when saving a call opened from a favorite/template
   // and changed since.
@@ -100,9 +110,19 @@ export function SoapSavedCallsBar({ favorites, templates, current, suggestedName
 
   function followSaved(id: string, kind: SoapSavedCall["kind"], name: string, description: string | null) {
     if (!current) return
-    const call: SoapSavedCall = { id, kind, name, description, xml: current.xml, snapshot: current.snapshot as SoapBuilderSnapshot }
+    const call: SoapSavedCall = {
+      id,
+      kind,
+      name,
+      description,
+      xml: current.xml,
+      snapshot: current.snapshot as SoapBuilderSnapshot,
+    }
     if (kind === "favorite") setLocalFavorites((list) => [call, ...list.filter((f) => f.id !== id)])
-    else setLocalTemplates((list) => [...list.filter((t) => t.id !== id), call].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")))
+    else
+      setLocalTemplates((list) =>
+        [...list.filter((t) => t.id !== id), call].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
+      )
     onLoadedChange?.(call)
   }
 
@@ -110,7 +130,10 @@ export function SoapSavedCallsBar({ favorites, templates, current, suggestedName
     if (!current || !loaded || !choice) return
     setChoosing(true)
     try {
-      const result = loaded.kind === "favorite" ? await updateSoapFavorite(loaded.id, current) : await updateSoapTemplate(loaded.id, current)
+      const result =
+        loaded.kind === "favorite"
+          ? await updateSoapFavorite(loaded.id, current)
+          : await updateSoapTemplate(loaded.id, current)
       if (!result.success) return void toast.error(result.error || "Erro ao atualizar")
       followSaved(loaded.id, loaded.kind, result.name, loaded.description)
       toast.success(`${loaded.kind === "favorite" ? "Favorito" : "Template"} "${result.name}" atualizado`)
@@ -224,7 +247,15 @@ export function SoapSavedCallsBar({ favorites, templates, current, suggestedName
       )
       toast.success("Template salvo")
       setTemplateOpen(false)
-      if (loaded) onLoadedChange?.({ id: result.id, kind: "template", name: templateName.trim(), description: templateDescription.trim() || null, xml: current.xml, snapshot: current.snapshot as SoapBuilderSnapshot })
+      if (loaded)
+        onLoadedChange?.({
+          id: result.id,
+          kind: "template",
+          name: templateName.trim(),
+          description: templateDescription.trim() || null,
+          xml: current.xml,
+          snapshot: current.snapshot as SoapBuilderSnapshot,
+        })
       router.refresh()
     } finally {
       setSavingTemplate(false)
@@ -236,7 +267,10 @@ export function SoapSavedCallsBar({ favorites, templates, current, suggestedName
   return (
     <>
       {changed && loaded && (
-        <span className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700 dark:text-amber-300" title="A chamada foi alterada depois de aberta">
+        <span
+          className="inline-flex items-center rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700 dark:text-amber-300"
+          title="A chamada foi alterada depois de aberta"
+        >
           Alterado: {loaded.name}
         </span>
       )}
@@ -298,17 +332,19 @@ export function SoapSavedCallsBar({ favorites, templates, current, suggestedName
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <Dialog open={!!choice} onOpenChange={(open) => !choosing && !open && setChoice(null)}>
+      <Dialog open={!!choice} dirty={false} onOpenChange={(open) => !choosing && !open && setChoice(null)}>
         <DialogContent size="sm">
           <DialogHeader>
             <DialogTitle>Salvar alterações</DialogTitle>
           </DialogHeader>
           <DialogBody className="space-y-2 text-sm">
             <p>
-              Esta chamada foi aberta {loaded?.kind === "favorite" ? "do favorito" : "do template"} <strong>{loaded?.name}</strong> e foi alterada depois.
+              Esta chamada foi aberta {loaded?.kind === "favorite" ? "do favorito" : "do template"}{" "}
+              <strong>{loaded?.name}</strong> e foi alterada depois.
             </p>
             <p className="text-muted-foreground">
-              Deseja atualizar {loaded?.kind === "favorite" ? "esse favorito" : "esse template"} ou criar {choice === "favorite" ? "um novo favorito" : "um novo template"}?
+              Deseja atualizar {loaded?.kind === "favorite" ? "esse favorito" : "esse template"} ou criar{" "}
+              {choice === "favorite" ? "um novo favorito" : "um novo template"}?
             </p>
           </DialogBody>
           <DialogFooter>

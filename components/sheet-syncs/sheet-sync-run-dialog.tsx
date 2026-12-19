@@ -4,7 +4,15 @@ import { useState } from "react"
 import { Loader2, RefreshCw } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { runSheetSyncNow } from "@/actions/demand-sheet-syncs"
@@ -35,7 +43,9 @@ export function SheetSyncRunDialog({ sync, years, open, onOpenChange, onFinished
   const [reference, setReference] = useState(() => defaultReference(sync.period))
   const [running, setRunning] = useState(false)
 
-  const yearItems = [...new Set([...years, reference.year])].sort((a, b) => b - a).map((y) => ({ value: String(y), label: String(y) }))
+  const yearItems = [...new Set([...years, reference.year])]
+    .sort((a, b) => b - a)
+    .map((y) => ({ value: String(y), label: String(y) }))
   const tabTitle = monthTabTitle(reference)
 
   async function handleRun() {
@@ -56,7 +66,7 @@ export function SheetSyncRunDialog({ sync, years, open, onOpenChange, onFinished
 
   return (
     // The run keeps going on the server, so the dialog stays until it reports back.
-    <Dialog open={open} onOpenChange={(next) => !running && onOpenChange(next)}>
+    <Dialog open={open} dirty={false} onOpenChange={(next) => !running && onOpenChange(next)}>
       <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -108,8 +118,9 @@ export function SheetSyncRunDialog({ sync, years, open, onOpenChange, onFinished
             </Field>
           </div>
           <p className="text-sm text-muted-foreground">
-            Atualiza a aba do mês (ex.: <strong className="text-foreground">{tabTitle}</strong>) e a cria, copiando outro mês, se ela
-            não existir. As linhas de demandas da aba são substituídas pelas demandas lançadas no sistema nesse mês.
+            Atualiza a aba do mês (ex.: <strong className="text-foreground">{tabTitle}</strong>) e a cria, copiando
+            outro mês, se ela não existir. As linhas de demandas da aba são substituídas pelas demandas lançadas no
+            sistema nesse mês.
           </p>
         </DialogBody>
         <DialogFooter>

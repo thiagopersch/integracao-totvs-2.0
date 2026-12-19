@@ -36,7 +36,7 @@ export function ShareLinkRenewDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} dirty={false} onOpenChange={onOpenChange}>
       <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle>Alterar validade</DialogTitle>
@@ -46,7 +46,8 @@ export function ShareLinkRenewDialog({
             <FieldLabel htmlFor="sl-renew">Nova validade</FieldLabel>
             <DurationSelect id="sl-renew" value={duration} onValueChange={setDuration} />
             <FieldDescription>
-              Contada a partir de agora e substitui a validade atual. Um link expirado volta a funcionar; um link revogado não.
+              Contada a partir de agora e substitui a validade atual. Um link expirado volta a funcionar; um link
+              revogado não.
             </FieldDescription>
           </Field>
         </DialogBody>
