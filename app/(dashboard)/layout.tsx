@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import { cookies } from "next/headers"
+import { connection } from "next/server"
 import { auth } from "@/auth"
 import { getAiAssistantBubbleEnabled } from "@/actions/ai-assistant"
 import { DashboardShell, SIDEBAR_COOKIE } from "@/components/shared/dashboard-shell"
@@ -37,13 +38,12 @@ async function navWarnings(): Promise<Record<string, string>> {
 }
 
 async function Shell({ children }: { children: React.ReactNode }) {
-  // All independent: resolved together instead of the warnings waiting for the session first.
-  const [session, cookieStore, aiEnabled, warnings] = await Promise.all([
-    auth(),
-    cookies(),
-    getAiAssistantBubbleEnabled(),
-    navWarnings(),
-  ])
+  // auth() builds `new Date()` values (session expiry), which Next refuses to prerender unless the
+  // render was already marked dynamic. connection() is instant; the other reads still run together.
+  await connection()
+  const cookieStore = await cookies()
+  const session = await auth()
+  const [aiEnabled, warnings] = await Promise.all([getAiAssistantBubbleEnabled(), navWarnings()])
   const groups = visibleNavGroups(session?.user?.permissions ?? [])
   const user = {
     name: session?.user?.name ?? "",
