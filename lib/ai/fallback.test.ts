@@ -53,4 +53,25 @@ describe("withFallback", () => {
     await expect(withFallback(config, AbortSignal.abort(), run)).rejects.toThrow(AiUnavailableError)
     expect(run).toHaveBeenCalledTimes(2)
   })
+
+  it("hands each route its own signal and moves on when only that route ran out of time", async () => {
+    const slow: AiClientConfig = { ...config, routeTimeoutSeconds: 0.03 }
+    const seen: string[] = []
+    const result = await withFallback(slow, signal(), (route, routeSignal) => {
+      seen.push(route.model)
+      if (route.model !== "main") return Promise.resolve("ok")
+      return new Promise((_, reject) => routeSignal.addEventListener("abort", () => reject(new Error("aborted"))))
+    })
+    expect(result).toBe("ok")
+    expect(seen).toEqual(["main", "lite"])
+  })
+
+  it("does not rotate when the whole chain ran out of time", async () => {
+    const slow: AiClientConfig = { ...config, routeTimeoutSeconds: 5 }
+    const run = vi.fn(async () => {
+      throw new Error("aborted")
+    })
+    await expect(withFallback(slow, AbortSignal.abort(), run)).rejects.toThrow("aborted")
+    expect(run).toHaveBeenCalledTimes(1)
+  })
 })

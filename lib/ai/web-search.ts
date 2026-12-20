@@ -143,10 +143,10 @@ export async function searchWeb(
 ): Promise<WebSearchResult> {
   if (!hosts.length || !query.trim()) return EMPTY;
   const signal = AbortSignal.timeout(Math.min(config.timeoutSeconds, MAX_TIMEOUT_SECONDS) * 1000);
-  return withFallback(config, signal, (route) => {
+  return withFallback(config, signal, (route, routeSignal) => {
     const search = route.provider === "OPENAI" ? openaiSearch : route.provider === "GEMINI" ? geminiSearch : anthropicSearch;
     return withSpan(`ai web search ${route.provider}`, { integration: "AI", "ai.provider": route.provider, "ai.model": route.model }, () =>
-      search(route, query, hosts, signal, instructions)
+      search(route, query, hosts, routeSignal, instructions)
     );
   });
 }

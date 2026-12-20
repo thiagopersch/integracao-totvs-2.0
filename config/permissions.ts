@@ -213,9 +213,11 @@ export const PERMISSIONS: PermissionDef[] = [
     resource: "ai_settings",
     action: "manage",
     name: "Configurar Assistente IA",
-    description: "Alterar e testar o assistente de IA e editar suas instruções",
+    description: "Editar as instruções do assistente de IA",
     module: "settings",
   },
+  // Provider + model + key + limits of each AI assistant; the active ones take turns when one fails.
+  ...crud("ai_assistants", "Assistentes IA", "settings"),
   {
     resource: "email_settings",
     action: "manage",
@@ -488,6 +490,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<"ADMIN" | "MANAGER" | "USER", stri
               "integrator_logs",
               "cielo",
               "ai_settings",
+              "ai_assistants",
               "email_settings",
               "dashboard",
               "client_dashboard",
@@ -527,7 +530,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<"ADMIN" | "MANAGER" | "USER", stri
     (p) =>
       // Share links, saved Rubeus accounts and the daily routine are managed by the team, not listed to every user.
       (p.action === "read" &&
-        !["share_links", "rubeus_credentials", "rubeus_crm_channels", "rubeus_routine", "integrator_logs"].includes(p.resource)) ||
+        !["share_links", "rubeus_credentials", "rubeus_crm_channels", "rubeus_routine", "integrator_logs", "ai_assistants"].includes(p.resource)) ||
       (p.resource === "soap" && (p.action === "execute" || p.action === "history")) ||
       (p.resource === "dashboard" && p.action === "view") ||
       (p.resource === "notifications" && p.action === "read") ||

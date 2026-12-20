@@ -65,12 +65,15 @@ export interface AiRoute {
   provider: AiProviderId;
   model: string;
   apiKey: string;
+  /** Total attempts on this route when the provider is overloaded; defaults to AI_RETRY_DEFAULT. */
+  retryAttempts?: number;
+  /** Seconds this route alone may take; once over, the next route is tried. Unset = only the chain limit. */
+  routeTimeoutSeconds?: number;
 }
 
 export interface AiClientConfig extends AiRoute {
+  /** Limit of the whole chain: every route together (capped at AI_TIMEOUT_MAX_SECONDS). */
   timeoutSeconds: number;
-  /** Total attempts per route when the provider is overloaded; defaults to AI_RETRY_DEFAULT. */
-  retryAttempts?: number;
   /** Tried in order when the routes before them stay unavailable (lib/ai/fallback.ts). */
   fallbacks?: AiRoute[];
 }

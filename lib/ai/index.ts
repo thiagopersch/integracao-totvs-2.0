@@ -29,15 +29,15 @@ export async function runAiToolCall(
     return await withFallback(
       config,
       signal,
-      (route) =>
+      (route, routeSignal) =>
         withSpan(`ai ${route.provider}`, { integration: "AI", "ai.provider": route.provider, "ai.model": route.model }, () => {
           switch (route.provider) {
             case "OPENAI":
-              return openaiToolCall(route, system, messages, tool, signal, forward, agent);
+              return openaiToolCall(route, system, messages, tool, routeSignal, forward, agent);
             case "GEMINI":
-              return geminiToolCall(route, system, messages, tool, signal, forward, agent);
+              return geminiToolCall(route, system, messages, tool, routeSignal, forward, agent);
             default:
-              return anthropicToolCall(route, system, messages, tool, signal, forward, agent);
+              return anthropicToolCall(route, system, messages, tool, routeSignal, forward, agent);
           }
         }),
       () => !streamed

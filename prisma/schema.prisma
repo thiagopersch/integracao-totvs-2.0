@@ -199,6 +199,7 @@ model Organization {
   notifications          Notification[]
   emailSettings          EmailSettings?
   aiSettings             AiSettings?
+  aiAssistantConfigs     AiAssistantConfig[]
   aiConversations        AiConversation[]
   aiInstructions         AiInstruction[]
   demandReportSchedules  DemandReportSchedule[]
@@ -1909,6 +1910,36 @@ model EmailSettings {
 
 /// Per-organization AI provider used by the demand assistant (/integrations/ai). `apiKey` is
 /// encrypted with lib/secret-box.ts and never returned to the client.
+/// One AI assistant of the organization: a provider, a model and its own key (AES-256-GCM, never
+/// returned by any read). The active ones are tried in `priority` order (lowest first): the first
+/// that answers serves the request, the others are the backups (lib/ai/fallback.ts). Replaces the
+/// single-row `AiSettings`, which is kept untouched for now (its rows were copied by the migration).
+model AiAssistantConfig {
+  id             String     @id @default(uuid())
+  organizationId String     @map("organization_id")
+  provider       AiProvider
+  model          String
+  apiKey         String     @map("api_key")
+  isActive       Boolean    @default(true) @map("is_active")
+  /// Position in the rotation, lowest first. Ties fall back to the creation date.
+  priority       Int        @default(0)
+  /// Seconds this assistant may take before the next one is tried.
+  timeoutSeconds Int        @default(120) @map("timeout_seconds")
+  /// Total attempts on this assistant when the provider is overloaded (1 = no retry).
+  retryAttempts  Int        @default(3) @map("retry_attempts")
+  lastCheckedAt  DateTime?  @map("last_checked_at")
+  lastError      String?    @map("last_error")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId, priority])
+  @@map("ai_assistant_configs")
+}
+
+/// Legacy single-row AI settings: superseded by `AiAssistantConfig` (the migration copied the rows).
+/// No code reads it any more; drop it in a later migration once the copy was confirmed.
 model AiSettings {
   id             String     @id @default(uuid())
   organizationId String     @unique @map("organization_id")

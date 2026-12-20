@@ -1,5 +1,5 @@
 import { navGroups, type NavLeaf } from "@/lib/nav-items"
-import { SETTINGS_TABS } from "@/lib/settings-tabs"
+import { SETTINGS_TABS, tabGates } from "@/lib/settings-tabs"
 
 /**
  * Where each permission shows up in the roles screen: module → subgroup → page, the same tree as the
@@ -56,10 +56,14 @@ function buildPlacements(): Map<string, PermissionPlacement> {
       }
 
       if (leaf.anyOf) {
-        // Configurações: one permission per tab, each listed as its own page.
+        // Configurações: one permission per tab, each listed as its own page. The sections a tab hosts with
+        // their own permission (Assistentes IA, Contas Rubeus...) are listed on the tab's page too, unless
+        // they already have a page of their own.
         for (const tab of SETTINGS_TABS) {
-          if (!leaf.anyOf.some((p) => p.resource === tab.resource && p.action === tab.action)) continue
-          place(leaf, tab.resource, `${leaf.label} › ${tab.label}`, `${leaf.href}?tab=${tab.value}`)
+          for (const gate of tabGates(tab)) {
+            if (!leaf.anyOf.some((p) => p.resource === gate.resource && p.action === gate.action)) continue
+            place(leaf, gate.resource, `${leaf.label} › ${tab.label}`, `${leaf.href}?tab=${tab.value}`)
+          }
         }
       } else if (leaf.resource) {
         place(leaf, leaf.resource, leaf.label, leaf.href)

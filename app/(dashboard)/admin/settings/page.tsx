@@ -1,13 +1,12 @@
 import { Suspense } from "react"
 import { redirect } from "next/navigation"
-import { getAiSettings } from "@/actions/integrations/ai-settings"
 import { getEmailSettings } from "@/actions/integrations/email-settings"
 import { getGoogleAgendaSettings } from "@/actions/integrations/google-agenda"
 import { getIntegrationSetting } from "@/actions/integrations/integration-settings"
 import { GoogleAgendaSettingsForm } from "@/components/agenda/google-agenda-settings-form"
 import { ActivityTab } from "@/components/settings/activity-tab"
 import { AiTabs } from "@/components/settings/ai-tabs"
-import { AiSettingsClient } from "@/components/settings/ai-settings-client"
+import { AiAssistantsSection } from "@/components/ai-assistants/ai-assistants-section"
 import { EmailSettingsClient } from "@/components/settings/email-settings-client"
 import { IntegrationCard } from "@/components/settings/integration-card"
 import { AiInstructionTable } from "@/components/shared/ai-instruction-table"
@@ -18,7 +17,7 @@ import { TableSkeleton } from "@/components/shared/table-skeleton"
 import { getFirstAllowedRoute } from "@/lib/nav-items"
 import { isMissingTableError, logMigrationPending } from "@/lib/prisma-errors"
 import { requirePermission } from "@/lib/rbac"
-import { RUBEUS_SECTIONS, SETTINGS_TABS, visibleSettingsTabs, type SettingsTab } from "@/lib/settings-tabs"
+import { AI_SECTIONS, RUBEUS_SECTIONS, SETTINGS_TABS, visibleSettingsTabs, type SettingsTab } from "@/lib/settings-tabs"
 import { getRequestContext } from "@/lib/tenant"
 import { countAiInstructionsByUsage, listAiInstructions } from "@/queries/ai-instructions"
 import { listLegalDocuments } from "@/queries/legal-documents"
@@ -158,22 +157,26 @@ async function GoogleAgenda() {
   return <GoogleAgendaSettingsForm initial={data.settings} redirectUri={data.redirectUri} />
 }
 
+/** Assistente IA: the assistants table and the instructions, each shown only with its own permission. */
 async function Ai({ params }: { params: Params }) {
-  let settings: Awaited<ReturnType<typeof getAiSettings>>
-  try {
-    settings = await getAiSettings()
-  } catch (error) {
-    if (!isMissingTableError(error)) throw error
-    logMigrationPending("Assistente IA", error)
-    return <MigrationPendingNotice feature="O Assistente IA" />
-  }
+  const { permissions } = await getRequestContext()
+  const canAssistants = hasPermission(permissions, AI_SECTIONS.assistants.resource, AI_SECTIONS.assistants.action)
+  const canInstructions = hasPermission(permissions, AI_SECTIONS.instructions.resource, AI_SECTIONS.instructions.action)
   return (
     <AiTabs
-      config={<AiSettingsClient initialSettings={settings} />}
+      config={
+        canAssistants ? (
+          <Suspense fallback={<TableSkeleton />}>
+            <AiAssistantsSection params={params} />
+          </Suspense>
+        ) : null
+      }
       instructions={
-        <Suspense fallback={<TableSkeleton />}>
-          <AiInstructions params={params} />
-        </Suspense>
+        canInstructions ? (
+          <Suspense fallback={<TableSkeleton />}>
+            <AiInstructions params={params} />
+          </Suspense>
+        ) : null
       }
     />
   )

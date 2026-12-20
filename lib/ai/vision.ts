@@ -51,9 +51,9 @@ async function call(config: AiClientConfig, data: string, mime: string, system: 
 export async function describeImage(config: AiClientConfig, bytes: Buffer, mime: string, system: string, note: string): Promise<string> {
   const signal = AbortSignal.timeout(config.timeoutSeconds * 1000);
   try {
-    const text = await withFallback(config, signal, (route) =>
+    const text = await withFallback(config, signal, (route, routeSignal) =>
       withSpan(`ai ${route.provider} vision`, { integration: "AI", "ai.provider": route.provider, "ai.model": route.model }, () =>
-        call(route, bytes.toString("base64"), mime, system, note, signal),
+        call(route, bytes.toString("base64"), mime, system, note, routeSignal),
       ),
     );
     return text.trim();

@@ -4,7 +4,15 @@ import { listAllClientsForAssignment } from "@/actions/admin/clients"
 import { getActivitySoapResponse, listActivityApiMethods, listActivityLog, listActivityStatusCodes, listActivityTipoOptions } from "@/actions/admin/activity-log"
 import { deleteAiInstruction, previewAiPrompt, restoreAiInstruction, restoreAiInstructionDefault, saveAiInstruction, setAiInstructionStatus } from "@/actions/admin/ai-instructions"
 import { deleteLegalDocument, restoreLegalDocument, saveLegalDocument, setLegalDocumentStatus } from "@/actions/admin/legal-documents"
-import { getAiSettings, saveAiSettings, testAiSettings } from "@/actions/integrations/ai-settings"
+import {
+  createAiAssistant,
+  deleteAiAssistant,
+  getAiAssistants,
+  moveAiAssistant,
+  setAiAssistantActive,
+  testAiAssistant,
+  updateAiAssistant,
+} from "@/actions/integrations/ai-assistants"
 import { getEmailSettings, saveEmailSettings } from "@/actions/integrations/email-settings"
 import { getGoogleAgendaSettings, saveGoogleAgendaSettings } from "@/actions/integrations/google-agenda"
 import { getIntegrationSetting, resetIntegrationSettings, saveIntegrationSettings } from "@/actions/integrations/integration-settings"
@@ -21,7 +29,7 @@ import { ENTITY_LABELS } from "@/lib/entity-labels"
 import { clientService } from "@/services/client.service"
 import { tbcService } from "@/services/tbc.service"
 import { INTEGRATION_LABELS, INTEGRATION_LIMITS, RETRYABLE_INTEGRATIONS } from "@/lib/integration-config-shared"
-import { AI_DEFAULT_MODEL, AI_PROVIDER_LABELS } from "@/lib/ai/types"
+import { AI_DEFAULT_MODEL, AI_PROVIDER_LABELS, AI_RETRY_DEFAULT, AI_TIMEOUT_DEFAULT_SECONDS } from "@/lib/ai/types"
 import { AI_INSTRUCTION_USAGE_LABELS, type AiInstructionUsageId } from "@/lib/ai/instruction-registry"
 import { hasPermission } from "@/lib/permissions"
 import type { ActivityFilters } from "@/services/activity-log.service"
@@ -33,6 +41,12 @@ type Body = Record<string, unknown>
 const object = (value: unknown): Body => (value && typeof value === "object" ? (value as Body) : {})
 
 /** Administração: same reads and actions as app/(dashboard)/admin/*. */
+/** The first assistant of the rotation — what the app's single-form AI screen edits. */
+async function primaryAiAssistant() {
+  const { data } = await getAiAssistants({ page: 1, pageSize: 1 })
+  return data[0] ?? null
+}
+
 export const admin: RpcModule = {
   "users.page": rpc(["users", "read"], async (ctx, params: unknown) => ({
     ...(await listUsers(listParams(params), ctx.organizationId)),
@@ -72,14 +86,45 @@ export const admin: RpcModule = {
   "settings.saveEmail": rpc(["email_settings", "manage"], (_ctx, form: FormData) => saveEmailSettings(form), { form: [0] }),
   "settings.agenda": rpc(["google_agenda_settings", "manage"], () => getGoogleAgendaSettings()),
   "settings.saveAgenda": rpc(["google_agenda_settings", "manage"], (_ctx, input: unknown) => saveGoogleAgendaSettings(input)),
-  "settings.ai": rpc(["ai_settings", "manage"], async () => ({
-    settings: await getAiSettings(),
-    providers: AI_PROVIDER_LABELS,
-    models: AI_DEFAULT_MODEL,
-    usages: AI_INSTRUCTION_USAGE_LABELS,
-  })),
-  "settings.saveAi": rpc(["ai_settings", "manage"], (_ctx, input: unknown) => saveAiSettings(input)),
-  "settings.testAi": rpc(["ai_settings", "manage"], () => testAiSettings()),
+  // Single-form screen of the app, kept working on top of the assistants: it edits the principal one.
+  "settings.ai": rpc({ anyOf: [["ai_settings", "manage"], ["ai_assistants", "read"]] }, async (ctx) => {
+    const primary = hasPermission(ctx.permissions, "ai_assistants", "read") ? await primaryAiAssistant() : null
+    return {
+      settings: primary
+        ? { provider: primary.provider, model: primary.model, enabled: primary.isActive, timeoutSeconds: primary.timeoutSeconds }
+        : null,
+      providers: AI_PROVIDER_LABELS,
+      models: AI_DEFAULT_MODEL,
+      usages: AI_INSTRUCTION_USAGE_LABELS,
+    }
+  }),
+  "settings.saveAi": rpc(["ai_assistants", "update"], async (_ctx, input: unknown) => {
+    const form = object(input)
+    const primary = await primaryAiAssistant()
+    const body = {
+      provider: form.provider,
+      model: form.model,
+      apiKey: form.apiKey,
+      isActive: form.enabled !== false,
+      timeoutSeconds: form.timeoutSeconds ?? primary?.timeoutSeconds ?? AI_TIMEOUT_DEFAULT_SECONDS,
+      retryAttempts: primary?.retryAttempts ?? AI_RETRY_DEFAULT,
+    }
+    return primary ? updateAiAssistant(primary.id, body) : createAiAssistant(body)
+  }),
+  "settings.testAi": rpc(["ai_assistants", "update"], async () => {
+    const primary = await primaryAiAssistant()
+    return primary ? testAiAssistant(primary.id) : { success: false, error: "Nenhum assistente cadastrado" }
+  }),
+
+  "aiAssistants.list": rpc(["ai_assistants", "read"], (_ctx, params: unknown) => getAiAssistants(listParams(params))),
+  "aiAssistants.create": rpc(["ai_assistants", "create"], (_ctx, body: unknown) => createAiAssistant(body)),
+  "aiAssistants.update": rpc(["ai_assistants", "update"], (_ctx, id: unknown, body: unknown) => updateAiAssistant(str(id), body)),
+  "aiAssistants.setStatus": rpc(["ai_assistants", "update"], (_ctx, id: unknown, active: unknown) => setAiAssistantActive(str(id), flag(active))),
+  "aiAssistants.move": rpc(["ai_assistants", "update"], (_ctx, id: unknown, direction: unknown) =>
+    moveAiAssistant(str(id), str(direction) === "down" ? "down" : "up")
+  ),
+  "aiAssistants.test": rpc(["ai_assistants", "update"], (_ctx, id: unknown) => testAiAssistant(str(id))),
+  "aiAssistants.delete": rpc(["ai_assistants", "delete"], (_ctx, id: unknown) => deleteAiAssistant(str(id))),
 
   "aiInstructions.list": rpc(["ai_settings", "manage"], (ctx, params: unknown) => listAiInstructions(listParams(params), ctx.organizationId)),
   "aiInstructions.save": rpc(["ai_settings", "manage"], (_ctx, input: unknown, id: unknown) => saveAiInstruction(input, str(id) || undefined)),

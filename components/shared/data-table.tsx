@@ -25,7 +25,13 @@ import Badge from "@mui/material/Badge"
 import Tooltip from "@mui/material/Tooltip"
 import { ChevronDown, Columns3, FileDown, FileSpreadsheet, FileText, ListFilter, Trash2, Workflow } from "lucide-react"
 import { toast } from "@/lib/toast"
-import { exportRowsAsCsv, exportRowsAsPdf, exportRowsAsXlsx, type ExportFormat, type ExportTable } from "@/lib/table-export"
+import {
+  exportRowsAsCsv,
+  exportRowsAsPdf,
+  exportRowsAsXlsx,
+  type ExportFormat,
+  type ExportTable,
+} from "@/lib/table-export"
 import { useMediaQuery } from "@/hooks/use-media-query"
 import { DataTableCards, type CardColumn, type CardRow } from "./data-table-cards"
 import { Button } from "@/components/ui/button"
@@ -217,7 +223,11 @@ type ToolbarSlotProps = {
 function exportFileName() {
   // e.g. /operations/demands → "operations-demands-2026-11-22"
   const path = typeof window === "undefined" ? "" : window.location.pathname
-  const base = path.split("/").filter(Boolean).join("-").replace(/[^\w-]+/g, "-")
+  const base = path
+    .split("/")
+    .filter(Boolean)
+    .join("-")
+    .replace(/[^\w-]+/g, "-")
   return `${base || "export"}-${new Date().toISOString().slice(0, 10)}`
 }
 
@@ -262,7 +272,12 @@ function renderColumnCell<TData>(
   const ctx = {
     getValue,
     renderValue: getValue,
-    row: { id: row.id, index: row.index, original: row.original, getValue: (key: string) => getters.get(key)?.(row.original, row.index) },
+    row: {
+      id: row.id,
+      index: row.index,
+      original: row.original,
+      getValue: (key: string) => getters.get(key)?.(row.original, row.index),
+    },
     column: { id },
     cell: { id: `${row.id}_${id}` },
     table: {},
@@ -289,12 +304,18 @@ function ProcessesMenu({ collect, processActions, processExportActions, onExport
   }
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" className="h-9 w-full md:w-auto" />}>
+      <DropdownMenuTrigger
+        render={<Button type="button" variant="outline" size="sm" className="h-9 w-full md:w-auto" />}
+      >
         <Workflow className="mr-2 h-4 w-4" /> Processos <ChevronDown className="ml-1 h-4 w-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-52">
         <DropdownMenuLabel>Exportar</DropdownMenuLabel>
-        <DropdownMenuItem onClick={() => (onExport ? onExport("csv") : run((data) => exportRowsAsCsv(data, exportFileName()), "Erro ao exportar CSV"))}>
+        <DropdownMenuItem
+          onClick={() =>
+            onExport ? onExport("csv") : run((data) => exportRowsAsCsv(data, exportFileName()), "Erro ao exportar CSV")
+          }
+        >
           <FileText /> Exportar CSV
         </DropdownMenuItem>
         <DropdownMenuItem
@@ -494,7 +515,9 @@ export function DataTable<TData, TValue>({
     const getter = s ? getters.get(s.field) : undefined
     if (s && getter) {
       const dir = s.sort === "desc" ? -1 : 1
-      list = [...list].sort((a, b) => dir * compareValues(getter(a.__original, a.__index), getter(b.__original, b.__index)))
+      list = [...list].sort(
+        (a, b) => dir * compareValues(getter(a.__original, a.__index), getter(b.__original, b.__index))
+      )
     }
     const start = clientPagination.page * clientPagination.pageSize
     const pageRows = list.slice(start, start + clientPagination.pageSize)
@@ -536,10 +559,10 @@ export function DataTable<TData, TValue>({
         ...(isCompact
           ? { width: meta.width ?? 56, minWidth: meta.minWidth ?? 56 }
           : isActions
-          ? { width: meta.width ?? 96, minWidth: meta.minWidth ?? 64 }
-          : meta.width
-            ? { width: meta.width, minWidth: meta.minWidth ?? 60 }
-            : { flex: meta.flex ?? 1, minWidth: meta.minWidth ?? 140 }),
+            ? { width: meta.width ?? 96, minWidth: meta.minWidth ?? 64 }
+            : meta.width
+              ? { width: meta.width, minWidth: meta.minWidth ?? 60 }
+              : { flex: meta.flex ?? 1, minWidth: meta.minWidth ?? 140 }),
         valueGetter: (_value, row) => {
           if (row.__detail) return undefined
           if (getter) return getter(row.__original, row.__index)
@@ -555,7 +578,8 @@ export function DataTable<TData, TValue>({
       if (typeof col.header === "function") {
         const header = col.header
         // eslint-disable-next-line @typescript-eslint/no-explicit-any -- shim of TanStack's HeaderContext
-        def.renderHeader = () => (header as (ctx: any) => React.ReactNode)({ column: { id }, header: { id }, table: {} })
+        def.renderHeader = () =>
+          (header as (ctx: any) => React.ReactNode)({ column: { id }, header: { id }, table: {} })
       }
       return def
     })
@@ -616,11 +640,15 @@ export function DataTable<TData, TValue>({
   const userResized = useRef(false)
   const busy = loading || refreshing
   // Columns sized by the screen (`meta.fill`): never measured nor frozen at a width.
-  const fillKey = cols.filter((c) => c.meta?.fill).map(columnId).join("|")
+  const fillKey = cols
+    .filter((c) => c.meta?.fill)
+    .map(columnId)
+    .join("|")
   const fillFields = useMemo(() => new Set(fillKey.split("|")), [fillKey])
 
   const rememberWidths = useCallback(() => {
-    for (const column of apiRef.current?.getAllColumns() ?? []) measuredWidths.current.set(column.field, column.computedWidth)
+    for (const column of apiRef.current?.getAllColumns() ?? [])
+      measuredWidths.current.set(column.field, column.computedWidth)
   }, [apiRef])
 
   // Rebuilt columns (e.g. a row was expanded) start over at their default width. Restoring in the
@@ -628,7 +656,9 @@ export function DataTable<TData, TValue>({
   useEffect(() => {
     const api = apiRef.current
     if (!api) return
-    const autoFields = new Set(gridColumns.filter((c) => c.flex != null && !fillFields.has(c.field)).map((c) => c.field))
+    const autoFields = new Set(
+      gridColumns.filter((c) => c.flex != null && !fillFields.has(c.field)).map((c) => c.field)
+    )
     const restored = api.getAllColumns().flatMap((column) => {
       const width = autoFields.has(column.field) ? measuredWidths.current.get(column.field) : undefined
       return width ? [{ ...column, width, computedWidth: width, flex: 0 }] : []
@@ -642,7 +672,9 @@ export function DataTable<TData, TValue>({
       if (userResized.current) return
       const fields = gridColumns.filter((c) => c.flex != null && !fillFields.has(c.field)).map((c) => c.field)
       if (fields.length === 0) return
-      void apiRef.current?.autosizeColumns({ columns: fields, includeHeaders: true, includeOutliers: true, expand: true }).then(rememberWidths)
+      void apiRef.current
+        ?.autosizeColumns({ columns: fields, includeHeaders: true, includeOutliers: true, expand: true })
+        .then(rememberWidths)
     })
   }, [apiRef, gridColumns, fillFields, rememberWidths])
 
@@ -759,7 +791,11 @@ export function DataTable<TData, TValue>({
       return { id, label, kind: id === "actions" ? "actions" : c.meta?.compact ? "compact" : "field" }
     })
   const columnById = new Map(cols.map((c) => [columnId(c), c]))
-  const cardSort = manual ? sort : clientSort[0] ? { field: clientSort[0].field, direction: clientSort[0].sort ?? "asc" } : undefined
+  const cardSort = manual
+    ? sort
+    : clientSort[0]
+      ? { field: clientSort[0].field, direction: clientSort[0].sort ?? "asc" }
+      : undefined
   const cardSortable = cardColumns.filter(
     (c) => c.kind === "field" && (serverSort ? !!sortableColumns?.includes(c.id) : !manual && getters.has(c.id))
   )
@@ -771,7 +807,9 @@ export function DataTable<TData, TValue>({
     if (terms.length > 0) {
       cardList = cardList.filter((r) => {
         const text = normalized(
-          cols.map((c) => getters.get(columnId(c))?.(r.__original, r.__index) ?? c.meta?.exportValue?.(r.__original)).join(" ")
+          cols
+            .map((c) => getters.get(columnId(c))?.(r.__original, r.__index) ?? c.meta?.exportValue?.(r.__original))
+            .join(" ")
         )
         return terms.every((term) => text.includes(term))
       })
@@ -779,11 +817,15 @@ export function DataTable<TData, TValue>({
     const getter = clientSort[0] ? getters.get(clientSort[0].field) : undefined
     if (getter) {
       const dir = clientSort[0].sort === "desc" ? -1 : 1
-      cardList = [...cardList].sort((a, b) => dir * compareValues(getter(a.__original, a.__index), getter(b.__original, b.__index)))
+      cardList = [...cardList].sort(
+        (a, b) => dir * compareValues(getter(a.__original, a.__index), getter(b.__original, b.__index))
+      )
     }
   }
   const cardStart = manual ? 0 : clientPagination.page * clientPagination.pageSize
-  const cardRows: CardRow<TData>[] = (manual ? cardList : cardList.slice(cardStart, cardStart + clientPagination.pageSize)).map((r) => ({
+  const cardRows: CardRow<TData>[] = (
+    manual ? cardList : cardList.slice(cardStart, cardStart + clientPagination.pageSize)
+  ).map((r) => ({
     id: r.__id,
     index: r.__index,
     original: r.__original,
@@ -794,7 +836,11 @@ export function DataTable<TData, TValue>({
     return {
       headers: exported.map((c) => c.label),
       rows: cardList.map((r) =>
-        exported.map((c) => plainValue(getters.get(c.id)?.(r.__original, r.__index) ?? columnById.get(c.id)?.meta?.exportValue?.(r.__original)))
+        exported.map((c) =>
+          plainValue(
+            getters.get(c.id)?.(r.__original, r.__index) ?? columnById.get(c.id)?.meta?.exportValue?.(r.__original)
+          )
+        )
       ),
     }
   }
@@ -817,7 +863,12 @@ export function DataTable<TData, TValue>({
         onSearch={handleSearch}
         toolbarActions={toolbarActions}
         pageSizeSelect={
-          <ProcessesMenu collect={collectCardRows} processActions={processActions} processExportActions={processExportActions} onExport={onExport} />
+          <ProcessesMenu
+            collect={collectCardRows}
+            processActions={processActions}
+            processExportActions={processExportActions}
+            onExport={onExport}
+          />
         }
         hasFilterPanel={!!filterPanel}
         filtersOpen={filtersOpen}
@@ -837,13 +888,17 @@ export function DataTable<TData, TValue>({
         }}
         sortable={cardSortable}
         sort={cardSort}
-        onSortChange={(next) => (serverSort ? onSortChange?.(next) : setClientSort([{ field: next.field, sort: next.direction }]))}
+        onSortChange={(next) =>
+          serverSort ? onSortChange?.(next) : setClientSort([{ field: next.field, sort: next.direction }])
+        }
         selectable={selectable}
         selectedIds={new Set(selectedRows.map((row, index) => rowKey(row, index)))}
         onSelect={selectCards}
         onRowClick={onRowClick}
         isRowHighlighted={isRowHighlighted}
-        expanded={expandable ? (row) => (expandable.isExpanded(row) ? expandable.renderExpanded(row) : null) : undefined}
+        expanded={
+          expandable ? (row) => (expandable.isExpanded(row) ? expandable.renderExpanded(row) : null) : undefined
+        }
         loading={loading || refreshing}
         emptyMessage={emptyMessage}
         page={paginationModel.page}
@@ -900,11 +955,19 @@ export function DataTable<TData, TValue>({
       isRowSelectable={(p) => !p.row.__detail}
       disableRowSelectionOnClick
       // Layout
+      // The grid is always as tall as its rows (no fixed-height parent anywhere). Without this, a table mounted in
+      // a collapsed tab panel (height 0) makes MUI X log "parent DOM element of the Data Grid has an empty height".
+      autoHeight
       getRowHeight={() => "auto"}
       getRowClassName={(p) =>
         p.row.__detail
           ? "data-table-detail-row"
-          : [onRowClick ? "data-table-clickable-row" : "", isRowHighlighted?.(p.row.__original) ? "data-table-highlight-row" : ""].filter(Boolean).join(" ")
+          : [
+              onRowClick ? "data-table-clickable-row" : "",
+              isRowHighlighted?.(p.row.__original) ? "data-table-highlight-row" : "",
+            ]
+              .filter(Boolean)
+              .join(" ")
       }
       onRowClick={(params, event) => {
         if (params.row.__detail || !onRowClickRef.current) return
@@ -947,13 +1010,14 @@ export function DataTable<TData, TValue>({
         "& .data-table-clickable-row": { cursor: "pointer" },
         // Every cell value that opens a tooltip gets a dotted underline, so the user knows there is more to see.
         // (Badges draw their own text box, so their label needs the underline too.)
-        "& .MuiDataGrid-cell [data-slot='tooltip-trigger'], & .MuiDataGrid-cell [data-slot='tooltip-trigger'] .MuiChip-label": {
-          textDecorationLine: "underline",
-          textDecorationStyle: "dotted",
-          // 1px dots are barely visible on screen.
-          textDecorationThickness: "2px",
-          textUnderlineOffset: "4px",
-        },
+        "& .MuiDataGrid-cell [data-slot='tooltip-trigger'], & .MuiDataGrid-cell [data-slot='tooltip-trigger'] .MuiChip-label":
+          {
+            textDecorationLine: "underline",
+            textDecorationStyle: "dotted",
+            // 1px dots are barely visible on screen.
+            textDecorationThickness: "2px",
+            textUnderlineOffset: "4px",
+          },
         // A badge label clips its overflow: a 4px offset would hide the line.
         "& .MuiDataGrid-cell [data-slot='tooltip-trigger'] .MuiChip-label": { textUnderlineOffset: "2px" },
         "& .data-table-highlight-row": {
@@ -982,7 +1046,9 @@ export function DataTable<TData, TValue>({
   )
 
   return (
-    <RenderExpandedContext.Provider value={expandable?.renderExpanded as ((row: unknown) => React.ReactNode) | undefined}>
+    <RenderExpandedContext.Provider
+      value={expandable?.renderExpanded as ((row: unknown) => React.ReactNode) | undefined}
+    >
       <div className="space-y-4">
         {selectable && selectedCount > 0 && (
           <div className="flex flex-col gap-2 rounded-lg bg-destructive/8 px-4 py-2 md:flex-row md:items-center md:justify-between">
@@ -1014,7 +1080,8 @@ export function DataTable<TData, TValue>({
                     onContextMenuCapture={
                       phone
                         ? (event: React.MouseEvent<HTMLElement>) => {
-                            const id = (event.target as HTMLElement).closest<HTMLElement>("[data-row-id]")?.dataset.rowId
+                            const id = (event.target as HTMLElement).closest<HTMLElement>("[data-row-id]")?.dataset
+                              .rowId
                             menuRowRef.current = (id ? byId.get(id)?.__original : null) ?? null
                             setMenuRow(menuRowRef.current)
                           }

@@ -38,20 +38,27 @@ export function unavailableError(provider: AiProviderId, error: unknown): AiUnav
 }
 
 /** Runs `run` on the configured route and, while it stays unavailable, on each backup in turn.
- *  `signal` is the time limit of the whole chain. */
+ *  `signal` is the time limit of the whole chain; `run` gets the one of its own route, which also
+ *  fires when that route alone is over its `routeTimeoutSeconds` — then the next route is tried. */
 export async function withFallback<T>(
   config: AiClientConfig,
   signal: AbortSignal,
-  run: (route: AiClientConfig) => Promise<T>,
+  run: (route: AiClientConfig, routeSignal: AbortSignal) => Promise<T>,
   /** Return false when part of the answer was already shown, so two answers never get mixed. */
   canSwitch: () => boolean = () => true
 ): Promise<T> {
   const routes: AiClientConfig[] = [config, ...(config.fallbacks ?? []).map((route) => ({ ...config, ...route, fallbacks: undefined }))];
   for (let i = 0; ; i++) {
+    const { routeTimeoutSeconds } = routes[i];
+    const routeSignal = routeTimeoutSeconds ? AbortSignal.any([signal, AbortSignal.timeout(routeTimeoutSeconds * 1000)]) : signal;
     try {
-      return await run(routes[i]);
+      return await run(routes[i], routeSignal);
     } catch (error) {
-      const unavailable = unavailableError(routes[i].provider, error);
+      // Only this route's own limit: the chain still has time, so it counts as "unavailable".
+      const timedOut = routeSignal.aborted && !signal.aborted;
+      const unavailable = timedOut
+        ? new AiUnavailableError(`${routes[i].model} não respondeu em ${routeTimeoutSeconds} s`)
+        : unavailableError(routes[i].provider, error);
       if (!unavailable) throw error;
       const next = routes[i + 1];
       if (!next || signal.aborted || !canSwitch()) {

@@ -2,6 +2,12 @@ import type { IntegrationKind } from "@/generated/prisma/client"
 import { hasPermission } from "@/lib/permissions"
 
 /** Sections of the Rubeus tab besides the connection itself (/admin/settings?tab=rubeus&section=…). */
+/** Sections of the Assistente IA tab (/admin/settings?tab=ia&sub=…), each opened by its own permission. */
+export const AI_SECTIONS = {
+  assistants: { resource: "ai_assistants", action: "read" },
+  instructions: { resource: "ai_settings", action: "manage" },
+} as const
+
 export const RUBEUS_SECTIONS = {
   routine: { resource: "rubeus_routine", action: "read" },
   accounts: { resource: "rubeus_credentials", action: "read" },
@@ -26,7 +32,15 @@ export const SETTINGS_TABS = [
   { value: "storage", label: "Armazenamento", resource: "storage_settings", action: "manage", integration: "BLOB" },
   { value: "email", label: "E-mail (SMTP)", resource: "email_settings", action: "manage", integration: "SMTP" },
   { value: "agenda", label: "Google Agenda", resource: "google_agenda_settings", action: "manage", integration: null },
-  { value: "ia", label: "Assistente IA", resource: "ai_settings", action: "manage", integration: null },
+  {
+    value: "ia",
+    label: "Assistente IA",
+    resource: "ai_settings",
+    action: "manage",
+    integration: null,
+    // The tab also hosts the assistants table, gated by its own permission.
+    also: [AI_SECTIONS.assistants],
+  },
   { value: "legal", label: "Textos legais", resource: "settings", action: "manage", integration: null },
   { value: "audit", label: "Auditoria", resource: "activity_logs", action: "read", integration: null },
 ] as const satisfies readonly {
