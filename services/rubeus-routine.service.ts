@@ -84,7 +84,17 @@ function failureOf(error: unknown): Failure {
     if (error.kind === "credentials" || error.kind === "two_factor")
       return { ...base, message: error.message, errorKind: "auth", abort: true }
     if (error.kind === "rate_limited") return { ...base, message: error.message, errorKind: "http", abort: true }
-    if (error.kind === "expired") return { ...base, message: error.message, errorKind: "auth", expired: true }
+    if (error.kind === "expired") {
+      // Step and HTTP status (never a URL) so the history says where Rubeus refused the session.
+      const { step, status } = error.details
+      const where = [step, status && `HTTP ${status}`].filter(Boolean).join(", ")
+      return {
+        ...base,
+        message: where ? `${error.message} (${where})` : error.message,
+        errorKind: "auth",
+        expired: true,
+      }
+    }
     return { ...base, message: error.message, errorKind: classifyError(error) }
   }
   if ((error as { response?: { status?: number } } | null)?.response?.status === 429) {

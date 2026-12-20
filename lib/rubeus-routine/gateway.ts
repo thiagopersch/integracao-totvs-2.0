@@ -35,7 +35,11 @@ export function rubeusGateway(timeoutMs: number): RoutineGateway {
     },
     async openPortal(cookies, environment) {
       const http = session(cookies)
-      const cookie = await openEnrollmentPortal(http, environment)
+      // Same sequence as the manual "Acessar" (`/api/rubeus-session/access`), the one proven against
+      // Rubeus: read the environments again in this session right before `accesslog`. Without it
+      // `accesslog` answered as an expired session even right after a successful login.
+      const current = (await listEnvironments(http)).find((e) => e.id === environment.id) ?? environment
+      const cookie = await openEnrollmentPortal(http, current)
       return {
         client: createRubeusClient(parseCookieString(cookie), { concurrency: 2, timeoutMs }),
         cookies: http.jar.forUrl(LOGIN_ORIGIN),
