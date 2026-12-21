@@ -20,51 +20,95 @@ export interface RubeusEnvironment {
 
 type Json = Record<string, unknown>
 
-const obj = (value: unknown): Json => (value && typeof value === "object" && !Array.isArray(value) ? (value as Json) : {})
+const obj = (value: unknown): Json =>
+  value && typeof value === "object" && !Array.isArray(value) ? (value as Json) : {}
 const text = (value: unknown) => (typeof value === "string" ? value : "")
 const isOk = (status: number) => status >= 200 && status < 300
 const isSessionStatus = (status: number) => status === 401 || status === 403 || status === 419
 
 const browserHeaders = (origin: string, path = "/") => ({ Origin: origin, Referer: `${origin}${path}` })
 
+/**
+ * Headers of the login host's own XHRs. Its pages send `X-Requested-With`; without it the host may
+ * answer a session check with a redirect to the HTML login page instead of JSON, which reads as
+ * an expired session.
+ */
+const loginHeaders = (path = "/") => ({ ...browserHeaders(LOGIN_ORIGIN, path), "X-Requested-With": "XMLHttpRequest" })
+
 const upstream = (step: string, status?: number) =>
-  new RubeusAccountError("upstream", `A Rubeus não respondeu como esperado (${step}${status ? `, HTTP ${status}` : ""})`, { step, status })
+  new RubeusAccountError(
+    "upstream",
+    `A Rubeus não respondeu como esperado (${step}${status ? `, HTTP ${status}` : ""})`,
+    { step, status }
+  )
 
 const expired = (step: string, status?: number) =>
-  new RubeusAccountError("expired", "Sua sessão na Rubeus expirou — entre novamente.", { step, status })
+  new RubeusAccountError(
+    "expired",
+    `Sua sessão na Rubeus expirou — entre novamente. (${step}${status ? `, HTTP ${status}` : ""})`,
+    { step, status }
+  )
+
+const twoFactor = (step: string, status?: number) =>
+  new RubeusAccountError(
+    "two_factor",
+    "Não é possível no momento: a sua conta Rubeus está com a autenticação de dois fatores ativada.",
+    { step, status }
+  )
+
+/**
+ * What the browser asks right after `api/login`: the account of the new session. It is the page's
+ * own check that the login took hold, so it runs before anything else uses the session.
+ */
+async function confirmSession(http: RubeusHttp): Promise<void> {
+  const step = "conta"
+  const res = await http.request(step, {
+    method: "GET",
+    url: `${LOGIN_ORIGIN}/api/get-user-logged-data`,
+    headers: loginHeaders(),
+  })
+  if (isSessionStatus(res.status)) throw expired(step, res.status)
+  if (!isOk(res.status)) throw upstream(step, res.status)
+  const body = obj(res.data)
+  if (body.requiresTwoFa === true || obj(body.user).requiresTwoFa === true) throw twoFactor(step, res.status)
+  if (body.success !== true) throw expired(step, res.status)
+}
 
 export async function login(http: RubeusHttp, input: { email: string; password: string }): Promise<RubeusAccount> {
   const step = "login"
   const res = await http.request(step, {
     method: "POST",
     url: `${LOGIN_ORIGIN}/api/login`,
-    headers: browserHeaders(LOGIN_ORIGIN),
+    headers: loginHeaders(),
     // `rememberLogin: false`: nothing of this session needs to outlive the page.
     json: { email: input.email, password: input.password, rememberLogin: false },
   })
   const body = obj(res.data)
 
   if (res.status === 429) {
-    throw new RubeusAccountError("rate_limited", "A Rubeus bloqueou novas tentativas por enquanto. Aguarde alguns minutos.", { step, status: res.status })
-  }
-  if (res.status >= 500) throw upstream(step, res.status)
-  if (body.requiresTwoFa === true || obj(body.user).requiresTwoFa === true) {
     throw new RubeusAccountError(
-      "two_factor",
-      "Não é possível no momento: a sua conta Rubeus está com a autenticação de dois fatores ativada.",
+      "rate_limited",
+      "A Rubeus bloqueou novas tentativas por enquanto. Aguarde alguns minutos.",
       { step, status: res.status }
     )
   }
+  if (res.status >= 500) throw upstream(step, res.status)
+  if (body.requiresTwoFa === true || obj(body.user).requiresTwoFa === true) throw twoFactor(step, res.status)
   if (!isOk(res.status) || body.success !== true) {
     throw new RubeusAccountError("credentials", "E-mail ou senha da Rubeus inválidos.", { step, status: res.status })
   }
+  await confirmSession(http)
   const user = obj(body.user)
   return { name: text(user.name) || input.email, email: text(user.email) || input.email }
 }
 
 export async function listEnvironments(http: RubeusHttp): Promise<RubeusEnvironment[]> {
   const step = "ambientes"
-  const res = await http.request(step, { method: "GET", url: `${LOGIN_ORIGIN}/api/environments`, headers: browserHeaders(LOGIN_ORIGIN) })
+  const res = await http.request(step, {
+    method: "GET",
+    url: `${LOGIN_ORIGIN}/api/environments`,
+    headers: loginHeaders(),
+  })
   if (isSessionStatus(res.status)) throw expired(step, res.status)
   if (!isOk(res.status)) throw upstream(step, res.status)
   const body = obj(res.data)
@@ -114,7 +158,7 @@ export async function openCrm(http: RubeusHttp, environment: RubeusEnvironment):
   const res = await http.request(step, {
     method: "POST",
     url: `${LOGIN_ORIGIN}/api/accesslog`,
-    headers: browserHeaders(LOGIN_ORIGIN, "/ambientes/"),
+    headers: loginHeaders("/ambientes/"),
     json: { environment: environment.id, url: environment.url },
   })
   if (isSessionStatus(res.status)) throw expired(step, res.status)
@@ -122,10 +166,20 @@ export async function openCrm(http: RubeusHttp, environment: RubeusEnvironment):
   if (!isOk(res.status) || !link) throw upstream(step, res.status)
 
   // The link must lead to the CRM of the chosen environment, nowhere else.
-  if (!isAllowedRubeusUrl(link) || !isAllowedRubeusUrl(environment.url) || new URL(link).hostname !== new URL(environment.url).hostname) {
-    throw new RubeusAccountError("upstream", "A Rubeus indicou um endereço de CRM diferente do ambiente escolhido", { step })
+  if (
+    !isAllowedRubeusUrl(link) ||
+    !isAllowedRubeusUrl(environment.url) ||
+    new URL(link).hostname !== new URL(environment.url).hostname
+  ) {
+    throw new RubeusAccountError("upstream", "A Rubeus indicou um endereço de CRM diferente do ambiente escolhido", {
+      step,
+    })
   }
-  const crm = await http.request("crm", { method: "GET", url: link, headers: { Referer: `${LOGIN_ORIGIN}/`, Accept: "text/html,*/*" } })
+  const crm = await http.request("crm", {
+    method: "GET",
+    url: link,
+    headers: { Referer: `${LOGIN_ORIGIN}/`, Accept: "text/html,*/*" },
+  })
   if (!isOk(crm.status)) throw upstream("crm", crm.status)
   return new URL(link).origin
 }
@@ -179,7 +233,8 @@ async function appToken(
       { step, status: res.status }
     )
   }
-  if (!isAllowedRubeusUrl(link) || new URL(link).origin !== app.origin || !/^[\w.-]+$/.test(token)) throw upstream(step, res.status)
+  if (!isAllowedRubeusUrl(link) || new URL(link).origin !== app.origin || !/^[\w.-]+$/.test(token))
+    throw upstream(step, res.status)
   return { link, token }
 }
 
@@ -231,11 +286,19 @@ export async function openEnrollmentPortal(http: RubeusHttp, environment: Rubeus
 
   // `link/token` is the portal's page; in a browser its script then asks for the CSRF cookie and
   // trades the token for the session.
-  const page = await http.request("portal", { method: "GET", url: `${link}/${token}`, headers: { Referer: `${crmOrigin}/`, Accept: "text/html,*/*" } })
+  const page = await http.request("portal", {
+    method: "GET",
+    url: `${link}/${token}`,
+    headers: { Referer: `${crmOrigin}/`, Accept: "text/html,*/*" },
+  })
   if (!isOk(page.status)) throw upstream("portal", page.status)
 
   const adminHeaders = browserHeaders(ADMIN_ORIGIN, "/administrativo/home")
-  const csrf = await http.request("csrf", { method: "GET", url: `${ADMIN_ORIGIN}/sanctum/csrf-cookie`, headers: adminHeaders })
+  const csrf = await http.request("csrf", {
+    method: "GET",
+    url: `${ADMIN_ORIGIN}/sanctum/csrf-cookie`,
+    headers: adminHeaders,
+  })
   if (!isOk(csrf.status)) throw upstream("csrf", csrf.status)
 
   const xsrf = http.jar.get(ADMIN_ORIGIN, "XSRF-TOKEN")
@@ -256,7 +319,9 @@ export async function openEnrollmentPortal(http: RubeusHttp, environment: Rubeus
   const cookie = buildCookieHeader(credentials)
   const missing = missingCookieNames(cookie)
   if (missing.length) {
-    throw new RubeusAccountError("upstream", `O portal admin não devolveu o(s) cookie(s): ${missing.join(", ")}`, { step: "autenticação no portal" })
+    throw new RubeusAccountError("upstream", `O portal admin não devolveu o(s) cookie(s): ${missing.join(", ")}`, {
+      step: "autenticação no portal",
+    })
   }
   return cookie
 }

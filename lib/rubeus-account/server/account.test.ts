@@ -20,6 +20,7 @@ function fakeRubeus(overrides: Record<string, (request: HttpRequest) => HttpResp
   const routes: Record<string, (request: HttpRequest) => HttpResponse> = {
     [`POST ${LOGIN}/api/login`]: () =>
       reply({ success: true, user: { name: "Pessoa", email: "pessoa@exemplo.test" }, requiresTwoFa: false }, { headers: { "set-cookie": [`rb_session=${secrets.account}; Path=/; HttpOnly`] } }),
+    [`GET ${LOGIN}/api/get-user-logged-data`]: () => reply({ success: true, user: { id: 1, requiresTwoFa: false, environmentForcedTwoFa: false } }),
     [`GET ${LOGIN}/api/environments`]: () =>
       reply({ success: true, data: [{ id: 7, name: "Exemplo", url: `${CRM}/`, deploy_id: null }, { id: 8, name: "Outro", url: "https://crmoutro.apprubeus.com.br/", deploy_id: 3 }] }),
     [`POST ${LOGIN}/api/accesslog`]: () => reply({ success: true, url: `${CRM}/acesso_externo/${secrets.once}?path=home` }),
@@ -55,11 +56,15 @@ describe("Rubeus login chain", () => {
 
     expect(await login(http, input)).toEqual({ name: "Pessoa", email: "pessoa@exemplo.test" })
     expect(JSON.parse(calls[0].body!)).toEqual({ ...input, rememberLogin: false })
+    // The browser's own order: login, then the logged user, then the environments.
+    expect(calls.map((c) => new URL(c.url).pathname)).toEqual(["/api/login", "/api/get-user-logged-data"])
+    // The login host's XHRs carry the header its pages send.
+    expect(calls.every((c) => c.headers["X-Requested-With"] === "XMLHttpRequest")).toBe(true)
     expect((await listEnvironments(http)).map((e) => [e.id, e.blocked])).toEqual([[7, false], [8, true]])
 
     const cookie = await openEnrollmentPortal(http, environment)
     expect(cookie).toBe(`branch=master; client_id=${secrets.client}; inscricoes_session=${secrets.session}; XSRF-TOKEN=${secrets.xsrf}`)
-    expect(calls.map((c) => `${c.method} ${new URL(c.url).pathname}`).slice(2)).toEqual([
+    expect(calls.map((c) => `${c.method} ${new URL(c.url).pathname}`).slice(3)).toEqual([
       "POST /api/accesslog",
       `GET /acesso_externo/${secrets.once}`,
       "GET /home",
@@ -83,6 +88,24 @@ describe("Rubeus login chain", () => {
     await expect(login(http, credentials())).rejects.toMatchObject({ kind: "two_factor" })
   })
 
+  it("asks for a new login, naming the step, when the logged user check fails", async () => {
+    const { http } = fakeRubeus({ [`GET ${LOGIN}/api/get-user-logged-data`]: () => reply({}, { status: 401 }) })
+    await expect(login(http, credentials())).rejects.toMatchObject({
+      kind: "expired",
+      message: expect.stringContaining("conta, HTTP 401"),
+    })
+  })
+
+  it("treats a non-JSON answer to the logged user check as an expired session", async () => {
+    const { http } = fakeRubeus({ [`GET ${LOGIN}/api/get-user-logged-data`]: () => reply("<html>login</html>") })
+    await expect(login(http, credentials())).rejects.toMatchObject({ kind: "expired" })
+  })
+
+  it("refuses two-factor reported only by the logged user check", async () => {
+    const { http } = fakeRubeus({ [`GET ${LOGIN}/api/get-user-logged-data`]: () => reply({ success: true, user: { requiresTwoFa: true } }) })
+    await expect(login(http, credentials())).rejects.toMatchObject({ kind: "two_factor" })
+  })
+
   it("reports wrong credentials", async () => {
     const { http } = fakeRubeus({ [`POST ${LOGIN}/api/login`]: () => reply({ success: false }, { status: 401 }) })
     await expect(login(http, credentials())).rejects.toMatchObject({ kind: "credentials" })
@@ -90,7 +113,7 @@ describe("Rubeus login chain", () => {
 
   it("asks for a new login when the account session expired", async () => {
     const { http } = fakeRubeus({ [`GET ${LOGIN}/api/environments`]: () => reply({}, { status: 401 }) })
-    await expect(listEnvironments(http)).rejects.toMatchObject({ kind: "expired" })
+    await expect(listEnvironments(http)).rejects.toMatchObject({ kind: "expired", message: expect.stringContaining("ambientes, HTTP 401") })
   })
 
   it("keeps secrets out of network errors", async () => {
