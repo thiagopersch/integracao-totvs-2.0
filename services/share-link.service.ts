@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { safeOrderBy } from "@/lib/sort";
 import { assertClientAllowed } from "@/lib/client-access";
-import { grantedRecordIds, isAdminScope, listRecordUsers, type RecordUser } from "@/lib/record-access";
+import { isAdminScope, listRecordUsers, type RecordUser } from "@/lib/record-access";
 import { expiresAtFor } from "@/lib/share/durations";
 import { assertBranchesOfClients } from "@/services/branch.service";
 import { isShareFeature, parseShareConfig, type ShareLinkConfig } from "@/lib/share/features";
@@ -23,9 +23,8 @@ export type ShareLinkScope = { organizationId: string; userId: string; role: str
 
 async function scopeWhere(scope: ShareLinkScope): Promise<Prisma.ClientShareLinkWhereInput> {
   if (isAdminScope(scope)) return {};
-  const released = await grantedRecordIds(scope.userId, "SHARE_LINK");
-  // Wrapped in AND so it never clobbers the `OR` of the status filter.
-  return { AND: [{ OR: [{ clientId: { in: scope.allowedClientIds } }, ...(released.length ? [{ id: { in: released } }] : [])] }] };
+  // A released link never widens client access. Wrapped in AND so it never clobbers the status `OR`.
+  return { AND: [{ clientId: { in: scope.allowedClientIds } }] };
 }
 
 /** Columns the manager may read — never `tokenHash` or `pinHash`. */

@@ -126,6 +126,8 @@ function soapBase(organizationId: string, allowedClientIds: string[], range: Ran
     , scoped AS (SELECT * FROM s WHERE cid = ANY(${allowedClientIds}::text[]))`;
 }
 
+type EmailScope = { userId: string; allowedClientIds: string[] };
+
 export const dashboardIntegrationsService = {
   async getSoapSummary(organizationId: string, allowedClientIds: string[], range: Range): Promise<SoapSummary> {
     const base = soapBase(organizationId, allowedClientIds, range);
@@ -268,8 +270,8 @@ export const dashboardIntegrationsService = {
     };
   },
 
-  async getBackground(organizationId: string, range: Range): Promise<BackgroundInsights> {
-    const [jobs, emails, fichaRuns] = await Promise.all([this.getJobs(organizationId, range), this.getEmails(organizationId, range), this.getFicha(organizationId, range)]);
+  async getBackground(organizationId: string, range: Range, emailScope?: EmailScope): Promise<BackgroundInsights> {
+    const [jobs, emails, fichaRuns] = await Promise.all([this.getJobs(organizationId, range), this.getEmails(organizationId, range, emailScope), this.getFicha(organizationId, range)]);
     return { jobs, emails, fichaRuns };
   },
 
@@ -366,12 +368,16 @@ export const dashboardIntegrationsService = {
     };
   },
 
-  async getEmails(organizationId: string, range: Range): Promise<BackgroundInsights["emails"]> {
+  async getEmails(organizationId: string, range: Range, scope?: EmailScope): Promise<BackgroundInsights["emails"]> {
+    // Non-admins: e-mails of their clients, plus their own that belong to no client.
+    const visible = scope
+      ? Prisma.sql`AND (client_id = ANY(${scope.allowedClientIds}::text[]) OR (client_id IS NULL AND user_id = ${scope.userId}))`
+      : Prisma.empty;
     const day = local("created_at");
     const rows = await prisma.$queryRaw<{ key: string; sent: Num; failed: Num; skipped: Num }[]>(Prisma.sql`
       SELECT to_char(${day}, 'YYYY-MM-DD') AS key, COUNT(*) FILTER (WHERE status = 'SENT') AS sent,
              COUNT(*) FILTER (WHERE status = 'FAILED') AS failed, COUNT(*) FILTER (WHERE status = 'SKIPPED') AS skipped
-      FROM email_logs WHERE organization_id = ${organizationId} AND created_at >= ${range.gte} AND created_at < ${range.lt}
+      FROM email_logs WHERE organization_id = ${organizationId} AND created_at >= ${range.gte} AND created_at < ${range.lt} ${visible}
       GROUP BY 1 ORDER BY 1`);
     return {
       daily: fillDays(

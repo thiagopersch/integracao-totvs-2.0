@@ -69,16 +69,16 @@ export const filterService = {
     });
   },
 
-  async listDistinctSentenceCodes(organizationId: string) {
+  async listDistinctSentenceCodes(organizationId: string, allowedClientIds: string[]) {
     const [coligadas, sistemas] = await Promise.all([
       prisma.filter.findMany({
-        where: { organizationId, deletedAt: null, codColigadaSentenca: { not: "" } },
+        where: { organizationId, deletedAt: null, clientId: { in: allowedClientIds }, codColigadaSentenca: { not: "" } },
         distinct: ["codColigadaSentenca"],
         select: { codColigadaSentenca: true },
         orderBy: { codColigadaSentenca: "asc" },
       }),
       prisma.filter.findMany({
-        where: { organizationId, deletedAt: null, codSistemaSentenca: { not: "" } },
+        where: { organizationId, deletedAt: null, clientId: { in: allowedClientIds }, codSistemaSentenca: { not: "" } },
         distinct: ["codSistemaSentenca"],
         select: { codSistemaSentenca: true },
         orderBy: { codSistemaSentenca: "asc" },

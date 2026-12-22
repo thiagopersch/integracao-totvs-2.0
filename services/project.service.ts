@@ -469,7 +469,7 @@ export const projectService = {
     return {
       clients,
       contracts,
-      users: users.map((u) => ({ id: u.id, name: u.name, image: u.image, clientIds: u.allowedClients.map((c) => c.clientId) })),
+      users: users.map((u) => ({ id: u.id, name: u.name, image: u.image, clientIds: u.allowedClients.map((c) => c.clientId).filter((id) => ctx.allowedClientIds.includes(id)) })),
     };
   },
 

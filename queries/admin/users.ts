@@ -9,7 +9,12 @@ import type { ListParams } from "@/types/common"
 
 /** Not cached: users change their own record (forced reset, name, password) and the edit form saves
  *  what this list shows — a stale row would put old values back. */
-export async function listUsers(params: ListParams, organizationId: string) {
+export async function listUsers(
+  params: ListParams,
+  organizationId: string,
+  /** Who is looking: a non-admin only sees the clients/branches of each user that they have too. */
+  viewer: { role: string; allowedClientIds: string[] }
+) {
   const result = await userService.list(params, organizationId)
   const ids = result.data.map((u) => u.id)
   const [allowedClientsByUser, allowedBranchesByUser, extraRolesByUser] = await Promise.all([
@@ -17,12 +22,13 @@ export async function listUsers(params: ListParams, organizationId: string) {
     userService.getAllowedBranchesForUsers(ids),
     userService.getExtraRolesForUsers(ids),
   ])
+  const visible = viewer.role === "ADMIN" ? null : new Set(viewer.allowedClientIds)
   return {
     ...result,
     data: result.data.map((u) => ({
       ...u,
-      allowedClients: allowedClientsByUser[u.id] ?? [],
-      allowedBranches: allowedBranchesByUser[u.id] ?? [],
+      allowedClients: (allowedClientsByUser[u.id] ?? []).filter((c) => !visible || visible.has(c.id)),
+      allowedBranches: (allowedBranchesByUser[u.id] ?? []).filter((b) => !visible || visible.has(b.clientId)),
       extraRoles: extraRolesByUser[u.id] ?? [],
     })),
   }

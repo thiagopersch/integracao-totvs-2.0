@@ -15,21 +15,24 @@ import {
   denySelfBranchWidening,
   denyPeerPasswordReset,
   denyRoleEscalation,
+  keepHiddenAccess,
 } from "@/lib/user-management"
 
 /** Branches the user form offers (grouped by client there); same grant as releasing clients. */
 export async function listAllBranchesForAssignment() {
-  const { organizationId } = await requirePermission("users", "update")
-  return userService.listBranchesForAssignment(organizationId)
+  const { organizationId, role, allowedClientIds } = await requirePermission("users", "update")
+  const branches = await userService.listBranchesForAssignment(organizationId)
+  return role === "ADMIN" ? branches : branches.filter((b) => allowedClientIds.includes(b.clientId))
 }
 
 export async function setUserClients(userId: string, clientIds: string[]) {
-  const { organizationId, role, userId: callerId } = await requirePermission("users", "update")
+  const { organizationId, role, userId: callerId, allowedClientIds } = await requirePermission("users", "update")
   const denied =
     (await denyUserManagement(role, [userId])) ?? (await denySelfClientWidening(role, callerId, userId, clientIds))
   if (denied) return denied
   try {
-    const validIds = await userService.setAllowedClients(userId, clientIds, organizationId)
+    const access = await keepHiddenAccess({ role, allowedClientIds }, userId, { clientIds })
+    const validIds = await userService.setAllowedClients(userId, access.clientIds!, organizationId)
     await auditService.log({
       action: "UPDATE",
       entity: "UserClient",
@@ -60,7 +63,7 @@ function readExtraRoleIds(formData: FormData) {
 }
 
 export async function createUser(formData: FormData) {
-  const { organizationId, role: callerRole, permissions } = await requirePermission("users", "create")
+  const { organizationId, role: callerRole, permissions, allowedClientIds } = await requirePermission("users", "create")
   const data = {
     name: formData.get("name") as string,
     email: formData.get("email") as string,
@@ -91,7 +94,8 @@ export async function createUser(formData: FormData) {
   if (deniedRoles) return deniedRoles
 
   try {
-    const user = await userService.create(parsed.data, organizationId)
+    const access = await keepHiddenAccess({ role: callerRole, allowedClientIds }, null, parsed.data)
+    const user = await userService.create({ ...parsed.data, ...access }, organizationId)
     await auditService.log({
       action: "CREATE",
       entity: "User",
@@ -113,7 +117,7 @@ export async function createUser(formData: FormData) {
 }
 
 export async function updateUser(id: string, formData: FormData) {
-  const { organizationId, role: callerRole, userId, permissions } = await requirePermission("users", "update")
+  const { organizationId, role: callerRole, userId, permissions, allowedClientIds } = await requirePermission("users", "update")
   const data = {
     name: formData.get("name") as string,
     email: formData.get("email") as string,
@@ -139,7 +143,8 @@ export async function updateUser(id: string, formData: FormData) {
 
   try {
     const oldUser = await userService.getById(id, organizationId)
-    const user = await userService.update(id, parsed.data, organizationId)
+    const access = await keepHiddenAccess({ role: callerRole, allowedClientIds }, id, parsed.data)
+    const user = await userService.update(id, { ...parsed.data, ...access }, organizationId)
     await auditService.log({
       action: "UPDATE",
       entity: "User",

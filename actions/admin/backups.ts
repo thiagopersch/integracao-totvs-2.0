@@ -13,7 +13,7 @@ import { prisma } from "@/lib/prisma";
 import { formatBlockingReferences } from "@/lib/entity-relations";
 import { rateLimit } from "@/lib/rate-limiter";
 export async function createBackup(formData: FormData) {
-  const { organizationId } = await requirePermission("backups", "create");
+  const { organizationId, allowedClientIds } = await requirePermission("backups", "create");
   const data = {
     tbcId: formData.get("tbcId") as string,
     filterId: formData.get("filterId") as string,
@@ -30,6 +30,7 @@ export async function createBackup(formData: FormData) {
   }
 
   try {
+    await backupService.assertTargets(parsed.data.tbcId, parsed.data.filterId, organizationId, allowedClientIds);
     const entity = await backupService.create(parsed.data, organizationId);
     await auditService.log({
       action: "CREATE",
@@ -45,7 +46,7 @@ export async function createBackup(formData: FormData) {
 }
 
 export async function updateBackup(id: string, formData: FormData) {
-  const { organizationId } = await requirePermission("backups", "update");
+  const { organizationId, allowedClientIds } = await requirePermission("backups", "update");
   const data = {
     tbcId: formData.get("tbcId") as string,
     filterId: formData.get("filterId") as string,
@@ -62,6 +63,8 @@ export async function updateBackup(id: string, formData: FormData) {
   }
 
   try {
+    await backupService.assertInScope([id], organizationId, allowedClientIds);
+    await backupService.assertTargets(parsed.data.tbcId, parsed.data.filterId, organizationId, allowedClientIds);
     const old = await backupService.getById(id, organizationId);
     const entity = await backupService.update(id, parsed.data, organizationId);
     await auditService.log({
@@ -80,8 +83,9 @@ export async function updateBackup(id: string, formData: FormData) {
 }
 
 export async function deleteBackup(id: string) {
-  const { organizationId } = await requirePermission("backups", "delete");
+  const { organizationId, allowedClientIds } = await requirePermission("backups", "delete");
   try {
+    await backupService.assertInScope([id], organizationId, allowedClientIds);
     const old = await backupService.getById(id, organizationId);
     await backupService.softDelete(id, organizationId);
     await auditService.log({
@@ -98,8 +102,9 @@ export async function deleteBackup(id: string) {
 }
 
 export async function restoreBackup(id: string) {
-  const { organizationId } = await requirePermission("backups", "update");
+  const { organizationId, allowedClientIds } = await requirePermission("backups", "update");
   try {
+    await backupService.assertInScope([id], organizationId, allowedClientIds);
     await backupService.restore(id, organizationId);
     await auditService.log({ action: "RESTORE", entity: "Backup", entityId: id });
     refresh(); // no cached read uses a "backups" tag — just re-render the current page
@@ -110,8 +115,9 @@ export async function restoreBackup(id: string) {
 }
 
 export async function bulkDeleteBackups(ids: string[]) {
-  const { organizationId, userId } = await requirePermission("backups", "delete");
+  const { organizationId, userId, allowedClientIds } = await requirePermission("backups", "delete");
   try {
+    await backupService.assertInScope(ids, organizationId, allowedClientIds);
     const result = await backupService.bulkSoftDelete(ids, organizationId);
     if (result.deletedIds.length) {
       await auditService.log({
@@ -138,8 +144,9 @@ export async function bulkDeleteBackups(ids: string[]) {
 }
 
 export async function bulkRestoreBackups(ids: string[]) {
-  const { organizationId } = await requirePermission("backups", "update");
+  const { organizationId, allowedClientIds } = await requirePermission("backups", "update");
   try {
+    await backupService.assertInScope(ids, organizationId, allowedClientIds);
     const count = await backupService.bulkRestore(ids, organizationId);
     await auditService.log({
       action: "BULK_RESTORE",

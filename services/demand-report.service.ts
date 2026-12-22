@@ -1,3 +1,4 @@
+import { restrictRuleClients, ruleClientScopeWhere } from "@/lib/client-scope";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { sendEmail, type EmailAttachment } from "@/lib/mailer";
@@ -223,10 +224,15 @@ function toData(input: DemandReportScheduleInput) {
 /** Who is asking: admins see every rule; others the ones they created or were released (lib/record-access.ts). */
 export type ReportScope = MessageTemplateScope;
 
-const ownedWhere = async (scope: ReportScope): Promise<Prisma.DemandReportScheduleWhereInput> => ({
-  organizationId: scope.organizationId,
-  ...(await visibleWhere<Prisma.DemandReportScheduleWhereInput>(scope, "REPORT_SCHEDULE")),
-});
+const ownedWhere = async (scope: ReportScope): Promise<Prisma.DemandReportScheduleWhereInput> => {
+  const visible = await visibleWhere<Prisma.DemandReportScheduleWhereInput>(scope, "REPORT_SCHEDULE");
+  const clients = await ruleClientScopeWhere(scope);
+  return {
+    organizationId: scope.organizationId,
+    ...visible,
+    ...(clients.length ? { AND: [...[visible.AND ?? []].flat(), ...clients] } : {}),
+  };
+};
 
 /** A user can only schedule a template of their own (admins: any). */
 async function assertTemplate(input: DemandReportScheduleInput, scope: ReportScope) {
@@ -329,9 +335,16 @@ export const demandReportService = {
    * What "Enviar agora" would send: the mode and the clients it covers. In the ALL_CLIENTS modes
    * they all go in a single email; consumption covers the clients with a contract in force.
    */
-  async previewRun(schedule: Pick<ScheduleRecord, "organizationId" | "clientIds" | "period" | "templateId"> & { branchIds?: string[] }, now = new Date()) {
+  async previewRun(
+    rule: Pick<ScheduleRecord, "organizationId" | "clientIds" | "period" | "templateId" | "createdByUserId"> & { branchIds?: string[] },
+    runnerId: string,
+    now = new Date()
+  ) {
+    const cut = await restrictRuleClients(rule.organizationId, rule.clientIds, [rule.createdByUserId, runnerId]);
+    const schedule = cut ? { ...rule, clientIds: cut } : rule;
     const template = await messageTemplateService.getById(schedule.templateId, schedule.organizationId);
     const mode = template ? reportMode(template) : null;
+    if (cut && !cut.length) return { mode: mode ?? ("DEMANDS_PER_CLIENT" as const), periodLabel: "", clients: [] };
     if (mode === "USAGE_ALL_CLIENTS") {
       const period = resolveReportPeriod(isReportPeriodKind(schedule.period) ? schedule.period : "currentMonth", now);
       const month = usageMonth(period);
@@ -369,7 +382,11 @@ export const demandReportService = {
 
     let result: ScheduleRunResult;
     try {
-      result = await this.send(schedule, now, options.userId);
+      const cut = await restrictRuleClients(organizationId, schedule.clientIds, [schedule.createdByUserId, options.userId]);
+      result =
+        cut && !cut.length
+          ? { status: "EMPTY", message: "Nenhum cliente desta regra está liberado para o usuário", sent: 0, failed: 0, skipped: 0 }
+          : await this.send(cut ? { ...schedule, clientIds: cut } : schedule, now, options.userId);
     } catch (error) {
       result = { status: "FAILED", message: (error as Error).message, sent: 0, failed: 0, skipped: 0 };
     }
@@ -509,7 +526,8 @@ export const demandReportService = {
   /** Sample attachments for "Enviar teste": the client with the most recent demand in the current month. */
   async buildTestAttachments(organizationId: string, allowedClientIds: string[], template: MessageTemplate, vars: TemplateVars) {
     const configs = parseTemplateAttachments(template.attachments);
-    if (configs.length === 0) return { attachments: [] as EmailAttachment[], vars };
+    // No released client: no sample data (an empty list would otherwise read as "every client").
+    if (configs.length === 0 || allowedClientIds.length === 0) return { attachments: [] as EmailAttachment[], vars };
     const period = resolveReportPeriod("currentMonth");
     const mode = reportMode(template);
     if (mode === "USAGE_ALL_CLIENTS") {

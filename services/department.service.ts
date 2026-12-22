@@ -16,17 +16,22 @@ import {
 
 const listInclude = {
   departmentClients: { select: { client: { select: { id: true, name: true, color: true } } }, orderBy: { client: { name: "asc" } } },
-  departmentRequesters: { select: { requester: { select: { id: true, name: true, color: true } } }, orderBy: { requester: { name: "asc" } } },
+  departmentRequesters: { select: { requester: { select: { id: true, name: true, color: true, requesterClients: { select: { clientId: true } } } } }, orderBy: { requester: { name: "asc" } } },
   departmentBranches: { where: { branch: { deletedAt: null } }, select: { branch: { select: { id: true, name: true, color: true, clientId: true } } }, orderBy: { branch: { name: "asc" } } },
 } satisfies Prisma.DepartmentInclude;
 
-export type DepartmentWithLinks = Prisma.DepartmentGetPayload<{ include: typeof listInclude }>;
+type DepartmentRow = Prisma.DepartmentGetPayload<{ include: typeof listInclude }>;
+/** As listed: requesters carry only what the table shows. */
+export type DepartmentWithLinks = Omit<DepartmentRow, "departmentRequesters"> & {
+  departmentRequesters: { requester: { id: string; name: string; color: string } }[];
+};
 
 /** Department as used by the demand form cascade: the clients it applies to and the requesters linked to it. */
 export type DepartmentOption = Department & { clientIds: string[]; requesterIds: string[]; branches: BranchLink[] };
 
 class DepartmentRepository extends BaseRepository<Department> {
-  constructor() {
+  /** `allowedClientIds`: the only clients/branches/requesters the search box may match. */
+  constructor(private allowedClientIds: string[] = []) {
     super(prisma.department, ["name", "description"], "departments", "Department");
   }
 
@@ -37,9 +42,9 @@ class DepartmentRepository extends BaseRepository<Department> {
   protected override relationSearchClauses(search: string) {
     const match = { contains: search, mode: "insensitive" as const };
     return [
-      { departmentClients: { some: { client: { name: match, deletedAt: null } } } },
-      { departmentBranches: { some: { branch: { name: match, deletedAt: null } } } },
-      { departmentRequesters: { some: { requester: { name: match, deletedAt: null } } } },
+      { departmentClients: { some: { clientId: { in: this.allowedClientIds }, client: { name: match, deletedAt: null } } } },
+      { departmentBranches: { some: { branch: { name: match, deletedAt: null, clientId: { in: this.allowedClientIds } } } } },
+      { departmentRequesters: { some: { requester: { name: match, deletedAt: null, requesterClients: { some: { clientId: { in: this.allowedClientIds } } } } } } },
     ];
   }
 
@@ -117,10 +122,19 @@ export const departmentService = {
       ...(branchIds.length ? { departmentBranches: { some: { branchId: { in: branchIds } } } } : {}),
       ...departmentScopeWhere(scope),
     };
-    return departmentRepository.findAll(params, organizationId, extraWhere) as Promise<{
-      data: DepartmentWithLinks[];
-      meta: Awaited<ReturnType<typeof departmentRepository.findAll>>["meta"];
-    }>;
+    const result = await new DepartmentRepository(scope.allowedClientIds).findAll(params, organizationId, extraWhere);
+    const clients = new Set(scope.allowedClientIds);
+    return {
+      ...result,
+      data: (result.data as DepartmentRow[]).map((d): DepartmentWithLinks => ({
+        ...d,
+        departmentClients: d.departmentClients.filter((link) => clients.has(link.client.id)),
+        departmentBranches: d.departmentBranches.filter((link) => clients.has(link.branch.clientId)),
+        departmentRequesters: d.departmentRequesters
+          .filter((link) => link.requester.requesterClients.some((c) => clients.has(c.clientId)))
+          .map(({ requester: { id, name, color } }) => ({ requester: { id, name, color } })),
+      })),
+    };
   },
 
   /** Unscoped: the cached form options. Callers cut it to the user with `scopeDepartmentOptions`. */

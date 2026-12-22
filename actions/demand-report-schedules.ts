@@ -107,7 +107,7 @@ export async function previewReportSchedule(id: string) {
   const ctx = await requirePermission("report_schedules", "read");
   const schedule = await demandReportService.getOwned(id, ctx);
   if (!schedule) return { success: false as const, error: "Regra de envio não encontrada" };
-  const { mode, periodLabel, clients } = await demandReportService.previewRun(schedule);
+  const { mode, periodLabel, clients } = await demandReportService.previewRun(schedule, ctx.userId);
   const allClients = mode !== "DEMANDS_PER_CLIENT";
   return {
     success: true as const,

@@ -20,7 +20,7 @@ export default function UsersPage({ searchParams }: { searchParams: Promise<Reco
 
 async function UsersContent({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const params = await searchParams
-  const { organizationId, permissions, role } = await getRequestContext()
+  const { organizationId, permissions, role, allowedClientIds } = await getRequestContext()
   const canAssignClients = hasPermission(permissions, "users", "update")
 
   const [{ data, meta }, clients, branches, roles] = await Promise.all([
@@ -34,7 +34,8 @@ async function UsersContent({ searchParams }: { searchParams: Promise<Record<str
           : undefined,
         filters: params.status || params.role ? { status: params.status, role: params.role } : undefined,
       },
-      organizationId
+      organizationId,
+      { role, allowedClientIds }
     ),
     canAssignClients ? listAllClientsForAssignment() : Promise.resolve([]),
     canAssignClients ? listAllBranchesForAssignment() : Promise.resolve([]),

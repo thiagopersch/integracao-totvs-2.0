@@ -35,6 +35,8 @@ export async function integratorRequest<T extends { session: string }>(
   try {
     const session = openIntegratorSession(parsed.data.session, ctx.userId)
     clientId = session.clientId
+    // The sealed session outlives a change of access: a client taken from the user stops here.
+    if (!ctx.allowedClientIds.includes(clientId)) return failure("forbidden", "Cliente não permitido")
     const http = await rubeusHttpFor(ctx.organizationId, session.cookies, LOGS_MIN_TIMEOUT_MS)
     const { data, summary } = await run(http, session.identity, parsed.data)
     await logSuccess(ctx, step, { clientId, ...summary })

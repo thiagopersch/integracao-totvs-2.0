@@ -37,32 +37,12 @@ const DEMAND_PRIORITY_COLORS: Record<string, string> = {
 
 const NO_DEMAND_TYPE_COLOR = "#6b7280";
 
-/**
- * Clients whose contracts the user is linked to: their allowed clients (UserClient) plus, when the
- * user has an Analyst record, every client that analyst logged demands for during the month.
- */
-async function linkedContractClientIds(
-  organizationId: string,
-  allowedClientIds: string[],
-  month: { year: number; month: number },
-  analystId: string | null
-): Promise<string[]> {
-  if (!analystId) return allowedClientIds;
-  const demandClients = await prisma.demand.findMany({
-    where: { deletedAt: null, organizationId, demandAnalysts: { some: { analystId } }, date: periodToDateRange(month) },
-    select: { clientId: true },
-    distinct: ["clientId"],
-  });
-  return Array.from(new Set([...allowedClientIds, ...demandClients.map((d) => d.clientId)]));
-}
-
 export const dashboardService = {
   async getStats(
     organizationId: string,
     allowedClientIds: string[],
     period: { gte: Date; lt: Date } | undefined,
-    attentionMonth: { year: number; month: number },
-    analystId: string | null = null
+    attentionMonth: { year: number; month: number }
   ) {
     // SOAP logs are instants, so their ranges follow the app's time zone (`period` is the calendar
     // range used by date-only columns). Without a period: today for the cards, last 7 days for the chart.
@@ -161,9 +141,7 @@ export const dashboardService = {
         where: demandWhere,
         _sum: { durationMinutes: true },
       }),
-      linkedContractClientIds(organizationId, allowedClientIds, attentionMonth, analystId).then((clientIds) =>
-        contractUsageService.getMonthlyUsage(organizationId, attentionMonth, clientIds, { activeContractsOnly: true })
-      ),
+      contractUsageService.getMonthlyUsage(organizationId, attentionMonth, allowedClientIds, { activeContractsOnly: true }),
       // A demand with several types counts once under each of them.
       prisma.demandDemandType.groupBy({
         by: ["demandTypeId"],
@@ -183,7 +161,7 @@ export const dashboardService = {
       }),
     ]);
 
-    // Every contract in force for the clients linked to the user, highest consumption first.
+    // Every contract in force for the clients released to the user, highest consumption first.
     const contractsUsage = monthlyUsage
       .sort((a, b) => b.percent - a.percent)
       .map(({ clientId, clientName, clientColor, usedHours, contractedHours, baseHours, extraHours, percent, level }) => ({

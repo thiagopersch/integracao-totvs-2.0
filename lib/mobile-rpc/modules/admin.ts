@@ -49,7 +49,7 @@ async function primaryAiAssistant() {
 
 export const admin: RpcModule = {
   "users.page": rpc(["users", "read"], async (ctx, params: unknown) => ({
-    ...(await listUsers(listParams(params), ctx.organizationId)),
+    ...(await listUsers(listParams(params), ctx.organizationId, ctx)),
     clients: hasPermission(ctx.permissions, "users", "update") ? await listAllClientsForAssignment() : [],
   })),
   "users.create": rpc(["users", "create"], (_ctx, form: FormData) => createUser(form), { form: [0] }),

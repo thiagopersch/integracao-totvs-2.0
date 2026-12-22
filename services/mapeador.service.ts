@@ -49,10 +49,10 @@ async function projetoScope(a: MapeadorAccess): Promise<Prisma.MapeadorProjetoWh
   const released = await grantedRecordIds(a.userId, "MAPEADOR_PROJETO");
   return {
     organizationId: a.organizationId,
+    // A released project never widens client access: only projects without a client follow the release.
     OR: [
       { clienteId: { in: a.allowedClientIds } },
-      { clienteId: null, createdByUserId: a.userId },
-      ...(released.length ? [{ id: { in: released } }] : []),
+      { clienteId: null, OR: [{ createdByUserId: a.userId }, ...(released.length ? [{ id: { in: released } }] : [])] },
     ],
   };
 }

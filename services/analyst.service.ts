@@ -5,13 +5,14 @@ import type { CreateAnalystInput, UpdateAnalystInput } from "@/schemas/analyst.s
 import type { Analyst } from "@/generated/prisma/client";
 
 class AnalystRepository extends BaseRepository<Analyst> {
-  constructor() {
+  /** `allowedClientIds`: the only clients the search box may match through demands. */
+  constructor(private allowedClientIds: string[] = []) {
     super(prisma.analyst, ["name", "email", "team"], "analysts", "Analyst");
   }
 
   protected override relationSearchClauses(search: string) {
     const match = { contains: search, mode: "insensitive" as const };
-    const live = { deletedAt: null };
+    const live = { deletedAt: null, clientId: { in: this.allowedClientIds } };
     return [
       { demandAnalysts: { some: { demand: { ...live, client: { name: match } } } } },
       { demandAnalysts: { some: { demand: { ...live, branch: { name: match } } } } },
@@ -22,20 +23,20 @@ class AnalystRepository extends BaseRepository<Analyst> {
 
 export const analystRepository = new AnalystRepository();
 
-async function withContractsCount<T extends { id: string }>(analysts: T[]) {
+async function withContractsCount<T extends { id: string }>(analysts: T[], allowedClientIds: string[]) {
   if (analysts.length === 0) return analysts.map((a) => ({ ...a, contractsCount: 0 }));
 
   const analystIds = analysts.map((a) => a.id);
   // Both reads at once: the contracts are found through the same demands, not from the first result.
   const [links, contractCountsByClient] = await Promise.all([
     prisma.demandAnalyst.findMany({
-      where: { analystId: { in: analystIds }, demand: { deletedAt: null } },
+      where: { analystId: { in: analystIds }, demand: { deletedAt: null, clientId: { in: allowedClientIds } } },
       select: { analystId: true, demand: { select: { clientId: true } } },
     }),
     prisma.clientContract.groupBy({
       by: ["clientId"],
       // Only active contracts in force today are counted.
-      where: { ...activeContractWhere(), client: { demands: { some: { deletedAt: null, demandAnalysts: { some: { analystId: { in: analystIds } } } } } } },
+      where: { ...activeContractWhere(), clientId: { in: allowedClientIds }, client: { demands: { some: { deletedAt: null, demandAnalysts: { some: { analystId: { in: analystIds } } } } } } },
       _count: { id: true },
     }),
   ]);
@@ -60,19 +61,20 @@ export const analystService = {
   async list(
     params: Parameters<typeof analystRepository.findAll>[0],
     organizationId: string,
+    allowedClientIds: string[],
     links: { clientIds?: string[]; branchIds?: string[]; requesterIds?: string[] } = {},
   ) {
     const demand = {
       deletedAt: null,
-      ...(links.clientIds?.length ? { clientId: { in: links.clientIds } } : {}),
+      clientId: { in: links.clientIds?.length ? links.clientIds.filter((id) => allowedClientIds.includes(id)) : allowedClientIds },
       ...(links.branchIds?.length ? { branchId: { in: links.branchIds } } : {}),
       ...(links.requesterIds?.length ? { demandRequesters: { some: { requesterId: { in: links.requesterIds } } } } : {}),
     };
     const extraWhere = links.clientIds?.length || links.branchIds?.length || links.requesterIds?.length
       ? { demandAnalysts: { some: { demand } } }
       : undefined;
-    const result = await analystRepository.findAll(params, organizationId, extraWhere);
-    return { ...result, data: await withContractsCount(result.data) };
+    const result = await new AnalystRepository(allowedClientIds).findAll(params, organizationId, extraWhere);
+    return { ...result, data: await withContractsCount(result.data, allowedClientIds) };
   },
 
   async listAll(organizationId: string) {

@@ -66,8 +66,7 @@ export async function denyRoleEscalation(
 }
 
 /**
- * Granting clients to OTHER users is deliberate (a restricted user may release any client, see
- * listAllClientsForAssignment), but nobody may widen their OWN access: `users:update` would otherwise
+ * Nobody may widen their OWN access: `users:update` would otherwise
  * be a way to lift one's own client restriction. Reducing it, or re-sending the same list, is fine.
  * Admins are exempt, as they already manage roles and permissions.
  */
@@ -85,6 +84,40 @@ export async function denySelfClientWidening(
     return deny("Você não pode liberar para si mesmo clientes que ainda não acessa")
   }
   return null
+}
+
+/**
+ * Below ADMIN, a caller only grants or removes clients and branches of their own scope. What the
+ * target already has outside it is kept as it is (the caller cannot even see it). `undefined` lists
+ * (the form did not edit them) stay `undefined`.
+ */
+export async function keepHiddenAccess(
+  caller: { role: string; allowedClientIds: string[] },
+  targetUserId: string | null,
+  requested: { clientIds?: string[]; branchIds?: string[] }
+) {
+  if ((ROLE_HIERARCHY[caller.role as UserRoleLevel] ?? 0) >= ROLE_HIERARCHY.ADMIN) return requested
+  const own = new Set(caller.allowedClientIds)
+  let { clientIds, branchIds } = requested
+  if (clientIds) {
+    const current = targetUserId
+      ? await prisma.userClient.findMany({ where: { userId: targetUserId }, select: { clientId: true } })
+      : []
+    clientIds = [...new Set([...clientIds.filter((id) => own.has(id)), ...current.map((c) => c.clientId).filter((id) => !own.has(id))])]
+  }
+  if (branchIds) {
+    const [picked, current] = await Promise.all([
+      prisma.branch.findMany({ where: { id: { in: branchIds }, clientId: { in: caller.allowedClientIds } }, select: { id: true } }),
+      targetUserId
+        ? prisma.userBranch.findMany({
+            where: { userId: targetUserId, branch: { clientId: { notIn: caller.allowedClientIds } } },
+            select: { branchId: true },
+          })
+        : [],
+    ])
+    branchIds = [...picked.map((b) => b.id), ...current.map((b) => b.branchId)]
+  }
+  return { clientIds, branchIds }
 }
 
 /**

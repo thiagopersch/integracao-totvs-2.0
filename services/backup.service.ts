@@ -1,3 +1,4 @@
+import { ClientAccessDeniedError } from "@/lib/client-access"
 import { createHash } from "node:crypto"
 import { endOfDay } from "date-fns"
 import { prisma } from "@/lib/prisma"
@@ -426,6 +427,22 @@ export const backupService = {
     })
     if (!backup) throw new Error("Backup não encontrado")
     return restoreBackupRows([backup], targetTbcId, organizationId, userId)
+  },
+
+  /** Throws unless every backup belongs to a client released to the user. */
+  async assertInScope(ids: string[], organizationId: string, allowedClientIds: string[]) {
+    const unique = [...new Set(ids)]
+    const visible = await prisma.backup.count({
+      where: { id: { in: unique }, organizationId, tbc: { clientId: { in: allowedClientIds } } },
+    })
+    if (visible !== unique.length) throw new ClientAccessDeniedError()
+  },
+
+  /** The TBC and filter a backup is being saved under must be of released clients. */
+  async assertTargets(tbcId: string | undefined, filterId: string | undefined, organizationId: string, allowedClientIds: string[]) {
+    const clientId = { in: allowedClientIds }
+    if (tbcId && !(await prisma.tbc.count({ where: { id: tbcId, organizationId, clientId } }))) throw new ClientAccessDeniedError()
+    if (filterId && !(await prisma.filter.count({ where: { id: filterId, organizationId, clientId } }))) throw new ClientAccessDeniedError()
   },
 
   async getById(id: string, organizationId: string) {

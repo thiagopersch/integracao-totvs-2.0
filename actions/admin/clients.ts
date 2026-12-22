@@ -48,8 +48,11 @@ export async function listAllClients(opts?: { fresh?: boolean }) {
 
 /** For the "assign clients to a user" picker only — see clientService.listAllUnrestricted. */
 export async function listAllClientsForAssignment() {
-  const { organizationId } = await requirePermission("users", "update");
-  return clientService.listAllUnrestricted(organizationId);
+  const { organizationId, role, allowedClientIds } = await requirePermission("users", "update");
+  // Only an admin releases any client; everyone else, only the ones they have.
+  return role === "ADMIN"
+    ? clientService.listAllUnrestricted(organizationId)
+    : listScopedClients(organizationId, allowedClientIds, true);
 }
 
 export async function listActiveClientsWithTbc() {

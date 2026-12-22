@@ -64,11 +64,11 @@ async function cachedBackups(organizationId: string, allowedClientIds: string[],
   return dashboardIntegrationsService.getBackups(organizationId, allowedClientIds, { gte: new Date(gte), lt: new Date(lt) });
 }
 
-async function cachedBackground(organizationId: string, gte: string, lt: string) {
+async function cachedBackground(organizationId: string, gte: string, lt: string, emailScope: { userId: string; allowedClientIds: string[] } | null) {
   "use cache: remote";
   cacheTag("dashboard");
   cacheLife("aggregates");
-  return dashboardIntegrationsService.getBackground(organizationId, { gte: new Date(gte), lt: new Date(lt) });
+  return dashboardIntegrationsService.getBackground(organizationId, { gte: new Date(gte), lt: new Date(lt) }, emailScope ?? undefined);
 }
 
 async function cachedRubeus(organizationId: string, allowedClientIds: string[], gte: string, lt: string) {
@@ -100,9 +100,10 @@ export async function getBackupInsights(periodInput: Period | null) {
 }
 
 export async function getBackgroundInsights(periodInput: Period | null) {
-  const { organizationId } = await sectionContext(["integrations", "execute"]);
+  const { organizationId, allowedClientIds, userId, role } = await sectionContext(["integrations", "execute"]);
   const { range } = await rangeFor(periodInput);
-  return cachedBackground(organizationId, range.gte, range.lt);
+  const emailScope = role === "ADMIN" ? null : { userId, allowedClientIds: [...allowedClientIds].sort() };
+  return cachedBackground(organizationId, range.gte, range.lt, emailScope);
 }
 
 export async function getRubeusInsights(periodInput: Period | null) {

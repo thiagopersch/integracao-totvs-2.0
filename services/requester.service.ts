@@ -26,7 +26,8 @@ export type RequesterWithClients = Prisma.RequesterGetPayload<{ include: typeof 
 export type RequesterOption = Requester & { clientIds: string[]; departmentIds: string[]; branches: BranchLink[] };
 
 class RequesterRepository extends BaseRepository<Requester> {
-  constructor() {
+  /** `allowedClientIds`: the only clients/branches the search box may match. */
+  constructor(private allowedClientIds: string[] = []) {
     super(prisma.requester, ["name", "email", "phone"], "requesters", "Requester");
   }
 
@@ -41,8 +42,8 @@ class RequesterRepository extends BaseRepository<Requester> {
   protected override relationSearchClauses(search: string) {
     const match = { contains: search, mode: "insensitive" as const };
     return [
-      { requesterClients: { some: { client: { name: match, deletedAt: null } } } },
-      { requesterBranches: { some: { branch: { name: match, deletedAt: null } } } },
+      { requesterClients: { some: { clientId: { in: this.allowedClientIds }, client: { name: match, deletedAt: null } } } },
+      { requesterBranches: { some: { branch: { name: match, deletedAt: null, clientId: { in: this.allowedClientIds } } } } },
     ];
   }
 
@@ -97,10 +98,16 @@ export const requesterService = {
       ...(branchIds.length ? { requesterBranches: { some: { branchId: { in: branchIds } } } } : {}),
       ...requesterScopeWhere(scope),
     };
-    return requesterRepository.findAll(params, organizationId, extraWhere) as Promise<{
-      data: RequesterWithClients[];
-      meta: Awaited<ReturnType<typeof requesterRepository.findAll>>["meta"];
-    }>;
+    const result = await new RequesterRepository(scope.allowedClientIds).findAll(params, organizationId, extraWhere);
+    const clients = new Set(scope.allowedClientIds);
+    return {
+      ...result,
+      data: (result.data as RequesterWithClients[]).map((r) => ({
+        ...r,
+        requesterClients: r.requesterClients.filter((link) => clients.has(link.client.id)),
+        requesterBranches: r.requesterBranches.filter((link) => clients.has(link.branch.clientId)),
+      })),
+    };
   },
 
   /** Unscoped: the cached form options. Callers cut it to the user with `scopeRequesterOptions`. */

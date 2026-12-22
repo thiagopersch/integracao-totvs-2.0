@@ -13,8 +13,8 @@ import { requirePermission } from "@/lib/rbac";
 import { getRequestContext } from "@/lib/tenant";
 import { formatBlockingReferences } from "@/lib/entity-relations";
 export async function listDistinctSentenceCodes() {
-  const { organizationId } = await getRequestContext();
-  return filterService.listDistinctSentenceCodes(organizationId);
+  const { organizationId, allowedClientIds } = await getRequestContext();
+  return filterService.listDistinctSentenceCodes(organizationId, allowedClientIds);
 }
 
 export async function createFilter(formData: FormData) {

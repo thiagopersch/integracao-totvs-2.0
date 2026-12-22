@@ -2,6 +2,7 @@ import { after } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { demandBranchWhere } from "@/lib/branches"
+import { restrictRuleClients, ruleClientScopeWhere } from "@/lib/client-scope"
 import { keptBranchIds } from "@/services/branch.service"
 import { toExportRow, type DemandForExport } from "@/lib/export-mappers"
 import { GoogleSheetsError, parseSpreadsheetId } from "@/lib/google-sheets"
@@ -92,10 +93,15 @@ function errorKindOf(error: unknown): ErrorKind {
 /** Who is asking: admins see every sync; others the ones they created or were released (lib/record-access.ts). */
 export type SheetSyncScope = Pick<RequestContext, "organizationId" | "userId" | "role">
 
-const ownedWhere = async (scope: SheetSyncScope): Promise<Prisma.DemandSheetSyncWhereInput> => ({
-  organizationId: scope.organizationId,
-  ...(await visibleWhere<Prisma.DemandSheetSyncWhereInput>(scope, "SHEET_SYNC")),
-})
+const ownedWhere = async (scope: SheetSyncScope): Promise<Prisma.DemandSheetSyncWhereInput> => {
+  const visible = await visibleWhere<Prisma.DemandSheetSyncWhereInput>(scope, "SHEET_SYNC")
+  const clients = await ruleClientScopeWhere(scope)
+  return {
+    organizationId: scope.organizationId,
+    ...visible,
+    ...(clients.length ? { AND: [...[visible.AND ?? []].flat(), ...clients] } : {}),
+  }
+}
 
 export const demandSheetSyncService = {
   async list(params: ListParams, scope: SheetSyncScope) {
@@ -255,7 +261,9 @@ export const demandSheetSyncService = {
     let failure: unknown = null
     try {
       const { client } = await googleSettingsService.getClient(organizationId)
-      const { period, sheet, demandCount } = await this.buildTimesheet(sync, now, options.reference)
+      const cut = await restrictRuleClients(organizationId, sync.clientIds, [sync.createdByUserId, options.userId])
+      if (cut && !cut.length) throw new Error("Nenhum cliente desta planilha está liberado para o usuário")
+      const { period, sheet, demandCount } = await this.buildTimesheet(cut ? { ...sync, clientIds: cut } : sync, now, options.reference)
       const { tabTitle, created } = await client.writeMonthlyTimesheet(sync.spreadsheetId, sheet)
       result = {
         status: "SUCCESS",

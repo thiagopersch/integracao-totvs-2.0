@@ -139,7 +139,7 @@ export const registryCrud: RpcModule = {
   ),
 
   "analysts.list": rpc(["analysts", "read"], (ctx, params: unknown) =>
-    listAnalysts(listParams(params), ctx.organizationId)
+    listAnalysts(listParams(params), ctx.organizationId, ctx.allowedClientIds)
   ),
   "analysts.all": rpc(["analysts", "read"], () => listAllAnalysts()),
   "analysts.create": rpc(["analysts", "create"], (_ctx, form: FormData) => createAnalyst(form), { form: [0] }),

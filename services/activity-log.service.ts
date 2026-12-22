@@ -43,10 +43,10 @@ function requireScope(scope: ActivityScope | undefined): ActivityScope {
   return scope
 }
 
-/** Clause for sources with a client column (audit, SOAP, e-mail): the user's own rows or their clients'. */
+/** Clause for sources with a client column (audit, SOAP, e-mail): rows of their clients, plus their own rows that belong to no client. */
 function scopeClause(scope: ActivityScope | undefined) {
   const s = requireScope(scope)
-  return { AND: [{ OR: [{ userId: s.userId }, { clientId: { in: s.allowedClientIds } }] }] }
+  return { AND: [{ OR: [{ clientId: { in: s.allowedClientIds } }, { userId: s.userId, clientId: null }] }] }
 }
 
 /** Clause for sources with no client column (API calls): the user's own rows only. */

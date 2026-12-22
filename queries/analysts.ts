@@ -10,10 +10,11 @@ import type { ListParams } from "@/types/common";
 export async function listAnalysts(
   params: ListParams,
   organizationId: string,
+  allowedClientIds: string[],
   links: { clientIds?: string[]; branchIds?: string[]; requesterIds?: string[] } = {},
 ) {
   "use cache";
   cacheTag("analysts", "clients", "branches", "requesters", "demands");
-  return analystService.list(params, organizationId, links);
+  return analystService.list(params, organizationId, allowedClientIds, links);
 }
 
