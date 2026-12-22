@@ -23,7 +23,9 @@ export function isAllowedRubeusUrl(url: string): boolean {
   }
   if (parsed.protocol !== "https:" || parsed.port || parsed.username || parsed.password) return false
   const host = parsed.hostname
-  return host === "login.rubeus.com.br" || host === "admin.portal.apprbs.com.br" || host === "apptotvscrm.rubeus.com.br" || /^[a-z0-9-]+\.apprubeus\.com\.br$/.test(host)
+  // Anything under Rubeus' own domains (e.g. crmunasp.rubeus.com.br). Never "contains rubeus":
+  // anyone can register such a name, and tokens and sessions are sent to these hosts.
+  return host === "admin.portal.apprbs.com.br" || /^([a-z0-9-]+\.)*(apprubeus|rubeus)\.com\.br$/.test(host)
 }
 
 export interface HttpRequest {
@@ -78,33 +80,41 @@ export function createRubeusHttp(jar: CookieJar, options: { timeoutMs: number; s
   return {
     jar,
     async request(step, { method, url, headers = {}, json, form }) {
-      const contentType = json === undefined && form !== undefined ? "application/x-www-form-urlencoded" : "application/json"
+      const contentType =
+        json === undefined && form !== undefined ? "application/x-www-form-urlencoded" : "application/json"
       let current = { method, url, body: json === undefined ? form : JSON.stringify(json) }
       for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
         if (!isAllowedRubeusUrl(current.url)) {
           throw new RubeusAccountError("upstream", `A Rubeus indicou um endereço não permitido (${step})`, { step })
         }
         const cookie = jar.header(current.url)
-        const res = await withSpan(`rubeus-account ${step}`, { integration: "RUBEUS", "http.method": current.method }, async () => {
-          try {
-            return await send({
-              method: current.method,
-              url: current.url,
-              body: current.body,
-              headers: {
-                Accept: "application/json, text/plain, */*",
-                ...(current.body === undefined ? {} : { "Content-Type": contentType }),
-                ...headers,
-                ...(cookie ? { Cookie: cookie } : {}),
-              },
-              timeoutMs: options.timeoutMs,
-            })
-          } catch (error) {
-            // Rethrown stripped: the axios error carries the request body, headers and URL.
-            const networkCode = (error as { code?: string }).code
-            throw new RubeusAccountError("upstream", `Falha de comunicação com a Rubeus (${step})`, { step, networkCode })
+        const res = await withSpan(
+          `rubeus-account ${step}`,
+          { integration: "RUBEUS", "http.method": current.method },
+          async () => {
+            try {
+              return await send({
+                method: current.method,
+                url: current.url,
+                body: current.body,
+                headers: {
+                  Accept: "application/json, text/plain, */*",
+                  ...(current.body === undefined ? {} : { "Content-Type": contentType }),
+                  ...headers,
+                  ...(cookie ? { Cookie: cookie } : {}),
+                },
+                timeoutMs: options.timeoutMs,
+              })
+            } catch (error) {
+              // Rethrown stripped: the axios error carries the request body, headers and URL.
+              const networkCode = (error as { code?: string }).code
+              throw new RubeusAccountError("upstream", `Falha de comunicação com a Rubeus (${step})`, {
+                step,
+                networkCode,
+              })
+            }
           }
-        })
+        )
         jar.absorb(current.url, res.headers["set-cookie"])
 
         const location = res.status >= 300 && res.status < 400 ? res.headers.location : undefined

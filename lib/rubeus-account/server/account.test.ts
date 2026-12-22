@@ -12,28 +12,68 @@ const ADMIN = "https://admin.portal.apprbs.com.br"
 const LOGIN = "https://login.rubeus.com.br"
 const environment = { id: 7, name: "Exemplo", url: `${CRM}/`, blocked: false }
 
-const reply = (data: unknown, extra: Partial<HttpResponse> = {}): HttpResponse => ({ status: 200, headers: {}, data, ...extra })
+const reply = (data: unknown, extra: Partial<HttpResponse> = {}): HttpResponse => ({
+  status: 200,
+  headers: {},
+  data,
+  ...extra,
+})
 
 function fakeRubeus(overrides: Record<string, (request: HttpRequest) => HttpResponse> = {}) {
   const calls: HttpRequest[] = []
-  const secrets = { account: fake(), crm: fake(), once: fake(), token: fake(), xsrf: `${fake()}%3D`, session: fake(), client: fake() }
+  const secrets = {
+    account: fake(),
+    crm: fake(),
+    once: fake(),
+    token: fake(),
+    xsrf: `${fake()}%3D`,
+    session: fake(),
+    client: fake(),
+  }
   const routes: Record<string, (request: HttpRequest) => HttpResponse> = {
     [`POST ${LOGIN}/api/login`]: () =>
-      reply({ success: true, user: { name: "Pessoa", email: "pessoa@exemplo.test" }, requiresTwoFa: false }, { headers: { "set-cookie": [`rb_session=${secrets.account}; Path=/; HttpOnly`] } }),
-    [`GET ${LOGIN}/api/get-user-logged-data`]: () => reply({ success: true, user: { id: 1, requiresTwoFa: false, environmentForcedTwoFa: false } }),
+      reply(
+        { success: true, user: { name: "Pessoa", email: "pessoa@exemplo.test" }, requiresTwoFa: false },
+        { headers: { "set-cookie": [`rb_session=${secrets.account}; Path=/; HttpOnly`] } }
+      ),
+    [`GET ${LOGIN}/api/get-user-logged-data`]: () =>
+      reply({ success: true, user: { id: 1, requiresTwoFa: false, environmentForcedTwoFa: false } }),
     [`GET ${LOGIN}/api/environments`]: () =>
-      reply({ success: true, data: [{ id: 7, name: "Exemplo", url: `${CRM}/`, deploy_id: null }, { id: 8, name: "Outro", url: "https://crmoutro.apprubeus.com.br/", deploy_id: 3 }] }),
-    [`POST ${LOGIN}/api/accesslog`]: () => reply({ success: true, url: `${CRM}/acesso_externo/${secrets.once}?path=home` }),
+      reply({
+        success: true,
+        data: [
+          { id: 7, name: "Exemplo", url: `${CRM}/`, deploy_id: null },
+          { id: 8, name: "Outro", url: "https://crmoutro.apprubeus.com.br/", deploy_id: 3 },
+        ],
+      }),
+    [`POST ${LOGIN}/api/accesslog`]: () =>
+      reply({ success: true, url: `${CRM}/acesso_externo/${secrets.once}?path=home` }),
     [`GET ${CRM}/acesso_externo/${secrets.once}?path=home`]: () =>
-      reply("", { status: 302, headers: { location: "/home", "set-cookie": [`PHPSESSID=${secrets.crm}; path=/`, `token=${secrets.crm}t; path=/`] } }),
+      reply("", {
+        status: 302,
+        headers: {
+          location: "/home",
+          "set-cookie": [`PHPSESSID=${secrets.crm}; path=/`, `token=${secrets.crm}t; path=/`],
+        },
+      }),
     [`GET ${CRM}/home`]: () => reply("<html></html>"),
-    [`POST ${CRM}/api/App/dados`]: () => reply({ success: true, dados: { link: `${ADMIN}/administrativo/auth`, token: secrets.token, validado: true } }),
+    [`POST ${CRM}/api/App/dados`]: () =>
+      reply({ success: true, dados: { link: `${ADMIN}/administrativo/auth`, token: secrets.token, validado: true } }),
     [`GET ${ADMIN}/administrativo/auth/${secrets.token}`]: () => reply("<html></html>"),
-    [`GET ${ADMIN}/sanctum/csrf-cookie`]: () => reply("", { status: 204, headers: { "set-cookie": [`XSRF-TOKEN=${secrets.xsrf}; path=/`] } }),
+    [`GET ${ADMIN}/sanctum/csrf-cookie`]: () =>
+      reply("", { status: 204, headers: { "set-cookie": [`XSRF-TOKEN=${secrets.xsrf}; path=/`] } }),
     [`POST ${ADMIN}/api/auth`]: () =>
       reply(
         { data: { user_id: 1 } },
-        { headers: { "set-cookie": [`inscricoes_session=${secrets.session}; path=/; httponly`, `client_id=${secrets.client}; path=/`, "branch=master; domain=.portal.apprbs.com.br; path=/"] } }
+        {
+          headers: {
+            "set-cookie": [
+              `inscricoes_session=${secrets.session}; path=/; httponly`,
+              `client_id=${secrets.client}; path=/`,
+              "branch=master; domain=.portal.apprbs.com.br; path=/",
+            ],
+          },
+        }
       ),
     ...overrides,
   }
@@ -60,10 +100,15 @@ describe("Rubeus login chain", () => {
     expect(calls.map((c) => new URL(c.url).pathname)).toEqual(["/api/login", "/api/get-user-logged-data"])
     // The login host's XHRs carry the header its pages send.
     expect(calls.every((c) => c.headers["X-Requested-With"] === "XMLHttpRequest")).toBe(true)
-    expect((await listEnvironments(http)).map((e) => [e.id, e.blocked])).toEqual([[7, false], [8, true]])
+    expect((await listEnvironments(http)).map((e) => [e.id, e.blocked])).toEqual([
+      [7, false],
+      [8, true],
+    ])
 
     const cookie = await openEnrollmentPortal(http, environment)
-    expect(cookie).toBe(`branch=master; client_id=${secrets.client}; inscricoes_session=${secrets.session}; XSRF-TOKEN=${secrets.xsrf}`)
+    expect(cookie).toBe(
+      `branch=master; client_id=${secrets.client}; inscricoes_session=${secrets.session}; XSRF-TOKEN=${secrets.xsrf}`
+    )
     expect(calls.map((c) => `${c.method} ${new URL(c.url).pathname}`).slice(3)).toEqual([
       "POST /api/accesslog",
       `GET /acesso_externo/${secrets.once}`,
@@ -102,7 +147,9 @@ describe("Rubeus login chain", () => {
   })
 
   it("refuses two-factor reported only by the logged user check", async () => {
-    const { http } = fakeRubeus({ [`GET ${LOGIN}/api/get-user-logged-data`]: () => reply({ success: true, user: { requiresTwoFa: true } }) })
+    const { http } = fakeRubeus({
+      [`GET ${LOGIN}/api/get-user-logged-data`]: () => reply({ success: true, user: { requiresTwoFa: true } }),
+    })
     await expect(login(http, credentials())).rejects.toMatchObject({ kind: "two_factor" })
   })
 
@@ -113,7 +160,10 @@ describe("Rubeus login chain", () => {
 
   it("asks for a new login when the account session expired", async () => {
     const { http } = fakeRubeus({ [`GET ${LOGIN}/api/environments`]: () => reply({}, { status: 401 }) })
-    await expect(listEnvironments(http)).rejects.toMatchObject({ kind: "expired", message: expect.stringContaining("ambientes, HTTP 401") })
+    await expect(listEnvironments(http)).rejects.toMatchObject({
+      kind: "expired",
+      message: expect.stringContaining("ambientes, HTTP 401"),
+    })
   })
 
   it("keeps secrets out of network errors", async () => {
@@ -128,12 +178,15 @@ describe("Rubeus login chain", () => {
       (e: Error) => e
     )
     expect(error).toMatchObject({ kind: "upstream", code: "ECONNREFUSED" })
-    expect(`${error!.message} ${JSON.stringify(error)} ${error!.stack} ${String(error!.cause)}`).not.toContain(input.password)
+    expect(`${error!.message} ${JSON.stringify(error)} ${error!.stack} ${String(error!.cause)}`).not.toContain(
+      input.password
+    )
   })
 
   it("refuses a CRM link of another environment", async () => {
     const { http, calls } = fakeRubeus({
-      [`POST ${LOGIN}/api/accesslog`]: () => reply({ success: true, url: "https://crmoutro.apprubeus.com.br/acesso_externo/x" }),
+      [`POST ${LOGIN}/api/accesslog`]: () =>
+        reply({ success: true, url: "https://crmoutro.apprubeus.com.br/acesso_externo/x" }),
     })
     await expect(openEnrollmentPortal(http, environment)).rejects.toMatchObject({ kind: "upstream" })
     expect(calls).toHaveLength(1)
@@ -141,7 +194,8 @@ describe("Rubeus login chain", () => {
 
   it("never follows a redirect outside Rubeus", async () => {
     const { http, calls } = fakeRubeus({
-      [`GET ${LOGIN}/api/environments`]: () => reply("", { status: 302, headers: { location: "https://evil.example.com/steal" } }),
+      [`GET ${LOGIN}/api/environments`]: () =>
+        reply("", { status: 302, headers: { location: "https://evil.example.com/steal" } }),
     })
     await expect(listEnvironments(http)).rejects.toMatchObject({ kind: "upstream" })
     expect(calls).toHaveLength(1)
@@ -150,6 +204,12 @@ describe("Rubeus login chain", () => {
   it.each([
     ["https://crmx.apprubeus.com.br/home", true],
     ["https://login.rubeus.com.br/api/login", true],
+    ["https://crmunasp.rubeus.com.br/", true],
+    ["https://rubeus.com.br/", true],
+    ["https://a.crmunasp.rubeus.com.br/", true],
+    ["https://crmunasp-rubeus.com.br/", false],
+    ["https://rubeus.evil.com/", false],
+    ["https://crmunasp.rubeus.com.br.evil.com/", false],
     ["http://crmx.apprubeus.com.br/", false],
     ["https://crmx.apprubeus.com.br.evil.com/", false],
     ["https://evil.com/?u=crmx.apprubeus.com.br", false],
