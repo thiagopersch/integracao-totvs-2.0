@@ -34,6 +34,7 @@ export interface HttpRequest {
   headers: Record<string, string>
   body?: string
   timeoutMs: number
+  signal?: AbortSignal
 }
 
 export interface HttpResponse {
@@ -45,13 +46,14 @@ export interface HttpResponse {
 /** Sends ONE request, without following redirects. Injectable so tests never reach Rubeus. */
 export type Send = (request: HttpRequest) => Promise<HttpResponse>
 
-export const axiosSend: Send = async ({ method, url, headers, body, timeoutMs }) => {
+export const axiosSend: Send = async ({ method, url, headers, body, timeoutMs, signal }) => {
   const res = await axios.request({
     method,
     url,
     headers,
     data: body,
     timeout: timeoutMs,
+    signal,
     maxRedirects: 0,
     validateStatus: () => true,
   })
@@ -74,7 +76,10 @@ export interface RubeusHttp {
   request(step: string, request: RubeusRequest): Promise<{ status: number; data: unknown; url: string }>
 }
 
-export function createRubeusHttp(jar: CookieJar, options: { timeoutMs: number; send?: Send }): RubeusHttp {
+export function createRubeusHttp(
+  jar: CookieJar,
+  options: { timeoutMs: number; send?: Send; signal?: AbortSignal }
+): RubeusHttp {
   const send = options.send ?? axiosSend
 
   return {
@@ -104,6 +109,7 @@ export function createRubeusHttp(jar: CookieJar, options: { timeoutMs: number; s
                   ...(cookie ? { Cookie: cookie } : {}),
                 },
                 timeoutMs: options.timeoutMs,
+                signal: options.signal,
               })
             } catch (error) {
               // Rethrown stripped: the axios error carries the request body, headers and URL.

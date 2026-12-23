@@ -2,14 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { format } from "date-fns"
-import { AlertTriangle, ClipboardCopy, Database, Loader2, RefreshCw, ScrollText, Search } from "lucide-react"
+import { AlertTriangle, ClipboardCopy, Database, Loader2, RefreshCw, ScrollText, Search, X } from "lucide-react"
 import Chip from "@mui/material/Chip"
-import {
-  fetchLogCategories,
-  fetchLogPortals,
-  fetchLogProcesses,
-  searchRubeusLogs,
-} from "@/actions/integrations/rubeus-logs"
+import { fetchLogCategories, fetchLogPortals, fetchLogProcesses } from "@/actions/integrations/rubeus-logs"
 import { LogDetailDialog } from "@/components/rubeus-logs/log-detail-dialog"
 import { buildLogColumns } from "@/components/rubeus-logs/log-columns"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
@@ -34,6 +29,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { PsCredentials } from "@/lib/ps-docs/credential"
 import { slugify } from "@/lib/ps-docs/download-utils"
 import { streamLogDetails } from "@/lib/rubeus-logs/details-stream"
+import { requestLogSearch } from "@/lib/rubeus-logs/search-client"
 import {
   buildLogExport,
   isErrorLog,
@@ -188,16 +184,20 @@ function LogAnalysisPage() {
   const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null)
   const detailsCache = useRef(new Map<number, RubeusLogDetail>())
   const exportAbort = useRef<AbortController | null>(null)
+  /** The running portal search — aborted by "Cancelar busca". */
+  const searchAbort = useRef<AbortController | null>(null)
   /** Logs of a database search whose detail is saved. */
   const savedDetailIds = useRef(new Set<number>())
 
   useDestroyOnLeave(() => {
+    searchAbort.current?.abort()
     exportAbort.current?.abort()
     setSearchCredentials(null)
   })
 
   /** Another client: nothing loaded with the previous session may be reused or saved under it. */
   function forgetClientData() {
+    searchAbort.current?.abort()
     forgetPortals()
     closeExport()
     detailsCache.current = new Map()
@@ -388,19 +388,24 @@ function LogAnalysisPage() {
     const to = range?.from ? format(range.to ?? range.from, "yyyy-MM-dd") : undefined
     const params: Searched = { ...selection(), from, to, type, minDuration, categories: pickedCategories() }
 
+    const controller = new AbortController()
+    searchAbort.current = controller
     setSearching(true)
     setSearchError(null)
     try {
-      const res = await searchRubeusLogs({
-        credentials,
-        type,
-        from,
-        to,
-        portalIds: portalIds.map(Number),
-        processos: processKeys,
-        minDurationMs: minDuration > 0 ? minDuration * 1000 : undefined,
-        categoriesIds: searchCategoryIds,
-      })
+      const res = await requestLogSearch(
+        {
+          credentials,
+          type,
+          from,
+          to,
+          portalIds: portalIds.map(Number),
+          processos: processKeys,
+          minDurationMs: minDuration > 0 ? minDuration * 1000 : undefined,
+          categoriesIds: searchCategoryIds,
+        },
+        controller.signal
+      )
       if (!res.success) {
         setSearchError(res.error)
         toast.error(res.error)
@@ -429,6 +434,7 @@ function LogAnalysisPage() {
           }
         )
     } catch (e) {
+      if (controller.signal.aborted) return void toast.info("Busca cancelada")
       setSearchError((e as Error).message)
       toast.error((e as Error).message)
     } finally {
@@ -776,6 +782,11 @@ function LogAnalysisPage() {
               <Button onClick={search} disabled={searching || loadingDb || !cookieReady || !!missing}>
                 {searching ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} Buscar logs
               </Button>
+              {searching && (
+                <Button variant="outline" onClick={() => searchAbort.current?.abort()}>
+                  <X className="size-4" /> Cancelar busca
+                </Button>
+              )}
               <Button
                 variant="outline"
                 onClick={() => void searchStored()}

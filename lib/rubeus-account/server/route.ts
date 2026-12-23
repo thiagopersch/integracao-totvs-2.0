@@ -39,9 +39,9 @@ export async function authorizeRubeus(): Promise<RequestContext | null> {
 
 export const unauthorized = () => failure("forbidden", "Sem permissão para as ferramentas Rubeus")
 
-export async function rubeusHttpFor(organizationId: string, cookies: StoredCookie[] = [], minTimeoutMs = 0) {
+export async function rubeusHttpFor(organizationId: string, cookies: StoredCookie[] = [], minTimeoutMs = 0, signal?: AbortSignal) {
   const { timeoutMs } = await getIntegrationConfig(organizationId, "RUBEUS")
-  return createRubeusHttp(new CookieJar(cookies), { timeoutMs: Math.max(timeoutMs, minTimeoutMs) })
+  return createRubeusHttp(new CookieJar(cookies), { timeoutMs: Math.max(timeoutMs, minTimeoutMs), signal })
 }
 
 /** Only the account cookies go back into the ticket — CRM and portal cookies are dropped. */

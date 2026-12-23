@@ -7,17 +7,10 @@ import { logApiCall, logAndNotifyFailure, sessionErrorMessage } from "@/lib/ps-d
 import { createRubeusClient } from "@/lib/ps-docs/server/rubeus-client"
 import { listActivePortals, listProcessesOfPortals } from "@/lib/ps-docs/server/portal-structure"
 import type { PortalProcessList } from "@/lib/ps-docs/process-selection"
+import { LOGS_API_ROOT, listLogCategories, showLog, timeoutMessage } from "@/lib/rubeus-logs/server/logs-api"
+import { runLogSearch, type SearchRubeusLogsResult } from "@/lib/rubeus-logs/server/search"
+import type { RubeusLogCategory, RubeusLogDetail } from "@/lib/rubeus-logs/types"
 import {
-  LOGS_API_ROOT,
-  filterLogsByPortals,
-  listLogCategories,
-  logTargets,
-  showLog,
-  timeoutMessage,
-} from "@/lib/rubeus-logs/server/logs-api"
-import { LOG_TYPE_IDS, type RubeusLogCategory, type RubeusLogDetail, type RubeusLogRow } from "@/lib/rubeus-logs/types"
-import {
-  logFilterSchema,
   logProcessesSchema,
   logShowSchema,
   type LogFilterInput,
@@ -125,57 +118,9 @@ export async function fetchLogCategories(input: { credentials: PsCredentials }):
   }
 }
 
-export type SearchRubeusLogsResult =
-  | { success: true; logs: RubeusLogRow[]; categories: RubeusLogCategory[]; warning?: string }
-  | { success: false; error: string }
-
-/** One or more portals, optionally narrowed to some of their selective processes. A portal that
- *  fails becomes a warning; the search only fails when every portal does. */
+/** The web page uses `POST /api/rubeus-logs/search` (cancellable); this action serves the app. */
 export async function searchRubeusLogs(input: LogFilterInput): Promise<SearchRubeusLogsResult> {
-  const { organizationId, userId } = await requirePermission(RESOURCE, "execute")
-  const parsed = logFilterSchema.safeParse(input)
-  if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Parâmetros inválidos" }
-  const { credentials, type, from, to, portalIds, processos, minDurationMs, categoriesIds } = parsed.data
-  const targets = logTargets(portalIds, processos)
-
-  const url = `${LOGS_API_ROOT}/log-filter`
-  try {
-    const timeoutMs = await rubeusTimeout(organizationId)
-    const client = createRubeusClient(credentials, { timeoutMs })
-    // Categories only feed the table's filter — a failure there must not hide the logs.
-    const categoriesPromise = listLogCategories(client).catch(() => [] as RubeusLogCategory[])
-
-    const { logs: allLogs, failed } = await filterLogsByPortals(client, targets, {
-      typeIds: LOG_TYPE_IDS[type],
-      from,
-      to,
-      minDurationMs,
-      timeoutMs,
-    })
-    if (failed.length === targets.length) throw failed[0].error
-    // Category is narrowed here: the `log-filter` body field for it isn't confirmed.
-    const logs = categoriesIds.length
-      ? allLogs.filter((l) => l.categories_id !== null && categoriesIds.includes(l.categories_id))
-      : allLogs
-    const warning = failed.length
-      ? `Sem os logs do(s) portal(is) ${failed.map((f) => f.portalId).join(", ")}: ${failure(failed[0].error)}`
-      : undefined
-    const categories = await categoriesPromise
-    await logApiCall({
-      organizationId,
-      userId,
-      integration: "PS_DOCS",
-      url,
-      httpMethod: "POST",
-      httpStatus: 200,
-      requestSummary: { portalIds, processos, type, from, to, minDurationMs, categoriesIds },
-      responseSummary: { logs: logs.length, falhas: failed.length },
-    })
-    return { success: true, logs, categories, warning }
-  } catch (error) {
-    await logAndNotifyFailure({ organizationId, userId, url, method: "POST", idPs: portalIds.join(","), error })
-    return { success: false, error: failure(error) }
-  }
+  return runLogSearch(await requirePermission(RESOURCE, "execute"), input)
 }
 
 export type FetchRubeusLogDetailResult = { success: true; log: RubeusLogDetail } | { success: false; error: string }

@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { AlertTriangle, RefreshCw, ScrollText } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { AlertTriangle, RefreshCw, ScrollText, X } from "lucide-react"
 import { ResetOnNavigation } from "@/components/ps-docs/reset-on-navigation"
 import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
 import { useRubeusHistory } from "@/components/rubeus-history/use-rubeus-history"
@@ -30,6 +30,9 @@ function IntegratorLogsPage() {
   const [options, setOptions] = useState<{ session: string; data: IntegratorOptions } | null>(null)
   const [selected, setSelected] = useState<IntegratorLogRow | null>(null)
 
+  /** The running log search — aborted by "Cancelar busca". */
+  const searchAbort = useRef<AbortController | null>(null)
+
   function forget() {
     setSession("")
     setQuery(null)
@@ -50,6 +53,7 @@ function IntegratorLogsPage() {
   useEffect(() => {
     if (!query) return
     const controller = new AbortController()
+    searchAbort.current = controller
     void fetchIntegratorLogs(query, controller.signal).then((res) => {
       if (controller.signal.aborted) return
       setResult((previous) =>
@@ -77,6 +81,13 @@ function IntegratorLogsPage() {
 
   function search(filter: IntegratorFilter | undefined) {
     if (session) setQuery({ session, filter })
+  }
+
+  /** Stops the search; what the same session had already loaded stays on screen. */
+  function cancelSearch() {
+    if (!query) return
+    searchAbort.current?.abort()
+    setResult((previous) => ({ query, logs: previous?.query.session === query.session ? previous.logs : [] }))
   }
 
   return (
@@ -123,9 +134,16 @@ function IntegratorLogsPage() {
               pageSize={25}
               onRowClick={setSelected}
               toolbarActions={
-                <Button variant="outline" onClick={() => search(query?.filter)} disabled={loading}>
-                  <RefreshCw className="size-4" /> Atualizar dados
-                </Button>
+                <>
+                  <Button variant="outline" onClick={() => search(query?.filter)} disabled={loading}>
+                    <RefreshCw className="size-4" /> Atualizar dados
+                  </Button>
+                  {loading && (
+                    <Button variant="outline" onClick={cancelSearch}>
+                      <X className="size-4" /> Cancelar busca
+                    </Button>
+                  )}
+                </>
               }
               filterPanel={
                 <IntegratorLogFilters

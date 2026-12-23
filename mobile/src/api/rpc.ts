@@ -27,6 +27,17 @@ export const moduleOf = (name: string) => name.split(".")[0]
 
 export const rpcKey = (name: string, args: unknown[] = []) => ["rpc", moduleOf(name), name, ...args] as const
 
+/** `rpcWithTimeout` that the user can cancel. */
+export async function rpcCancellable<T = unknown>(signal: AbortSignal, timeoutMs: number, name: string, ...args: unknown[]): Promise<T> {
+  const response = await api<{ result: T }>(`/rpc/${encodeURIComponent(name)}`, {
+    method: "POST",
+    body: { args },
+    timeoutMs,
+    signal,
+  })
+  return response.result
+}
+
 /** A cached read. `args` are part of the key: pass stable values (memoize objects). */
 export function useRpc<T>(
   name: string,

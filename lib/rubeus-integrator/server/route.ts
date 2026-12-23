@@ -37,13 +37,15 @@ export async function integratorRequest<T extends { session: string }>(
     clientId = session.clientId
     // The sealed session outlives a change of access: a client taken from the user stops here.
     if (!ctx.allowedClientIds.includes(clientId)) return failure("forbidden", "Cliente não permitido")
-    const http = await rubeusHttpFor(ctx.organizationId, session.cookies, LOGS_MIN_TIMEOUT_MS)
+    const http = await rubeusHttpFor(ctx.organizationId, session.cookies, LOGS_MIN_TIMEOUT_MS, request.signal)
     const { data, summary } = await run(http, session.identity, parsed.data)
     await logSuccess(ctx, step, { clientId, ...summary })
     return new Response(new Blob([JSON.stringify(data)]).stream(), {
       headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
     })
   } catch (error) {
+    // Cancelled by the user: nothing to report as a failure.
+    if (request.signal.aborted) return new Response(null, { status: 499 })
     return handleFailure(ctx, step, error, clientId)
   }
 }

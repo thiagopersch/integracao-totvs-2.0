@@ -2,6 +2,10 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm run build",
   "regions": ["cle1"],
+  "functions": {
+    "app/api/rubeus-logs/search/route.ts": { "supportsCancellation": true },
+    "app/api/rubeus-integrator/logs/route.ts": { "supportsCancellation": true }
+  },
   "crons": [
     { "path": "/api/cron/backup", "schedule": "* * * * *" },
     { "path": "/api/cron/project-deadline", "schedule": "*/15 * * * *" },

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react"
 import { Alert } from "react-native"
 
 import { errorMessage } from "@/api/client"
-import { rpcWithTimeout } from "@/api/rpc"
+import { rpcCancellable, rpcWithTimeout } from "@/api/rpc"
 import { apiStream } from "@/api/stream"
 import { DateField } from "@/components/datetime"
 import { PickerField } from "@/components/picker"
@@ -81,7 +81,14 @@ export default function LogAnalysisScreen() {
   const [details, setDetails] = useState<Record<number, LogDetail | string>>({})
   const [fields, setFields] = useState<string[] | null>(null)
   const controller = useRef<AbortController | null>(null)
-  useEffect(() => () => controller.current?.abort(), [])
+  const searchAbort = useRef<AbortController | null>(null)
+  useEffect(
+    () => () => {
+      controller.current?.abort()
+      searchAbort.current?.abort()
+    },
+    []
+  )
 
   const ready = cookieReady(cookie)
   const portals = useQuery({
@@ -171,7 +178,10 @@ export default function LogAnalysisScreen() {
         type,
         minDuration: Number(minDuration) || 0,
       }
-      const res = await rpcWithTimeout<{ logs: LogRow[]; categories: unknown[]; warning?: string }>(
+      const abort = new AbortController()
+      searchAbort.current = abort
+      const res = await rpcCancellable<{ logs: LogRow[]; categories: unknown[]; warning?: string }>(
+        abort.signal,
         240_000,
         "rubeus.logs.search",
         cookie,
@@ -183,7 +193,11 @@ export default function LogAnalysisScreen() {
           processos: processKeys,
           minDurationMs: minMs,
         }
-      )
+      ).catch((e) => {
+        if (abort.signal.aborted) return null
+        throw e
+      })
+      if (!res) return toast("Busca cancelada")
       setSearch({ rows: res.logs, source: "api", subtitle: summary() })
       setWarning(res.warning ?? null)
       if (res.logs.length) await store(res.logs)
@@ -376,6 +390,9 @@ export default function LogAnalysisScreen() {
         disabled={working || !clientId || !ready || !selected.length || (!!from && !!to && from > to)}
         onPress={() => void searchPortal()}
       />
+      {busy === "search" ? (
+        <Button title="Cancelar busca" icon="close-outline" variant="ghost" onPress={() => searchAbort.current?.abort()} />
+      ) : null}
       <Button
         title="Ver logs salvos no cliente"
         icon="server-outline"
