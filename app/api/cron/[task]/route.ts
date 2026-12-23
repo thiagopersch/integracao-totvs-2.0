@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { isCronTask, runCronTask } from "@/lib/jobs/cron";
 import { hasValidCronSecret, verifyQstashRequest } from "@/lib/jobs/verify";
 
-export const maxDuration = 300;
+// Without QStash the queued jobs run in this same invocation (after()), so it gets as long as /api/jobs.
+export const maxDuration = 800;
 
 /**
  * Periodic task trigger: `POST /api/cron/{backup|project-deadline|project-risks|demand-report|sheet-sync}` from a

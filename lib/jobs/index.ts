@@ -44,8 +44,27 @@ export type EnqueueOptions = {
   dedupeId?: string;
 };
 
+/**
+ * A job untouched for this long was lost (function killed by the timeout, or a delivery that never arrived):
+ * it must stop blocking its dedupe id, or that schedule would never run again. RUNNING outlives the
+ * longest maxDuration (800 s); QUEUED leaves room for QStash's parallelism queue and retries.
+ */
+const STALE_AFTER_MS = { RUNNING: 30 * 60_000, QUEUED: 2 * 60 * 60_000 };
+
+async function expireStaleJobs(dedupeId: string) {
+  const now = Date.now();
+  await prisma.backgroundJob.updateMany({
+    where: {
+      dedupeId,
+      OR: (["RUNNING", "QUEUED"] as const).map((status) => ({ status, updatedAt: { lt: new Date(now - STALE_AFTER_MS[status]) } })),
+    },
+    data: { status: "FAILED", error: "Job abandonado: não terminou no tempo limite", finishedAt: new Date(now) },
+  });
+}
+
 export async function enqueue<T extends JobType>(type: T, payload: JobPayloads[T], options: EnqueueOptions): Promise<{ jobId: string; deduped: boolean }> {
   if (options.dedupeId) {
+    await expireStaleJobs(options.dedupeId);
     const existing = await prisma.backgroundJob.findFirst({
       where: { dedupeId: options.dedupeId, status: { in: ["QUEUED", "RUNNING"] } },
       select: { id: true },
@@ -65,13 +84,19 @@ export async function enqueue<T extends JobType>(type: T, payload: JobPayloads[T
   });
 
   if (qstash) {
-    await qstash.publishJSON({
-      url: `${appBaseUrl()}/api/jobs/${type}`,
-      body: { jobId: job.id },
-      retries: 2,
-      ...(options.dedupeId ? { deduplicationId: options.dedupeId.replace(/[^a-zA-Z0-9_.-]/g, "_") } : {}),
-      flowControl: { key: `job-${type.replace(/\./g, "-")}`, parallelism: PARALLELISM[type] },
-    });
+    try {
+      await qstash.publishJSON({
+        url: `${appBaseUrl()}/api/jobs/${type}`,
+        body: { jobId: job.id },
+        retries: 2,
+        ...(options.dedupeId ? { deduplicationId: options.dedupeId.replace(/[^a-zA-Z0-9_.-]/g, "_") } : {}),
+        flowControl: { key: `job-${type.replace(/\./g, "-")}`, parallelism: PARALLELISM[type] },
+      });
+    } catch (error) {
+      // Never delivered: left QUEUED it would dedupe every next attempt.
+      await prisma.backgroundJob.update({ where: { id: job.id }, data: { status: "FAILED", error: (error as Error).message, finishedAt: new Date() } });
+      throw error;
+    }
   } else {
     runSoon(() => runJob(job.id));
   }
