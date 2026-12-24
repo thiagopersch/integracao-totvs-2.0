@@ -231,6 +231,7 @@ export const PERMISSIONS: PermissionDef[] = [
     description: "Editar as instruções do assistente de IA",
     module: "settings",
   },
+  { resource: "sql_assistant", action: "manage", name: "Gerar SQL com IA", description: "Pedir consultas à IA a partir do dicionário de dados", module: "totvs" },
   // Provider + model + key + limits of each AI assistant; the active ones take turns when one fails.
   ...crud("ai_assistants", "Assistentes IA", "settings"),
   {
@@ -465,6 +466,7 @@ Object.assign(resourceLabels, {
   client_requests: "Solicitações de Clientes",
   workload: "Capacidade",
   webhooks: "Webhooks",
+  sql_assistant: "SQL com IA",
   form_monitors: "Monitor de fichas",
   privacy: "Privacidade (LGPD)",
 })

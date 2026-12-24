@@ -1,5 +1,7 @@
 "use client"
 
+import { Sparkles } from "lucide-react"
+import { SqlGenerateDialog } from "@/components/shared/sql-generate-dialog"
 import { useMemo, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
 import { useForm, Controller, type Resolver } from "react-hook-form"
@@ -47,6 +49,8 @@ export function TotvsDictionaryTable({ data, meta, filters }: TotvsDictionaryTab
     defaultSort: { field: "table", direction: "asc" },
   })
   const canCreate = useHasPermission("totvs_dictionary", "create")
+  const canGenerate = useHasPermission("sql_assistant", "manage")
+  const [sqlOpen, setSqlOpen] = useState(false)
   const canUpdate = useHasPermission("totvs_dictionary", "update")
   const canDelete = useHasPermission("totvs_dictionary", "delete")
   const [saving, setSaving] = useState(false)
@@ -199,6 +203,7 @@ export function TotvsDictionaryTable({ data, meta, filters }: TotvsDictionaryTab
     <>
       <PageHeader title="Dicionário de dados TOTVS" description={`Tabelas e campos do TOTVS RM (${meta.total.toLocaleString("pt-BR")} registros) — usados na documentação de consultas`} />
 
+      <SqlGenerateDialog open={sqlOpen} onOpenChange={setSqlOpen} />
       <DataTable
         refreshing={isPending}
         columns={columns}
@@ -213,11 +218,18 @@ export function TotvsDictionaryTable({ data, meta, filters }: TotvsDictionaryTab
         searchDefaultValue={filters.search}
         onSearch={(v) => pushParams({ search: v || undefined, page: 1 })}
         toolbarActions={
-          canCreate ? (
-            <Button onClick={() => setEditDialog({ open: true })}>
-              <Plus className="h-4 w-4 mr-2" /> Novo registro
-            </Button>
-          ) : undefined
+          <>
+            {canGenerate && (
+              <Button variant="outline" onClick={() => setSqlOpen(true)}>
+                <Sparkles className="h-4 w-4 mr-2" /> Gerar SQL
+              </Button>
+            )}
+            {canCreate && (
+              <Button onClick={() => setEditDialog({ open: true })}>
+                <Plus className="h-4 w-4 mr-2" /> Novo registro
+              </Button>
+            )}
+          </>
         }
         processExportActions={
           <>

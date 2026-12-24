@@ -34,6 +34,8 @@ export const RESOURCE_PAGE: Record<string, string> = {
   // "Canais/API Rubeus" is an action of the client table.
   rubeus_crm_channels: "/registry/clients",
   mapeador_temas: "/operations/projects/mapper",
+  // The "Gerar SQL" button of the data dictionary.
+  sql_assistant: "/totvs/dictionary",
   project_tasks: "/operations/projects",
   tbc_permissions: "/totvs/tbcs",
   tbc_checklist: "/totvs/tbcs",
