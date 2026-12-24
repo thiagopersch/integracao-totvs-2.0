@@ -17,6 +17,8 @@ const FEATURE_PATH: Record<ShareFeature, string> = {
   DEMANDS: "demands",
   CHECKLIST: "checklist",
   DOCS: "docs",
+  REQUESTS: "requests",
+  CLOSING: "closing",
 }
 
 async function ShareFrame({ params, children }: { params: Promise<{ publicId: string }>; children: React.ReactNode }) {

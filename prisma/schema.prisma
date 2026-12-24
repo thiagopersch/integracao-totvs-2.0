@@ -532,6 +532,8 @@ model Client {
   tbcs               Tbc[]
   filters            Filter[]
   contracts          ClientContract[]
+  requests             ClientRequest[]
+  closingDecisions     ClientClosingDecision[]
   demands            Demand[]
   userClients        UserClient[]
   mapeadorProjetos   MapeadorProjeto[]
@@ -3461,4 +3463,64 @@ model ClientDocument {
 
   @@index([clientId])
   @@map("client_documents")
+}
+
+/// Request opened by a client through a share link (portal). The visitor is not a user: only the
+/// name they typed identifies them. Scoped by organization and client, like the link itself.
+model ClientRequest {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  clientId       String   @map("client_id")
+  linkId         String?  @map("link_id")
+  title          String
+  description    String   @db.Text
+  authorName     String   @map("author_name")
+  /// OPEN | IN_PROGRESS | DONE | DECLINED
+  status         String   @default("OPEN")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  client   Client                 @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  messages ClientRequestMessage[]
+
+  @@index([organizationId, status, createdAt])
+  @@index([clientId, createdAt])
+  @@map("client_requests")
+}
+
+model ClientRequestMessage {
+  id         String   @id @default(uuid())
+  requestId  String   @map("request_id")
+  authorName String   @map("author_name")
+  /// Written by the team (userId set) or by the client.
+  userId     String?  @map("user_id")
+  body       String   @db.Text
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  request ClientRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([requestId, createdAt])
+  @@map("client_request_messages")
+}
+
+/// The client's answer to a month's hours closing; every answer is kept, the latest one counts.
+model ClientClosingDecision {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  clientId       String   @map("client_id")
+  linkId         String?  @map("link_id")
+  /// "2026-11"
+  period         String
+  approved       Boolean
+  authorName     String   @map("author_name")
+  note           String?  @db.Text
+  /// Hours shown to the client when they answered.
+  usedHours      Float    @map("used_hours")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId, period])
+  @@index([organizationId])
+  @@map("client_closing_decisions")
 }

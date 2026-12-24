@@ -65,6 +65,8 @@ export const PERMISSIONS: PermissionDef[] = [
   ...crud("demand_types", "Tipos de Demanda", "demands"),
   ...crud("tags", "Tags", "demands"),
   ...crud("demands", "Demandas", "demands"),
+  { resource: "client_requests", action: "read", name: "Visualizar Solicitações de Clientes", description: "Ver os pedidos abertos pelos clientes", module: "demands" },
+  { resource: "client_requests", action: "update", name: "Responder Solicitações de Clientes", description: "Responder e mudar a situação dos pedidos", module: "demands" },
   ...crud("mapeador_projetos", "Projetos Mapeados", "mapeador"),
   ...crud("mapeador_temas", "Temas do Mapeador", "mapeador"),
   ...crud("projects", "Projetos", "projects"),
@@ -456,6 +458,7 @@ Object.assign(resourceLabels, {
   activity_logs: "Rastreamento de Atividades",
   rubeus_crm: "CRM Rubeus",
   security_settings: "Segurança",
+  client_requests: "Solicitações de Clientes",
 })
 
 export const RESOURCE_LABELS: Record<string, string> = resourceLabels
@@ -537,6 +540,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<"ADMIN" | "MANAGER" | "USER", stri
                 "report_schedules",
                 "sheet_syncs",
                 "share_links",
+                "client_requests",
                 "rubeus_credentials",
                 "projects",
                 "project_tasks",

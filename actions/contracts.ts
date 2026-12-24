@@ -2,6 +2,7 @@
 
 import { updateTag } from "@/lib/cache-invalidate";
 import { contractService } from "@/services/contract.service";
+import { prisma } from "@/lib/prisma";
 import { contractClosingService } from "@/services/contract-closing.service";
 import { contractUsageService } from "@/services/contract-usage.service";
 import { currentMonth, formatHours, formatMonthLabel } from "@/lib/contract-usage";
@@ -30,7 +31,16 @@ function parseContractForm(formData: FormData) {
 export async function getContractClosing(year: number, month: number) {
   const { organizationId, allowedClientIds } = await requirePermission("contracts", "read");
   if (!Number.isInteger(year) || !(month >= 1 && month <= 12)) throw new Error("Mês inválido");
-  return contractClosingService.build(organizationId, { year, month }, allowedClientIds);
+  const rows = await contractClosingService.build(organizationId, { year, month }, allowedClientIds);
+  // What each client answered through its portal link, latest first.
+  const decisions = await prisma.clientClosingDecision.findMany({
+    where: { organizationId, clientId: { in: rows.map((r) => r.clientId) }, period: `${year}-${String(month).padStart(2, "0")}` },
+    orderBy: { createdAt: "desc" },
+  });
+  return rows.map((row) => {
+    const answer = decisions.find((d) => d.clientId === row.clientId);
+    return { ...row, decision: answer ? { approved: answer.approved, authorName: answer.authorName, note: answer.note } : null };
+  });
 }
 
 export async function createContract(formData: FormData) {

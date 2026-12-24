@@ -1,7 +1,8 @@
 import { z } from "zod";
 
-/** Modules a share link can expose. Each one is read-only and limited to the link's client. */
-export const SHARE_FEATURES = ["LOGS", "DEMANDS", "CHECKLIST", "DOCS"] as const;
+/** Modules a share link can expose, all limited to the link's client. Read-only except REQUESTS
+ *  (the client opens requests and comments) and CLOSING (the client answers the month's hours). */
+export const SHARE_FEATURES = ["LOGS", "DEMANDS", "CHECKLIST", "DOCS", "REQUESTS", "CLOSING"] as const;
 export type ShareFeature = (typeof SHARE_FEATURES)[number];
 
 export const SHARE_FEATURE_LABELS: Record<ShareFeature, string> = {
@@ -9,6 +10,8 @@ export const SHARE_FEATURE_LABELS: Record<ShareFeature, string> = {
   DEMANDS: "Demandas",
   CHECKLIST: "Checklist",
   DOCS: "Documentação",
+  REQUESTS: "Solicitações",
+  CLOSING: "Fechamento de horas",
 };
 
 export function isShareFeature(value: unknown): value is ShareFeature {

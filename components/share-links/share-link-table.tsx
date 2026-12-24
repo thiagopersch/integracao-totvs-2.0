@@ -265,7 +265,7 @@ export function ShareLinkTable({ data, meta, clients, tbcs, branches, showUsers 
     <>
       <PageHeader
         title="Links compartilhados"
-        description="Dê ao cliente acesso somente leitura a logs, demandas, checklist e documentações, sem criar usuário. Cada link tem validade própria e pode ser pausado, renovado ou revogado a qualquer momento."
+        description="Dê ao cliente acesso a logs, demandas, checklist, documentações, solicitações e fechamento de horas, sem criar usuário. Cada link tem validade própria e pode ser pausado, renovado ou revogado a qualquer momento."
       />
       <DataTable
         refreshing={isPending}

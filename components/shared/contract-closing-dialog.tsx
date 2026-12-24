@@ -12,7 +12,7 @@ import { toast } from "@/lib/toast"
 import { formatCurrency } from "@/utils/format"
 
 export function ContractClosingDialog({ month, monthLabel }: { month: { year: number; month: number }; monthLabel: string }) {
-  const [rows, setRows] = useState<ClosingRow[] | null>(null)
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof getContractClosing>> | null>(null)
   const [open, setOpen] = useState(false)
 
   async function change(next: boolean) {
@@ -62,7 +62,15 @@ export function ContractClosingDialog({ month, monthLabel }: { month: { year: nu
                     const total = closingTotal(row)
                     return (
                       <tr key={row.clientId} className="border-b last:border-0">
-                        <td className="py-2 pr-3">{row.clientName}</td>
+                        <td className="py-2 pr-3">
+                          {row.clientName}
+                          {row.decision && (
+                            <span className={`block max-w-64 break-words text-xs ${row.decision.approved ? "text-muted-foreground" : "text-destructive"}`}>
+                              {row.decision.approved ? "Aprovado" : "Contestado"} por {row.decision.authorName}
+                              {row.decision.note ? `: ${row.decision.note}` : ""}
+                            </span>
+                          )}
+                        </td>
                         <td className="px-3 text-right tabular-nums">{formatHours(row.availableHours)}</td>
                         <td className="px-3 text-right tabular-nums">{formatHours(row.usedHours)}</td>
                         <td className={`px-3 text-right tabular-nums ${row.excessHours > 0 ? "text-destructive" : ""}`}>{formatHours(row.excessHours)}</td>

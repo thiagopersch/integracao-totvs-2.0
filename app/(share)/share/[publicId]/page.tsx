@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { Suspense } from "react"
-import { BookOpen, CalendarClock, ClipboardCheck, ScrollText, type LucideIcon } from "lucide-react"
+import { BookOpen, CalendarClock, CheckCheck, ClipboardCheck, MessageSquarePlus, ScrollText, type LucideIcon } from "lucide-react"
 import { ShareUnavailable } from "@/components/share/share-unavailable"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -12,6 +12,8 @@ const FEATURES: Record<ShareFeature, { path: string; icon: LucideIcon; descripti
   DEMANDS: { path: "demands", icon: CalendarClock, description: "Demandas registradas e horas dedicadas." },
   CHECKLIST: { path: "checklist", icon: ClipboardCheck, description: "Conferência da configuração no TOTVS RM." },
   DOCS: { path: "docs", icon: BookOpen, description: "Documentações geradas para o cliente." },
+  REQUESTS: { path: "requests", icon: MessageSquarePlus, description: "Abra um pedido e acompanhe as respostas." },
+  CLOSING: { path: "closing", icon: CheckCheck, description: "Horas do mês, para aprovar ou contestar." },
 }
 
 async function Overview({ params }: { params: Promise<{ publicId: string }> }) {

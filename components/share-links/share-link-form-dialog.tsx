@@ -39,6 +39,8 @@ const FEATURE_HINTS: Record<ShareFeature, string> = {
   DEMANDS: "Lista de demandas do cliente (sem anotações internas).",
   CHECKLIST: "Consulta ao vivo no TOTVS RM com a conexão (TBC) do cliente.",
   DOCS: "Documentações já geradas e salvas para o cliente.",
+  REQUESTS: "O cliente abre pedidos e comenta; a equipe responde em Operação › Solicitações.",
+  CLOSING: "Horas dos últimos meses, para o cliente aprovar ou contestar.",
 }
 
 function toForm(link?: ShareLinkRow): FormState {
