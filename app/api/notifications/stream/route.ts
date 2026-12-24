@@ -6,6 +6,9 @@ import { subscribe } from "@/lib/notification-events";
 // auth(), a request-time API, which already excludes this route from prerendering.
 
 const HEARTBEAT_INTERVAL_MS = 25_000;
+// Ends the stream before the function's 300 s limit would kill it (a runtime timeout error on every
+// connection). EventSource reconnects by itself, and the bell reloads what it may have missed.
+const MAX_STREAM_MS = 270_000;
 
 export async function GET(request: Request) {
   const { userId } = await getRequestContext();
@@ -37,16 +40,22 @@ export async function GET(request: Request) {
         }
       }, HEARTBEAT_INTERVAL_MS);
 
-      request.signal.addEventListener("abort", () => {
+      const lifetime = setTimeout(close, MAX_STREAM_MS);
+
+      function close() {
+        if (closed) return;
         closed = true;
         clearInterval(heartbeat);
+        clearTimeout(lifetime);
         unsubscribe();
         try {
           controller.close();
         } catch {
           // already closed
         }
-      });
+      }
+
+      request.signal.addEventListener("abort", close);
     },
   });
 

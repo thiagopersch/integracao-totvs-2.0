@@ -93,7 +93,13 @@ export function NotificationBell() {
     }
 
     const source = new EventSource("/api/notifications/stream")
-    source.addEventListener("ready", stopPolling)
+    // The server ends the stream every few minutes; on each reconnection, fetch what arrived in the gap.
+    let connectedBefore = false
+    source.addEventListener("ready", () => {
+      stopPolling()
+      if (connectedBefore) load()
+      connectedBefore = true
+    })
     source.addEventListener("notification", (event) => {
       try {
         useNotificationStore.getState().receive(JSON.parse((event as MessageEvent).data) as Notification)
