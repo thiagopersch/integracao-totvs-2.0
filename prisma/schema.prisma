@@ -3335,3 +3335,14 @@ model UserPreference {
   @@id([userId, key])
   @@map("user_preferences")
 }
+
+/// Last execution of each periodic task (lib/jobs/cron.ts), shown in Settings > Saúde.
+model CronRun {
+  task       String   @id
+  lastRunAt  DateTime @map("last_run_at")
+  ok         Boolean
+  error      String?
+  durationMs Int      @map("duration_ms")
+
+  @@map("cron_runs")
+}

@@ -6,6 +6,7 @@ import { SecuritySettingsClient } from "@/components/settings/security-settings-
 import { getGoogleAgendaSettings } from "@/actions/integrations/google-agenda"
 import { getIntegrationSetting } from "@/actions/integrations/integration-settings"
 import { GoogleAgendaSettingsForm } from "@/components/agenda/google-agenda-settings-form"
+import { HealthPanel } from "@/components/settings/health-panel"
 import { ActivityTab } from "@/components/settings/activity-tab"
 import { AiTabs } from "@/components/settings/ai-tabs"
 import { AiAssistantsSection } from "@/components/ai-assistants/ai-assistants-section"
@@ -98,7 +99,15 @@ function TabBody({ tab, params }: { tab: SettingsTab; params: Params }) {
 
 async function Security() {
   const { settings, deliveryProblems } = await getSecuritySettings()
-  return <SecuritySettingsClient initialSettings={settings} deliveryProblems={deliveryProblems} />
+  const { organizationId } = await getRequestContext()
+  return (
+    <div className="space-y-4">
+      <Suspense fallback={<TableSkeleton />}>
+        <HealthPanel organizationId={organizationId} />
+      </Suspense>
+      <SecuritySettingsClient initialSettings={settings} deliveryProblems={deliveryProblems} />
+    </div>
+  )
 }
 
 /** Rubeus: connection, daily error routine and accounts, each shown only with its own permission. */

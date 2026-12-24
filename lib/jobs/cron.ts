@@ -91,14 +91,27 @@ export function isCronTask(value: string): value is CronTask {
   return Object.prototype.hasOwnProperty.call(CRON_TASKS, value);
 }
 
+/** For Settings > Saúde. A failure to record never fails the task itself. */
+async function recordRun(task: CronTask, started: number, error?: string) {
+  const data = { lastRunAt: new Date(), ok: !error, error: error?.slice(0, 500) ?? null, durationMs: Date.now() - started };
+  try {
+    const { prisma } = await import("@/lib/prisma");
+    await prisma.cronRun.upsert({ where: { task }, create: { task, ...data }, update: data });
+  } catch (failure) {
+    logger.debug("Execução do cron não registrada", { task, error: (failure as Error).message });
+  }
+}
+
 export async function runCronTask(task: CronTask): Promise<unknown> {
   const started = Date.now();
   try {
     const result = await CRON_TASKS[task].run();
     logger.debug(`Cron ${task} concluído em ${Date.now() - started} ms`, { result: result as Record<string, unknown> });
+    await recordRun(task, started);
     return result;
   } catch (error) {
     logger.error(`Cron ${task} falhou`, { error: (error as Error).message });
+    await recordRun(task, started, (error as Error).message);
     throw error;
   }
 }
