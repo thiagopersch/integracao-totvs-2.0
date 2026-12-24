@@ -313,6 +313,14 @@ export const navGroups: NavGroup[] = [
         subgroup: "Inscrições e matrículas",
       },
       {
+        href: "/rubeus/form-monitor",
+        label: "Monitor de fichas",
+        icon: "Activity",
+        resource: "form_monitors",
+        action: "manage",
+        subgroup: "Inscrições e matrículas",
+      },
+      {
         href: "/rubeus/integrator-logs",
         label: "Logs do Integrador",
         icon: "ScrollText",

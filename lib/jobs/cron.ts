@@ -76,7 +76,12 @@ export const CRON_TASKS = {
     async run() {
       const { withLock } = await import("@/lib/locks");
       const { tbcMonitorService } = await import("@/services/tbc-monitor.service");
-      const outcome = await withLock("scheduler:tbc-monitor", 10 * 60_000, () => tbcMonitorService.runDue());
+      // The public form pages share this tick: each one has its own interval.
+      const { formMonitorService } = await import("@/services/form-monitor.service");
+      const outcome = await withLock("scheduler:tbc-monitor", 10 * 60_000, async () => ({
+        tbc: await tbcMonitorService.runDue(),
+        forms: await formMonitorService.runDue().catch((error) => ({ error: (error as Error).message })),
+      }));
       return outcome.skipped ? { skipped: "locked" } : outcome.value;
     },
   },
