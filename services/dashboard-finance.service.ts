@@ -115,6 +115,8 @@ export const dashboardFinanceService = {
           organizationId,
           deletedAt: null,
           period: { in: keys },
+          // Refused expenses don't count. Written with OR: `not` alone would also drop the nulls.
+          AND: { OR: [{ approval: null }, { approval: { not: "REJECTED" } }] },
           OR: [...(includeCompanyExpenses ? [{ clientId: null }] : []), { clientId: { in: allowedClientIds } }],
         },
         select: { category: true, amount: true, clientId: true, period: true },

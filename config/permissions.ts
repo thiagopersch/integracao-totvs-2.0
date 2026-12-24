@@ -58,6 +58,7 @@ export const PERMISSIONS: PermissionDef[] = [
   ...crud("analysts", "Analistas", "demands"),
   ...crud("contracts", "Contratos", "demands"),
   ...crud("expenses", "Despesas", "demands"),
+  { resource: "expenses", action: "approve", name: "Aprovar Despesas", description: "Aprovar ou recusar despesas lançadas", module: "demands" },
   ...crud("branches", "Filiais", "demands"),
   ...crud("requesters", "Solicitantes", "demands"),
   ...crud("departments", "Setores", "demands"),

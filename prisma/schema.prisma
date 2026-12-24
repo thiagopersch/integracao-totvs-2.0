@@ -1051,6 +1051,10 @@ model Expense {
   reimbursable   Boolean   @default(false)
   /// Offered again in the next month ("Lançar recorrentes").
   recurring      Boolean   @default(false)
+  /// PENDING, APPROVED or REJECTED; null when it never needed approval.
+  approval       String?
+  approvedById   String?   @map("approved_by_id")
+  approvedAt     DateTime? @map("approved_at")
   /// Private file (lib/private-file.ts); never sent to the browser.
   receiptUrl     String?   @map("receipt_url")
   receiptName    String?   @map("receipt_name")
@@ -1291,6 +1295,8 @@ model SecuritySettings {
   twoFactorRequiredAdmins      Boolean  @default(false) @map("two_factor_required_admins")
   twoFactorRequiredAll         Boolean  @default(false) @map("two_factor_required_all")
   twoFactorEmailCodeMinutes    Int      @default(10) @map("two_factor_email_code_minutes")
+  expenseApprovalEnabled       Boolean  @default(false) @map("expense_approval_enabled")
+  cnpjLookupEnabled            Boolean  @default(false) @map("cnpj_lookup_enabled")
   forgotPasswordEnabled        Boolean  @default(true) @map("forgot_password_enabled")
   resetTokenTtlMinutes         Int      @default(5) @map("reset_token_ttl_minutes")
   resetCooldownSeconds         Int      @default(60) @map("reset_cooldown_seconds")

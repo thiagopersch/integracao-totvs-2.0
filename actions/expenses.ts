@@ -95,6 +95,18 @@ export async function updateExpense(id: string, formData: FormData) {
   }
 }
 
+export async function setExpenseApproval(id: string, approved: boolean) {
+  const { organizationId, allowedClientIds, userId } = await requirePermission("expenses", "approve");
+  try {
+    await expenseService.setApproval(id, approved, userId!, organizationId, allowedClientIds);
+    await auditService.log({ action: "UPDATE", entity: "Expense", entityId: id, newData: { approval: approved ? "APPROVED" : "REJECTED" } });
+    revalidateExpenses();
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: (error as Error).message };
+  }
+}
+
 export async function deleteExpense(id: string) {
   const { organizationId, allowedClientIds } = await requirePermission("expenses", "delete");
   try {

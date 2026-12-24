@@ -13,12 +13,13 @@ import { TruncatedText } from "@/components/shared/truncated-text"
 import { ClientSelect, type ClientSelectOption } from "@/components/shared/client-select"
 import { ColorBadge } from "@/components/shared/color-badge"
 import { Button } from "@/components/ui/button"
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Field, FieldLabel, FieldError } from "@/components/ui/field"
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Plus, Loader2, Paperclip, Repeat } from "lucide-react"
 import { ATTACHMENT_EXTENSIONS } from "@/lib/demand-attachments"
-import { createExpense, updateExpense, deleteExpense, bulkDeleteExpenses, launchRecurringExpenses } from "@/actions/expenses"
+import { createExpense, updateExpense, deleteExpense, bulkDeleteExpenses, launchRecurringExpenses, setExpenseApproval } from "@/actions/expenses"
 import { createExpenseSchema, type CreateExpenseInput } from "@/schemas/expense.schema"
 import { formatDecimal } from "@/lib/masks"
 import { toast } from "@/lib/toast"
@@ -37,6 +38,7 @@ export interface ExpenseRow {
   reimbursable: boolean
   recurring: boolean
   receiptName: string | null
+  approval: string | null
   client: { id: string; name: string; color: string } | null
 }
 
@@ -47,6 +49,8 @@ interface ExpenseTableProps {
   /** Categories already used — suggested while typing. */
   categories: string[]
 }
+
+const APPROVAL_LABELS: Record<string, string> = { PENDING: "Aguarda aprovação", APPROVED: "Aprovada", REJECTED: "Recusada" }
 
 const SORTABLE_COLUMNS = ["period", "category", "description", "amount"]
 
@@ -73,6 +77,14 @@ export function ExpenseTable({ data, meta, clients, categories }: ExpenseTablePr
   const canCreate = useHasPermission("expenses", "create")
   const canUpdate = useHasPermission("expenses", "update")
   const canDelete = useHasPermission("expenses", "delete")
+  const canApprove = useHasPermission("expenses", "approve")
+
+  async function decide(id: string, approved: boolean) {
+    const result = await setExpenseApproval(id, approved)
+    if (!result.success) return void toast.error(result.error)
+    toast.success(approved ? "Despesa aprovada" : "Despesa recusada")
+    refresh()
+  }
   const [loading, setLoading] = useState(false)
   const [receipt, setReceipt] = useState<File | null>(null)
   const [launching, setLaunching] = useState(false)
@@ -162,7 +174,13 @@ export function ExpenseTable({ data, meta, clients, categories }: ExpenseTablePr
         header: "Observação",
         cell: ({ row }) => (
           <span className="flex items-center gap-2">
-            {[row.original.reimbursable && "Reembolsável", row.original.recurring && "Recorrente"].filter(Boolean).join(" · ")}
+            {[
+              row.original.approval && APPROVAL_LABELS[row.original.approval],
+              row.original.reimbursable && "Reembolsável",
+              row.original.recurring && "Recorrente",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
             {row.original.receiptName && (
               <a href={`/api/expenses/${row.original.id}/receipt`} aria-label={`Baixar ${row.original.receiptName}`} title={row.original.receiptName}>
                 <Paperclip className="h-4 w-4" />
@@ -172,19 +190,32 @@ export function ExpenseTable({ data, meta, clients, categories }: ExpenseTablePr
         ),
       },
     ]
-    if (canUpdate || canDelete) {
+    if (canUpdate || canDelete || canApprove) {
       cols.push({
         id: "actions",
         cell: ({ row }) => (
           <EntityActionsCell
             onEdit={canUpdate ? () => setEditDialog({ open: true, entity: row.original }) : undefined}
             onDelete={canDelete ? () => setDeleteDialog({ open: true, id: row.original.id }) : undefined}
+            extraItems={
+              canApprove && row.original.approval ? (
+                <>
+                  {row.original.approval !== "APPROVED" && (
+                    <DropdownMenuItem onClick={() => decide(row.original.id, true)}>Aprovar</DropdownMenuItem>
+                  )}
+                  {row.original.approval !== "REJECTED" && (
+                    <DropdownMenuItem onClick={() => decide(row.original.id, false)}>Recusar</DropdownMenuItem>
+                  )}
+                </>
+              ) : undefined
+            }
           />
         ),
       })
     }
     return cols
-  }, [canUpdate, canDelete, setEditDialog, setDeleteDialog])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `decide` only closes over stable functions
+  }, [canUpdate, canDelete, canApprove, setEditDialog, setDeleteDialog])
 
   const newDialog = (
     <Dialog

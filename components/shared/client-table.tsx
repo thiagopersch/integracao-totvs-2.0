@@ -41,6 +41,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { CnpjLookupButton } from "@/components/shared/cnpj-lookup-button"
 import { ImageUploadPreview } from "@/components/shared/image-upload-preview"
 import { formatDocument, formatPhone } from "@/lib/masks"
 import { createClientSchema, updateClientSchema, type CreateClientInput } from "@/schemas/client.schema"
@@ -52,7 +53,7 @@ import { Building, CalendarDays, FileSignature, History, KeyRound, Loader2, Penc
 import { useRouter } from "next/navigation"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { useMemo, useRef, useState } from "react"
-import { Controller, useForm, type Resolver } from "react-hook-form"
+import { Controller, useForm, type Resolver, useWatch } from "react-hook-form"
 import { toast } from "@/lib/toast"
 import { useCrudTable } from "@/hooks/use-crud-table"
 import { useImageField } from "@/hooks/use-image-field"
@@ -166,6 +167,7 @@ export function ClientTable({ data, meta, pendingContractClientIds = NO_PENDING,
           status: true,
         },
   })
+  const documentValue = useWatch({ control: form.control, name: "document" })
 
   function resetImageFields() {
     logoField.reset()
@@ -465,6 +467,19 @@ export function ClientTable({ data, meta, pendingContractClientIds = NO_PENDING,
                       )}
                     />
                     <FieldError errors={[form.formState.errors.document]} />
+                    <CnpjLookupButton
+                      document={documentValue ?? ""}
+                      onFound={(company) => {
+                        const set = (field: "name" | "legalName" | "email" | "phone", value: string) => {
+                          // Only empty fields: what was typed stays.
+                          if (value && !form.getValues(field)) form.setValue(field, value, { shouldDirty: true, shouldValidate: true })
+                        }
+                        set("name", company.name)
+                        set("legalName", company.legalName)
+                        set("email", company.email)
+                        set("phone", company.phone)
+                      }}
+                    />
                   </Field>
                   <Field>
                     <FieldLabel htmlFor="responsible">Responsável</FieldLabel>

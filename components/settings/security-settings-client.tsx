@@ -116,6 +116,15 @@ const SECTIONS: Section[] = [
     numbers: [{ key: "twoFactorEmailCodeMinutes", label: "Validade do código por e-mail (minutos)" }],
   },
   {
+    title: "Despesas e cadastros",
+    description: "Recursos que começam desligados.",
+    switches: [
+      { key: "expenseApprovalEnabled", label: "Exigir aprovação das despesas (permissão “Aprovar Despesas”)" },
+      { key: "cnpjLookupEnabled", label: "Preencher o cliente pelo CNPJ (consulta a BrasilAPI, envia só o número)" },
+    ],
+    numbers: [],
+  },
+  {
     title: "Gravação no TOTVS RM",
     description: "Chamadas SOAP que gravam, excluem ou executam processos no RM do cliente.",
     switches: [

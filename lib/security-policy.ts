@@ -47,6 +47,8 @@ export const SECURITY_BOOLEAN_FIELDS = {
   twoFactorEnabled: false,
   twoFactorRequiredAdmins: false,
   twoFactorRequiredAll: false,
+  expenseApprovalEnabled: false,
+  cnpjLookupEnabled: false,
 } as const
 
 /** Free text of the two password e-mails; empty = the default below. */
