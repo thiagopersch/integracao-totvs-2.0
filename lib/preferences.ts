@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { RECENT_LIMIT, SENSITIVE_FIELD } from "@/lib/recent-tests"
 
 /**
  * What each user keeps for their own screens (`user_preferences`, one row per key). Nothing here
@@ -40,7 +41,22 @@ const templatesSchema = z.object({
     .max(20),
 })
 
+const recentSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        at: z.string().max(40),
+        values: z.record(
+          z.string().max(40).refine((key) => !SENSITIVE_FIELD.test(key), "Campo não permitido"),
+          z.union([z.string().max(300), z.boolean()])
+        ),
+      })
+    )
+    .max(RECENT_LIMIT),
+})
+
 const SCHEMAS = {
+  recent: recentSchema,
   demandTemplates: templatesSchema,
   table: tableSchema,
   views: viewsSchema,
@@ -63,6 +79,7 @@ export type Preferences = Record<string, unknown>
 /** `table:<path>` and `views:<path>` are per screen; the other keys are single. */
 export function preferenceSchema(key: string) {
   if (/^(table|views):\/[\w\-/:]{0,160}$/.test(key)) return SCHEMAS[key.startsWith("table:") ? "table" : "views"]
+  if (/^recent:(tpi|tpc|cielo)$/.test(key)) return SCHEMAS.recent
   return key === "favorites" || key === "home" || key === "dashboard" || key === "demandTemplates" || key === "demands:view" || key === "email" || key === "rubeus:client" ? SCHEMAS[key] : null
 }
 

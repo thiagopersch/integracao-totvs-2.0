@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { CodeEditor } from "@/components/shared/code-editor"
 import { Loader2, CreditCard } from "lucide-react"
+import { RecentTests, useRecentTests } from "@/components/integrations/recent-tests"
 import { toast } from "@/lib/toast"
 import { testCieloPayment } from "@/actions/integrations/cielo"
 
@@ -88,6 +89,8 @@ const initialForm: CieloFormState = {
 
 export default function CieloIntegrationPage() {
   const [form, setForm] = useState<CieloFormState>(initialForm)
+  // No credential, card or buyer field: only what describes the order being tried.
+  const recent = useRecentTests<CieloFormState>("cielo", ["environment", "amount", "currency", "country", "installments", "interest", "softDescriptor", "capture", "authenticate", "recurrent", "brand"])
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<Awaited<ReturnType<typeof testCieloPayment>> | null>(null)
 
@@ -104,6 +107,7 @@ export default function CieloIntegrationPage() {
       toast.error("Preencha todos os campos obrigatórios")
       return
     }
+    recent.remember(form)
     setLoading(true)
     setResult(null)
     try {
@@ -140,6 +144,8 @@ export default function CieloIntegrationPage() {
           Testa a criação de um pagamento de crédito na API e-commerce da Cielo antes de configurar a integração.
         </p>
       </div>
+
+      <RecentTests items={recent.items} onClear={recent.clear} onApply={(values) => setForm((current) => ({ ...current, ...(values as Partial<CieloFormState>) }))} />
 
       <Card>
         <CardContent className="pt-6">

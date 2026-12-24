@@ -13,6 +13,7 @@ import { CurrencyInput } from "@/components/ui/currency-input"
 import { CollapsibleCardHeader } from "@/components/shared/collapsible-card-header"
 import { TpiPixResult } from "@/components/integrations/tpi-pix-result"
 import { Loader2, Plug, QrCode } from "lucide-react"
+import { RecentTests, useRecentTests } from "@/components/integrations/recent-tests"
 import { toast } from "@/lib/toast"
 import { testTpiLogin, testTpiPix } from "@/actions/integrations/tpi"
 
@@ -56,6 +57,7 @@ const initialForm: TpiFormState = {
 
 export default function TpiIntegrationPage() {
   const [form, setForm] = useState<TpiFormState>(initialForm)
+  const recent = useRecentTests<TpiFormState>("tpi", ["portalLink", "tipoIdentificacao", "codcoligada", "codfilial", "idps", "useSsl", "idBoleto"])
   const [loading, setLoading] = useState(false)
   const [pixLoading, setPixLoading] = useState(false)
   const [result, setResult] = useState<Awaited<ReturnType<typeof testTpiLogin>> | null>(null)
@@ -80,6 +82,7 @@ export default function TpiIntegrationPage() {
       toast.error("Preencha todos os campos obrigatórios")
       return
     }
+    recent.remember(form)
     setLoading(true)
     setResult(null)
     setPixResult(null)
@@ -108,6 +111,7 @@ export default function TpiIntegrationPage() {
       toast.error("Informe o ID do boleto e o valor para gerar o PIX")
       return
     }
+    recent.remember(form)
     setPixLoading(true)
     setPixResult(null)
     setResult(null)
@@ -141,6 +145,8 @@ export default function TpiIntegrationPage() {
           Testa a conexão com o portal do aluno do cliente (login TOTVS Processo Seletivo) antes de configurar a integração.
         </p>
       </div>
+
+      <RecentTests items={recent.items} onClear={recent.clear} onApply={(values) => setForm((current) => ({ ...current, ...(values as Partial<TpiFormState>) }))} />
 
       <Card>
         <CollapsibleCardHeader

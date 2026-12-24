@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label"
 import { PasswordInput } from "@/components/ui/password-input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
+import { RecentTests, useRecentTests } from "@/components/integrations/recent-tests"
 import { toast } from "@/lib/toast"
 import type { TpcBuyer, TpcInput, TpcResult as TpcResultData } from "@/lib/tpc/types"
 
@@ -90,6 +91,7 @@ type TextKey =
 
 export default function TpcIntegrationPage() {
   const [form, setForm] = useState<TpcInput>(initialForm)
+  const recent = useRecentTests<TpcInput>("tpc", ["portalLink", "tipoIdentificacao", "codcoligada", "codfilial", "idps", "useSsl", "consulta", "idBoleto", "valorCentavos", "parcelas"])
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<TpcResultData | null>(null)
   const [sections, setSections] = useState({ access: true, query: true, buyer: true })
@@ -115,6 +117,7 @@ export default function TpcIntegrationPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    recent.remember(form)
     setLoading(true)
     setResult(null)
     try {
@@ -141,6 +144,8 @@ export default function TpcIntegrationPage() {
           nenhum pagamento é feito e nenhum dado de cartão é pedido.
         </p>
       </div>
+
+      <RecentTests items={recent.items} onClear={recent.clear} onApply={(values) => setForm((current) => ({ ...current, ...(values as Partial<TpcInput>) }))} />
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <Card>
