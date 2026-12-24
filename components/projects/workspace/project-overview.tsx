@@ -1,5 +1,8 @@
 "use client"
 
+import { FileDown } from "lucide-react"
+import { projectStatusReport } from "@/lib/project-status-report"
+import { exportRowsAsPdf } from "@/lib/table-export"
 import { useState } from "react"
 import { toast } from "@/lib/toast"
 import { Bot, Diamond, Loader2, Pencil, Plus, ShieldAlert, Trash2 } from "lucide-react"
@@ -330,6 +333,19 @@ export function ProjectOverview({
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
       <div className="space-y-4 xl:col-span-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            exportRowsAsPdf(
+              projectStatusReport(project, tasks, risks),
+              `status-${project.code}-${new Date().toISOString().slice(0, 10)}`,
+              `Status do projeto ${project.code} — ${project.name}`
+            ).catch(() => toast.error("Erro ao gerar o relatório"))
+          }
+        >
+          <FileDown className="mr-2 h-4 w-4" /> Relatório de status (PDF)
+        </Button>
         <Card>
           <CardHeader>
             <CardTitle className="text-sm">Termo de abertura</CardTitle>
