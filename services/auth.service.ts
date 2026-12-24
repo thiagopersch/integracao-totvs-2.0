@@ -4,7 +4,7 @@ import { logger } from "@/lib/logger"
 import { rateLimit } from "@/lib/rate-limiter"
 import { notificationService } from "@/services/notification.service"
 import { buildLoginSuspiciousNotification } from "@/lib/notification-types"
-import { securitySettingsService } from "@/services/security-settings.service"
+import { passwordPolicyService } from "@/services/password-policy.service"
 import type { AuthUser, LoginInput } from "@/types/auth"
 import type { User } from "@/generated/prisma/client"
 
@@ -91,15 +91,21 @@ export const authService = {
       return null
     }
 
+    // Expired password (only when the admin set an expiry): signs in, but must pick a new one first.
+    const current =
+      !user.changePassword && (await passwordPolicyService.isExpired(user))
+        ? await prisma.user.update({ where: { id: user.id }, data: { changePassword: true } })
+        : user
+
     const [permissions, allowedClientIds] = await Promise.all([loadPermissions(user.id), loadAllowedClientIds(user.id)])
 
     logger.info("Login success", { email: input.email, ip })
 
     return {
-      user: toAuthUser(user),
+      user: toAuthUser(current),
       permissions,
       allowedClientIds,
-      accessStamp: user.updatedAt.getTime(),
+      accessStamp: current.updatedAt.getTime(),
     }
   },
 
@@ -120,16 +126,11 @@ export const authService = {
     const valid = await comparePassword(currentPassword, user.password)
     if (!valid) return { success: false, error: "Senha atual incorreta" }
 
-    // Extra floor on top of the form's own schema — raised, never lowered, by an admin.
-    const lengthProblem = await securitySettingsService.passwordLengthProblem(newPassword)
-    if (lengthProblem) return { success: false, error: lengthProblem }
+    const problem = await passwordPolicyService.problem(user, newPassword)
+    if (problem) return { success: false, error: problem }
 
-    const hashed = await hashPassword(newPassword)
-    await prisma.user.update({
-      where: { id: userId },
-      // Every session opened before now (this one included) stops being accepted — see refreshSession.
-      data: { password: hashed, changePassword: false, passwordChangedAt: new Date() },
-    })
+    // Every session opened before now (this one included) stops being accepted — see refreshSession.
+    await passwordPolicyService.apply(user, newPassword)
 
     return { success: true }
   },
@@ -141,19 +142,11 @@ export const authService = {
     if (!user || user.deletedAt || !user.status) return { success: false as const, error: "Usuário não encontrado" }
     // Without the flag this would be a password change with no current-password check.
     if (!user.changePassword) return { success: false as const, error: "Não há redefinição de senha pendente" }
-    if (await comparePassword(newPassword, user.password)) {
-      return { success: false as const, error: "A nova senha deve ser diferente da senha atual" }
-    }
+    const problem = await passwordPolicyService.problem(user, newPassword)
+    if (problem) return { success: false as const, error: problem }
 
-    const lengthProblem = await securitySettingsService.passwordLengthProblem(newPassword)
-    if (lengthProblem) return { success: false as const, error: lengthProblem }
-
-    const hashed = await hashPassword(newPassword)
-    await prisma.user.update({
-      where: { id: userId },
-      // Drops every session opened with the temporary password — the caller signs in again.
-      data: { password: hashed, changePassword: false, passwordChangedAt: new Date() },
-    })
+    // Drops every session opened with the temporary password — the caller signs in again.
+    await passwordPolicyService.apply(user, newPassword)
     return { success: true as const, email: user.email }
   },
 

@@ -1,36 +1,47 @@
 "use server"
 
+import { z } from "zod"
 import { requirePermission } from "@/lib/rbac"
 import { auditService } from "@/services/audit.service"
-import { securitySettingsService, SECURITY_SETTINGS_LIMITS } from "@/services/security-settings.service"
+import { securitySettingsService } from "@/services/security-settings.service"
+import { passwordResetService } from "@/services/password-reset.service"
+import {
+  SECURITY_BOOLEAN_FIELDS,
+  SECURITY_NUMBER_FIELDS,
+  SECURITY_TEXT_FIELDS,
+  type SecurityPolicy,
+} from "@/lib/security-policy"
+
+const shape = <T extends object, S extends z.ZodType>(fields: T, schema: (key: keyof T) => S) =>
+  Object.fromEntries(Object.keys(fields).map((key) => [key, schema(key as keyof T)])) as Record<keyof T, S>
+
+const inputSchema = z.object({
+  ...shape(SECURITY_NUMBER_FIELDS, () => z.number().finite()),
+  ...shape(SECURITY_BOOLEAN_FIELDS, () => z.boolean()),
+  ...shape(SECURITY_TEXT_FIELDS, (key) => z.string().max(SECURITY_TEXT_FIELDS[key].max)),
+})
 
 export async function getSecuritySettings() {
-  await requirePermission("security_settings", "manage")
-  return { settings: await securitySettingsService.get(), limits: SECURITY_SETTINGS_LIMITS }
+  const { organizationId } = await requirePermission("security_settings", "manage")
+  const [settings, deliveryProblems] = await Promise.all([
+    securitySettingsService.get(),
+    passwordResetService.deliveryProblems(organizationId),
+  ])
+  return { settings, deliveryProblems }
 }
 
-export async function saveSecuritySettings(formData: FormData) {
+export async function saveSecuritySettings(input: SecurityPolicy) {
   const { organizationId, userId } = await requirePermission("security_settings", "manage")
 
-  const bcryptSaltRounds = Number(formData.get("bcryptSaltRounds"))
-  const loginPerAccountMaxAttempts = Number(formData.get("loginPerAccountMaxAttempts"))
-  const loginPerAccountWindowMinutes = Number(formData.get("loginPerAccountWindowMinutes"))
-  const passwordMinLength = Number(formData.get("passwordMinLength"))
-
-  if (
-    !Number.isFinite(bcryptSaltRounds) ||
-    !Number.isFinite(loginPerAccountMaxAttempts) ||
-    !Number.isFinite(loginPerAccountWindowMinutes) ||
-    !Number.isFinite(passwordMinLength)
-  ) {
-    return { success: false as const, error: "Valores inválidos" }
+  const parsed = inputSchema.safeParse(input)
+  if (!parsed.success) return { success: false as const, error: "Valores inválidos" }
+  const data = parsed.data as SecurityPolicy
+  if (data.resetEmailBody.trim() && !data.resetEmailBody.includes("{{link}}")) {
+    return { success: false as const, error: "O texto do e-mail de redefinição precisa conter {{link}}" }
   }
 
   try {
-    const saved = await securitySettingsService.save(
-      { bcryptSaltRounds, loginPerAccountMaxAttempts, loginPerAccountWindowMinutes, passwordMinLength },
-      userId
-    )
+    const saved = await securitySettingsService.save(data, userId)
     await auditService.log({
       action: "UPDATE",
       entity: "SecuritySettings",

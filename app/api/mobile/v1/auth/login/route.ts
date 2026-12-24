@@ -1,9 +1,8 @@
 import { loginSchema } from "@/schemas/auth.schema"
 import { authService } from "@/services/auth.service"
 import { rateLimit } from "@/lib/rate-limiter"
-import { AUTH_CONFIG } from "@/config/auth.config"
 import { getClientIp } from "@/lib/client-ip"
-import { signMobileToken } from "@/lib/mobile-token"
+import { issueMobileToken } from "@/lib/mobile-session-token"
 import { MobileApiError, mobileRoute, readJson, serializeSession } from "@/lib/mobile-api"
 import { securitySettingsService } from "@/services/security-settings.service"
 
@@ -19,11 +18,11 @@ export const POST = mobileRoute(async (request) => {
 
   const email = parsed.data.email.toLowerCase()
   const ip = getClientIp(request.headers)
-  const { LOGIN } = AUTH_CONFIG.RATE_LIMIT
-  // Per-account limit is admin-editable (/admin/settings?tab=security); per-IP+e-mail stays fixed.
-  const { loginPerAccountMaxAttempts, loginPerAccountWindowMinutes } = await securitySettingsService.get()
+  // Both limits are admin-editable (/admin/settings?tab=security).
+  const policy = await securitySettingsService.get()
+  const { loginPerAccountMaxAttempts, loginPerAccountWindowMinutes } = policy
   const [perIp, perAccount] = await Promise.all([
-    rateLimit(`login:${ip}:${email}`, LOGIN.window, LOGIN.max),
+    rateLimit(`login:${ip}:${email}`, policy.loginPerIpWindowMinutes * 60 * 1000, policy.loginPerIpMaxAttempts),
     rateLimit(`login-account:${email}`, loginPerAccountWindowMinutes * 60 * 1000, loginPerAccountMaxAttempts),
   ])
   if (!perIp.allowed || !perAccount.allowed) {
@@ -33,7 +32,7 @@ export const POST = mobileRoute(async (request) => {
   const result = await authService.login(parsed.data, ip)
   if (!result) throw new MobileApiError(401, "INVALID_CREDENTIALS", "E-mail ou senha incorretos.")
 
-  const { token, expiresAt } = await signMobileToken(result.user.id)
+  const { token, expiresAt } = await issueMobileToken(result.user.id)
   return {
     token,
     expiresAt,

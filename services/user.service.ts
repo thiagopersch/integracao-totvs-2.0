@@ -36,6 +36,8 @@ class UserRepository extends BaseRepository<User> {
       "ProjectTimeEntry",
       "GoogleCalendarConnection",
       "CalendarEventLink",
+      "PasswordResetToken",
+      "PasswordHistory",
     ]
   }
 }

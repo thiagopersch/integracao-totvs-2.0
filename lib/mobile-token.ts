@@ -10,7 +10,8 @@ import { SignJWT, jwtVerify } from "jose"
 
 const ISSUER = "integracao-totvs"
 const AUDIENCE = "mobile-app"
-/** Sliding: the app renews it (POST /api/mobile/v1/auth/refresh) when it opens. */
+/** Sliding: the app renews it (POST /api/mobile/v1/auth/refresh) when it opens. Default only — the
+ *  admin sets it in the security policy (lib/mobile-session-token.ts). */
 export const MOBILE_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 30
 
 export type MobileTokenClaims = {
@@ -31,8 +32,12 @@ function signingKey(): Uint8Array {
   return cachedKey
 }
 
-export async function signMobileToken(userId: string, authAt: number = Date.now()) {
-  const expiresAt = Date.now() + MOBILE_TOKEN_TTL_SECONDS * 1000
+export async function signMobileToken(
+  userId: string,
+  authAt: number = Date.now(),
+  ttlSeconds: number = MOBILE_TOKEN_TTL_SECONDS
+) {
+  const expiresAt = Date.now() + ttlSeconds * 1000
   const token = await new SignJWT({ authAt })
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setSubject(userId)

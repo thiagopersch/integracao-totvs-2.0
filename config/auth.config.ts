@@ -1,20 +1,15 @@
+import { SECURITY_NUMBER_FIELDS } from "@/lib/security-policy"
+
+/** Fixed, technical values. Everything an administrator may want to change (session duration, login
+ *  and request limits, password rules) lives in lib/security-policy.ts and is edited at
+ *  /admin/settings?tab=security. */
 export const AUTH_CONFIG = {
-  SESSION_MAX_AGE: 60 * 60 * 24 * 7,
+  /** Cookie lifetime: the longest idle time an admin can choose. The effective one is checked on every
+   *  request against the security policy (auth.ts). */
+  SESSION_COOKIE_MAX_AGE: SECURITY_NUMBER_FIELDS.sessionIdleHours.max * 60 * 60,
   /** Longest a session goes without re-reading role/permissions/client access (and its revocation
    *  state) from the DB; changes to the user's access are picked up on the next request. */
   SESSION_REFRESH_INTERVAL_MS: 60 * 1000,
-  RATE_LIMIT: {
-    LOGIN: { window: 15 * 60 * 1000, max: 10 },
-    // Per-account login limit moved to services/security-settings.service.ts (admin-editable).
-    CHANGE_PASSWORD: { window: 15 * 60 * 1000, max: 5 },
-    /** Anonymous requests, per IP (also the default of rateLimit()). */
-    API: { window: 60 * 1000, max: 100 },
-    /** Signed-in requests, per user: a screen costs a few requests (page, actions, notifications). */
-    API_USER: { window: 60 * 1000, max: 300 },
-    /** Signed-in route data (client navigations and link prefetches), counted apart from API_USER. */
-    API_USER_ROUTE_DATA: { window: 60 * 1000, max: 600 },
-    /** Share-link visitors (no account), per IP: a page is a few requests, the checklist loads in batches. */
-    SHARE: { window: 60 * 1000, max: 240 },
-  },
-  // bcrypt cost moved to services/security-settings.service.ts (admin-editable).
+  /** Window of the per-minute request limits; also the default of rateLimit(). */
+  RATE_LIMIT_WINDOW_MS: 60 * 1000,
 } as const

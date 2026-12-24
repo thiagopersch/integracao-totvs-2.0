@@ -1,142 +1,232 @@
 "use client"
 
 import { useState } from "react"
+import { Loader2, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ActionBar } from "@/components/shared/action-bar"
 import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { Switch } from "@/components/ui/switch"
 import { Field, FieldLabel, FieldDescription } from "@/components/ui/field"
-import { Card, CardContent } from "@/components/ui/card"
-import { Loader2 } from "lucide-react"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { useLeaveGuard } from "@/hooks/use-leave-guard"
 import { toast } from "@/lib/toast"
 import { saveSecuritySettings } from "@/actions/admin/security-settings"
+import {
+  SECURITY_NUMBER_FIELDS,
+  SECURITY_TEXT_FIELDS,
+  type SecurityBooleanKey,
+  type SecurityNumberKey,
+  type SecurityPolicy,
+  type SecurityTextKey,
+} from "@/lib/security-policy"
 
-type SecuritySettings = {
-  bcryptSaltRounds: number
-  loginPerAccountMaxAttempts: number
-  loginPerAccountWindowMinutes: number
-  passwordMinLength: number
+type NumberSpec = { key: SecurityNumberKey; label: string; help?: string }
+type Section = {
+  title: string
+  description: string
+  switches?: { key: SecurityBooleanKey; label: string; help?: string }[]
+  numbers: NumberSpec[]
+  texts?: { key: SecurityTextKey; label: string; help?: string; rows?: number }[]
 }
 
-type Limits = Record<keyof SecuritySettings, { min: number; max: number }>
+const SECTIONS: Section[] = [
+  {
+    title: "Senhas",
+    description: "Valem para toda senha escolhida a partir de agora.",
+    numbers: [
+      { key: "passwordMinLength", label: "Tamanho mínimo", help: "Maiúscula, minúscula, número e símbolo são sempre exigidos." },
+      { key: "passwordHistoryCount", label: "Não repetir as últimas (senhas)", help: "0 desliga a regra." },
+      { key: "passwordExpiryDays", label: "Expirar a cada (dias)", help: "0 desliga. Ao expirar, a troca é pedida no próximo login." },
+      { key: "bcryptSaltRounds", label: "Custo do hash (bcrypt)", help: "Mais alto é mais seguro e mais lento." },
+    ],
+  },
+  {
+    title: "Esqueci minha senha",
+    description: "Link enviado por e-mail para o próprio usuário redefinir a senha.",
+    switches: [
+      { key: "forgotPasswordEnabled", label: "Permitir redefinição pelo próprio usuário" },
+      { key: "resetNotifyOnChange", label: "Avisar por e-mail quando a senha for alterada pelo link" },
+      { key: "resetDisconnectGoogle", label: "Desconectar o Google Agenda ao redefinir pelo link" },
+    ],
+    numbers: [
+      { key: "resetTokenTtlMinutes", label: "Validade do link (minutos)" },
+      { key: "resetCooldownSeconds", label: "Intervalo entre pedidos (segundos)" },
+      { key: "resetMaxPerEmailPerHour", label: "Pedidos por e-mail, por hora" },
+      { key: "resetMaxPerIpPerHour", label: "Pedidos por IP, por hora" },
+    ],
+    texts: [
+      { key: "resetEmailSubject", label: "Assunto do e-mail com o link" },
+      { key: "resetEmailBody", label: "Texto do e-mail com o link", help: "Use {{nome}}, {{minutos}} e {{link}} (obrigatório).", rows: 8 },
+      { key: "changedEmailSubject", label: "Assunto do aviso de senha alterada" },
+      { key: "changedEmailBody", label: "Texto do aviso de senha alterada", help: "Use {{nome}} e {{data}}.", rows: 4 },
+    ],
+  },
+  {
+    title: "Tentativas de login",
+    description: "Ao passar do limite, o login fica bloqueado até a janela terminar.",
+    numbers: [
+      { key: "loginPerAccountMaxAttempts", label: "Tentativas por conta (qualquer IP)" },
+      { key: "loginPerAccountWindowMinutes", label: "Janela por conta (minutos)" },
+      { key: "loginPerIpMaxAttempts", label: "Tentativas por IP e conta" },
+      { key: "loginPerIpWindowMinutes", label: "Janela por IP (minutos)" },
+      { key: "changePasswordMaxAttempts", label: "Trocas de senha no perfil" },
+      { key: "changePasswordWindowMinutes", label: "Janela da troca de senha (minutos)" },
+    ],
+  },
+  {
+    title: "Sessões",
+    description: "Por quanto tempo um acesso continua válido sem novo login.",
+    numbers: [
+      { key: "sessionIdleHours", label: "Encerrar sessão web após inatividade (horas)", help: "168 horas = 7 dias." },
+      { key: "mobileTokenDays", label: "Validade do acesso no aplicativo (dias)" },
+      { key: "sharePinLockMinutes", label: "Bloqueio do PIN de link compartilhado (minutos)" },
+    ],
+  },
+  {
+    title: "Limite de requisições (por minuto)",
+    description: "Protege o sistema contra abuso. Valores baixos demais atrapalham o uso normal.",
+    numbers: [
+      { key: "rateLimitAnonymousPerMinute", label: "Sem login, por IP" },
+      { key: "rateLimitUserPerMinute", label: "Usuário logado" },
+      { key: "rateLimitRouteDataPerMinute", label: "Navegação do usuário logado" },
+      { key: "rateLimitSharePerMinute", label: "Link compartilhado, por IP" },
+    ],
+  },
+]
 
-interface SecuritySettingsClientProps {
-  initialSettings: SecuritySettings
-  limits: Limits
-}
+type Form = Record<string, string | boolean>
 
-export function SecuritySettingsClient({ initialSettings, limits }: SecuritySettingsClientProps) {
-  const [form, setForm] = useState<Record<keyof SecuritySettings, string>>({
-    bcryptSaltRounds: String(initialSettings.bcryptSaltRounds),
-    loginPerAccountMaxAttempts: String(initialSettings.loginPerAccountMaxAttempts),
-    loginPerAccountWindowMinutes: String(initialSettings.loginPerAccountWindowMinutes),
-    passwordMinLength: String(initialSettings.passwordMinLength),
-  })
+/** A saved text equal to the default is shown as written, so the admin can edit from it. */
+const toForm = (settings: SecurityPolicy): Form =>
+  Object.fromEntries(
+    Object.entries(settings).map(([key, value]) => [key, typeof value === "boolean" ? value : String(value)])
+  )
+
+export function SecuritySettingsClient({
+  initialSettings,
+  deliveryProblems,
+}: {
+  initialSettings: SecurityPolicy
+  deliveryProblems: string[]
+}) {
+  const [saved, setSaved] = useState<Form>(() => toForm(initialSettings))
+  const [form, setForm] = useState<Form>(saved)
   const [loading, setLoading] = useState(false)
+  const dirty = Object.keys(saved).some((key) => saved[key] !== form[key])
+  const { confirm } = useLeaveGuard(dirty, { onDiscard: () => setForm(saved) })
 
-  function update(key: keyof SecuritySettings, value: string) {
-    setForm((prev) => ({ ...prev, [key]: value }))
-  }
+  const update = (key: string, value: string | boolean) => setForm((prev) => ({ ...prev, [key]: value }))
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault()
     setLoading(true)
-    const formData = new FormData()
-    for (const key of Object.keys(form) as (keyof SecuritySettings)[]) formData.append(key, form[key])
-
-    const result = await saveSecuritySettings(formData)
-    if (result.success) {
-      toast.success("Configuração de segurança salva")
-      setForm({
-        bcryptSaltRounds: String(result.settings.bcryptSaltRounds),
-        loginPerAccountMaxAttempts: String(result.settings.loginPerAccountMaxAttempts),
-        loginPerAccountWindowMinutes: String(result.settings.loginPerAccountWindowMinutes),
-        passwordMinLength: String(result.settings.passwordMinLength),
-      })
-    } else {
-      toast.error(result.error || "Erro ao salvar")
+    const input = Object.fromEntries(
+      Object.entries(form).map(([key, value]) => [key, key in SECURITY_NUMBER_FIELDS ? Number(value) : value])
+    ) as unknown as SecurityPolicy
+    try {
+      const result = await saveSecuritySettings(input)
+      if (result.success) {
+        const next = toForm(result.settings)
+        setSaved(next)
+        setForm(next)
+        toast.success("Configuração de segurança salva")
+      } else {
+        toast.error(result.error || "Erro ao salvar")
+      }
+    } catch {
+      toast.error("Erro ao salvar")
     }
     setLoading(false)
   }
 
   return (
-    <div className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-4">
+      {confirm}
       <p className="text-sm text-muted-foreground">
-        Regras de autenticação aplicadas a toda a plataforma (não só esta organização). Um valor fora do intervalo
-        permitido é ajustado automaticamente para o limite mais próximo ao salvar.
+        Regras aplicadas a toda a plataforma (não só esta organização). Um valor fora do intervalo permitido é ajustado
+        para o limite mais próximo ao salvar. Outras instâncias do servidor passam a usar o novo valor em até 30
+        segundos.
       </p>
 
-      <Card>
-        <CardContent className="pt-6">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <Field>
-              <FieldLabel htmlFor="bcryptSaltRounds">Custo do hash de senha (bcrypt)</FieldLabel>
-              <Input
-                id="bcryptSaltRounds"
-                type="number"
-                min={limits.bcryptSaltRounds.min}
-                max={limits.bcryptSaltRounds.max}
-                value={form.bcryptSaltRounds}
-                onChange={(e) => update("bcryptSaltRounds", e.target.value)}
-              />
-              <FieldDescription>
-                Entre {limits.bcryptSaltRounds.min} e {limits.bcryptSaltRounds.max}. Mais alto é mais seguro, porém mais
-                lento para gerar e conferir senhas; só afeta senhas criadas depois da mudança.
-              </FieldDescription>
-            </Field>
+      {deliveryProblems.length > 0 && form.forgotPasswordEnabled === true && (
+        <Alert variant="destructive">
+          <TriangleAlert className="h-4 w-4" />
+          <AlertTitle>O link de redefinição não vai chegar</AlertTitle>
+          <AlertDescription>{deliveryProblems.join(" ")}</AlertDescription>
+        </Alert>
+      )}
 
+      {SECTIONS.map((section) => (
+        <Card key={section.title}>
+          <CardHeader>
+            <CardTitle>{section.title}</CardTitle>
+            <CardDescription>{section.description}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {section.switches?.map(({ key, label }) => (
+              <div key={key} className="flex items-center gap-2">
+                <Switch id={key} checked={form[key] === true} onCheckedChange={(value) => update(key, value)} />
+                <label htmlFor={key} className="text-sm">
+                  {label}
+                </label>
+              </div>
+            ))}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Field>
-                <FieldLabel htmlFor="loginPerAccountMaxAttempts">Tentativas de login por conta</FieldLabel>
-                <Input
-                  id="loginPerAccountMaxAttempts"
-                  type="number"
-                  min={limits.loginPerAccountMaxAttempts.min}
-                  max={limits.loginPerAccountMaxAttempts.max}
-                  value={form.loginPerAccountMaxAttempts}
-                  onChange={(e) => update("loginPerAccountMaxAttempts", e.target.value)}
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="loginPerAccountWindowMinutes">Janela (minutos)</FieldLabel>
-                <Input
-                  id="loginPerAccountWindowMinutes"
-                  type="number"
-                  min={limits.loginPerAccountWindowMinutes.min}
-                  max={limits.loginPerAccountWindowMinutes.max}
-                  value={form.loginPerAccountWindowMinutes}
-                  onChange={(e) => update("loginPerAccountWindowMinutes", e.target.value)}
-                />
-              </Field>
+              {section.numbers.map(({ key, label, help }) => {
+                const { min, max } = SECURITY_NUMBER_FIELDS[key]
+                return (
+                  <Field key={key}>
+                    <FieldLabel htmlFor={key}>{label}</FieldLabel>
+                    <Input
+                      id={key}
+                      type="number"
+                      required
+                      min={min}
+                      max={max}
+                      value={String(form[key])}
+                      onChange={(e) => update(key, e.target.value)}
+                    />
+                    <FieldDescription>
+                      De {min} a {max}. {help}
+                    </FieldDescription>
+                  </Field>
+                )
+              })}
             </div>
-            <FieldDescription>
-              Tentativas de senha erradas aceitas para uma mesma conta, de qualquer IP, dentro da janela. Depois disso,
-              o login dessa conta fica bloqueado até a janela passar.
-            </FieldDescription>
+            {section.texts?.map(({ key, label, help, rows }) => (
+              <Field key={key}>
+                <FieldLabel htmlFor={key}>{label}</FieldLabel>
+                {rows ? (
+                  <Textarea
+                    id={key}
+                    rows={rows}
+                    maxLength={SECURITY_TEXT_FIELDS[key].max}
+                    value={String(form[key])}
+                    onChange={(e) => update(key, e.target.value)}
+                  />
+                ) : (
+                  <Input
+                    id={key}
+                    maxLength={SECURITY_TEXT_FIELDS[key].max}
+                    value={String(form[key])}
+                    onChange={(e) => update(key, e.target.value)}
+                  />
+                )}
+                {help && <FieldDescription>{help} Deixe vazio para usar o texto padrão.</FieldDescription>}
+              </Field>
+            ))}
+          </CardContent>
+        </Card>
+      ))}
 
-            <Field>
-              <FieldLabel htmlFor="passwordMinLength">Tamanho mínimo de senha</FieldLabel>
-              <Input
-                id="passwordMinLength"
-                type="number"
-                min={limits.passwordMinLength.min}
-                max={limits.passwordMinLength.max}
-                value={form.passwordMinLength}
-                onChange={(e) => update("passwordMinLength", e.target.value)}
-              />
-              <FieldDescription>
-                Mínimo de {limits.passwordMinLength.min} caracteres (já exigido pelo formulário). Só pode ser aumentado.
-              </FieldDescription>
-            </Field>
-
-            <ActionBar>
-              <Button type="submit" disabled={loading}>
-                {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-                Salvar
-              </Button>
-            </ActionBar>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+      <ActionBar>
+        <Button type="submit" disabled={loading || !dirty}>
+          {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+          Salvar
+        </Button>
+      </ActionBar>
+    </form>
   )
 }

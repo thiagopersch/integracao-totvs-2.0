@@ -97,8 +97,8 @@ function TabBody({ tab, params }: { tab: SettingsTab; params: Params }) {
 }
 
 async function Security() {
-  const { settings, limits } = await getSecuritySettings()
-  return <SecuritySettingsClient initialSettings={settings} limits={limits} />
+  const { settings, deliveryProblems } = await getSecuritySettings()
+  return <SecuritySettingsClient initialSettings={settings} deliveryProblems={deliveryProblems} />
 }
 
 /** Rubeus: connection, daily error routine and accounts, each shown only with its own permission. */

@@ -3,6 +3,7 @@ import { auth } from "@/auth"
 import { canOpenNavItem, findNavItemByPathname, getFirstAllowedRoute } from "@/lib/nav-items"
 import { rateLimit } from "@/lib/rate-limiter"
 import { AUTH_CONFIG } from "@/config/auth.config"
+import { securitySettingsService } from "@/services/security-settings.service"
 import { getClientIp } from "@/lib/client-ip"
 import { bearerToken, verifyMobileToken } from "@/lib/mobile-token"
 
@@ -28,7 +29,9 @@ const MOBILE_API_PREFIX = "/api/mobile/"
 async function limitMobileRequest(request: Request) {
   const token = bearerToken(request.headers)
   const claims = token ? await verifyMobileToken(token) : null
-  const { window, max } = claims ? AUTH_CONFIG.RATE_LIMIT.API_USER : AUTH_CONFIG.RATE_LIMIT.API
+  const policy = await securitySettingsService.get()
+  const max = claims ? policy.rateLimitUserPerMinute : policy.rateLimitAnonymousPerMinute
+  const window = AUTH_CONFIG.RATE_LIMIT_WINDOW_MS
   const key = claims ? `mobile:user:${claims.userId}` : `mobile:ip:${getClientIp(request.headers)}`
   const limit = await rateLimit(key, window, max)
   if (limit.allowed) return NextResponse.next()
@@ -58,14 +61,15 @@ export default auth(async (request) => {
   const userId = session?.user?.id
   const isRouteData =
     request.method === "GET" && !pathname.startsWith("/api/") && request.headers.get("sec-fetch-dest") === "empty"
-  const { RATE_LIMIT } = AUTH_CONFIG
-  const { window, max } = isShare
-    ? RATE_LIMIT.SHARE
+  const policy = await securitySettingsService.get()
+  const max = isShare
+    ? policy.rateLimitSharePerMinute
     : !userId
-      ? RATE_LIMIT.API
+      ? policy.rateLimitAnonymousPerMinute
       : isRouteData
-        ? RATE_LIMIT.API_USER_ROUTE_DATA
-        : RATE_LIMIT.API_USER
+        ? policy.rateLimitRouteDataPerMinute
+        : policy.rateLimitUserPerMinute
+  const window = AUTH_CONFIG.RATE_LIMIT_WINDOW_MS
   const rateKey = isShare
     ? `share:ip:${getClientIp(request.headers)}`
     : userId
@@ -94,7 +98,13 @@ export default auth(async (request) => {
   // A user flagged for a forced password reset (admin reset, or self-service "must change
   // password") can only reach /reset-password until they complete it — everything else,
   // including permission-gated routes, redirects there first.
-  if (session.user.changePassword && pathname !== "/reset-password" && !pathname.startsWith("/api/auth")) {
+  // The "Esqueci minha senha" pages stay reachable too: the link is another way to set the password.
+  if (
+    session.user.changePassword &&
+    pathname !== "/reset-password" &&
+    !pathname.startsWith("/forgot-password") &&
+    !pathname.startsWith("/api/auth")
+  ) {
     return NextResponse.redirect(new URL("/reset-password", request.url))
   }
   if (!session.user.changePassword && pathname === "/reset-password") {

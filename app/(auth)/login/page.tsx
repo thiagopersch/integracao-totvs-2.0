@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 import { useForm, Controller } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { loginAction } from "@/actions/auth/login"
@@ -89,6 +90,11 @@ export default function LoginPage() {
                 )}
               />
               <FieldError errors={[errors.password]} />
+              <p className="text-right text-sm">
+                <Link href="/forgot-password" className="text-primary hover:underline">
+                  Esqueci minha senha
+                </Link>
+              </p>
             </Field>
             <Button type="submit" className="w-full" disabled={loading}>
               {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}

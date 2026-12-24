@@ -1,4 +1,4 @@
-import { signMobileToken } from "@/lib/mobile-token"
+import { issueMobileToken } from "@/lib/mobile-session-token"
 import { mobileRoute, requireMobileSession, serializeSession } from "@/lib/mobile-api"
 
 /**
@@ -8,6 +8,6 @@ import { mobileRoute, requireMobileSession, serializeSession } from "@/lib/mobil
  */
 export const POST = mobileRoute(async (request) => {
   const session = await requireMobileSession(request)
-  const { token, expiresAt } = await signMobileToken(session.user.id, session.authAt)
+  const { token, expiresAt } = await issueMobileToken(session.user.id, session.authAt)
   return { token, expiresAt, user: serializeSession(session) }
 })

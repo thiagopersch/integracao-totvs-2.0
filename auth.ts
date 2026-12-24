@@ -1,5 +1,5 @@
 import { cache } from "react"
-import NextAuth from "next-auth"
+import NextAuth, { CredentialsSignin } from "next-auth"
 import Credentials from "next-auth/providers/credentials"
 import { authService } from "@/services/auth.service"
 import { loginSchema } from "@/schemas/auth.schema"
@@ -7,6 +7,14 @@ import { AUTH_CONFIG } from "@/config/auth.config"
 import { rateLimit } from "@/lib/rate-limiter"
 import { logger } from "@/lib/logger"
 import { securitySettingsService } from "@/services/security-settings.service"
+
+/** The account hit its login limit: carries the minutes left so the screen can say so. */
+class TooManyAttemptsError extends CredentialsSignin {
+  constructor(minutes: number) {
+    super()
+    this.code = `rate_limited:${minutes}`
+  }
+}
 
 /** Memoized per render: a page calls auth() several times (layout, actions it awaits). */
 const readAccessStamp = cache((userId: string) => authService.getAccessStamp(userId))
@@ -25,7 +33,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
   session: {
     strategy: "jwt",
-    maxAge: AUTH_CONFIG.SESSION_MAX_AGE,
+    maxAge: AUTH_CONFIG.SESSION_COOKIE_MAX_AGE,
   },
   pages: {
     signIn: "/login",
@@ -48,7 +56,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           loginPerAccountWindowMinutes * 60 * 1000,
           loginPerAccountMaxAttempts
         )
-        if (!limited.allowed) return null
+        if (!limited.allowed) {
+          throw new TooManyAttemptsError(Math.max(1, Math.ceil((limited.resetAt - Date.now()) / 60_000)))
+        }
 
         const result = await authService.login(parsed.data)
         if (!result) return null
@@ -86,6 +96,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
 
       if (token.id) {
+        // Idle for longer than the admin allows: sign out. `refreshedAt` moves at least once per
+        // refresh interval while the session is in use.
+        const { sessionIdleHours } = await securitySettingsService.get()
+        if (token.refreshedAt && Date.now() - token.refreshedAt > sessionIdleHours * 3_600_000) return null
+
         // Re-read role/permissions/client access from the DB only when something changed (one cheap
         // stamp read per request, instead of the ~6 queries of a full refresh), on `update()` from
         // the client, or once per interval.

@@ -2,7 +2,7 @@
 import { Ionicons } from "@expo/vector-icons"
 import Constants from "expo-constants"
 import { useRef, useState } from "react"
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View, type TextInputInstance } from "react-native"
+import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View, type TextInputInstance } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { ApiError, errorMessage, fieldError } from "@/api/client"
@@ -203,9 +203,18 @@ export default function LoginScreen() {
           </Pressable>
         )}
 
-        <Muted style={{ textAlign: "center", fontSize: 12, marginTop: spacing.md }}>
-          Esqueceu a senha? Peça a um administrador para redefini-la no sistema web.
-        </Muted>
+        {/* The reset runs on the web page of the server chosen above. */}
+        <Pressable
+          onPress={() => {
+            const url = normalizeServerUrl(server)
+            if (url.ok) void Linking.openURL(`${url.url}/forgot-password`)
+            else setEditingServer(true)
+          }}
+          accessibilityRole="link"
+          style={{ alignItems: "center", padding: spacing.sm, marginTop: spacing.sm }}
+        >
+          <Text style={[font.small, { color: colors.primary, fontWeight: "600" }]}>Esqueci minha senha</Text>
+        </Pressable>
         <Muted style={{ textAlign: "center", fontSize: 11 }}>Versão {Constants.expoConfig?.version ?? "1.0.0"}</Muted>
       </ScrollView>
     </KeyboardAvoidingView>

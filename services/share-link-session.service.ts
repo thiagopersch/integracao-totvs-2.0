@@ -1,3 +1,4 @@
+import { securitySettingsService } from "@/services/security-settings.service";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { shareCookieName, shareSessionExpiry, signShareSession } from "@/lib/share/session";
@@ -6,7 +7,6 @@ import { hashIp, hashShareToken, isWellFormedShareToken, verifyPin } from "@/lib
 
 /** Wrong codes allowed before the link locks the code prompt. */
 export const SHARE_PIN_MAX_FAILURES = 5;
-export const SHARE_PIN_LOCK_MS = 15 * 60_000;
 /** Visits older than this are dropped the next time the same link is opened. */
 const ACCESS_RETENTION_MS = 90 * 24 * 60 * 60_000;
 
@@ -81,9 +81,10 @@ export const shareLinkSessionService = {
         });
         const locked = pinFailedCount >= SHARE_PIN_MAX_FAILURES;
         if (locked) {
+          const { sharePinLockMinutes } = await securitySettingsService.get();
           await prisma.clientShareLink.update({
             where: { id: link.id },
-            data: { pinFailedCount: 0, pinLockedUntil: new Date(now.getTime() + SHARE_PIN_LOCK_MS) },
+            data: { pinFailedCount: 0, pinLockedUntil: new Date(now.getTime() + sharePinLockMinutes * 60_000) },
           });
         }
         await recordAccess(link.id, link.organizationId, locked ? "PIN_LOCKED" : "PIN_INVALID", visitor);

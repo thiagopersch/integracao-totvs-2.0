@@ -1,13 +1,13 @@
 "use server"
 
-import { AuthError } from "next-auth";
+import { AuthError, CredentialsSignin } from "next-auth";
 import { signIn, signOut, auth } from "@/auth";
 import { authService } from "@/services/auth.service";
 import { loginSchema, resetPasswordSchema } from "@/schemas/auth.schema";
 import { passwordSchema } from "@/lib/validators";
 import { getClientIp } from "@/lib/client-ip";
 import { headers } from "next/headers";
-import { AUTH_CONFIG } from "@/config/auth.config";
+import { securitySettingsService } from "@/services/security-settings.service";
 import { rateLimit } from "@/lib/rate-limiter";
 import { logger } from "@/lib/logger";
 import { PasswordChangeRequiredError } from "@/lib/tenant";
@@ -21,10 +21,11 @@ export async function loginAction(formData: FormData) {
   // Keyed per source IP + account: one attacker can't lock everybody out (the old fixed
   // "login:internal" key was shared by all users), and authorize() caps attempts per account.
   const ip = getClientIp(await headers());
+  const { loginPerIpMaxAttempts, loginPerIpWindowMinutes } = await securitySettingsService.get();
   const rateCheck = await rateLimit(
     `login:${ip}:${String(data.email ?? "").toLowerCase()}`,
-    AUTH_CONFIG.RATE_LIMIT.LOGIN.window,
-    AUTH_CONFIG.RATE_LIMIT.LOGIN.max
+    loginPerIpWindowMinutes * 60 * 1000,
+    loginPerIpMaxAttempts
   );
 
   if (!rateCheck.allowed) {
@@ -39,6 +40,10 @@ export async function loginAction(formData: FormData) {
   try {
     await signIn("credentials", { ...parsed.data, redirect: false });
   } catch (error) {
+    if (error instanceof CredentialsSignin && error.code.startsWith("rate_limited:")) {
+      const minutes = Number(error.code.split(":")[1]);
+      return { success: false, error: `Muitas tentativas. Tente novamente em ${minutes} minuto(s).` };
+    }
     if (error instanceof AuthError) {
       return { success: false, error: "Credenciais inválidas" };
     }
@@ -112,8 +117,9 @@ export async function changePasswordAction(formData: FormData) {
     return { success: false, error: parsed.error.issues[0]?.message ?? "Senha inválida" };
   }
 
-  const { window, max } = AUTH_CONFIG.RATE_LIMIT.CHANGE_PASSWORD;
-  if (!(await rateLimit(`change-password:${userId}`, window, max)).allowed) {
+  const { changePasswordMaxAttempts, changePasswordWindowMinutes } = await securitySettingsService.get();
+  const changeWindow = changePasswordWindowMinutes * 60 * 1000;
+  if (!(await rateLimit(`change-password:${userId}`, changeWindow, changePasswordMaxAttempts)).allowed) {
     return { success: false, error: "Muitas tentativas. Tente novamente mais tarde." };
   }
 

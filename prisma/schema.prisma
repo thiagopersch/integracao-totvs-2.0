@@ -299,6 +299,8 @@ model User {
   deletedAt         DateTime?     @map("deleted_at")
 
   organization               Organization              @relation(fields: [organizationId], references: [id])
+  passwordResetTokens        PasswordResetToken[]
+  passwordHistory            PasswordHistory[]
   auditLogs                  AuditLog[]
   soapLogs                   SoapLog[]
   soapTemplates              SoapTemplate[]
@@ -1218,6 +1220,34 @@ model SecuritySettings {
   /// Floor enforced in addition to the form's own validation (lib/validators.ts requires 8 already;
   /// this can only raise the bar, never lower it below 8).
   passwordMinLength            Int      @default(8) @map("password_min_length")
+  /// "Esqueci minha senha" (services/password-reset.service.ts). Defaults keep today's behaviour
+  /// for everything that already existed.
+  forgotPasswordEnabled        Boolean  @default(true) @map("forgot_password_enabled")
+  resetTokenTtlMinutes         Int      @default(5) @map("reset_token_ttl_minutes")
+  resetCooldownSeconds         Int      @default(60) @map("reset_cooldown_seconds")
+  resetMaxPerEmailPerHour      Int      @default(3) @map("reset_max_per_email_per_hour")
+  resetMaxPerIpPerHour         Int      @default(10) @map("reset_max_per_ip_per_hour")
+  resetNotifyOnChange          Boolean  @default(true) @map("reset_notify_on_change")
+  resetDisconnectGoogle        Boolean  @default(false) @map("reset_disconnect_google")
+  resetEmailSubject            String?  @map("reset_email_subject")
+  resetEmailBody               String?  @map("reset_email_body")
+  changedEmailSubject          String?  @map("changed_email_subject")
+  changedEmailBody             String?  @map("changed_email_body")
+  /// Sessions and limits that used to be fixed in config/auth.config.ts.
+  sessionIdleHours             Int      @default(168) @map("session_idle_hours")
+  mobileTokenDays              Int      @default(30) @map("mobile_token_days")
+  loginPerIpMaxAttempts        Int      @default(10) @map("login_per_ip_max_attempts")
+  loginPerIpWindowMinutes      Int      @default(15) @map("login_per_ip_window_minutes")
+  changePasswordMaxAttempts    Int      @default(5) @map("change_password_max_attempts")
+  changePasswordWindowMinutes  Int      @default(15) @map("change_password_window_minutes")
+  rateLimitAnonymousPerMinute  Int      @default(100) @map("rate_limit_anonymous_per_minute")
+  rateLimitUserPerMinute       Int      @default(300) @map("rate_limit_user_per_minute")
+  rateLimitRouteDataPerMinute  Int      @default(600) @map("rate_limit_route_data_per_minute")
+  rateLimitSharePerMinute      Int      @default(240) @map("rate_limit_share_per_minute")
+  sharePinLockMinutes          Int      @default(15) @map("share_pin_lock_minutes")
+  /// 0 = off.
+  passwordHistoryCount         Int      @default(0) @map("password_history_count")
+  passwordExpiryDays           Int      @default(0) @map("password_expiry_days")
   updatedAt                    DateTime @updatedAt @map("updated_at")
   updatedByUserId              String?  @map("updated_by_user_id")
 
@@ -3246,4 +3276,34 @@ model RubeusCrmSearch {
   @@index([channelId])
   @@index([userId, createdAt])
   @@map("rubeus_crm_searches")
+}
+
+/// One "Esqueci minha senha" link. Only the SHA-256 of the token is stored.
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+/// Previous password hashes, kept only while the admin's "não repetir senha" rule is on.
+model PasswordHistory {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  hash      String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("password_history")
 }

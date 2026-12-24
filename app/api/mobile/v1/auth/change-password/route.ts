@@ -1,8 +1,8 @@
 import { authService } from "@/services/auth.service"
 import { passwordSchema } from "@/lib/validators"
 import { rateLimit } from "@/lib/rate-limiter"
-import { AUTH_CONFIG } from "@/config/auth.config"
-import { signMobileToken } from "@/lib/mobile-token"
+import { securitySettingsService } from "@/services/security-settings.service"
+import { issueMobileToken } from "@/lib/mobile-session-token"
 import { resolveMobileSession } from "@/lib/mobile-auth"
 import { MobileApiError, mobileRoute, readJson, requireActiveMobileSession, serializeSession } from "@/lib/mobile-api"
 
@@ -25,8 +25,9 @@ export const POST = mobileRoute(async (request) => {
     throw new MobileApiError(422, "VALIDATION", message, { errors: { newPassword: [message] } })
   }
 
-  const { window, max } = AUTH_CONFIG.RATE_LIMIT.CHANGE_PASSWORD
-  if (!(await rateLimit(`change-password:${session.user.id}`, window, max)).allowed) {
+  const { changePasswordMaxAttempts, changePasswordWindowMinutes } = await securitySettingsService.get()
+  const window = changePasswordWindowMinutes * 60 * 1000
+  if (!(await rateLimit(`change-password:${session.user.id}`, window, changePasswordMaxAttempts)).allowed) {
     throw new MobileApiError(429, "RATE_LIMITED", "Muitas tentativas. Tente novamente mais tarde.")
   }
 
@@ -36,7 +37,7 @@ export const POST = mobileRoute(async (request) => {
     throw new MobileApiError(422, "VALIDATION", message, { errors: { currentPassword: [message] } })
   }
 
-  const { token, expiresAt } = await signMobileToken(session.user.id)
+  const { token, expiresAt } = await issueMobileToken(session.user.id)
   const fresh = await resolveMobileSession(token)
   return { token, expiresAt, user: serializeSession(fresh ?? session) }
 })

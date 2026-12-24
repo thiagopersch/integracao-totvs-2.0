@@ -1,6 +1,7 @@
 import { Ratelimit } from "@upstash/ratelimit";
 import { redis } from "@/lib/redis";
 import { AUTH_CONFIG } from "@/config/auth.config";
+import { SECURITY_NUMBER_FIELDS } from "@/lib/security-policy";
 
 type RateLimitEntry = {
   count: number;
@@ -18,8 +19,8 @@ setInterval(() => {
 
 export function checkRateLimit(
   key: string,
-  window: number = AUTH_CONFIG.RATE_LIMIT.API.window,
-  max: number = AUTH_CONFIG.RATE_LIMIT.API.max
+  window: number = AUTH_CONFIG.RATE_LIMIT_WINDOW_MS,
+  max: number = SECURITY_NUMBER_FIELDS.rateLimitAnonymousPerMinute.default
 ): { allowed: boolean; remaining: number; resetAt: number } {
   const now = Date.now();
   const entry = store.get(key);
@@ -73,8 +74,8 @@ function sharedLimiter(window: number, max: number): Ratelimit | null {
  */
 export async function rateLimit(
   key: string,
-  window: number = AUTH_CONFIG.RATE_LIMIT.API.window,
-  max: number = AUTH_CONFIG.RATE_LIMIT.API.max
+  window: number = AUTH_CONFIG.RATE_LIMIT_WINDOW_MS,
+  max: number = SECURITY_NUMBER_FIELDS.rateLimitAnonymousPerMinute.default
 ): Promise<RateLimitResult> {
   const limiter = sharedLimiter(window, max);
   if (!limiter) return checkRateLimit(key, window, max);

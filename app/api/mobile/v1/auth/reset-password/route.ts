@@ -1,6 +1,6 @@
 import { authService } from "@/services/auth.service"
 import { resetPasswordSchema } from "@/schemas/auth.schema"
-import { signMobileToken } from "@/lib/mobile-token"
+import { issueMobileToken } from "@/lib/mobile-session-token"
 import { resolveMobileSession } from "@/lib/mobile-auth"
 import { MobileApiError, mobileRoute, readJson, requireMobileSession, serializeSession } from "@/lib/mobile-api"
 
@@ -22,7 +22,7 @@ export const POST = mobileRoute(async (request) => {
   if (!result.success)
     throw new MobileApiError(422, "VALIDATION", result.error, { errors: { newPassword: [result.error] } })
 
-  const { token, expiresAt } = await signMobileToken(session.user.id)
+  const { token, expiresAt } = await issueMobileToken(session.user.id)
   const fresh = await resolveMobileSession(token)
   if (!fresh) throw new MobileApiError(401, "UNAUTHORIZED", "Sessão expirada. Entre novamente.")
   return { token, expiresAt, user: serializeSession(fresh) }
