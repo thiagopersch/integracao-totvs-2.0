@@ -1,12 +1,13 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo, useState, useCallback } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
 import { useForm, Controller, type Resolver } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { DataTable } from "@/components/shared/data-table"
 import { DataTableFilterPanel } from "@/components/shared/data-table-filter-panel"
 import { PageHeader } from "@/components/shared/page-header"
+import { renewalPeriod } from "@/lib/contract-renewal"
 import { ContractClosingDialog } from "@/components/shared/contract-closing-dialog"
 import { PeriodSelect } from "@/components/shared/period-select"
 import { usePeriodFilter } from "@/hooks/use-period-filter"
@@ -44,7 +45,7 @@ import {
 } from "@/components/ui/dialog"
 import { DatePicker } from "@/components/ui/date-picker"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Plus, Loader2, TriangleAlert, Send, Clock } from "lucide-react"
+import { Plus, Loader2, TriangleAlert, Send, Clock, RefreshCw } from "lucide-react"
 import {
   deleteContract,
   createContract,
@@ -205,10 +206,34 @@ export function ContractTable({
   const clientFromUrl = searchParams.get("client")
   const presetClientId = clientFromUrl && clients.some((c) => c.id === clientFromUrl) ? clientFromUrl : ""
 
+  // "Renovar": the new-contract form starts from the one that is ending.
+  const [renewal, setRenewal] = useState<CreateContractInput | null>(null)
+  const startRenewal = useCallback(
+    (contract: ContractRow) => {
+      const period = renewalPeriod(toDateInputValue(contract.startDate), toDateInputValue(contract.endDate!))
+      const before = contract.monthlyValue == null ? "" : `, valor anterior ${formatCurrency(contract.monthlyValue)}`
+      setRenewal({
+        clientId: contract.client.id,
+        contractedHours: contract.contractedHours,
+        monthlyValue: contract.monthlyValue ?? undefined,
+        excessHourValue: contract.excessHourValue ?? undefined,
+        ...period,
+        status: "ACTIVE",
+        type: contract.type ?? ("" as CreateContractInput["type"]),
+        notifyClient: contract.notifyClient,
+        notes: `Renovação do contrato de ${formatDateOnly(contract.startDate)} a ${formatDateOnly(contract.endDate!)}${before}.`,
+        analystIds: contract.contractAnalysts.map((ca) => ca.analyst.id),
+      })
+      setEditDialog({ open: true })
+    },
+    [setEditDialog]
+  )
   const form = useForm<CreateContractInput>({
     mode: "onChange",
     resolver: zodResolver(editDialog.entity ? updateContractSchema : createContractSchema) as Resolver<CreateContractInput>,
-    values: editDialog.entity
+    values: !editDialog.entity && renewal
+      ? renewal
+      : editDialog.entity
       ? {
           clientId: editDialog.entity.client.id,
           contractedHours: editDialog.entity.contractedHours,
@@ -261,6 +286,7 @@ export function ContractTable({
     if (result.success) {
       toast.success(editDialog.entity ? "Contrato atualizado" : "Contrato criado")
       form.reset()
+      setRenewal(null)
       setEditDialog({ open: false })
       refresh()
     } else {
@@ -271,6 +297,7 @@ export function ContractTable({
 
   function handleCancel() {
     form.reset()
+    setRenewal(null)
     setTab("identificacao")
     setEditDialog({ open: false })
   }
@@ -435,6 +462,11 @@ export function ContractTable({
         extraItems={
           canUpdate ? (
             <>
+              {canCreate && row.original.endDate && (
+                <DropdownMenuItem onClick={() => startRenewal(row.original)}>
+                  <RefreshCw className="mr-2 h-4 w-4" /> Renovar
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={() => setExtraHoursTarget(row.original)}>
                 <Clock className="mr-2 h-4 w-4" /> {row.original.type === "CLOSED_SCOPE" ? "Horas adicionais" : "Horas extras do mês"}
               </DropdownMenuItem>
@@ -449,7 +481,7 @@ export function ContractTable({
   }
     if (canUpdate || canDelete) columns.push(actionsColumn)
     return columns
-  }, [canUpdate, canDelete, setEditDialog, setDeleteDialog, setResendTarget, setExtraHoursTarget, usageMonthLabel])
+  }, [canCreate, canUpdate, canDelete, setEditDialog, setDeleteDialog, setResendTarget, setExtraHoursTarget, usageMonthLabel, startRenewal])
 
   const newDialog = (
     <Dialog
@@ -457,6 +489,7 @@ export function ContractTable({
       onOpenChange={(open) => {
         setEditDialog({ open, entity: open ? editDialog.entity : undefined })
         if (!open) {
+          setRenewal(null)
           form.reset()
           setTab("identificacao")
         }
