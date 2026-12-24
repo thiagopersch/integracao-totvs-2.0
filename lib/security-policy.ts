@@ -32,6 +32,8 @@ export const SECURITY_BOOLEAN_FIELDS = {
   forgotPasswordEnabled: true,
   resetNotifyOnChange: true,
   resetDisconnectGoogle: false,
+  soapWriteRequiresPermission: false,
+  soapConfirmWrites: true,
 } as const
 
 /** Free text of the two password e-mails; empty = the default below. */

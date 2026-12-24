@@ -1,5 +1,6 @@
 "use server"
 
+import { soapWriteProblem } from "@/services/soap-write-guard.service"
 import { updateTag } from "@/lib/cache-invalidate"
 import { soapService, type WsName } from "@/services/soap.service"
 import { soapEndpointService } from "@/services/soap-endpoint.service"
@@ -72,7 +73,7 @@ export async function deleteSoapTemplate(id: string) {
  * (SoapLog.process), then resolves the method from /totvs/soap/endpoints like every other call.
  */
 export async function reexecuteSoapLog(logId: string) {
-  const { organizationId, userId, allowedClientIds } = await requirePermission("soap", "execute")
+  const { organizationId, userId, allowedClientIds, permissions } = await requirePermission("soap", "execute")
   try {
     // Only a log the user made, or one of a client released to them (admins: any of the organization).
     const log = await prisma.soapLog.findFirst({
@@ -94,6 +95,9 @@ export async function reexecuteSoapLog(logId: string) {
     const tbc = await tbcService.getCredentialsForRequest(tbcRow.id, organizationId, allowedClientIds)
     const endpointType = await soapEndpointService.getActiveTypeBySuffix(log.process)
     const endpointMethod = await soapEndpointService.getActiveMethodByKey(endpointType.id, log.method)
+
+    const writeProblem = await soapWriteProblem(permissions, endpointMethod.method)
+    if (writeProblem) return { success: false, error: writeProblem }
 
     const result = await soapService.execute(
       {

@@ -4,6 +4,7 @@
  */
 import { NextRequest } from "next/server"
 import { POST as executeRoute } from "@/app/api/soap/execute/route"
+import { securitySettingsService } from "@/services/security-settings.service"
 import { POST as lookupSentenceRoute } from "@/app/api/soap/consulta-sql/lookup-sentence/route"
 import { listAllClients, listActiveClientsWithTbc } from "@/actions/admin/clients"
 import { listAllDataservers } from "@/actions/admin/dataservers"
@@ -219,7 +220,9 @@ export const soap: RpcModule = {
       listAllProcesses(),
       listSoapSavedCalls(),
     ])
+    const { soapConfirmWrites } = await securitySettingsService.get()
     return {
+      confirmWrites: soapConfirmWrites,
       types: types.map((t) => ({
         id: t.id,
         type: t.type,

@@ -135,6 +135,13 @@ export const PERMISSIONS: PermissionDef[] = [
   { resource: "soap", action: "execute", name: "Executar SOAP", description: "Executar chamadas SOAP", module: "soap" },
   {
     resource: "soap",
+    action: "write",
+    name: "Gravar e executar no RM",
+    description: "SaveRecord, DeleteRecord e processos pelo SOAP (quando exigido em Segurança)",
+    module: "soap",
+  },
+  {
+    resource: "soap",
     action: "history",
     name: "Visualizar Histórico",
     description: "Visualizar histórico SOAP",
@@ -479,7 +486,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<"ADMIN" | "MANAGER" | "USER", stri
       ? p.action !== "delete"
       : ["dataservers", "processes"].includes(p.resource)
         ? p.action === "read"
-        : [
+        : p.resource === "soap" && p.action === "write"
+          ? false
+          : [
               "soap",
               "integrations",
               "tbc_reports",

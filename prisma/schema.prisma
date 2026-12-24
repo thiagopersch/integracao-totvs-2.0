@@ -1222,6 +1222,9 @@ model SecuritySettings {
   passwordMinLength            Int      @default(8) @map("password_min_length")
   /// "Esqueci minha senha" (services/password-reset.service.ts). Defaults keep today's behaviour
   /// for everything that already existed.
+  /// When on, SaveRecord/DeleteRecord/ExecuteProcess need the "soap:write" permission.
+  soapWriteRequiresPermission  Boolean  @default(false) @map("soap_write_requires_permission")
+  soapConfirmWrites            Boolean  @default(true) @map("soap_confirm_writes")
   forgotPasswordEnabled        Boolean  @default(true) @map("forgot_password_enabled")
   resetTokenTtlMinutes         Int      @default(5) @map("reset_token_ttl_minutes")
   resetCooldownSeconds         Int      @default(60) @map("reset_cooldown_seconds")

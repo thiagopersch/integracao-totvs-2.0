@@ -503,7 +503,7 @@ export function ActivityLogTable({
           open={!!reexecuteRow}
           onOpenChange={(open) => !executing && !open && setReexecuteRow(null)}
           title="Reexecutar chamada SOAP"
-          description={`Isso vai reexecutar esta chamada SOAP, chamando primeiro AutenticaAcesso e CheckServiceActivity (conforme exigido pelo TOTVS) antes do método de destino.`}
+          description={`Isso vai reexecutar "${reexecuteRow.summary}", chamando antes AutenticaAcesso e CheckServiceActivity (exigido pelo TOTVS). Se o método grava ou exclui, o RM do cliente será alterado de novo.`}
           confirmLabel="Reexecutar"
           onConfirm={confirmReexecute}
           loading={!!executing}

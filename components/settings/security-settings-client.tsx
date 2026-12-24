@@ -85,6 +85,15 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    title: "Gravação no TOTVS RM",
+    description: "Chamadas SOAP que gravam, excluem ou executam processos no RM do cliente.",
+    switches: [
+      { key: "soapWriteRequiresPermission", label: "Exigir a permissão “Gravar e executar no RM” (além de Executar SOAP)" },
+      { key: "soapConfirmWrites", label: "Pedir confirmação antes de gravar, excluir ou executar um processo" },
+    ],
+    numbers: [],
+  },
+  {
     title: "Limite de requisições (por minuto)",
     description: "Protege o sistema contra abuso. Valores baixos demais atrapalham o uso normal.",
     numbers: [

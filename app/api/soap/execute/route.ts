@@ -6,6 +6,7 @@ import { soapService, type WsName } from "@/services/soap.service";
 import { tbcService } from "@/services/tbc.service";
 import { soapEndpointService } from "@/services/soap-endpoint.service";
 import { logger } from "@/lib/logger";
+import { soapWriteProblem } from "@/services/soap-write-guard.service";
 import type { SoapMethod } from "@/generated/prisma/client";
 
 export async function POST(request: NextRequest) {
@@ -45,6 +46,9 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    const writeProblem = await soapWriteProblem(ctx.permissions, endpointMethod.method);
+    if (writeProblem) return NextResponse.json({ error: writeProblem }, { status: 403 });
 
     const result = await soapService.execute(
       {

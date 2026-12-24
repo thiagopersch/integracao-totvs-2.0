@@ -1,7 +1,9 @@
 "use client"
 
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { isSoapWriteMethod } from "@/lib/soap/write-methods"
 import { PendingRegion } from "@/components/shared/pending-region"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, Fragment } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -114,6 +116,7 @@ interface SoapBuilderClientProps {
   initialProcesses: ProcessOption[]
   savedFavorites: SoapSavedCall[]
   savedTemplates: SoapSavedCall[]
+  confirmWrites: boolean
 }
 
 export function SoapBuilderClient({
@@ -125,6 +128,7 @@ export function SoapBuilderClient({
   initialProcesses,
   savedFavorites,
   savedTemplates,
+  confirmWrites,
 }: SoapBuilderClientProps) {
   const endpointTypes = initialEndpointTypes
   const tbcs = initialTbcs
@@ -164,6 +168,7 @@ export function SoapBuilderClient({
 
   const [loading, setLoading] = useState(false)
   const [requestDialogOpen, setRequestDialogOpen] = useState(false)
+  const [confirmingWrite, setConfirmingWrite] = useState(false)
   const [responseTab, setResponseTab] = useState("xml")
   const [schemaTables, setSchemaTables] = useState<SchemaTable[] | null>(null)
   const [schemaSourceType, setSchemaSourceType] = useState<"dataserver" | "process" | null>(null)
@@ -907,7 +912,7 @@ export function SoapBuilderClient({
     }
   }
 
-  async function handleExecute() {
+  async function handleExecute(confirmed = false) {
     if (!selectedTypeId) {
       toast.error("Selecione o sistema/endpoint")
       return
@@ -954,6 +959,12 @@ export function SoapBuilderClient({
         toast.error(`Preencha o parâmetro "${missingParam}" da sentença antes de executar`)
         return
       }
+    }
+
+    // Last step before something changes in the client's RM: show where it is going.
+    if (!confirmed && confirmWrites && isSoapWriteMethod(selectedMethod)) {
+      setConfirmingWrite(true)
+      return
     }
 
     setLoading(true)
@@ -1610,8 +1621,35 @@ export function SoapBuilderClient({
           )}
 
           <div className="flex items-center justify-between gap-2">
+            <ConfirmDialog
+              open={confirmingWrite}
+              onOpenChange={setConfirmingWrite}
+              variant="destructive"
+              title="Executar no TOTVS RM?"
+              description="Este método grava, exclui ou executa um processo no RM. Confira o destino."
+              confirmLabel="Executar"
+              onConfirm={() => {
+                setConfirmingWrite(false)
+                void handleExecute(true)
+              }}
+            >
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+                {[
+                  ["Cliente", selectedTbc?.client?.name],
+                  ["TBC", selectedTbc?.name],
+                  ["Coligada", requestContext.coligate],
+                  [selectedProcessCode ? "Processo" : "Data Server", selectedDataserverCode || selectedProcessCode],
+                  ["Método", selectedMethodObj?.label ?? selectedMethod],
+                ].map(([label, value]) => (
+                  <Fragment key={String(label)}>
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="break-all font-medium">{value || "—"}</dd>
+                  </Fragment>
+                ))}
+              </dl>
+            </ConfirmDialog>
             <Button
-              onClick={handleExecute}
+              onClick={() => handleExecute()}
               disabled={loading || guidedParamsPending || consultaSqlMissingRequired || primaryKeyMissing}
             >
               {loading || guidedParamsLoading ? (

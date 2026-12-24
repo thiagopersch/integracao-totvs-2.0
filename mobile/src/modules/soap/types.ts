@@ -27,6 +27,7 @@ export type SavedCall = {
 }
 
 export type SoapScreenData = {
+  confirmWrites: boolean
   types: EndpointType[]
   tbcs: { id: string; name: string; user: string; client: { id: string; name: string } | null }[]
   clients: { id: string; name: string }[]

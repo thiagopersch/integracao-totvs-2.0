@@ -7,6 +7,7 @@ import { listAllDataservers } from "@/actions/admin/dataservers"
 import { listAllProcesses } from "@/actions/admin/processes"
 import { listSoapSavedCalls } from "@/actions/soap"
 import { EditorSkeleton } from "@/components/shared/skeletons"
+import { securitySettingsService } from "@/services/security-settings.service"
 import { SoapBuilderClient } from "./soap-builder-client"
 
 export default function SoapBuilderPage() {
@@ -27,6 +28,8 @@ async function SoapBuilderContent() {
     listAllProcesses(),
     listSoapSavedCalls(),
   ])
+  // After the reads above, which make this render request-bound.
+  const policy = await securitySettingsService.get()
 
   return (
     <SoapBuilderClient
@@ -45,6 +48,7 @@ async function SoapBuilderContent() {
       initialProcesses={processes.map((p) => ({ id: p.id, code: p.code, name: p.name }))}
       savedFavorites={savedCalls.favorites}
       savedTemplates={savedCalls.templates}
+      confirmWrites={policy.soapConfirmWrites}
     />
   )
 }

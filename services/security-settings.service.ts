@@ -13,15 +13,16 @@ let cached: { policy: SecurityPolicy; expiresAt: number } | null = null
  * missing or the database can't be read: login and password hashing must never fail because of this.
  *
  * A plain in-memory cache instead of "use cache": it is also read by proxy.ts, where "use cache"
- * doesn't run.
+ * doesn't run. The age is measured with performance.now(): Date.now() is rejected while Cache
+ * Components prerenders a page that reads the policy.
  */
 export const securitySettingsService = {
   async get(): Promise<SecurityPolicy> {
-    if (cached && cached.expiresAt > Date.now()) return cached.policy
+    if (cached && cached.expiresAt > performance.now()) return cached.policy
     try {
       const row = await prisma.securitySettings.findFirst()
       const policy = resolveSecurityPolicy(row)
-      cached = { policy, expiresAt: Date.now() + CACHE_TTL_MS }
+      cached = { policy, expiresAt: performance.now() + CACHE_TTL_MS }
       return policy
     } catch (error) {
       logger.warn("Security settings unreadable, using the last known policy", { error: (error as Error).message })

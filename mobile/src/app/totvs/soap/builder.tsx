@@ -248,8 +248,21 @@ function Builder({ screen, initial, refetch }: { screen: SoapScreenData; initial
                   ? "Preencha todos os parâmetros da sentença"
                   : null
 
-  const execute = async () => {
+  /** Asks first when the method changes data in the client's RM. */
+  const execute = () => {
     if (missing) return Alert.alert("Executar", missing)
+    if (!screen.confirmWrites || !/^(SAVERECORD|DELETERECORD|EXECUTEPROCESS|EXECUTEWITHXMLPARAMS)/i.test(method)) return void run()
+    Alert.alert(
+      "Executar no TOTVS RM?",
+      `Este método altera dados no RM.\n\nTBC: ${tbc?.client?.name ?? tbc?.name ?? "—"}\nDestino: ${dataserver?.code ?? process?.code ?? "—"}\nMétodo: ${method}`,
+      [
+        { text: "Cancelar", style: "cancel" },
+        { text: "Executar", style: "destructive", onPress: () => void run() },
+      ],
+    )
+  }
+
+  const run = async () => {
     setBusy("execute")
     setError(null)
     setResponse(null)
