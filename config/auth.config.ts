@@ -6,7 +6,7 @@ export const AUTH_CONFIG = {
   RATE_LIMIT: {
     LOGIN: { window: 15 * 60 * 1000, max: 10 },
     /** Per target account, whatever the source IP — caps password guessing against one user. */
-    LOGIN_PER_ACCOUNT: { window: 15 * 60 * 1000, max: 20 },
+    LOGIN_PER_ACCOUNT: { window: 15 * 60 * 1000, max: 8 },
     CHANGE_PASSWORD: { window: 15 * 60 * 1000, max: 5 },
     /** Anonymous requests, per IP (also the default of rateLimit()). */
     API: { window: 60 * 1000, max: 100 },
@@ -18,4 +18,4 @@ export const AUTH_CONFIG = {
     SHARE: { window: 60 * 1000, max: 240 },
   },
   BCRYPT_SALT_ROUNDS: 12,
-} as const;
+} as const

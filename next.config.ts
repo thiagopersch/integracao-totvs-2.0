@@ -1,4 +1,4 @@
-import type { NextConfig } from "next";
+import type { NextConfig } from "next"
 
 // Applied to every response (login and other public pages included — the proxy only reached
 // authenticated routes). The CSP is deliberately limited to directives that need no nonces, so it
@@ -16,7 +16,7 @@ const SECURITY_HEADERS = [
   ...(process.env.NODE_ENV === "production"
     ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }]
     : []),
-];
+]
 
 /** Share-link pages and handlers (lib/share): never cached, never indexed, and no Referer at all —
  *  the page URLs carry the link's public id. Listed after SECURITY_HEADERS so these keys win. */
@@ -24,7 +24,7 @@ const SHARE_HEADERS = [
   { key: "Cache-Control", value: "no-store" },
   { key: "Referrer-Policy", value: "no-referrer" },
   { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
-];
+]
 
 /**
  * Host of this project's own Vercel Blob store (`<storeId>.public.blob.vercel-storage.com`). The id is the
@@ -33,23 +33,23 @@ const SHARE_HEADERS = [
  * Blob store feed arbitrary files to the unauthenticated `/_next/image` optimizer.
  */
 function ownBlobHostname(): string | null {
-  const fromToken = process.env.BLOB_READ_WRITE_TOKEN?.split("_")[3];
-  const fromStoreId = process.env.BLOB_STORE_ID?.replace(/^store_/i, "");
-  const storeId = (fromToken || fromStoreId || "").toLowerCase();
-  return /^[a-z0-9]{8,}$/.test(storeId) ? `${storeId}.public.blob.vercel-storage.com` : null;
+  const fromToken = process.env.BLOB_READ_WRITE_TOKEN?.split("_")[3]
+  const fromStoreId = process.env.BLOB_STORE_ID?.replace(/^store_/i, "")
+  const storeId = (fromToken || fromStoreId || "").toLowerCase()
+  return /^[a-z0-9]{8,}$/.test(storeId) ? `${storeId}.public.blob.vercel-storage.com` : null
 }
 
-const blobHostname = ownBlobHostname();
+const blobHostname = ownBlobHostname()
 if (!blobHostname) {
   console.warn(
-    "[next.config] BLOB_READ_WRITE_TOKEN/BLOB_STORE_ID ausentes: next/image aceitará qualquer loja Vercel Blob. Defina-os no build.",
-  );
+    "[next.config] BLOB_READ_WRITE_TOKEN/BLOB_STORE_ID ausentes: next/image aceitará qualquer loja Vercel Blob. Defina-os no build."
+  )
 }
 
 /** Versioned/immutable files in public/ (fonts, hashed assets): cached by the browser and CDN for a year. */
-const IMMUTABLE = [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }];
+const IMMUTABLE = [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]
 /** Other public/ files (logos, icons) can be replaced in place under the same name: a day, then revalidate. */
-const PUBLIC_ASSET = [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }];
+const PUBLIC_ASSET = [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }]
 
 /**
  * URLs from before the sidebar was regrouped by section (/operations, /registry, /totvs, /rubeus).
@@ -84,7 +84,7 @@ const LEGACY_ROUTES: Array<[string, string]> = [
   ["/integrations/ps-field-search", "/rubeus/field-search"],
   ["/integrations/ps-ficha-test", "/rubeus/form-tests"],
   ["/integrations/settings", "/admin/settings"],
-];
+]
 
 /** Pages that became tabs of Configurações. Exact paths; the request's query (e.g. ?source=SOAP) is kept. */
 const SETTINGS_TAB_ROUTES: Array<[string, string]> = [
@@ -92,9 +92,11 @@ const SETTINGS_TAB_ROUTES: Array<[string, string]> = [
   ["/integrations/google-agenda", "agenda"],
   ["/integrations/ai", "ia"],
   ["/admin/activity", "audit"],
-];
+]
 
 const nextConfig: NextConfig = {
+  // Avoids fingerprinting the framework in the "X-Powered-By" response header.
+  poweredByHeader: false,
   cacheComponents: true,
   // <Link> prefetches one shared App Shell per route instead of each link's full render. No link here
   // used the legacy `prefetch={true}`, so there was nothing to migrate.
@@ -145,9 +147,17 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      ...LEGACY_ROUTES.map(([from, to]) => ({ source: `${from}/:path*`, destination: `${to}/:path*`, permanent: false })),
-      ...SETTINGS_TAB_ROUTES.map(([source, tab]) => ({ source, destination: `/admin/settings?tab=${tab}`, permanent: false })),
-    ];
+      ...LEGACY_ROUTES.map(([from, to]) => ({
+        source: `${from}/:path*`,
+        destination: `${to}/:path*`,
+        permanent: false,
+      })),
+      ...SETTINGS_TAB_ROUTES.map(([source, tab]) => ({
+        source,
+        destination: `/admin/settings?tab=${tab}`,
+        permanent: false,
+      })),
+    ]
   },
   async headers() {
     return [
@@ -159,8 +169,8 @@ const nextConfig: NextConfig = {
       // Uploads stored locally in dev/Docker are content-hash named (lib/upload.ts) — never change.
       { source: "/storage/:path*", headers: IMMUTABLE },
       { source: "/:file(.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico))", headers: PUBLIC_ASSET },
-    ];
+    ]
   },
-};
+}
 
-export default nextConfig;
+export default nextConfig
