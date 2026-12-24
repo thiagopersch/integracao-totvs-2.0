@@ -66,6 +66,16 @@ export const CRON_TASKS = {
       return outcome.skipped ? { skipped: "locked" } : outcome.value;
     },
   },
+  "contract-expiry": {
+    // Daily at 11:20 UTC (08:20 BRT).
+    cron: "20 11 * * *",
+    async run() {
+      const { withLock } = await import("@/lib/locks");
+      const { contractExpiryService } = await import("@/services/contract-expiry.service");
+      const outcome = await withLock("scheduler:contract-expiry", 10 * 60_000, () => contractExpiryService.runDaily());
+      return outcome.skipped ? { skipped: "locked" } : outcome.value;
+    },
+  },
   "sheet-sync": {
     cron: "* * * * *",
     async run() {

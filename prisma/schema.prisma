@@ -1232,6 +1232,8 @@ model SecuritySettings {
   emailLogRetentionDays        Int      @default(0) @map("email_log_retention_days")
   apiLogRetentionDays          Int      @default(0) @map("api_log_retention_days")
   notificationRetentionDays    Int      @default(0) @map("notification_retention_days")
+  /// Days before a contract ends to notify the administrators; 0 = off.
+  contractExpiryAlertDays      Int      @default(0) @map("contract_expiry_alert_days")
   /// When on, SaveRecord/DeleteRecord/ExecuteProcess need the "soap:write" permission.
   soapWriteRequiresPermission  Boolean  @default(false) @map("soap_write_requires_permission")
   soapConfirmWrites            Boolean  @default(true) @map("soap_confirm_writes")
