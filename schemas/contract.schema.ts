@@ -8,6 +8,7 @@ export const createContractSchema = z.object({
   clientId: z.string().min(1, "Cliente é obrigatório"),
   contractedHours: z.coerce.number().min(0.01, "Horas contratadas devem ser maiores que zero"),
   monthlyValue: z.coerce.number().min(0, "Valor mensal não pode ser negativo").nullable().optional(),
+  excessHourValue: z.coerce.number().min(0, "Valor da hora não pode ser negativo").nullable().optional(),
   startDate: z.string().min(1, "Data de início é obrigatória"),
   endDate: z.string().optional(),
   status: z.enum(CONTRACT_STATUSES),

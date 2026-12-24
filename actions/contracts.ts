@@ -2,6 +2,7 @@
 
 import { updateTag } from "@/lib/cache-invalidate";
 import { contractService } from "@/services/contract.service";
+import { contractClosingService } from "@/services/contract-closing.service";
 import { contractUsageService } from "@/services/contract-usage.service";
 import { currentMonth, formatHours, formatMonthLabel } from "@/lib/contract-usage";
 import { auditService } from "@/services/audit.service";
@@ -14,6 +15,8 @@ function parseContractForm(formData: FormData) {
     contractedHours: formData.get("contractedHours") ? Number(formData.get("contractedHours")) : undefined,
     // Empty = no revenue value (clears it on update).
     monthlyValue: formData.get("monthlyValue") ? Number(formData.get("monthlyValue")) : null,
+    // Absent (mobile app) keeps the stored price; empty clears it.
+    excessHourValue: formData.has("excessHourValue") ? Number(formData.get("excessHourValue")) || null : undefined,
     startDate: formData.get("startDate") as string,
     endDate: (formData.get("endDate") as string) ?? "",
     status: (formData.get("status") as string) || "ACTIVE",
@@ -22,6 +25,12 @@ function parseContractForm(formData: FormData) {
     notes: (formData.get("notes") as string) || undefined,
     analystIds: formData.has("analystIds") ? (formData.getAll("analystIds") as string[]) : undefined,
   };
+}
+
+export async function getContractClosing(year: number, month: number) {
+  const { organizationId, allowedClientIds } = await requirePermission("contracts", "read");
+  if (!Number.isInteger(year) || !(month >= 1 && month <= 12)) throw new Error("Mês inválido");
+  return contractClosingService.build(organizationId, { year, month }, allowedClientIds);
 }
 
 export async function createContract(formData: FormData) {

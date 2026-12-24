@@ -1322,6 +1322,8 @@ model ClientContract {
   contractedHours Float          @map("contracted_hours")
   /// Receita mensal do contrato em R$ (base de margem/ROI no dashboard).
   monthlyValue    Float?         @map("monthly_value")
+  /// Price billed per hour beyond the allowance (monthly closing).
+  excessHourValue Float?         @map("excess_hour_value")
   startDate       DateTime       @map("start_date")
   endDate         DateTime?      @map("end_date")
   status          ContractStatus @default(ACTIVE)

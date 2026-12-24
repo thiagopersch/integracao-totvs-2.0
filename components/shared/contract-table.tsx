@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { DataTable } from "@/components/shared/data-table"
 import { DataTableFilterPanel } from "@/components/shared/data-table-filter-panel"
 import { PageHeader } from "@/components/shared/page-header"
+import { ContractClosingDialog } from "@/components/shared/contract-closing-dialog"
 import { PeriodSelect } from "@/components/shared/period-select"
 import { usePeriodFilter } from "@/hooks/use-period-filter"
 import type { Period } from "@/lib/period"
@@ -67,6 +68,7 @@ type ContractRow = {
   id: string
   contractedHours: number
   monthlyValue: number | null
+  excessHourValue: number | null
   startDate: string | Date
   endDate: string | Date | null
   status: string
@@ -211,6 +213,7 @@ export function ContractTable({
           clientId: editDialog.entity.client.id,
           contractedHours: editDialog.entity.contractedHours,
           monthlyValue: editDialog.entity.monthlyValue ?? undefined,
+          excessHourValue: editDialog.entity.excessHourValue ?? undefined,
           startDate: toDateInputValue(editDialog.entity.startDate),
           endDate: editDialog.entity.endDate ? toDateInputValue(editDialog.entity.endDate) : "",
           status: editDialog.entity.status as CreateContractInput["status"],
@@ -223,6 +226,7 @@ export function ContractTable({
           clientId: presetClientId,
           contractedHours: 40,
           monthlyValue: undefined,
+          excessHourValue: undefined,
           startDate: new Date().toISOString().slice(0, 10),
           endDate: "",
           status: "ACTIVE",
@@ -248,6 +252,7 @@ export function ContractTable({
       if (Array.isArray(value)) value.forEach((v) => formData.append(key, v))
       else if (value !== undefined) formData.append(key, String(value))
     })
+    formData.set("excessHourValue", data.excessHourValue ? String(data.excessHourValue) : "")
 
     const result = editDialog.entity
       ? await updateContract(editDialog.entity.id, formData)
@@ -563,6 +568,29 @@ export function ContractTable({
                   <FieldError errors={[form.formState.errors.monthlyValue]} />
                 </Field>
                 <Field>
+                  <FieldLabel htmlFor="excessHourValue" hint="Cobrado por hora além das contratadas, no fechamento do mês.">
+                    Valor da hora excedente (R$)
+                  </FieldLabel>
+                  <Controller
+                    control={form.control}
+                    name="excessHourValue"
+                    render={({ field }) => (
+                      <Input
+                        id="excessHourValue"
+                        inputMode="decimal"
+                        value={field.value == null ? "" : formatDecimal(String(Math.round(field.value * 100)))}
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/\D/g, "")
+                          field.onChange(digits ? Number(digits) / 100 : undefined)
+                        }}
+                        placeholder="0,00"
+                        aria-invalid={!!form.formState.errors.excessHourValue}
+                      />
+                    )}
+                  />
+                  <FieldError errors={[form.formState.errors.excessHourValue]} />
+                </Field>
+                <Field>
                   <FieldLabel htmlFor="status">Status</FieldLabel>
                   <Select
                     items={Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }))}
@@ -751,6 +779,7 @@ export function ContractTable({
     <>
       <PageHeader title="Contratos" description="Gerenciar contratos de clientes">
         <PeriodSelect years={years} monthsByYear={monthsByYear} value={period} onChange={setPeriod} />
+        <ContractClosingDialog month={usageMonth} monthLabel={usageMonthLabel} />
       </PageHeader>
 
       <DataTable
