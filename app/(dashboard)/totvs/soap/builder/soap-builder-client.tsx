@@ -46,11 +46,13 @@ import {
   Search,
   CircleCheck,
   CircleX,
+  FileSpreadsheet,
+  Terminal,
 } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { isHttpError, postJson } from "@/lib/http"
 import { xmlToJson, jsonToXml, safeFormatXmlDeep } from "@/utils/xml"
-import { buildSoapEnvelope, escapeXml, METHOD_OPERATION, soapUrl, soapUrlPort } from "@/utils/soap-envelope"
+import { buildSoapEnvelope, escapeXml, METHOD_OPERATION, soapUrl, soapUrlPort, soapAction } from "@/utils/soap-envelope"
 import {
   buildSaveRecordXml,
   parseDataServerRootName,
@@ -62,6 +64,8 @@ import {
   type SchemaTable,
 } from "@/utils/soap-schema"
 import { formatDuration } from "@/utils/format"
+import { soapCurl, tablesAsSheet } from "@/lib/soap-curl"
+import { exportRowsAsXlsx } from "@/lib/table-export"
 import { SoapSavedCallsBar } from "@/components/shared/soap-saved-calls-bar"
 import type { SoapBuilderSnapshot, SoapSavedCall } from "@/types/soap"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -912,6 +916,13 @@ export function SoapBuilderClient({
     }
   }
 
+  async function copyAsCurl() {
+    if (!selectedType || !selectedMethod) return
+    const command = soapCurl(fullUrl, soapAction(selectedType.suffix, selectedMethod as Parameters<typeof soapAction>[1]), buildSoapEnvelope(buildFinalRequestXml(), requestContext))
+    await navigator.clipboard.writeText(command)
+    toast.success("cURL copiado. Preencha usuário e senha antes de rodar.")
+  }
+
   async function handleExecute(confirmed = false) {
     if (!selectedTypeId) {
       toast.error("Selecione o sistema/endpoint")
@@ -1721,6 +1732,14 @@ export function SoapBuilderClient({
               <span>Resposta</span>
               {response && (
                 <div className="flex items-center gap-2">
+                  {!!dataTables?.some((t) => t.rows.length) && (
+                    <Button type="button" variant="outline" size="sm" onClick={() => void exportRowsAsXlsx(tablesAsSheet(dataTables), "resposta-soap", { autoWidth: true, autoFilter: true })}>
+                      <FileSpreadsheet className="h-4 w-4 mr-1" /> Excel
+                    </Button>
+                  )}
+                  <Button type="button" variant="outline" size="sm" onClick={copyAsCurl} title="Sem usuário e senha">
+                    <Terminal className="h-4 w-4 mr-1" /> Copiar cURL
+                  </Button>
                   <Badge variant="outline">{formatDuration(response.duration)}</Badge>
                   <Badge variant={response.status < 400 ? "default" : "destructive"}>{response.status}</Badge>
                 </div>
