@@ -404,6 +404,7 @@ export const navGroups: NavGroup[] = [
         resource: "roles",
         subgroup: "Acesso",
       },
+      { href: "/admin/privacy", label: "Privacidade (LGPD)", icon: "UserX", resource: "privacy", action: "manage", subgroup: "Acesso" },
       {
         href: "/admin/settings",
         label: "Gerais",
