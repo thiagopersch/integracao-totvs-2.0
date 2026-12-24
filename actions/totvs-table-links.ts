@@ -1,5 +1,6 @@
 "use server"
 
+import { prisma } from "@/lib/prisma"
 import { updateTag } from "@/lib/cache-invalidate"
 import { requirePermission } from "@/lib/rbac"
 import { parseTableLinkKey, type TableLinkRow } from "@/lib/totvs-table-links"
@@ -102,4 +103,15 @@ export async function searchTableLinkTables(search: string) {
   } catch (error) {
     return { success: false as const, error: (error as Error).message, tables: [] }
   }
+}
+
+/** The direct neighbours of one table, for the diagram. */
+export async function getTableNeighbours(table: string) {
+  await requirePermission(RESOURCE, "read")
+  const name = String(table ?? "").trim().toUpperCase().slice(0, 128)
+  return prisma.totvsTableLink.findMany({
+    where: { OR: [{ masterTable: name }, { childTable: name }] },
+    orderBy: [{ masterTable: "asc" }, { childTable: "asc" }],
+    take: 60,
+  })
 }

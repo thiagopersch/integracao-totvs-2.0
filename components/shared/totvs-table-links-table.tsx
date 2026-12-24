@@ -4,7 +4,7 @@ import { useMemo, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
 import { useForm, useWatch, Controller, type Resolver } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { FileSpreadsheet, FileText, FileUp, Loader2, Plus } from "lucide-react"
+import { FileSpreadsheet, FileText, FileUp, Loader2, Network, Plus } from "lucide-react"
 import {
   bulkDeleteTableLinks,
   createTableLink,
@@ -18,6 +18,7 @@ import { DataTableFilterPanel } from "@/components/shared/data-table-filter-pane
 import { EntityActionsCell } from "@/components/shared/entity-actions-cell"
 import { PageHeader } from "@/components/shared/page-header"
 import { createSelectColumn } from "@/components/shared/select-column"
+import { TableLinksDiagramDialog } from "@/components/shared/table-links-diagram"
 import { TotvsDictionaryTableSelect } from "@/components/shared/totvs-dictionary-table-select"
 import { TotvsTableLinksImportDialog } from "@/components/shared/totvs-table-links-import-dialog"
 import { TruncatedText } from "@/components/shared/truncated-text"
@@ -73,6 +74,7 @@ export function TotvsTableLinksTable({ data, meta, filters }: TotvsTableLinksTab
   const canDelete = useHasPermission("totvs_table_links", "delete")
   const [saving, setSaving] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
+  const [diagramOpen, setDiagramOpen] = useState(false)
   const [masterFilter, setMasterFilter] = useState(filters.masterTable ?? "")
   const [childFilter, setChildFilter] = useState(filters.childTable ?? "")
 
@@ -319,6 +321,7 @@ export function TotvsTableLinksTable({ data, meta, filters }: TotvsTableLinksTab
         description={`Vínculos mestre → filha da GLINKSREL (${meta.total.toLocaleString("pt-BR")} registros) — tabelas e campos relacionados do TOTVS RM`}
       />
 
+      <TableLinksDiagramDialog open={diagramOpen} onOpenChange={setDiagramOpen} initialTable={filters.masterTable ?? filters.childTable ?? ""} />
       <DataTable
         refreshing={isPending}
         columns={columns}
@@ -333,11 +336,16 @@ export function TotvsTableLinksTable({ data, meta, filters }: TotvsTableLinksTab
         searchDefaultValue={filters.search}
         onSearch={(v) => pushParams({ search: v || undefined, page: 1 })}
         toolbarActions={
-          canCreate ? (
-            <Button onClick={() => setEditDialog({ open: true })}>
-              <Plus className="h-4 w-4 mr-2" /> Novo relacionamento
+          <>
+            <Button variant="outline" onClick={() => setDiagramOpen(true)}>
+              <Network className="h-4 w-4 mr-2" /> Diagrama
             </Button>
-          ) : undefined
+            {canCreate && (
+              <Button onClick={() => setEditDialog({ open: true })}>
+                <Plus className="h-4 w-4 mr-2" /> Novo relacionamento
+              </Button>
+            )}
+          </>
         }
         processExportActions={
           <>
