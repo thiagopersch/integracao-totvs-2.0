@@ -20,6 +20,7 @@ import { toast } from "@/lib/toast"
 import { updateProfileAction } from "@/actions/auth/profile"
 import { changePasswordAction } from "@/actions/auth/login"
 import { updateNotificationSetting } from "@/actions/notifications"
+import { EmailPreferences } from "@/components/shared/email-preferences"
 import { changePasswordSchema } from "@/schemas/auth.schema"
 import { z } from "zod"
 import type { AuthUser } from "@/types/auth"
@@ -239,6 +240,7 @@ export function ProfileForm({ user, permissions, initialEmailNotifications }: Pr
             />
             <Label htmlFor="emailNotifications">E-mail</Label>
           </div>
+          {optimisticEmail && <EmailPreferences />}
         </CardContent>
       </Card>
     </div>

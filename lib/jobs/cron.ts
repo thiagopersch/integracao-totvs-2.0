@@ -62,7 +62,11 @@ export const CRON_TASKS = {
     async run() {
       const { withLock } = await import("@/lib/locks");
       const { housekeepingService } = await import("@/services/housekeeping.service");
-      const outcome = await withLock("scheduler:housekeeping", 30 * 60_000, () => housekeepingService.runDaily());
+      const { notificationService } = await import("@/services/notification.service");
+      const outcome = await withLock("scheduler:housekeeping", 30 * 60_000, async () => {
+        const digests = await notificationService.sendDailyDigests().catch((error) => ({ error: (error as Error).message }));
+        return { housekeeping: await housekeepingService.runDaily(), digests };
+      });
       return outcome.skipped ? { skipped: "locked" } : outcome.value;
     },
   },

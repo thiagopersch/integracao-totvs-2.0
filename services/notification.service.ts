@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { emitToUser } from "@/lib/notification-events"
 import { sendEmail } from "@/lib/mailer"
+import { digestText, NO_EMAIL_PREFERENCE, readEmailPreference } from "@/lib/email-preferences"
 import { eventForNotificationType } from "@/lib/message-templates/events"
 import { buildFailureVars, buildGeneralVars, buildNotificationVars } from "@/lib/message-templates/vars-builder"
 import { messageRenderService } from "@/services/message-render.service"
@@ -57,12 +58,17 @@ async function sendNotificationEmails(notificationIds: string[]): Promise<number
     select: { id: true, email: true, name: true },
   })
   const userById = new Map(users.map((u) => [u.id, u]))
+  const preferences = await prisma.userPreference.findMany({ where: { userId: { in: userIds }, key: "email" } })
+  const preferenceByUser = new Map(preferences.map((p) => [p.userId, readEmailPreference(p.value)]))
 
   let sent = 0
   await Promise.all(
     notifications.map(async (n) => {
       const user = userById.get(n.userId)
       if (!user?.email) return
+      const preference = preferenceByUser.get(n.userId) ?? NO_EMAIL_PREFERENCE
+      // Muted types never go by e-mail; digest users get them once a day (sendDailyDigests).
+      if (preference.digest || preference.muted.includes(eventForNotificationType(n.type))) return
       const templated = await renderNotificationEmail(n, user)
       const status = templated
         ? await sendEmail(n.organizationId, user.email, templated.subject, templated.text, n.userId, {
@@ -73,6 +79,40 @@ async function sendNotificationEmails(notificationIds: string[]): Promise<number
     })
   )
   return sent
+}
+
+/** One e-mail a day with what arrived since the last one, for users who asked for it. */
+async function sendDailyDigests(now = new Date()): Promise<{ sent: number }> {
+  const preferences = await prisma.userPreference.findMany({
+    where: { key: "email", user: { status: true, deletedAt: null, notificationSettings: { some: { channel: "EMAIL", enabled: true } } } },
+    select: { userId: true, value: true, user: { select: { email: true, organizationId: true } } },
+  })
+  let sent = 0
+  for (const { userId, value, user } of preferences) {
+    const preference = readEmailPreference(value)
+    if (!preference.digest) continue
+    const last = await prisma.userPreference.findUnique({ where: { userId_key: { userId, key: "emailDigestSentAt" } } })
+    // Never more than two days back, so turning the digest on doesn't dump the whole history.
+    const floor = now.getTime() - 48 * 3_600_000
+    const since = new Date(Math.max(floor, last ? Date.parse(String(last.value)) : now.getTime() - 24 * 3_600_000))
+    const items = (
+      await prisma.notification.findMany({
+        where: { userId, createdAt: { gt: since, lte: now } },
+        orderBy: { createdAt: "asc" },
+        take: 100,
+      })
+    ).filter((n) => !preference.muted.includes(eventForNotificationType(n.type)))
+    if (items.length === 0) continue
+    const status = await sendEmail(user.organizationId, user.email, `Resumo do dia: ${items.length} aviso(s)`, digestText(items), userId)
+    if (status !== "SENT") continue
+    sent++
+    await prisma.userPreference.upsert({
+      where: { userId_key: { userId, key: "emailDigestSentAt" } },
+      create: { userId, key: "emailDigestSentAt", value: now.toISOString() },
+      update: { value: now.toISOString() },
+    })
+  }
+  return { sent }
 }
 
 /** TBC address for failure emails: the backup filter's TBC, or the URL the SOAP call hit. */
@@ -112,6 +152,7 @@ async function renderNotificationEmail(notification: Notification, user: { email
 
 export const notificationService = {
   sendEmails: sendNotificationEmails,
+  sendDailyDigests,
 
   async list(
     organizationId: string,
