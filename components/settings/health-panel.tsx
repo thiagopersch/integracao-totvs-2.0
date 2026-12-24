@@ -59,7 +59,8 @@ export async function HealthPanel({ organizationId, allowedClientIds }: { organi
                 const [latest] = tbc.healthChecks
                 return (
                   <li key={tbc.id} className="flex flex-wrap items-center gap-2 text-sm">
-                    <Line ok={latest.ok} label={tbc.name} detail="" />
+                    {latest.ok ? <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" /> : <CircleAlert className="h-4 w-4 shrink-0 text-destructive" />}
+                    <span className="font-medium">{tbc.name}</span>
                     <span className="flex gap-0.5" aria-label="Últimas verificações, da mais antiga para a mais nova">
                       {[...tbc.healthChecks].reverse().map((check) => (
                         <span key={check.createdAt.toISOString()} title={`${when(check.createdAt)} · ${check.ok ? `${check.durationMs} ms` : check.error}`} className={`h-4 w-1.5 rounded-sm ${check.ok ? "bg-primary" : "bg-destructive"}`} />

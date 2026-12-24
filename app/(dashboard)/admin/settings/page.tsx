@@ -6,6 +6,7 @@ import { SecuritySettingsClient } from "@/components/settings/security-settings-
 import { getGoogleAgendaSettings } from "@/actions/integrations/google-agenda"
 import { getIntegrationSetting } from "@/actions/integrations/integration-settings"
 import { GoogleAgendaSettingsForm } from "@/components/agenda/google-agenda-settings-form"
+import { BrandingCard } from "@/components/settings/branding-card"
 import { HealthPanel } from "@/components/settings/health-panel"
 import { ActivityTab } from "@/components/settings/activity-tab"
 import { AiTabs } from "@/components/settings/ai-tabs"
@@ -23,6 +24,7 @@ import { requirePermission } from "@/lib/rbac"
 import { AI_SECTIONS, RUBEUS_SECTIONS, SETTINGS_TABS, visibleSettingsTabs, type SettingsTab } from "@/lib/settings-tabs"
 import { getRequestContext } from "@/lib/tenant"
 import { countAiInstructionsByUsage, listAiInstructions } from "@/queries/ai-instructions"
+import { getBranding } from "@/queries/branding"
 import { listLegalDocuments } from "@/queries/legal-documents"
 import { aiInstructionService } from "@/services/ai-instruction.service"
 import { legalDocumentService } from "@/services/legal-document.service"
@@ -100,12 +102,14 @@ function TabBody({ tab, params }: { tab: SettingsTab; params: Params }) {
 async function Security() {
   const { settings, deliveryProblems } = await getSecuritySettings()
   const { organizationId, allowedClientIds } = await getRequestContext()
+  const branding = await getBranding()
   return (
     <div className="space-y-4">
       <Suspense fallback={<TableSkeleton />}>
         <HealthPanel organizationId={organizationId} allowedClientIds={allowedClientIds} />
       </Suspense>
       <SecuritySettingsClient initialSettings={settings} deliveryProblems={deliveryProblems} />
+      <BrandingCard initial={branding} />
     </div>
   )
 }
