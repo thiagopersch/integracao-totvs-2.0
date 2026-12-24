@@ -3537,3 +3537,17 @@ model OutboundWebhook {
 
   @@map("outbound_webhooks")
 }
+
+model ProjectTaskAttachment {
+  id           String    @id @default(uuid())
+  taskId       String    @map("task_id")
+  name         String
+  size         Int
+  url          String
+  uploadedById String    @map("uploaded_by_id")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  @@index([taskId])
+  @@map("project_task_attachments")
+}

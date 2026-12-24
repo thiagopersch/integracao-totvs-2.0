@@ -1,3 +1,4 @@
+import { findMentions } from "@/lib/mentions"
 import { prisma } from "@/lib/prisma"
 import { Prisma } from "@/generated/prisma/client"
 import { layoutError, type ChecklistLayout } from "@/lib/checklist-tree"
@@ -1119,6 +1120,41 @@ export const projectTaskService = {
   },
 
   // ── Comments ───────────────────────────────────────────────────────────────
+
+  /** Throws unless the task belongs to the project and the caller can see it. */
+  async assertTask(taskId: string, projectId: string, ctx: ProjectCtx | Omit<ProjectCtx, "userId">) {
+    await this.loadTask(taskId, projectId, ctx as ProjectCtx)
+  },
+
+  /** Notifies the project's people written as @Name in a comment (not the author). */
+  async notifyMentions(taskId: string, projectId: string, content: string, ctx: ProjectCtx) {
+    if (!content.includes("@")) return
+    const project = await prisma.project.findFirst({
+      where: { id: projectId, organizationId: ctx.organizationId },
+      select: {
+        code: true,
+        name: true,
+        manager: { select: { id: true, name: true } },
+        members: { select: { user: { select: { id: true, name: true } } } },
+      },
+    })
+    if (!project) return
+    const people = [...new Map([...project.members.map((m) => m.user), ...(project.manager ? [project.manager] : [])].map((u) => [u.id, u])).values()]
+    const ids = findMentions(content, people).filter((id) => id !== ctx.userId)
+    if (ids.length === 0) return
+    const [task, author] = await Promise.all([
+      prisma.projectTask.findUnique({ where: { id: taskId }, select: { number: true, title: true } }),
+      prisma.user.findUnique({ where: { id: ctx.userId }, select: { name: true } }),
+    ])
+    for (const userId of ids) {
+      await notificationService.broadcastForEvent(ctx.organizationId, { ownerUserId: userId }, {
+        type: "projects.task.mention",
+        title: `${author?.name ?? "Alguém"} mencionou você em ${project.code}-${task?.number} ${task?.title}`,
+        body: content.slice(0, 500),
+        data: { href: `/operations/projects/${projectId}?task=${taskId}`, source: "project", sourceLabel: `Projeto ${project.code} — ${project.name}` },
+      })
+    }
+  },
 
   async addComment(taskId: string, projectId: string, content: string, ctx: ProjectCtx) {
     await this.loadTask(taskId, projectId, ctx)

@@ -1,5 +1,6 @@
 "use client"
 
+import { TaskAttachments } from "@/components/projects/workspace/task-attachments"
 import { useCallback, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { toast } from "@/lib/toast"
@@ -19,6 +20,7 @@ import {
   Link2,
   ListTodo,
   MessageSquare,
+  Paperclip,
   Pencil,
   Plus,
   SendHorizontal,
@@ -1017,6 +1019,10 @@ export function TaskSheet({
                   </div>
 
                   {/* Comments */}
+                  <Section icon={Paperclip} title="Anexos">
+                    <TaskAttachments key={task.id} projectId={projectId} taskId={task.id} canWrite={can.update} />
+                  </Section>
+
                   <Section icon={MessageSquare} title="Comentários" count={task.comments.length || undefined}>
                     <ul className="space-y-4">
                       {task.comments.map((comment) => (
@@ -1058,7 +1064,7 @@ export function TaskSheet({
                                 void sendComment()
                               }
                             }}
-                            placeholder="Adicionar um comentário…"
+                            placeholder="Adicionar um comentário… use @Nome para avisar alguém do projeto"
                             className="min-h-10 resize-none border-0 bg-transparent dark:bg-transparent"
                           />
                           <div className="flex items-center justify-between px-2.5 pb-2">

@@ -321,6 +321,9 @@ export async function addTaskComment(projectId: string, taskId: string, input: u
   try {
     const comment = await projectTaskService.addComment(taskId, projectId, parsed.data.content, { organizationId, userId, allowedClientIds });
     await auditService.log({ action: "CREATE", entity: "ProjectTaskComment", entityId: comment.id, notify: false });
+    await projectTaskService
+      .notifyMentions(taskId, projectId, parsed.data.content, { organizationId, userId, allowedClientIds })
+      .catch((error) => console.error("[project-tasks] falha ao avisar menções:", error));
     invalidate(projectId, taskId, !!openTaskId);
     return saved(projectId, { organizationId, userId, allowedClientIds }, openTaskId);
   } catch (error) {
