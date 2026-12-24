@@ -1357,6 +1357,8 @@ model Analyst {
   excessHourlyRate Float?    @map("excess_hourly_rate")
   /// Alíquota de desconto (imposto de renda etc.) em % sobre o bruto recebido — 0 a 100.
   taxRate          Float?    @map("tax_rate")
+  /// Hours per month the analyst is expected to deliver (occupancy on the workload screen).
+  monthlyHourGoal  Float?    @map("monthly_hour_goal")
   status           Boolean   @default(true)
   photo            String?
   team             String?

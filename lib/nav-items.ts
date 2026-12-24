@@ -42,6 +42,7 @@ export const navGroups: NavGroup[] = [
       { href: "/operations/demands", label: "Demandas", icon: "ListChecks", resource: "demands" },
       { href: "/operations/requests", label: "Solicitações", icon: "MessageSquareText", resource: "client_requests" },
       { href: "/operations/agenda", label: "Agenda", icon: "CalendarDays", resource: "agenda" },
+      { href: "/operations/workload", label: "Capacidade", icon: "Gauge", resource: "workload" },
       // Opened from Cadastros › Clientes (row actions › Contratos), no longer a sidebar entry.
       { href: "/operations/contracts", label: "Contratos", icon: "FileSignature", resource: "contracts", hidden: true },
       { href: "/operations/expenses", label: "Despesas", icon: "Receipt", resource: "expenses" },
