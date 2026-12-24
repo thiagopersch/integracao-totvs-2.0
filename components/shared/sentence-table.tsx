@@ -41,6 +41,9 @@ import { createSentenceSchema, updateSentenceSchema, type CreateSentenceInput } 
 import { toast } from "@/lib/toast"
 import { useCrudTable } from "@/hooks/use-crud-table"
 import { useHasPermission } from "@/hooks/use-permissions"
+import { Send } from "lucide-react"
+import { PublishSentenceDialog } from "@/components/shared/publish-sentence-dialog"
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import type { Sentence } from "@/generated/prisma/client"
 import type { SentenceCategory } from "@/generated/prisma/client"
 import type { PaginationMeta } from "@/types/common"
@@ -84,6 +87,8 @@ export function SentenceTable({ data, meta, categories }: SentenceTableProps) {
   const canCreate = useHasPermission("sentences", "create")
   const canUpdate = useHasPermission("sentences", "update")
   const canDelete = useHasPermission("sentences", "delete")
+  const canPublish = useHasPermission("soap", "write")
+  const [publishing, setPublishing] = useState<SentenceRow | null>(null)
   const [loading, setLoading] = useState(false)
   const [categoryFilter, setCategoryFilter] = useState(searchParams.get("sentenceCategoryId") || "")
   const [fullscreen, setFullscreen] = useState(false)
@@ -164,12 +169,19 @@ export function SentenceTable({ data, meta, categories }: SentenceTableProps) {
         onDelete={canDelete ? () => setDeleteDialog({ open: true, id: row.original.id }) : undefined}
         onToggleStatus={canUpdate ? () => handleToggleStatus(row.original.id, row.original.status) : undefined}
         isActive={row.original.status}
+        extraItems={
+          canPublish ? (
+            <DropdownMenuItem onClick={() => setPublishing(row.original)}>
+              <Send className="h-4 w-4 mr-2" /> Publicar nos TBCs
+            </DropdownMenuItem>
+          ) : undefined
+        }
       />
     ),
   }
-    if (canUpdate || canDelete) columns.push(actionsColumn)
+    if (canUpdate || canDelete || canPublish) columns.push(actionsColumn)
     return columns
-  }, [canUpdate, canDelete, setEditDialog, setDeleteDialog, handleToggleStatus])
+  }, [canUpdate, canDelete, canPublish, setEditDialog, setDeleteDialog, handleToggleStatus])
 
   const newDialog = (
     <Dialog open={editDialog.open} onOpenChange={(open) => { setEditDialog({ open, entity: open ? editDialog.entity : undefined }); if (!open) { form.reset(); setFullscreen(false) } }}>
@@ -308,6 +320,7 @@ export function SentenceTable({ data, meta, categories }: SentenceTableProps) {
   return (
     <>
       <PageHeader title="Sentenças Padrões" description="Gerenciar sentenças padrões" />
+      <PublishSentenceDialog sentence={publishing} onClose={() => setPublishing(null)} />
 
       <DataTable
         refreshing={isPending}
