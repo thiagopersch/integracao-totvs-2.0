@@ -7,6 +7,7 @@ import type { ColumnDef } from "@tanstack/react-table"
 import { DataTable } from "@/components/shared/data-table"
 import { DataTableFilterPanel } from "@/components/shared/data-table-filter-panel"
 import { PageHeader } from "@/components/shared/page-header"
+import { UserAccessDialog } from "@/components/users/user-access-dialog"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { EntityActionsCell } from "@/components/shared/entity-actions-cell"
 import { createSelectColumn } from "@/components/shared/select-column"
@@ -23,7 +24,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Plus, Building2, Loader2, KeyRound, Copy, Check, Share2, ShieldOff } from "lucide-react"
+import { Plus, Building2, Loader2, KeyRound, Copy, Check, Share2, ShieldOff, Eye } from "lucide-react"
 import { ClientAccessPicker } from "./client-access-picker"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import {
@@ -124,6 +125,8 @@ export function UsersTable({ data, meta, clients, branches, roles, canReleaseRec
   }
 
   const [twoFactorReset, setTwoFactorReset] = useState<{ open: boolean; id?: string; name?: string }>({ open: false })
+
+  const [accessTarget, setAccessTarget] = useState<{ id: string; name: string } | null>(null)
 
   async function handleRemoveTwoFactor() {
     if (!twoFactorReset.id) return
@@ -239,6 +242,9 @@ export function UsersTable({ data, meta, clients, branches, roles, canReleaseRec
           extraItems={
             canUpdate && (
               <>
+                <DropdownMenuItem onClick={() => setAccessTarget({ id: row.original.id, name: row.original.name })}>
+                  <Eye className="h-4 w-4 mr-2" /> Ver acessos
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => openClientsDialog(row.original)}>
                   <Building2 className="h-4 w-4 mr-2" /> Clientes
                 </DropdownMenuItem>
@@ -274,6 +280,7 @@ export function UsersTable({ data, meta, clients, branches, roles, canReleaseRec
     openClientsDialog,
     setResetConfirm,
     setTwoFactorReset,
+    setAccessTarget,
   ])
 
   const newDialog = (
@@ -417,6 +424,7 @@ export function UsersTable({ data, meta, clients, branches, roles, canReleaseRec
         loading={resettingPassword}
         onConfirm={handleConfirmReset}
       />
+      {accessTarget && <UserAccessDialog user={accessTarget} onClose={() => setAccessTarget(null)} />}
       <ConfirmDialog
         open={twoFactorReset.open}
         onOpenChange={(open) => setTwoFactorReset((prev) => ({ ...prev, open }))}

@@ -7,7 +7,8 @@ import { DataTable } from "@/components/shared/data-table"
 import { PageHeader } from "@/components/shared/page-header"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { EntityActionsCell } from "@/components/shared/entity-actions-cell"
-import { buttonVariants } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { CompareRolesDialog } from "@/components/roles/compare-roles-dialog"
 import { Badge } from "@/components/ui/badge"
 import { TruncatedText } from "@/components/shared/truncated-text"
 import { WithTooltip } from "@/components/shared/with-tooltip"
@@ -43,6 +44,7 @@ export function RoleTable({ data }: RoleTableProps) {
   const canUpdate = useHasPermission("roles", "update")
   const canDelete = useHasPermission("roles", "delete")
   const [search, setSearch] = useState("")
+  const [comparing, setComparing] = useState(false)
 
   const filteredData = useMemo(() => {
     const term = search.trim().toLowerCase()
@@ -147,10 +149,19 @@ export function RoleTable({ data }: RoleTableProps) {
           searchPlaceholder="Buscar por nome ou descrição..."
           searchDefaultValue={search}
           onSearch={setSearch}
-          toolbarActions={canCreate ? newButton : undefined}
+          toolbarActions={
+            <>
+              <Button variant="outline" onClick={() => setComparing(true)}>
+                Comparar papéis
+              </Button>
+              {canCreate && newButton}
+            </>
+          }
           sortableColumns={SORTABLE_COLUMNS}
         />
       </div>
+
+      {comparing && <CompareRolesDialog onClose={() => setComparing(false)} />}
 
       <ConfirmDialog
         open={deleteDialog.open}

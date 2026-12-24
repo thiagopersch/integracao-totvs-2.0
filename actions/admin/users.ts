@@ -2,6 +2,7 @@
 
 import { updateTag } from "@/lib/cache-invalidate"
 import { prisma } from "@/lib/prisma"
+import { visibleNavGroups } from "@/lib/nav-items"
 import { twoFactorService } from "@/services/two-factor.service"
 import { userService } from "@/services/user.service"
 import { auditService } from "@/services/audit.service"
@@ -297,5 +298,30 @@ export async function removeUserTwoFactor(id: string) {
     return { success: true }
   } catch (error) {
     return { success: false, error: (error as Error).message }
+  }
+}
+
+/** What the user sees, read-only: menus, permissions and clients, as their session would get them. */
+export async function getUserAccess(id: string) {
+  const { organizationId, role } = await requirePermission("users", "update")
+  const denied = await denyUserManagement(role, [id])
+  if (denied) return { success: false as const, error: denied.error }
+  const user = await prisma.user.findFirst({
+    where: { id, organizationId, deletedAt: null },
+    select: {
+      userRoles: { select: { role: { select: { name: true, rolePermissions: { select: { permission: true } } } } } },
+      allowedClients: { select: { client: { select: { name: true } } } },
+    },
+  })
+  if (!user) return { success: false as const, error: "Usuário não encontrado" }
+  const permissions = [
+    ...new Set(user.userRoles.flatMap((u) => u.role.rolePermissions.map((p) => `${p.permission.resource}:${p.permission.action}`))),
+  ]
+  return {
+    success: true as const,
+    roles: user.userRoles.map((u) => u.role.name),
+    clients: user.allowedClients.map((c) => c.client.name).sort((a, b) => a.localeCompare(b, "pt-BR")),
+    permissions,
+    menu: visibleNavGroups(permissions).map((g) => ({ label: g.label, items: g.items.map((i) => i.label) })),
   }
 }

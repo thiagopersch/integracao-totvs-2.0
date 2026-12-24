@@ -1,5 +1,7 @@
 "use server"
 
+import { prisma } from "@/lib/prisma"
+
 import { updateTag } from "@/lib/cache-invalidate";
 import { roleService } from "@/services/role.service";
 import { auditService } from "@/services/audit.service";
@@ -66,4 +68,15 @@ export async function deleteRole(id: string) {
   } catch (error) {
     return { success: false, error: (error as Error).message };
   }
+}
+
+/** Every role of the organization with its permission keys, for the side-by-side comparison. */
+export async function listRolesWithPermissions() {
+  const { organizationId } = await requirePermission("roles", "read")
+  const roles = await prisma.role.findMany({
+    where: { organizationId },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, rolePermissions: { select: { permission: { select: { resource: true, action: true } } } } },
+  })
+  return roles.map((r) => ({ id: r.id, name: r.name, permissions: r.rolePermissions.map((p) => `${p.permission.resource}:${p.permission.action}`) }))
 }
