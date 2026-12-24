@@ -56,6 +56,16 @@ export const CRON_TASKS = {
       return outcome.skipped ? { skipped: "locked" } : outcome.value;
     },
   },
+  housekeeping: {
+    // Daily at 06:40 UTC: idle accounts and old logs, only what the security policy asks for.
+    cron: "40 6 * * *",
+    async run() {
+      const { withLock } = await import("@/lib/locks");
+      const { housekeepingService } = await import("@/services/housekeeping.service");
+      const outcome = await withLock("scheduler:housekeeping", 30 * 60_000, () => housekeepingService.runDaily());
+      return outcome.skipped ? { skipped: "locked" } : outcome.value;
+    },
+  },
   "sheet-sync": {
     cron: "* * * * *",
     async run() {

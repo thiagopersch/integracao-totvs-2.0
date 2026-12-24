@@ -26,6 +26,13 @@ export const SECURITY_NUMBER_FIELDS = {
   rateLimitRouteDataPerMinute: { default: 600, min: 200, max: 10000 },
   rateLimitSharePerMinute: { default: 240, min: 60, max: 2000 },
   sharePinLockMinutes: { default: 15, min: 1, max: 1440 },
+  // 0 = off. `floor`: the smallest value accepted when on, so a typo can't wipe recent history.
+  inactivateUsersAfterDays: { default: 0, min: 0, max: 730, floor: 30 },
+  soapLogRetentionDays: { default: 0, min: 0, max: 3650, floor: 30 },
+  auditLogRetentionDays: { default: 0, min: 0, max: 3650, floor: 90 },
+  emailLogRetentionDays: { default: 0, min: 0, max: 3650, floor: 30 },
+  apiLogRetentionDays: { default: 0, min: 0, max: 3650, floor: 30 },
+  notificationRetentionDays: { default: 0, min: 0, max: 3650, floor: 30 },
 } as const
 
 export const SECURITY_BOOLEAN_FIELDS = {
@@ -78,7 +85,8 @@ export function resolveSecurityPolicy(
   for (const [key, spec] of entries(SECURITY_NUMBER_FIELDS)) {
     const value = row[key]
     if (typeof value === "number" && Number.isFinite(value)) {
-      policy[key] = Math.min(Math.max(Math.round(value), spec.min), spec.max)
+      const clamped = Math.min(Math.max(Math.round(value), spec.min), spec.max)
+      policy[key] = "floor" in spec && clamped > 0 ? Math.max(clamped, spec.floor) : clamped
     }
   }
   for (const [key] of entries(SECURITY_BOOLEAN_FIELDS)) {

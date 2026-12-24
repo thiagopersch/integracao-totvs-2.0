@@ -62,13 +62,11 @@ npm run dev
 
 Acesse [http://localhost:3000](http://localhost:3000)
 
-### Credenciais padrão
+### Primeiro acesso
 
-| Papel | E-mail | Senha |
-|-------|--------|-------|
-| Admin | admin@totvs.com.br | admin123 |
-| Gerente | gerente@totvs.com.br | admin123 |
-| Usuário | usuario@totvs.com.br | admin123 |
+O seed cria `admin@totvs.com.br`, `gerente@totvs.com.br` e `usuario@totvs.com.br`. Não há senha padrão:
+defina `SEED_PASSWORD` antes de rodar o seed ou use a senha aleatória que ele imprime no final. A troca é
+obrigatória no primeiro acesso.
 
 ## Estrutura do Projeto
 

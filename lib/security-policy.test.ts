@@ -23,6 +23,11 @@ describe("resolveSecurityPolicy", () => {
     expect(policy.mobileTokenDays).toBe(30)
   })
 
+  it("keeps a switched-on retention at or above its floor, and 0 as off", () => {
+    expect(resolveSecurityPolicy({ auditLogRetentionDays: 1 }).auditLogRetentionDays).toBe(90)
+    expect(resolveSecurityPolicy({ soapLogRetentionDays: 0 }).soapLogRetentionDays).toBe(0)
+  })
+
   it("falls back to the default text when the saved one is empty", () => {
     const policy = resolveSecurityPolicy({ resetEmailSubject: "  ", changedEmailSubject: null })
     expect(policy.resetEmailSubject).toBe(SECURITY_POLICY_DEFAULTS.resetEmailSubject)

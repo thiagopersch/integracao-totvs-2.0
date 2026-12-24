@@ -299,6 +299,8 @@ model User {
   deletedAt         DateTime?     @map("deleted_at")
 
   organization               Organization              @relation(fields: [organizationId], references: [id])
+  /// Last login or session renewal, at most an hour behind. Shown on the users list.
+  lastAccessAt               DateTime?                 @map("last_access_at")
   passwordResetTokens        PasswordResetToken[]
   passwordHistory            PasswordHistory[]
   auditLogs                  AuditLog[]
@@ -1222,6 +1224,13 @@ model SecuritySettings {
   passwordMinLength            Int      @default(8) @map("password_min_length")
   /// "Esqueci minha senha" (services/password-reset.service.ts). Defaults keep today's behaviour
   /// for everything that already existed.
+  /// 0 = off.
+  inactivateUsersAfterDays     Int      @default(0) @map("inactivate_users_after_days")
+  soapLogRetentionDays         Int      @default(0) @map("soap_log_retention_days")
+  auditLogRetentionDays        Int      @default(0) @map("audit_log_retention_days")
+  emailLogRetentionDays        Int      @default(0) @map("email_log_retention_days")
+  apiLogRetentionDays          Int      @default(0) @map("api_log_retention_days")
+  notificationRetentionDays    Int      @default(0) @map("notification_retention_days")
   /// When on, SaveRecord/DeleteRecord/ExecuteProcess need the "soap:write" permission.
   soapWriteRequiresPermission  Boolean  @default(false) @map("soap_write_requires_permission")
   soapConfirmWrites            Boolean  @default(true) @map("soap_confirm_writes")

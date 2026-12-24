@@ -13,6 +13,7 @@
     { "path": "/api/cron/demand-report", "schedule": "* * * * *" },
     { "path": "/api/cron/rubeus-routine", "schedule": "* * * * *" },
     { "path": "/api/cron/rubeus-purge", "schedule": "30 7 * * *" },
-    { "path": "/api/cron/sheet-sync", "schedule": "* * * * *" }
+    { "path": "/api/cron/sheet-sync", "schedule": "* * * * *" },
+    { "path": "/api/cron/housekeeping", "schedule": "40 6 * * *" }
   ]
 }

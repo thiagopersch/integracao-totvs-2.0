@@ -85,6 +85,18 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    title: "Contas sem uso e histórico",
+    description: "Limpeza diária. 0 mantém tudo, como é hoje. O que for apagado não volta.",
+    numbers: [
+      { key: "inactivateUsersAfterDays", label: "Inativar usuário sem acesso há (dias)", help: "Administradores nunca são inativados. Mínimo 30 quando ligado." },
+      { key: "soapLogRetentionDays", label: "Apagar log SOAP com mais de (dias)", help: "Mínimo 30 quando ligado." },
+      { key: "auditLogRetentionDays", label: "Apagar auditoria com mais de (dias)", help: "Mínimo 90 quando ligado." },
+      { key: "emailLogRetentionDays", label: "Apagar log de e-mail com mais de (dias)", help: "Mínimo 30 quando ligado." },
+      { key: "apiLogRetentionDays", label: "Apagar log de integrações com mais de (dias)", help: "Mínimo 30 quando ligado." },
+      { key: "notificationRetentionDays", label: "Apagar notificações com mais de (dias)", help: "Mínimo 30 quando ligado." },
+    ],
+  },
+  {
     title: "Gravação no TOTVS RM",
     description: "Chamadas SOAP que gravam, excluem ou executam processos no RM do cliente.",
     switches: [

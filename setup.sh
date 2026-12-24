@@ -28,7 +28,7 @@ echo "[4/4] Iniciando servidor de desenvolvimento..."
 echo ""
 echo "========================================"
 echo " Acesse: http://localhost:3000"
-echo " Login:  admin@totvs.com.br / admin123"
+echo " Login:  admin@totvs.com.br (senha impressa pelo seed, acima)"
 echo "========================================"
 echo ""
 npm run dev

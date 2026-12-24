@@ -1,6 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
+import { format } from "date-fns"
 import { useRouter } from "next/navigation"
 import type { ColumnDef } from "@tanstack/react-table"
 import { DataTable } from "@/components/shared/data-table"
@@ -183,6 +184,16 @@ export function UsersTable({ data, meta, clients, branches, roles, canReleaseRec
           }
           return <Badge className={variants[role] || ""}>{role}</Badge>
         },
+      },
+      {
+        accessorKey: "lastAccessAt",
+        header: "Último acesso",
+        cell: ({ row }) =>
+          row.original.lastAccessAt ? (
+            <span className="whitespace-nowrap text-sm">{format(row.original.lastAccessAt, "dd/MM/yyyy HH:mm")}</span>
+          ) : (
+            <span className="text-sm text-muted-foreground">—</span>
+          ),
       },
       {
         id: "allowedClients",

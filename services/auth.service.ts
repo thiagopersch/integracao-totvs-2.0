@@ -52,6 +52,15 @@ async function loadAllowedClientIds(userId: string): Promise<string[]> {
   return userClients.map((uc) => uc.clientId)
 }
 
+/** Records that the account is in use, at most once an hour. `updatedAt` is kept as it is: it marks
+ *  changes to what the user may access, which make open sessions reload. */
+async function touchLastAccess(user: { id: string; updatedAt: Date; lastAccessAt: Date | null }) {
+  if (user.lastAccessAt && Date.now() - user.lastAccessAt.getTime() < 60 * 60 * 1000) return
+  await prisma.user
+    .update({ where: { id: user.id }, data: { lastAccessAt: new Date(), updatedAt: user.updatedAt } })
+    .catch((error) => logger.warn("Could not record the last access", { error: (error as Error).message }))
+}
+
 export const authService = {
   async login(input: LoginInput, ip?: string) {
     // E-mails are saved in lowercase; the exact lookup first covers older accounts that couldn't be
@@ -96,6 +105,8 @@ export const authService = {
       !user.changePassword && (await passwordPolicyService.isExpired(user))
         ? await prisma.user.update({ where: { id: user.id }, data: { changePassword: true } })
         : user
+
+    await touchLastAccess(current)
 
     const [permissions, allowedClientIds] = await Promise.all([loadPermissions(user.id), loadAllowedClientIds(user.id)])
 
@@ -186,6 +197,7 @@ export const authService = {
         deletedAt: true,
         passwordChangedAt: true,
         updatedAt: true,
+        lastAccessAt: true,
         userRoles: {
           select: {
             role: {
@@ -198,6 +210,8 @@ export const authService = {
     })
     if (!user || user.deletedAt || !user.status) return null
     if (user.passwordChangedAt && user.passwordChangedAt.getTime() > authenticatedAt) return null
+
+    await touchLastAccess(user)
 
     const permissions = new Set<string>()
     for (const userRole of user.userRoles) {

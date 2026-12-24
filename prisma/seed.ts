@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto"
 import "dotenv/config"
 import { PrismaPg } from "@prisma/adapter-pg"
 import { PrismaClient, SoapMethod, UserRoleLevel } from "../generated/prisma/client"
@@ -103,7 +104,10 @@ async function main() {
   // ---------------------------------------------------------------------
   // Users
   // ---------------------------------------------------------------------
-  const hashedPassword = await bcrypt.hash("admin123", 12)
+  // No password in the repository: SEED_PASSWORD, or a random one printed at the end. Everyone has to
+  // change it at the first login.
+  const seedPassword = process.env.SEED_PASSWORD || `Rm#${randomBytes(9).toString("base64url")}9a`
+  const hashedPassword = await bcrypt.hash(seedPassword, 12)
 
   const admin = await prisma.user.create({
     data: {
@@ -113,7 +117,7 @@ async function main() {
       password: hashedPassword,
       role: UserRoleLevel.ADMIN,
       status: true,
-      changePassword: false,
+      changePassword: true,
     },
   })
   await prisma.userRole.create({ data: { userId: admin.id, roleId: roleByKey.get("ADMIN")!.id } })
@@ -126,6 +130,7 @@ async function main() {
       password: hashedPassword,
       role: UserRoleLevel.MANAGER,
       status: true,
+      changePassword: true,
     },
   })
   await prisma.userRole.create({ data: { userId: manager.id, roleId: roleByKey.get("MANAGER")!.id } })
@@ -138,6 +143,7 @@ async function main() {
       password: hashedPassword,
       role: UserRoleLevel.USER,
       status: true,
+      changePassword: true,
     },
   })
   await prisma.userRole.create({ data: { userId: regularUser.id, roleId: roleByKey.get("USER")!.id } })
@@ -840,9 +846,10 @@ async function main() {
   console.log("✅ Business domain (demands) sample data seeded")
 
   console.log("\n🎉 Seed completed!")
-  console.log(`📧 Admin: admin@totvs.com.br / admin123`)
-  console.log(`📧 Gerente: gerente@totvs.com.br / admin123`)
-  console.log(`📧 Usuário: usuario@totvs.com.br / admin123`)
+  console.log(`📧 Admin: admin@totvs.com.br`)
+  console.log(`📧 Gerente: gerente@totvs.com.br`)
+  console.log(`📧 Usuário: usuario@totvs.com.br`)
+  console.log(`🔑 Senha inicial (troca obrigatória no primeiro acesso): ${seedPassword}`)
 }
 
 main()
