@@ -1,6 +1,10 @@
 "use client"
 
 import { History } from "lucide-react"
+import { useEffect, useEffectEvent, useRef } from "react"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Label } from "@/components/ui/label"
+import { usePreference } from "@/providers/preferences-provider"
 import { ClientSelect } from "@/components/shared/client-select"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -21,7 +25,26 @@ export function RubeusClientField({
   disabled?: boolean
   hint?: string
 }) {
-  const { clients, clientId, selectClient, clientError, restored } = history
+  const { clients, clientId, selectClient, clientError, restored, historyId } = history
+  // Off until the person ticks it; the choice is theirs alone and only picks the client (never a session).
+  const [remembered, remember] = usePreference<{ clientId: string }>("rubeus:client")
+  const remembering = !!remembered?.clientId
+
+  function choose(id: string) {
+    selectClient(id)
+    const linkCrm = clients?.find((c) => c.id === id)?.linkCrm
+    if (linkCrm && onLinkCrm) onLinkCrm(linkCrm)
+  }
+
+  const preselected = useRef(false)
+  const preselect = useEffectEvent(() => {
+    if (preselected.current || !clients) return
+    preselected.current = true
+    if (!clientId && !historyId && clients.some((c) => c.id === remembered?.clientId)) choose(remembered!.clientId)
+  })
+  useEffect(() => {
+    preselect()
+  }, [clients])
   return (
     <Field>
       <FieldLabel>Cliente *</FieldLabel>
@@ -34,11 +57,16 @@ export function RubeusClientField({
           invalid={clientError}
           disabled={disabled}
           onValueChange={(id) => {
-            selectClient(id)
-            const linkCrm = clients.find((c) => c.id === id)?.linkCrm
-            if (linkCrm && onLinkCrm) onLinkCrm(linkCrm)
+            choose(id)
+            if (remembering && id) remember({ clientId: id })
           }}
         />
+      )}
+      {clientId && (
+        <Label className="flex items-center gap-2 font-normal">
+          <Checkbox checked={remembering} onCheckedChange={(v) => remember({ clientId: v ? clientId : "" })} />
+          Lembrar este cliente nas ferramentas da Rubeus
+        </Label>
       )}
       {clientError ? (
         <p className="text-sm text-destructive">Selecione o cliente — a geração fica salva no histórico dele.</p>

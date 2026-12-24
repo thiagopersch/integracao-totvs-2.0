@@ -47,6 +47,7 @@ const SCHEMAS = {
   favorites: z.array(href).max(15),
   home: href,
   email: z.object({ muted: z.array(z.string().max(40)).max(40), digest: z.boolean() }),
+  "rubeus:client": z.object({ clientId: z.string().max(60) }),
   "demands:view": z.enum(["list", "board", "calendar"]),
   dashboard: z.object({
     order: z.array(z.string().max(60)).max(60).default([]),
@@ -62,7 +63,7 @@ export type Preferences = Record<string, unknown>
 /** `table:<path>` and `views:<path>` are per screen; the other keys are single. */
 export function preferenceSchema(key: string) {
   if (/^(table|views):\/[\w\-/:]{0,160}$/.test(key)) return SCHEMAS[key.startsWith("table:") ? "table" : "views"]
-  return key === "favorites" || key === "home" || key === "dashboard" || key === "demandTemplates" || key === "demands:view" || key === "email" ? SCHEMAS[key] : null
+  return key === "favorites" || key === "home" || key === "dashboard" || key === "demandTemplates" || key === "demands:view" || key === "email" || key === "rubeus:client" ? SCHEMAS[key] : null
 }
 
 /** One preference per screen, not per record: ids in the path are collapsed. */

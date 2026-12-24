@@ -9,7 +9,7 @@ import { toast } from "@/lib/toast"
 /** What the "Cliente" field needs from the hook — independent of the tool's params/result types. */
 export type RubeusHistoryField = Pick<
   ReturnType<typeof useRubeusHistory>,
-  "clients" | "clientId" | "selectClient" | "clientError" | "restored" | "clientsFailed" | "reloadClients"
+  "clients" | "clientId" | "selectClient" | "clientError" | "restored" | "clientsFailed" | "reloadClients" | "historyId"
 >
 
 /**
