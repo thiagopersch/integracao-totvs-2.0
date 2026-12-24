@@ -114,7 +114,8 @@ export const PERMISSIONS: PermissionDef[] = [
     resource: "rubeus_crm",
     action: "search",
     name: "Consultar contatos no CRM Rubeus",
-    description: "Buscar contatos, ver oportunidades e eventos no CRM Rubeus do cliente (cada consulta fica no histórico)",
+    description:
+      "Buscar contatos, ver oportunidades e eventos no CRM Rubeus do cliente (cada consulta fica no histórico)",
     module: "integrations",
   },
   {
@@ -398,6 +399,13 @@ export const PERMISSIONS: PermissionDef[] = [
     description: "Visualizar log unificado de CRUD, SOAP, e-mails e integrações externas",
     module: "settings",
   },
+  {
+    resource: "security_settings",
+    action: "manage",
+    name: "Configurar Segurança",
+    description: "Editar o custo do hash de senha, o limite de tentativas de login e o tamanho mínimo de senha",
+    module: "settings",
+  },
 ]
 
 Object.assign(resourceLabels, {
@@ -439,6 +447,7 @@ Object.assign(resourceLabels, {
   deletion_logs: "Logs de Exclusão",
   activity_logs: "Rastreamento de Atividades",
   rubeus_crm: "CRM Rubeus",
+  security_settings: "Segurança",
 })
 
 export const RESOURCE_LABELS: Record<string, string> = resourceLabels
@@ -530,7 +539,14 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<"ADMIN" | "MANAGER" | "USER", stri
     (p) =>
       // Share links, saved Rubeus accounts and the daily routine are managed by the team, not listed to every user.
       (p.action === "read" &&
-        !["share_links", "rubeus_credentials", "rubeus_crm_channels", "rubeus_routine", "integrator_logs", "ai_assistants"].includes(p.resource)) ||
+        ![
+          "share_links",
+          "rubeus_credentials",
+          "rubeus_crm_channels",
+          "rubeus_routine",
+          "integrator_logs",
+          "ai_assistants",
+        ].includes(p.resource)) ||
       (p.resource === "soap" && (p.action === "execute" || p.action === "history")) ||
       (p.resource === "dashboard" && p.action === "view") ||
       (p.resource === "notifications" && p.action === "read") ||

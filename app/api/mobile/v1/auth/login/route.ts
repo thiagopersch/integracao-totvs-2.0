@@ -5,6 +5,7 @@ import { AUTH_CONFIG } from "@/config/auth.config"
 import { getClientIp } from "@/lib/client-ip"
 import { signMobileToken } from "@/lib/mobile-token"
 import { MobileApiError, mobileRoute, readJson, serializeSession } from "@/lib/mobile-api"
+import { securitySettingsService } from "@/services/security-settings.service"
 
 /** E-mail + password → Bearer token. Same limits as the web login (per IP + account, and per account). */
 export const POST = mobileRoute(async (request) => {
@@ -18,10 +19,12 @@ export const POST = mobileRoute(async (request) => {
 
   const email = parsed.data.email.toLowerCase()
   const ip = getClientIp(request.headers)
-  const { LOGIN, LOGIN_PER_ACCOUNT } = AUTH_CONFIG.RATE_LIMIT
+  const { LOGIN } = AUTH_CONFIG.RATE_LIMIT
+  // Per-account limit is admin-editable (/admin/settings?tab=security); per-IP+e-mail stays fixed.
+  const { loginPerAccountMaxAttempts, loginPerAccountWindowMinutes } = await securitySettingsService.get()
   const [perIp, perAccount] = await Promise.all([
     rateLimit(`login:${ip}:${email}`, LOGIN.window, LOGIN.max),
-    rateLimit(`login-account:${email}`, LOGIN_PER_ACCOUNT.window, LOGIN_PER_ACCOUNT.max),
+    rateLimit(`login-account:${email}`, loginPerAccountWindowMinutes * 60 * 1000, loginPerAccountMaxAttempts),
   ])
   if (!perIp.allowed || !perAccount.allowed) {
     throw new MobileApiError(429, "RATE_LIMITED", "Muitas tentativas. Tente novamente mais tarde.")

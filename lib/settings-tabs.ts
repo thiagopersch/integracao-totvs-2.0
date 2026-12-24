@@ -28,7 +28,13 @@ export const SETTINGS_TABS = [
   },
   { value: "cielo", label: "Cielo", resource: "cielo_settings", action: "manage", integration: "CIELO" },
   { value: "tpi", label: "TPI TOTVS", resource: "tpi_settings", action: "manage", integration: "TPI" },
-  { value: "sheets", label: "Google Sheets", resource: "sheets_settings", action: "manage", integration: "GOOGLE_SHEETS" },
+  {
+    value: "sheets",
+    label: "Google Sheets",
+    resource: "sheets_settings",
+    action: "manage",
+    integration: "GOOGLE_SHEETS",
+  },
   { value: "storage", label: "Armazenamento", resource: "storage_settings", action: "manage", integration: "BLOB" },
   { value: "email", label: "E-mail (SMTP)", resource: "email_settings", action: "manage", integration: "SMTP" },
   { value: "agenda", label: "Google Agenda", resource: "google_agenda_settings", action: "manage", integration: null },
@@ -43,6 +49,9 @@ export const SETTINGS_TABS = [
   },
   { value: "legal", label: "Textos legais", resource: "settings", action: "manage", integration: null },
   { value: "audit", label: "Auditoria", resource: "activity_logs", action: "read", integration: null },
+  // Platform-wide (not per-organization — see prisma/schema.prisma SecuritySettings); ADMIN-only
+  // by default (config/permissions.ts never grants it to MANAGER).
+  { value: "security", label: "Segurança", resource: "security_settings", action: "manage", integration: null },
 ] as const satisfies readonly {
   value: string
   label: string

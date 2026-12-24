@@ -1200,6 +1200,30 @@ model AppConfig {
   @@map("app_config")
 }
 
+/// Authentication hardening policy — platform-wide, not per-organization: the login pipeline itself
+/// (user lookup by e-mail, the per-account rate limit) has no organization yet when it runs, and the
+/// bcrypt cost applies to every password hashed by any organization. Exactly one row; the service
+/// (services/security-settings.service.ts) creates it with these same defaults the first time it's
+/// read. Admin-only tab (/admin/settings?tab=security — see config/permissions.ts "security_settings").
+/// `updatedByUserId` is informational only (no FK, so this table never blocks on a deleted user).
+model SecuritySettings {
+  id                           String   @id @default(uuid())
+  /// bcrypt cost factor for every newly hashed password (lib/encryption.ts). Changing it never
+  /// invalidates existing hashes — the cost is stored inside each hash string.
+  bcryptSaltRounds             Int      @default(12) @map("bcrypt_salt_rounds")
+  /// Failed logins allowed for one account in the window below, whatever the source IP
+  /// (actions/auth/login.ts, app/api/mobile/v1/auth/login/route.ts).
+  loginPerAccountMaxAttempts   Int      @default(8) @map("login_per_account_max_attempts")
+  loginPerAccountWindowMinutes Int      @default(15) @map("login_per_account_window_minutes")
+  /// Floor enforced in addition to the form's own validation (lib/validators.ts requires 8 already;
+  /// this can only raise the bar, never lower it below 8).
+  passwordMinLength            Int      @default(8) @map("password_min_length")
+  updatedAt                    DateTime @updatedAt @map("updated_at")
+  updatedByUserId              String?  @map("updated_by_user_id")
+
+  @@map("security_settings")
+}
+
 model UploadedFile {
   id         String   @id @default(uuid())
   name       String

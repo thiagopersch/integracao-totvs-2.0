@@ -5,8 +5,7 @@ export const AUTH_CONFIG = {
   SESSION_REFRESH_INTERVAL_MS: 60 * 1000,
   RATE_LIMIT: {
     LOGIN: { window: 15 * 60 * 1000, max: 10 },
-    /** Per target account, whatever the source IP — caps password guessing against one user. */
-    LOGIN_PER_ACCOUNT: { window: 15 * 60 * 1000, max: 8 },
+    // Per-account login limit moved to services/security-settings.service.ts (admin-editable).
     CHANGE_PASSWORD: { window: 15 * 60 * 1000, max: 5 },
     /** Anonymous requests, per IP (also the default of rateLimit()). */
     API: { window: 60 * 1000, max: 100 },
@@ -17,5 +16,5 @@ export const AUTH_CONFIG = {
     /** Share-link visitors (no account), per IP: a page is a few requests, the checklist loads in batches. */
     SHARE: { window: 60 * 1000, max: 240 },
   },
-  BCRYPT_SALT_ROUNDS: 12,
+  // bcrypt cost moved to services/security-settings.service.ts (admin-editable).
 } as const

@@ -1,6 +1,8 @@
 import { Suspense } from "react"
 import { redirect } from "next/navigation"
 import { getEmailSettings } from "@/actions/integrations/email-settings"
+import { getSecuritySettings } from "@/actions/admin/security-settings"
+import { SecuritySettingsClient } from "@/components/settings/security-settings-client"
 import { getGoogleAgendaSettings } from "@/actions/integrations/google-agenda"
 import { getIntegrationSetting } from "@/actions/integrations/integration-settings"
 import { GoogleAgendaSettingsForm } from "@/components/agenda/google-agenda-settings-form"
@@ -89,7 +91,14 @@ function TabBody({ tab, params }: { tab: SettingsTab; params: Params }) {
       return <LegalTexts params={params} />
     case "audit":
       return <ActivityTab params={params} />
+    case "security":
+      return <Security />
   }
+}
+
+async function Security() {
+  const { settings, limits } = await getSecuritySettings()
+  return <SecuritySettingsClient initialSettings={settings} limits={limits} />
 }
 
 /** Rubeus: connection, daily error routine and accounts, each shown only with its own permission. */
@@ -132,9 +141,7 @@ async function IntegrationSection({ integration }: { integration: IntegrationKin
     logMigrationPending("Configurações de integrações", error)
     return <MigrationPendingNotice feature="As configurações de integrações" />
   }
-  return (
-    <IntegrationCard key={integration} row={row} />
-  )
+  return <IntegrationCard key={integration} row={row} />
 }
 
 async function Email() {
@@ -243,9 +250,9 @@ async function AiInstructions({ params }: { params: Params }) {
   return (
     <>
       <p className="mb-3 text-sm text-muted-foreground">
-        Treine o assistente: as instruções ativas entram no prompt do recurso indicado nos cartões abaixo. As do
-        sistema trazem o texto padrão e podem ser editadas ou restauradas; use &quot;Nova instrução&quot; para acrescentar regras da sua
-        organização (por exemplo, valores padrão ou o estilo da documentação).
+        Treine o assistente: as instruções ativas entram no prompt do recurso indicado nos cartões abaixo. As do sistema
+        trazem o texto padrão e podem ser editadas ou restauradas; use &quot;Nova instrução&quot; para acrescentar
+        regras da sua organização (por exemplo, valores padrão ou o estilo da documentação).
       </p>
       <AiInstructionTable data={result.data} meta={result.meta} counts={counts} />
     </>

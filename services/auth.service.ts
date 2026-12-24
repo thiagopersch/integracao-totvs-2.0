@@ -1,14 +1,15 @@
-import { prisma } from "@/lib/prisma";
-import { hashPassword, comparePassword } from "@/lib/encryption";
-import { logger } from "@/lib/logger";
-import { rateLimit } from "@/lib/rate-limiter";
-import { notificationService } from "@/services/notification.service";
-import { buildLoginSuspiciousNotification } from "@/lib/notification-types";
-import type { AuthUser, LoginInput } from "@/types/auth";
-import type { User } from "@/generated/prisma/client";
+import { prisma } from "@/lib/prisma"
+import { hashPassword, comparePassword } from "@/lib/encryption"
+import { logger } from "@/lib/logger"
+import { rateLimit } from "@/lib/rate-limiter"
+import { notificationService } from "@/services/notification.service"
+import { buildLoginSuspiciousNotification } from "@/lib/notification-types"
+import { securitySettingsService } from "@/services/security-settings.service"
+import type { AuthUser, LoginInput } from "@/types/auth"
+import type { User } from "@/generated/prisma/client"
 
-const LOGIN_FAILURE_WINDOW_MS = 15 * 60 * 1000;
-const LOGIN_FAILURE_THRESHOLD = 3;
+const LOGIN_FAILURE_WINDOW_MS = 15 * 60 * 1000
+const LOGIN_FAILURE_THRESHOLD = 3
 
 function toAuthUser(user: User): AuthUser {
   return {
@@ -21,88 +22,85 @@ function toAuthUser(user: User): AuthUser {
     status: user.status,
     changePassword: user.changePassword,
     themeColor: user.themeColor,
-  };
+  }
 }
 
-let dummyHash: Promise<string> | null = null;
+let dummyHash: Promise<string> | null = null
 function getDummyHash() {
-  dummyHash ??= hashPassword("timing-equalizer-not-a-real-password");
-  return dummyHash;
+  dummyHash ??= hashPassword("timing-equalizer-not-a-real-password")
+  return dummyHash
 }
 
 async function loadPermissions(userId: string): Promise<string[]> {
   const userRoles = await prisma.userRole.findMany({
     where: { userId },
     include: { role: { include: { rolePermissions: { include: { permission: true } } } } },
-  });
+  })
 
-  const keys = new Set<string>();
+  const keys = new Set<string>()
   for (const userRole of userRoles) {
     for (const rp of userRole.role.rolePermissions) {
-      keys.add(`${rp.permission.resource}:${rp.permission.action}`);
+      keys.add(`${rp.permission.resource}:${rp.permission.action}`)
     }
   }
-  return Array.from(keys);
+  return Array.from(keys)
 }
 
 /** No row here means no client access at all — there's no "unrestricted" role, admins included. */
 async function loadAllowedClientIds(userId: string): Promise<string[]> {
-  const userClients = await prisma.userClient.findMany({ where: { userId }, select: { clientId: true } });
-  return userClients.map((uc) => uc.clientId);
+  const userClients = await prisma.userClient.findMany({ where: { userId }, select: { clientId: true } })
+  return userClients.map((uc) => uc.clientId)
 }
 
 export const authService = {
   async login(input: LoginInput, ip?: string) {
     // E-mails are saved in lowercase; the exact lookup first covers older accounts that couldn't be
     // converted because another one differs only by case (migration normalize_user_emails).
-    const email = input.email.toLowerCase();
+    const email = input.email.toLowerCase()
     const user =
       (await prisma.user.findUnique({ where: { email: input.email } })) ??
-      (input.email === email ? null : await prisma.user.findUnique({ where: { email } }));
+      (input.email === email ? null : await prisma.user.findUnique({ where: { email } }))
 
     if (!user || user.deletedAt) {
       // Still run a bcrypt compare so response time doesn't reveal which e-mails are registered.
-      await comparePassword(input.password, await getDummyHash());
-      logger.warn("Login failed: user not found", { email: input.email, ip });
-      return null;
+      await comparePassword(input.password, await getDummyHash())
+      logger.warn("Login failed: user not found", { email: input.email, ip })
+      return null
     }
 
     if (!user.status) {
-      logger.warn("Login failed: inactive user", { email: input.email, ip });
-      return null;
+      logger.warn("Login failed: inactive user", { email: input.email, ip })
+      return null
     }
 
-    const valid = await comparePassword(input.password, user.password);
+    const valid = await comparePassword(input.password, user.password)
     if (!valid) {
-      logger.warn("Login failed: wrong password", { email: input.email, ip });
+      logger.warn("Login failed: wrong password", { email: input.email, ip })
 
       // Reuses the same in-memory limiter as API rate limiting — fires exactly once, on the
       // Nth failure, not on every attempt after (checkRateLimit flips to `allowed: false` past it).
-      const attempts = await rateLimit(`login-fail:${email}`, LOGIN_FAILURE_WINDOW_MS, LOGIN_FAILURE_THRESHOLD);
+      const attempts = await rateLimit(`login-fail:${email}`, LOGIN_FAILURE_WINDOW_MS, LOGIN_FAILURE_THRESHOLD)
       if (attempts.allowed && attempts.remaining === 0) {
         await notificationService.broadcastToRole(
           user.organizationId,
           "ADMIN",
           buildLoginSuspiciousNotification({ email: input.email, attempts: LOGIN_FAILURE_THRESHOLD })
-        );
+        )
       }
 
-      return null;
+      return null
     }
 
-    const [permissions, allowedClientIds] = await Promise.all([
-      loadPermissions(user.id),
-      loadAllowedClientIds(user.id),
-    ]);
+    const [permissions, allowedClientIds] = await Promise.all([loadPermissions(user.id), loadAllowedClientIds(user.id)])
 
-    logger.info("Login success", { email: input.email, ip });
+    logger.info("Login success", { email: input.email, ip })
 
     return {
       user: toAuthUser(user),
       permissions,
       allowedClientIds,
       accessStamp: user.updatedAt.getTime(),
-    };
+    }
   },
 
   /**
@@ -111,57 +109,64 @@ export const authService = {
    * compared on every request so those changes apply without waiting for the refresh interval.
    */
   async getAccessStamp(userId: string) {
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { updatedAt: true } });
-    return user?.updatedAt.getTime() ?? null;
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { updatedAt: true } })
+    return user?.updatedAt.getTime() ?? null
   },
 
   async changePassword(userId: string, currentPassword: string, newPassword: string) {
-    const user = await prisma.user.findUnique({ where: { id: userId } });
-    if (!user) return { success: false, error: "Usuário não encontrado" };
+    const user = await prisma.user.findUnique({ where: { id: userId } })
+    if (!user) return { success: false, error: "Usuário não encontrado" }
 
-    const valid = await comparePassword(currentPassword, user.password);
-    if (!valid) return { success: false, error: "Senha atual incorreta" };
+    const valid = await comparePassword(currentPassword, user.password)
+    if (!valid) return { success: false, error: "Senha atual incorreta" }
 
-    const hashed = await hashPassword(newPassword);
+    // Extra floor on top of the form's own schema — raised, never lowered, by an admin.
+    const lengthProblem = await securitySettingsService.passwordLengthProblem(newPassword)
+    if (lengthProblem) return { success: false, error: lengthProblem }
+
+    const hashed = await hashPassword(newPassword)
     await prisma.user.update({
       where: { id: userId },
       // Every session opened before now (this one included) stops being accepted — see refreshSession.
       data: { password: hashed, changePassword: false, passwordChangedAt: new Date() },
-    });
+    })
 
-    return { success: true };
+    return { success: true }
   },
 
   /** Used by the forced "must change password" flow — no current-password check, since the
    *  user got here precisely because their (temporary) password must not be reused. */
   async completeForcedReset(userId: string, newPassword: string) {
-    const user = await prisma.user.findUnique({ where: { id: userId } });
-    if (!user || user.deletedAt || !user.status) return { success: false as const, error: "Usuário não encontrado" };
+    const user = await prisma.user.findUnique({ where: { id: userId } })
+    if (!user || user.deletedAt || !user.status) return { success: false as const, error: "Usuário não encontrado" }
     // Without the flag this would be a password change with no current-password check.
-    if (!user.changePassword) return { success: false as const, error: "Não há redefinição de senha pendente" };
+    if (!user.changePassword) return { success: false as const, error: "Não há redefinição de senha pendente" }
     if (await comparePassword(newPassword, user.password)) {
-      return { success: false as const, error: "A nova senha deve ser diferente da senha atual" };
+      return { success: false as const, error: "A nova senha deve ser diferente da senha atual" }
     }
 
-    const hashed = await hashPassword(newPassword);
+    const lengthProblem = await securitySettingsService.passwordLengthProblem(newPassword)
+    if (lengthProblem) return { success: false as const, error: lengthProblem }
+
+    const hashed = await hashPassword(newPassword)
     await prisma.user.update({
       where: { id: userId },
       // Drops every session opened with the temporary password — the caller signs in again.
       data: { password: hashed, changePassword: false, passwordChangedAt: new Date() },
-    });
-    return { success: true as const, email: user.email };
+    })
+    return { success: true as const, email: user.email }
   },
 
   async verifyPassword(userId: string, password: string): Promise<boolean> {
-    const user = await prisma.user.findUnique({ where: { id: userId } });
-    if (!user) return false;
-    return comparePassword(password, user.password);
+    const user = await prisma.user.findUnique({ where: { id: userId } })
+    if (!user) return false
+    return comparePassword(password, user.password)
   },
 
   async getUserById(id: string): Promise<AuthUser | null> {
-    const user = await prisma.user.findUnique({ where: { id } });
-    if (!user || user.deletedAt) return null;
-    return toAuthUser(user);
+    const user = await prisma.user.findUnique({ where: { id } })
+    if (!user || user.deletedAt) return null
+    return toAuthUser(user)
   },
 
   /**
@@ -189,17 +194,22 @@ export const authService = {
         passwordChangedAt: true,
         updatedAt: true,
         userRoles: {
-          select: { role: { select: { rolePermissions: { select: { permission: { select: { resource: true, action: true } } } } } } },
+          select: {
+            role: {
+              select: { rolePermissions: { select: { permission: { select: { resource: true, action: true } } } } },
+            },
+          },
         },
         allowedClients: { select: { clientId: true } },
       },
-    });
-    if (!user || user.deletedAt || !user.status) return null;
-    if (user.passwordChangedAt && user.passwordChangedAt.getTime() > authenticatedAt) return null;
+    })
+    if (!user || user.deletedAt || !user.status) return null
+    if (user.passwordChangedAt && user.passwordChangedAt.getTime() > authenticatedAt) return null
 
-    const permissions = new Set<string>();
+    const permissions = new Set<string>()
     for (const userRole of user.userRoles) {
-      for (const rp of userRole.role.rolePermissions) permissions.add(`${rp.permission.resource}:${rp.permission.action}`);
+      for (const rp of userRole.role.rolePermissions)
+        permissions.add(`${rp.permission.resource}:${rp.permission.action}`)
     }
 
     return {
@@ -217,6 +227,6 @@ export const authService = {
       permissions: Array.from(permissions),
       allowedClientIds: user.allowedClients.map((uc) => uc.clientId),
       accessStamp: user.updatedAt.getTime(),
-    };
+    }
   },
-};
+}
