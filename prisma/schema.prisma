@@ -3105,6 +3105,9 @@ model RubeusErrorGroup {
   title           String
   categoriesTitle String?           @map("categories_title")
   status          RubeusErrorStatus @default(NEW)
+  /// Who follows the correction. Plain id + name: the history stays readable if the user goes away.
+  assigneeId      String?           @map("assignee_id")
+  assigneeName    String?           @map("assignee_name")
   firstSeenAt     DateTime          @map("first_seen_at")
   lastSeenAt      DateTime          @map("last_seen_at")
   resolvedAt      DateTime?         @map("resolved_at")

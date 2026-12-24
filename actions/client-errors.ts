@@ -22,8 +22,20 @@ const statusSchema = z
     groupIds: z.array(z.string().uuid()).min(1, "Nenhum erro selecionado").max(500),
     status: z.enum(["NEW", "ANALYSING", "RESOLVED", "IGNORED"]).optional(),
     note: z.string().trim().max(2000, "Anotação: máximo de 2000 caracteres").optional(),
+    /** "" removes the current person in charge; absent keeps it. */
+    assigneeId: z.union([z.string().uuid(), z.literal("")]).optional(),
   })
-  .refine((d) => d.status || d.note, "Escolha uma situação ou escreva uma anotação")
+  .refine((d) => d.status || d.note || d.assigneeId !== undefined, "Escolha uma situação ou escreva uma anotação")
+
+/** Who can be in charge of an error of this client: administrators and users released for it. */
+function assigneeWhere(organizationId: string, clientId: string) {
+  return { organizationId, status: true, deletedAt: null, OR: [{ role: "ADMIN" as const }, { allowedClients: { some: { clientId } } }] }
+}
+
+export async function listClientErrorAssignees(clientId: string) {
+  const ctx = await requireClientDashboard(clientId, GRANT)
+  return prisma.user.findMany({ where: assigneeWhere(ctx.organizationId, clientId), select: { id: true, name: true }, orderBy: { name: "asc" } })
+}
 
 export async function getClientErrors(clientId: string, periodInput: Period | null) {
   const ctx = await requireClientDashboard(clientId, GRANT)
@@ -48,10 +60,20 @@ export async function setClientErrorStatus(clientId: string, input: unknown) {
   const parsed = statusSchema.safeParse(input)
   if (!parsed.success) return { success: false as const, error: parsed.error.issues[0]?.message ?? "Dados inválidos" }
   const user = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { name: true } })
-  const { groupIds, status, note } = parsed.data
+  const { groupIds, status, note, assigneeId } = parsed.data
+  let assignee: { id: string; name: string } | null | undefined = assigneeId === "" ? null : undefined
+  if (assigneeId) {
+    const found = await prisma.user.findFirst({
+      where: { id: assigneeId, ...assigneeWhere(ctx.organizationId, clientId) },
+      select: { id: true, name: true },
+    })
+    if (!found) return { success: false as const, error: "Responsável não encontrado" }
+    assignee = found
+  }
   const changed = await rubeusErrorGroupService.setStatus(ctx.organizationId, clientId, groupIds, {
     status,
     note,
+    assignee,
     userName: user?.name ?? ctx.email,
   })
   if (changed) {
@@ -59,7 +81,7 @@ export async function setClientErrorStatus(clientId: string, input: unknown) {
       action: "UPDATE",
       entity: "RubeusErrorGroup",
       entityId: groupIds[0],
-      newData: { clientId, groups: changed, status, note },
+      newData: { clientId, groups: changed, status, note, assigneeId },
       notify: false,
     })
   }

@@ -175,6 +175,7 @@ export const rubeusErrorGroupService = {
         title: group.title,
         category: group.categoriesTitle ?? "Sem categoria",
         status: group.status,
+        assigneeName: group.assigneeName,
         occurrences: groups.get(group.id)!.count,
         portals: [...groups.get(group.id)!.portals],
         firstSeenAt: group.firstSeenAt.toISOString(),
@@ -210,6 +211,7 @@ export const rubeusErrorGroupService = {
       id: group.id,
       title: group.title,
       status: group.status,
+      assigneeId: group.assigneeId,
       total: group._count.logs,
       occurrences: logs.map((log) => ({ ...(log.row as unknown as RubeusLogRow), hasDetail: log.detail !== null })),
       events: group.events.map((event) => ({
@@ -228,27 +230,31 @@ export const rubeusErrorGroupService = {
     organizationId: string,
     clientId: string,
     groupIds: string[],
-    change: { status?: RubeusErrorStatus; note?: string; userName: string }
+    /** `assignee` null removes the current one; undefined leaves it. */
+    change: { status?: RubeusErrorStatus; note?: string; userName: string; assignee?: { id: string; name: string } | null }
   ) {
     const groups = await prisma.rubeusErrorGroup.findMany({
       where: { id: { in: groupIds }, organizationId, clientId },
-      select: { id: true, status: true },
+      select: { id: true, status: true, assigneeId: true },
     })
     let changed = 0
     for (const group of groups) {
       const status = change.status ?? group.status
-      if (status === group.status && !change.note) continue
+      const assignee = change.assignee === undefined || (change.assignee?.id ?? null) === group.assigneeId ? undefined : change.assignee
+      if (status === group.status && !change.note && assignee === undefined) continue
+      const assigned = assignee === undefined ? null : assignee ? `Responsável: ${assignee.name}` : "Sem responsável"
       await prisma.rubeusErrorGroup.update({
         where: { id: group.id },
         data: {
           status,
+          ...(assignee === undefined ? {} : { assigneeId: assignee?.id ?? null, assigneeName: assignee?.name ?? null }),
           ...(status !== group.status ? { resolvedAt: status === "RESOLVED" ? new Date() : null } : {}),
           events: {
             create: {
               userName: change.userName,
               fromStatus: group.status,
               toStatus: status,
-              note: change.note || null,
+              note: [assigned, change.note].filter(Boolean).join("\n") || null,
             },
           },
         },

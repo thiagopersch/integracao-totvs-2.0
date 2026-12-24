@@ -4,10 +4,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
-import { Loader2 } from "lucide-react"
+import { ClipboardPlus, Loader2 } from "lucide-react"
+import { useRouter } from "next/navigation"
 import {
   getClientErrorGroup,
   getClientErrors,
+  listClientErrorAssignees,
   setClientErrorStatus,
   type ClientErrorGroup,
   type ClientErrors,
@@ -32,6 +34,8 @@ import { dash, durationSeconds, formatDurationSeconds, formatLogDate } from "@/l
 import type { RubeusLogRow } from "@/lib/rubeus-logs/types"
 import { toast } from "@/lib/toast"
 import { formatDate } from "@/utils/format"
+import { useHasPermission } from "@/hooks/use-permissions"
+import { saveDemandDraft } from "@/lib/demand-draft"
 import { colored, type TabProps } from "@/components/clients/dashboard/tabs"
 
 type Group = ClientErrors["groups"][number]
@@ -56,6 +60,8 @@ const COUNT = [{ key: "value", name: "Erros", color: FAIL_COLOR }]
 const WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"]
 const HOUR_LABELS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"))
 const ALL = "all"
+const KEEP = "keep"
+const NONE = "none"
 
 function Choice({
   label,
@@ -94,21 +100,35 @@ function StatusForm({
   clientId,
   groupIds,
   current,
+  currentAssignee,
   onSaved,
 }: {
   clientId: string
   groupIds: string[]
   current?: Status
+  /** Undefined in bulk edit, where "Manter" leaves each error's person untouched. */
+  currentAssignee?: string
   onSaved: () => void
 }) {
   const [status, setStatus] = useState<string>(current ?? "ANALYSING")
   const [note, setNote] = useState("")
   const [saving, setSaving] = useState(false)
+  const [assignee, setAssignee] = useState(currentAssignee ?? KEEP)
+  const [people, setPeople] = useState<{ id: string; name: string }[]>([])
+
+  useEffect(() => {
+    let alive = true
+    void listClientErrorAssignees(clientId).then((list) => alive && setPeople(list))
+    return () => {
+      alive = false
+    }
+  }, [clientId])
 
   async function save() {
     setSaving(true)
     try {
-      const result = await setClientErrorStatus(clientId, { groupIds, status, note: note || undefined })
+      const assigneeId = assignee === KEEP ? undefined : assignee === NONE ? "" : assignee
+      const result = await setClientErrorStatus(clientId, { groupIds, status, note: note || undefined, assigneeId })
       if (!result.success) {
         toast.error(result.error)
         return
@@ -122,8 +142,18 @@ function StatusForm({
   }
 
   return (
-    <div className="grid gap-3 md:grid-cols-[220px_1fr_auto] md:items-start">
+    <div className="grid gap-3 md:grid-cols-[180px_200px_1fr_auto] md:items-start">
       <Choice label="Situação" value={status} onChange={setStatus} options={STATUS_ITEMS} />
+      <Choice
+        label="Responsável"
+        value={assignee}
+        onChange={setAssignee}
+        options={[
+          ...(currentAssignee === undefined ? [{ value: KEEP, label: "Manter" }] : []),
+          { value: NONE, label: "Sem responsável" },
+          ...people.map((p) => ({ value: p.id, label: p.name })),
+        ]}
+      />
       <Field>
         <FieldLabel>Anotação (opcional)</FieldLabel>
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} rows={2} />
@@ -148,6 +178,8 @@ function GroupDialog({
 }) {
   const [group, setGroup] = useState<ClientErrorGroup | null>(null)
   const [selected, setSelected] = useState<RubeusLogRow | null>(null)
+  const router = useRouter()
+  const canCreateDemand = useHasPermission("demands", "create")
 
   const load = useCallback(async () => {
     const result = await getClientErrorGroup(clientId, groupId)
@@ -224,15 +256,27 @@ function GroupDialog({
           ) : (
             <>
               <StatusForm
-                key={group.status}
+                key={`${group.status}-${group.assigneeId}`}
                 clientId={clientId}
                 groupIds={[group.id]}
                 current={group.status}
+                currentAssignee={group.assigneeId ?? NONE}
                 onSaved={() => {
                   void load()
                   onChanged()
                 }}
               />
+              {canCreateDemand && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    saveDemandDraft({ name: group.title.slice(0, 200), description: `Erro do Rubeus (${group.total} ocorrência(s)):\n${group.title}`, clientId })
+                    router.push("/operations/demands")
+                  }}
+                >
+                  <ClipboardPlus className="mr-2 h-4 w-4" /> Criar demanda
+                </Button>
+              )}
               <DataTable
                 columns={columns}
                 data={group.occurrences}
@@ -307,6 +351,11 @@ function GroupsTable({
         header: "Situação",
         meta: { exportValue: (g) => STATUS[g.status].label },
         cell: ({ row }) => statusBadge(row.original.status),
+      },
+      {
+        accessorKey: "assigneeName",
+        header: "Responsável",
+        cell: ({ row }) => row.original.assigneeName ?? "-",
       },
       { accessorKey: "lastSeenAt", header: "Última vez", cell: ({ row }) => formatDate(row.original.lastSeenAt) },
       { accessorKey: "firstSeenAt", header: "Primeira vez", cell: ({ row }) => formatDate(row.original.firstSeenAt) },
