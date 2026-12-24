@@ -20,7 +20,7 @@ import { DateRangePicker } from "@/components/ui/date-range-picker"
 import { format, parse } from "date-fns"
 import type { DateRange } from "@/components/ui/date-range-picker"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
-import { Plus, Copy, LayoutTemplate, Pencil, FileDown, FileUp, Repeat } from "lucide-react"
+import { Plus, Copy, LayoutTemplate, MessageSquare, Pencil, FileDown, FileUp, Repeat } from "lucide-react"
 import { SeriesScopeChoice } from "@/components/demands/demand-recurrence-fields"
 import { WithTooltip } from "@/components/shared/with-tooltip"
 import { describeRecurrence, toYmd, type RecurrenceFrequency } from "@/lib/demand-recurrence"
@@ -43,6 +43,7 @@ import type { Period } from "@/lib/period"
 import Link from "next/link"
 import { branchItems, pruneBranchIds } from "@/lib/branches"
 import { DemandFormDialog, type DemandFormCatalogs, type DemandFormContext, type DemandFormDefaults } from "@/components/demands/demand-form-dialog"
+import { DemandThreadDialog } from "@/components/demands/demand-thread-dialog"
 import { DemandLaunchTools } from "@/components/demands/demand-launch-tools"
 import { takeDemandDraft } from "@/lib/demand-draft"
 import type { DemandTemplate } from "@/lib/preferences"
@@ -211,6 +212,7 @@ export function DemandTable({
 
   // What a new demand starts with (stopwatch, template or calendar event).
   const [newDefaults, setNewDefaults] = useState<DemandFormDefaults>()
+  const [thread, setThread] = useState<{ id: string; name: string } | null>(null)
   const [templates, setTemplates] = usePreference<{ items: DemandTemplate[] }>("demandTemplates")
 
   const columns: ColumnDef<DemandRow>[] = useMemo(() => {
@@ -381,21 +383,26 @@ export function DemandTable({
             : undefined
         }
         extraItems={
-          canCreate ? (
-            <>
-              <DropdownMenuItem onClick={() => handleDuplicate(row.original.id)}>
-                <Copy className="h-4 w-4 mr-2" /> Duplicar
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => saveAsTemplate(row.original)}>
-                <LayoutTemplate className="h-4 w-4 mr-2" /> Salvar como modelo
-              </DropdownMenuItem>
-            </>
-          ) : undefined
+          <>
+            <DropdownMenuItem onClick={() => setThread({ id: row.original.id, name: row.original.name })}>
+              <MessageSquare className="h-4 w-4 mr-2" /> Comentários e anexos
+            </DropdownMenuItem>
+            {canCreate && (
+              <>
+                <DropdownMenuItem onClick={() => handleDuplicate(row.original.id)}>
+                  <Copy className="h-4 w-4 mr-2" /> Duplicar
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => saveAsTemplate(row.original)}>
+                  <LayoutTemplate className="h-4 w-4 mr-2" /> Salvar como modelo
+                </DropdownMenuItem>
+              </>
+            )}
+          </>
         }
       />
     ),
   }
-    if (canCreate || canUpdate || canDelete) columns.push(actionsColumn)
+    columns.push(actionsColumn)
     return columns
   }, [branches.length, canCreate, canUpdate, canDelete, router, setEditDialog, setDeleteDialog, templates, setTemplates])
 
@@ -570,6 +577,7 @@ export function DemandTable({
         <PeriodSelect years={years} monthsByYear={monthsByYear} value={period} onChange={setPeriod} />
       </PageHeader>
 
+      <DemandThreadDialog demand={thread} onClose={() => setThread(null)} />
       <DataTable
         refreshing={isPending || isPeriodPending}
         columns={columns}
