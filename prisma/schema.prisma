@@ -3526,3 +3526,14 @@ model ClientClosingDecision {
   @@index([organizationId])
   @@map("client_closing_decisions")
 }
+
+/// Teams or Slack channel that receives the chosen notification events. The URL is a secret.
+model OutboundWebhook {
+  organizationId String   @id @map("organization_id")
+  url            String
+  events         String[]
+  enabled        Boolean  @default(false)
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("outbound_webhooks")
+}

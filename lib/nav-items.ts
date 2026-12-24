@@ -367,6 +367,14 @@ export const navGroups: NavGroup[] = [
         subgroup: "Automações",
       },
       {
+        href: "/integrations/webhooks",
+        label: "Webhooks",
+        icon: "Webhook",
+        resource: "webhooks",
+        action: "manage",
+        subgroup: "Automações",
+      },
+      {
         href: "/integrations/share-links",
         label: "Links compartilhados",
         icon: "Link2",

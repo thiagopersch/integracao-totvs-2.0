@@ -4,6 +4,7 @@ import { sendEmail } from "@/lib/mailer"
 import { digestText, NO_EMAIL_PREFERENCE, readEmailPreference } from "@/lib/email-preferences"
 import { eventForNotificationType } from "@/lib/message-templates/events"
 import { buildFailureVars, buildGeneralVars, buildNotificationVars } from "@/lib/message-templates/vars-builder"
+import { webhookService } from "@/services/webhook.service"
 import { messageRenderService } from "@/services/message-render.service"
 import type { Notification, NotificationChannel, Prisma, UserRoleLevel } from "@/generated/prisma/client"
 import { safeOrderBy } from "@/lib/sort"
@@ -24,6 +25,8 @@ async function dispatch(notifications: Notification[]): Promise<void> {
       })
     )
   )
+
+  await webhookService.forward(notifications)
 
   // E-mail copies leave the request: one background job per organization (QStash in production,
   // `after()` locally) — SMTP latency no longer holds up the action that created the notification.

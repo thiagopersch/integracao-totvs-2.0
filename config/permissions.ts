@@ -68,6 +68,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { resource: "client_requests", action: "read", name: "Visualizar Solicitações de Clientes", description: "Ver os pedidos abertos pelos clientes", module: "demands" },
   { resource: "client_requests", action: "update", name: "Responder Solicitações de Clientes", description: "Responder e mudar a situação dos pedidos", module: "demands" },
   { resource: "privacy", action: "manage", name: "Gerenciar dados pessoais (LGPD)", description: "Exportar e anonimizar os dados de um titular", module: "users" },
+  { resource: "webhooks", action: "manage", name: "Gerenciar webhooks de saída", description: "Configurar o canal do Teams ou Slack", module: "integrations" },
   { resource: "workload", action: "read", name: "Visualizar Capacidade", description: "Ver horas, meta e tarefas em aberto por analista", module: "demands" },
   ...crud("mapeador_projetos", "Projetos Mapeados", "mapeador"),
   ...crud("mapeador_temas", "Temas do Mapeador", "mapeador"),
@@ -462,6 +463,7 @@ Object.assign(resourceLabels, {
   security_settings: "Segurança",
   client_requests: "Solicitações de Clientes",
   workload: "Capacidade",
+  webhooks: "Webhooks",
   privacy: "Privacidade (LGPD)",
 })
 
