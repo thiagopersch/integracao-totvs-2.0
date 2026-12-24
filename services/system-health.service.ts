@@ -15,6 +15,7 @@ const TASK_LABELS: Record<CronTask, string> = {
   "rubeus-purge": "Limpeza Rubeus",
   housekeeping: "Contas sem uso e histórico",
   "contract-expiry": "Vencimento de contratos",
+  "tbc-monitor": "Monitor de TBC",
   "sheet-sync": "Sincronização de planilhas",
 }
 

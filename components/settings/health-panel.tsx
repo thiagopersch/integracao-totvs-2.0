@@ -1,6 +1,7 @@
 import { CheckCircle2, CircleAlert } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { systemHealthService } from "@/services/system-health.service"
+import { tbcMonitorService } from "@/services/tbc-monitor.service"
 
 const when = (date: Date) => date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" })
 
@@ -14,8 +15,13 @@ function Line({ ok, label, detail }: { ok: boolean | null; label: string; detail
   )
 }
 
-export async function HealthPanel({ organizationId }: { organizationId: string }) {
-  const [checks, runs] = await Promise.all([systemHealthService.checks(organizationId), systemHealthService.cronRuns()])
+export async function HealthPanel({ organizationId, allowedClientIds }: { organizationId: string; allowedClientIds: string[] }) {
+  const [checks, runs, tbcs] = await Promise.all([
+    systemHealthService.checks(organizationId),
+    systemHealthService.cronRuns(),
+    tbcMonitorService.status(organizationId, allowedClientIds).catch(() => []),
+  ])
+  const monitored = tbcs.filter((tbc) => tbc.healthChecks.length > 0)
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card>
@@ -42,6 +48,33 @@ export async function HealthPanel({ organizationId }: { organizationId: string }
           </ul>
         </CardContent>
       </Card>
+      {monitored.length > 0 && (
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle className="text-base">Conexões TOTVS RM</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="space-y-3">
+              {monitored.map((tbc) => {
+                const [latest] = tbc.healthChecks
+                return (
+                  <li key={tbc.id} className="flex flex-wrap items-center gap-2 text-sm">
+                    <Line ok={latest.ok} label={tbc.name} detail="" />
+                    <span className="flex gap-0.5" aria-label="Últimas verificações, da mais antiga para a mais nova">
+                      {[...tbc.healthChecks].reverse().map((check) => (
+                        <span key={check.createdAt.toISOString()} title={`${when(check.createdAt)} · ${check.ok ? `${check.durationMs} ms` : check.error}`} className={`h-4 w-1.5 rounded-sm ${check.ok ? "bg-primary" : "bg-destructive"}`} />
+                      ))}
+                    </span>
+                    <span className="ml-auto text-right text-muted-foreground">
+                      {when(latest.createdAt)} · {latest.ok ? `${latest.durationMs} ms` : latest.error}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
     </div>
   )
 }

@@ -99,7 +99,10 @@ const SECTIONS: Section[] = [
   {
     title: "Avisos",
     description: "Notificação no sistema para os administradores. 0 desliga.",
-    numbers: [{ key: "contractExpiryAlertDays", label: "Avisar contrato que termina em até (dias)", help: "Um aviso por contrato e data de término." }],
+    numbers: [
+      { key: "contractExpiryAlertDays", label: "Avisar contrato que termina em até (dias)", help: "Um aviso por contrato e data de término." },
+      { key: "tbcMonitorMinutes", label: "Verificar se o TBC responde a cada (minutos)", help: "Sem usuário nem senha. Avisa após duas falhas seguidas. Mínimo 15 quando ligado." },
+    ],
   },
   {
     title: "Gravação no TOTVS RM",

@@ -99,11 +99,11 @@ function TabBody({ tab, params }: { tab: SettingsTab; params: Params }) {
 
 async function Security() {
   const { settings, deliveryProblems } = await getSecuritySettings()
-  const { organizationId } = await getRequestContext()
+  const { organizationId, allowedClientIds } = await getRequestContext()
   return (
     <div className="space-y-4">
       <Suspense fallback={<TableSkeleton />}>
-        <HealthPanel organizationId={organizationId} />
+        <HealthPanel organizationId={organizationId} allowedClientIds={allowedClientIds} />
       </Suspense>
       <SecuritySettingsClient initialSettings={settings} deliveryProblems={deliveryProblems} />
     </div>

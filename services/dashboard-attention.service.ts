@@ -3,6 +3,7 @@ import { hasPermission } from "@/lib/permissions"
 import { appToday } from "@/lib/contract-active"
 import { lastAppDays, toInstantRange } from "@/lib/app-time"
 import { previousDateRange } from "@/lib/dashboard-layout"
+import { tbcMonitorService } from "@/services/tbc-monitor.service"
 import { dashboardIntegrationsService } from "@/services/dashboard-integrations.service"
 import type { Period } from "@/lib/period"
 import type { RequestContext } from "@/lib/tenant"
@@ -18,7 +19,7 @@ export const dashboardAttentionService = {
   async getItems(ctx: RequestContext): Promise<AttentionItem[]> {
     const { organizationId, allowedClientIds, permissions } = ctx
     const today = appToday()
-    const [endingContracts, failedBackups] = await Promise.all([
+    const [endingContracts, failedBackups, tbcs] = await Promise.all([
       hasPermission(permissions, "contracts", "read")
         ? prisma.clientContract.count({
             where: {
@@ -40,9 +41,14 @@ export const dashboardAttentionService = {
             },
           })
         : 0,
+      hasPermission(permissions, "tbcs", "read") ? tbcMonitorService.status(organizationId, allowedClientIds).catch(() => []) : [],
     ])
+    const down = tbcs.filter((tbc) => tbc.healthChecks.length > 1 && tbc.healthChecks.slice(0, 2).every((c) => !c.ok)).length
 
     const items: AttentionItem[] = []
+    if (down) {
+      items.push({ id: "tbcs", tone: "critical", href: "/totvs/tbcs", label: plural(down, "TBC sem resposta", "TBCs sem resposta") })
+    }
     if (failedBackups) {
       items.push({ id: "backups", tone: "critical", href: "/totvs/backups", label: plural(failedBackups, "backup falhou nos últimos 7 dias", "backups falharam nos últimos 7 dias") })
     }

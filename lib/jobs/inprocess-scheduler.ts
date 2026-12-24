@@ -10,6 +10,7 @@ const INTERVAL_MS: Record<CronTask, number> = {
   "sheet-sync": 60_000,
   housekeeping: 24 * 60 * 60_000,
   "contract-expiry": 24 * 60 * 60_000,
+  "tbc-monitor": 5 * 60_000,
   "rubeus-routine": 60_000,
   "rubeus-purge": 24 * 60 * 60_000,
 };

@@ -537,6 +537,7 @@ model Tbc {
   backups         Backup[]       @relation("BackupTbc")
   restoredBackups Backup[]       @relation("BackupRestoredToTbc")
   checklists      TbcChecklist[]
+  healthChecks    TbcHealthCheck[]
 
   @@unique([organizationId, link])
   @@index([clientId])
@@ -1234,6 +1235,8 @@ model SecuritySettings {
   notificationRetentionDays    Int      @default(0) @map("notification_retention_days")
   /// Days before a contract ends to notify the administrators; 0 = off.
   contractExpiryAlertDays      Int      @default(0) @map("contract_expiry_alert_days")
+  /// Minutes between checks of each TBC's service address; 0 = monitor off.
+  tbcMonitorMinutes            Int      @default(0) @map("tbc_monitor_minutes")
   /// When on, SaveRecord/DeleteRecord/ExecuteProcess need the "soap:write" permission.
   soapWriteRequiresPermission  Boolean  @default(false) @map("soap_write_requires_permission")
   soapConfirmWrites            Boolean  @default(true) @map("soap_confirm_writes")
@@ -3345,4 +3348,19 @@ model CronRun {
   durationMs Int      @map("duration_ms")
 
   @@map("cron_runs")
+}
+
+/// Availability checks of a TBC (services/tbc-monitor.service.ts), kept for 30 days.
+model TbcHealthCheck {
+  id         String   @id @default(uuid())
+  tbcId      String   @map("tbc_id")
+  ok         Boolean
+  error      String?
+  durationMs Int      @map("duration_ms")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  tbc Tbc @relation(fields: [tbcId], references: [id], onDelete: Cascade)
+
+  @@index([tbcId, createdAt])
+  @@map("tbc_health_checks")
 }

@@ -66,6 +66,16 @@ export const CRON_TASKS = {
       return outcome.skipped ? { skipped: "locked" } : outcome.value;
     },
   },
+  "tbc-monitor": {
+    // Cheap tick: the interval between checks of each TBC lives in the settings (off by default).
+    cron: "*/5 * * * *",
+    async run() {
+      const { withLock } = await import("@/lib/locks");
+      const { tbcMonitorService } = await import("@/services/tbc-monitor.service");
+      const outcome = await withLock("scheduler:tbc-monitor", 10 * 60_000, () => tbcMonitorService.runDue());
+      return outcome.skipped ? { skipped: "locked" } : outcome.value;
+    },
+  },
   "contract-expiry": {
     // Daily at 11:20 UTC (08:20 BRT).
     cron: "20 11 * * *",

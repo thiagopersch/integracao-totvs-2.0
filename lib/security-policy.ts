@@ -34,6 +34,7 @@ export const SECURITY_NUMBER_FIELDS = {
   apiLogRetentionDays: { default: 0, min: 0, max: 3650, floor: 30 },
   notificationRetentionDays: { default: 0, min: 0, max: 3650, floor: 30 },
   contractExpiryAlertDays: { default: 0, min: 0, max: 365 },
+  tbcMonitorMinutes: { default: 0, min: 0, max: 1440, floor: 15 },
 } as const
 
 export const SECURITY_BOOLEAN_FIELDS = {
