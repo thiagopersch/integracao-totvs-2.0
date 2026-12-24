@@ -9,6 +9,7 @@ import { getProjectPortfolio } from "@/queries/projects"
 import { getRequestContext } from "@/lib/tenant"
 import { hasPermission } from "@/lib/permissions"
 import { getTodayDateOnly } from "@/lib/export-period"
+import { dashboardAttentionService } from "@/services/dashboard-attention.service"
 
 export default function DashboardPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   return (
@@ -22,7 +23,8 @@ async function DashboardData({ searchParams }: { searchParams: Promise<Record<st
   const params = await searchParams
   const cookieStore = await cookies()
   const period = resolvePeriod(params, cookieStore.get(PERIOD_COOKIE_NAME)?.value)
-  const { organizationId, userId, allowedClientIds, permissions } = await getRequestContext()
+  const ctx = await getRequestContext()
+  const { organizationId, userId, allowedClientIds, permissions } = ctx
   // Projects/tasks block only for who can see the Gestão de Projetos module.
   const canSeeProjects = hasPermission(permissions, "projects", "read")
   // Analysts' hours/billing breakdown only for who can see the Analistas module.
@@ -53,10 +55,14 @@ async function DashboardData({ searchParams }: { searchParams: Promise<Record<st
     },
     periodOptions,
     projectPortfolio,
+    attention,
+    previousSoap,
   ] = await Promise.all([
     getDashboardStats(period),
     getDemandPeriodOptions(),
     canSeeProjects ? getProjectPortfolio({ organizationId, userId, allowedClientIds }) : null,
+    dashboardAttentionService.getItems(ctx),
+    dashboardAttentionService.getPreviousSoap(ctx, period),
   ])
 
   return (
@@ -88,6 +94,8 @@ async function DashboardData({ searchParams }: { searchParams: Promise<Record<st
       years={periodOptions.years}
       monthsByYear={periodOptions.monthsByYear}
       projectPortfolio={projectPortfolio}
+      attention={attention}
+      previousSoap={{ calls: previousSoap.calls, failures: previousSoap.failures, avgMs: previousSoap.avgMs }}
       today={getTodayDateOnly().toISOString().slice(0, 10)}
     />
   )

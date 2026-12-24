@@ -136,6 +136,7 @@ export function DashboardSidebar({
   warnings = {},
   activePath,
   onNavigate,
+  favorites = [],
 }: {
   groups: NavGroup[]
   collapsed: boolean
@@ -145,6 +146,8 @@ export function DashboardSidebar({
   /** Path to highlight: the clicked destination while it loads, otherwise the current one. */
   activePath: string
   onNavigate: (href: string) => void
+  /** Pages the user starred, shown above the modules. */
+  favorites?: string[]
 }) {
   const pathname = usePathname()
   const activeGroupLabel = useMemo(
@@ -260,6 +263,10 @@ export function DashboardSidebar({
     )
   }
 
+  // Only pages the user can still open: `groups` is already filtered by permission.
+  const allItems = groups.flatMap((group) => group.items)
+  const favoriteItems = favorites.map((href) => allItems.find((item) => item.href === href)).filter((item): item is NavLeaf => !!item)
+
   const flyoutGroup = flyout ? groups.find((g) => g.label === flyout.label) : undefined
 
   return (
@@ -278,6 +285,17 @@ export function DashboardSidebar({
         sx={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden", px: 1, py: 1 }}
       >
         <List disablePadding sx={{ display: "grid", gap: 0.25 }}>
+          {favoriteItems.length > 0 && !collapsed && (
+            <>
+              <ListSubheader component="li" disableSticky sx={subheaderSx}>
+                Favoritos
+              </ListSubheader>
+              {favoriteItems.map((item) => (
+                <Fragment key={`fav-${item.href}`}>{renderLink(item.href, item.label, item.icon)}</Fragment>
+              ))}
+              <Divider sx={{ my: 0.5 }} />
+            </>
+          )}
           {groups.map((group) => (
             <Fragment key={group.label}>{renderGroup(group)}</Fragment>
           ))}

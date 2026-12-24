@@ -91,7 +91,7 @@ export async function completeForcedPasswordReset(formData: FormData) {
   }
 
   // The proxy forwards to the first page the user can open when they have no dashboard access.
-  return { success: true as const, redirectTo: "/dashboard" };
+  return { success: true as const, redirectTo: "/" };
 }
 
 export async function changePasswordAction(formData: FormData) {

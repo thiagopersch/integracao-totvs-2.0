@@ -301,6 +301,7 @@ model User {
   organization               Organization              @relation(fields: [organizationId], references: [id])
   /// Last login or session renewal, at most an hour behind. Shown on the users list.
   lastAccessAt               DateTime?                 @map("last_access_at")
+  preferences                UserPreference[]
   passwordResetTokens        PasswordResetToken[]
   passwordHistory            PasswordHistory[]
   auditLogs                  AuditLog[]
@@ -3318,4 +3319,17 @@ model PasswordHistory {
 
   @@index([userId, createdAt])
   @@map("password_history")
+}
+
+/// Screen preferences of one user: table columns, saved views, favorites, home page (lib/preferences.ts).
+model UserPreference {
+  userId    String   @map("user_id")
+  key       String
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, key])
+  @@map("user_preferences")
 }

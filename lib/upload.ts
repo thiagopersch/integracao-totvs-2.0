@@ -5,13 +5,18 @@ import { put } from "@vercel/blob"
 import sharp from "sharp"
 import { getIntegrationConfig } from "@/lib/integration-config"
 
-export type ImageKind = "logo" | "favicon" | "background"
+export type ImageKind = "logo" | "favicon" | "background" | "avatar"
 
 const IMAGE_RULES: Record<ImageKind, { types: string[]; maxSize: number; label: string }> = {
   logo: {
     types: ["image/webp", "image/svg+xml", "image/jpeg", "image/png"],
     maxSize: 2 * 1024 * 1024,
     label: "WEBP, SVG, JPEG ou PNG de no máximo 2MB",
+  },
+  avatar: {
+    types: ["image/webp", "image/jpeg", "image/png"],
+    maxSize: 2 * 1024 * 1024,
+    label: "WEBP, JPEG ou PNG de no máximo 2MB",
   },
   favicon: {
     types: ["image/jpeg", "image/png", "image/x-icon", "image/vnd.microsoft.icon"],

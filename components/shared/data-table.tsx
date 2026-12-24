@@ -39,6 +39,9 @@ import { cn } from "@/lib/utils"
 import { FilterPanelCollapse } from "./data-table-filter-panel"
 import { DataTableToolbar } from "./data-table-toolbar"
 import { ConfirmDialog } from "./confirm-dialog"
+import { SavedViewsMenu } from "./saved-views-menu"
+import { usePreference } from "@/providers/preferences-provider"
+import { screenPath, type TablePreference } from "@/lib/preferences"
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu"
 import {
   DropdownMenu,
@@ -297,7 +300,7 @@ type ProcessesMenuProps = Pick<ToolbarSlotProps, "processActions" | "processExpo
   collect: () => ExportTable | null
 }
 
-function ProcessesMenu({ collect, processActions, processExportActions, onExport }: ProcessesMenuProps) {
+function ProcessesMenu({ collect, processActions, processExportActions, onExport, serverPaged }: ProcessesMenuProps & { serverPaged?: boolean }) {
   const run = (write: (data: ExportTable) => unknown, error: string) => {
     const data = collect()
     if (data) Promise.resolve(write(data)).catch(() => toast.error(error))
@@ -310,7 +313,7 @@ function ProcessesMenu({ collect, processActions, processExportActions, onExport
         <Workflow className="mr-2 h-4 w-4" /> Processos <ChevronDown className="ml-1 h-4 w-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-52">
-        <DropdownMenuLabel>Exportar</DropdownMenuLabel>
+        <DropdownMenuLabel>{serverPaged && !onExport ? "Exportar (linhas desta página)" : "Exportar"}</DropdownMenuLabel>
         <DropdownMenuItem
           onClick={() =>
             onExport ? onExport("csv") : run((data) => exportRowsAsCsv(data, exportFileName()), "Erro ao exportar CSV")
@@ -377,6 +380,7 @@ function DataTableGridToolbar(props: Partial<ToolbarSlotProps>) {
       )}
       <ProcessesMenu
         collect={() => collectExportRows(p.apiRef)}
+        serverPaged={!p.columnFilters}
         processActions={p.processActions}
         processExportActions={p.processExportActions}
         onExport={p.onExport}
@@ -452,6 +456,13 @@ export function DataTable<TData, TValue>({
   // still open: the layout-effect cleanup runs when the page is hidden (and on a pathname change in
   // a table kept mounted across routes). See next/dist/docs/.../preserving-ui-state.md.
   const pathname = usePathname()
+  // Columns shown and rows per page, per user and screen.
+  const [tablePreference, setTablePreference] = usePreference<TablePreference>(`table:${screenPath(pathname)}`)
+  const hiddenColumns = tablePreference?.hidden
+  const columnVisibility = useMemo(
+    () => Object.fromEntries((hiddenColumns ?? []).map((field) => [field, false])),
+    [hiddenColumns]
+  )
   const [filtersOpen, setFiltersOpen] = useState(false)
   // A transition doesn't run on a hidden page, so the box is also remounted (closed) by key.
   const [filterPanelKey, setFilterPanelKey] = useState(0)
@@ -465,7 +476,19 @@ export function DataTable<TData, TValue>({
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
   const [bulkDeleting, setBulkDeleting] = useState(false)
   const [selection, setSelection] = useState<GridRowSelectionModel>({ type: "include", ids: new Set() })
-  const [clientPagination, setClientPagination] = useState<GridPaginationModel>({ page: 0, pageSize })
+  const [clientPagination, setClientPagination] = useState<GridPaginationModel>({
+    page: 0,
+    pageSize: tablePreference?.pageSize ?? pageSize,
+  })
+  // Server lists read the page size from the URL: the preferred one is applied when the URL has none.
+  const preferredSize = useRef(tablePreference?.pageSize)
+  const applyPreferredSize = useRef(onPageSizeChange)
+  useEffect(() => {
+    const size = preferredSize.current
+    if (!manual || !size || size === pageSize || new URLSearchParams(window.location.search).has("pageSize")) return
+    preferredSize.current = undefined
+    applyPreferredSize.current?.(size)
+  }, [manual, pageSize])
   const [clientSort, setClientSort] = useState<GridSortModel>([])
   const [menuRow, setMenuRow] = useState<TData | null>(null)
   // The row handler runs before the menu trigger's (bubbling): the ref is readable synchronously.
@@ -605,6 +628,9 @@ export function DataTable<TData, TValue>({
 
   const handlePagination = useCallback(
     (model: GridPaginationModel) => {
+      if (model.pageSize !== (manual ? pageSize : clientPagination.pageSize)) {
+        setTablePreference({ hidden: hiddenColumns ?? [], pageSize: model.pageSize })
+      }
       if (!manual) {
         setClientPagination(model)
         return
@@ -612,7 +638,7 @@ export function DataTable<TData, TValue>({
       if (model.pageSize !== pageSize) onPageSizeChange?.(model.pageSize)
       else if (model.page !== page - 1) onPageChange?.(model.page + 1)
     },
-    [manual, page, pageSize, onPageChange, onPageSizeChange]
+    [manual, page, pageSize, onPageChange, onPageSizeChange, clientPagination.pageSize, hiddenColumns, setTablePreference]
   )
 
   const handleSort = useCallback(
@@ -769,7 +795,15 @@ export function DataTable<TData, TValue>({
     searchPlaceholder,
     searchDefaultValue,
     onSearch: handleSearch,
-    toolbarActions,
+    toolbarActions:
+      manual && (onSearch || filterPanel) ? (
+        <>
+          <SavedViewsMenu />
+          {toolbarActions}
+        </>
+      ) : (
+        toolbarActions
+      ),
     hasFilterPanel: !!filterPanel,
     filtersOpen,
     onToggleFilters: toggleFilters,
@@ -865,6 +899,7 @@ export function DataTable<TData, TValue>({
         pageSizeSelect={
           <ProcessesMenu
             collect={collectCardRows}
+            serverPaged={manual}
             processActions={processActions}
             processExportActions={processExportActions}
             onExport={onExport}
@@ -934,6 +969,13 @@ export function DataTable<TData, TValue>({
             : undefined,
         },
       }}
+      columnVisibilityModel={columnVisibility}
+      onColumnVisibilityModelChange={(model) =>
+        setTablePreference({
+          hidden: Object.keys(model).filter((field) => model[field] === false),
+          pageSize: tablePreference?.pageSize,
+        })
+      }
       // Pagination
       pagination
       paginationMode={manual || selfManaged ? "server" : "client"}

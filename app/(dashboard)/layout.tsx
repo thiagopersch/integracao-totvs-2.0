@@ -11,6 +11,8 @@ import { getRequestContext } from "@/lib/tenant"
 import { listClientIdsMissingContractType } from "@/queries/contracts"
 import { ThemeColorSync } from "@/components/shared/theme-color-sync"
 import { SessionProvider } from "@/providers/session-provider"
+import { PreferencesProvider } from "@/providers/preferences-provider"
+import { preferenceService } from "@/services/preference.service"
 
 /**
  * Dashboard shell rendered on the server: the session, the permission-filtered menu, the sidebar
@@ -43,7 +45,11 @@ async function Shell({ children }: { children: React.ReactNode }) {
   await connection()
   const cookieStore = await cookies()
   const session = await auth()
-  const [aiEnabled, warnings] = await Promise.all([getAiAssistantBubbleEnabled(), navWarnings()])
+  const [aiEnabled, warnings, preferences] = await Promise.all([
+    getAiAssistantBubbleEnabled(),
+    navWarnings(),
+    session?.user ? preferenceService.getAll(session.user.id) : {},
+  ])
   const groups = visibleNavGroups(session?.user?.permissions ?? [])
   const user = {
     name: session?.user?.name ?? "",
@@ -53,6 +59,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
   return (
     <SessionProvider session={session}>
       <ThemeColorSync themeColor={session?.user?.themeColor} />
+      <PreferencesProvider initial={preferences}>
       <DashboardShell
         warnings={warnings}
         groups={groups}
@@ -62,6 +69,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
       >
         <Suspense fallback={null}>{children}</Suspense>
       </DashboardShell>
+      </PreferencesProvider>
     </SessionProvider>
   )
 }

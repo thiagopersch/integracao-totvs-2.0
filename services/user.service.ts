@@ -38,6 +38,7 @@ class UserRepository extends BaseRepository<User> {
       "CalendarEventLink",
       "PasswordResetToken",
       "PasswordHistory",
+      "UserPreference",
     ]
   }
 }

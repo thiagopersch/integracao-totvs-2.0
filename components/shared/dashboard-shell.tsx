@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useTransition } from "react"
+import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import AppBar from "@mui/material/AppBar"
 import Box from "@mui/material/Box"
@@ -9,9 +10,10 @@ import IconButton from "@mui/material/IconButton"
 import Toolbar from "@mui/material/Toolbar"
 import Tooltip from "@mui/material/Tooltip"
 import Typography from "@mui/material/Typography"
-import { LogOut, Menu as MenuIcon, Moon, Sun, User } from "lucide-react"
+import { LogOut, Menu as MenuIcon, Moon, Search, Star, Sun, User } from "lucide-react"
 import { logoutAction } from "@/actions/auth/login"
 import { AiAssistantBubble } from "@/components/ai-assistant/ai-assistant-bubble"
+import { CommandPalette } from "@/components/shared/command-palette"
 import { DashboardSidebar } from "@/components/shared/dashboard-sidebar"
 import { NotificationBell } from "@/components/shared/notification-bell"
 import { PendingPage } from "@/components/shared/pending-page"
@@ -27,6 +29,7 @@ import {
 import { useAppTheme } from "@/hooks/use-app-theme"
 import { findNavItemByPathname, type NavGroup } from "@/lib/nav-items"
 import { toast } from "@/lib/toast"
+import { usePreference } from "@/providers/preferences-provider"
 
 export const SIDEBAR_COOKIE = "sidebar-collapsed"
 // Wide enough for the longest labels ("Inscrições e matrículas", nested) on one line.
@@ -69,6 +72,19 @@ export function DashboardShell({
   const [requestedHref, setRequestedHref] = useState<string | null>(null)
   const pendingHref = navigating ? requestedHref : null
   const shownPath = pendingHref ?? pathname
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [storedFavorites, setFavorites] = usePreference<string[]>("favorites")
+  const favorites = storedFavorites ?? []
+
+  // Trail of the header: module › page › what is open inside it.
+  const current = findNavItemByPathname(shownPath)
+  const currentModule = groups.find((group) => group.items.some((item) => item.href === current?.href))
+  const inside = !!current && shownPath !== current.href
+  const isFavorite = !!current && favorites.includes(current.href)
+  const toggleFavorite = () => {
+    if (!current) return
+    setFavorites(isFavorite ? favorites.filter((href) => href !== current.href) : [...favorites, current.href].slice(-15))
+  }
 
   function navigate(href: string) {
     setRequestedHref(href)
@@ -107,7 +123,7 @@ export function DashboardShell({
           "& .MuiDrawer-paper": { width, overflowX: "hidden", position: "relative", transition: (theme) => theme.transitions.create("width"), border: 0, borderRight: "1px solid var(--hairline)", borderRadius: 0, zIndex: 2 },
         }}
       >
-        <DashboardSidebar warnings={warnings} groups={groups} collapsed={collapsed} onToggle={toggleCollapsed} activePath={shownPath} onNavigate={navigate} />
+        <DashboardSidebar warnings={warnings} groups={groups} collapsed={collapsed} onToggle={toggleCollapsed} activePath={shownPath} onNavigate={navigate} favorites={favorites} />
       </Drawer>
       <Drawer
         variant="temporary"
@@ -116,7 +132,7 @@ export function DashboardShell({
         ModalProps={{ keepMounted: false }}
         sx={{ display: { xs: "block", md: "none" }, "& .MuiDrawer-paper": { width: WIDTH, maxWidth: "85vw" } }}
       >
-        <DashboardSidebar warnings={warnings} groups={groups} collapsed={false} onToggle={() => setMobileOpen(false)} activePath={shownPath} onNavigate={navigate} />
+        <DashboardSidebar warnings={warnings} groups={groups} collapsed={false} onToggle={() => setMobileOpen(false)} activePath={shownPath} onNavigate={navigate} favorites={favorites} />
       </Drawer>
 
       <Box sx={{ display: "flex", minWidth: 0, flex: 1, flexDirection: "column", overflow: "hidden" }}>
@@ -128,10 +144,40 @@ export function DashboardShell({
             <IconButton aria-label={collapsed ? "Expandir menu" : "Recolher menu"} onClick={toggleCollapsed} sx={{ display: { xs: "none", md: "inline-flex" } }}>
               <MenuIcon className="size-5" />
             </IconButton>
-            {/* A span, not a heading: each page keeps its own <h1>. */}
-            <Typography component="span" noWrap className="font-heading" sx={{ flex: 1, minWidth: 0, fontSize: { xs: "1rem", md: "1.125rem" }, fontWeight: 700 }}>
-              {findNavItemByPathname(shownPath)?.label}
-            </Typography>
+            {/* Spans, not headings: each page keeps its own <h1>. */}
+            <Box component="nav" aria-label="Trilha" sx={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 0.75 }}>
+              {currentModule && currentModule.items.length > 1 && (
+                <Typography component="span" noWrap sx={{ display: { xs: "none", md: "inline" }, color: "text.secondary", fontSize: "0.875rem" }}>
+                  {currentModule.label} ›
+                </Typography>
+              )}
+              <Typography component="span" noWrap className="font-heading" sx={{ minWidth: 0, fontSize: { xs: "1rem", md: "1.125rem" }, fontWeight: 700 }}>
+                {inside ? (
+                  <Link href={current.href} className="hover:underline">
+                    {current.label}
+                  </Link>
+                ) : (
+                  current?.label
+                )}
+              </Typography>
+              {inside && (
+                <Typography component="span" noWrap sx={{ color: "text.secondary", fontSize: "0.875rem" }}>
+                  › Detalhe
+                </Typography>
+              )}
+              {current && (
+                <Tooltip title={isFavorite ? "Remover dos favoritos" : "Adicionar aos favoritos"}>
+                  <IconButton size="small" aria-label="Favoritar página" aria-pressed={isFavorite} onClick={toggleFavorite}>
+                    <Star className={isFavorite ? "size-4 fill-amber-400 text-amber-400" : "size-4"} />
+                  </IconButton>
+                </Tooltip>
+              )}
+            </Box>
+            <Tooltip title="Buscar (Ctrl/Cmd + K)">
+              <IconButton aria-label="Busca global" onClick={() => setSearchOpen(true)}>
+                <Search className="size-5" />
+              </IconButton>
+            </Tooltip>
             <Tooltip title={resolvedTheme === "dark" ? "Tema claro" : "Tema escuro"}>
               <IconButton aria-label="Alternar tema" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
                 {resolvedTheme === "dark" ? <Sun className="size-5" /> : <Moon className="size-5" />}
@@ -170,6 +216,7 @@ export function DashboardShell({
         </Box>
       </Box>
       <AiAssistantBubble enabled={aiEnabled} />
+      <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} groups={groups} onNavigate={navigate} />
     </Box>
   )
 }

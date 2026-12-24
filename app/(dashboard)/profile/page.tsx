@@ -29,12 +29,12 @@ export default function ProfilePage() {
 }
 
 async function ProfileContent() {
-  const { userId } = await getRequestContext();
+  const { userId, permissions } = await getRequestContext();
   const [user, settings] = await Promise.all([authService.getUserById(userId), notificationService.getSettings(userId)]);
   if (!user) redirect("/login");
 
   const emailNotifications = settings.some((s) => s.channel === "EMAIL" && s.enabled);
-  return <ProfileForm user={user} initialEmailNotifications={emailNotifications} />
+  return <ProfileForm user={user} permissions={permissions} initialEmailNotifications={emailNotifications} />
 }
 
 async function GoogleAgendaContent() {

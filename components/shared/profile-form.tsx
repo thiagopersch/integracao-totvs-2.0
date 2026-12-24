@@ -2,6 +2,7 @@
 
 import { signOut } from "next-auth/react"
 import { useOptimistic, useState, useTransition } from "react"
+import { useRouter } from "next/navigation"
 import { useForm, Controller } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Button } from "@/components/ui/button"
@@ -11,7 +12,9 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldLabel, FieldError } from "@/components/ui/field"
 import { PasswordInput } from "@/components/ui/password-input"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { ImageUploadPreview } from "@/components/shared/image-upload-preview"
+import { useImageField } from "@/hooks/use-image-field"
+import { HomePageSelect } from "@/components/shared/home-page-select"
 import { Loader2 } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { updateProfileAction } from "@/actions/auth/profile"
@@ -24,16 +27,19 @@ import { ThemeColorPicker } from "@/components/shared/theme-color-picker"
 
 const profileSchema = z.object({
   name: z.string().min(3, "Nome deve ter no mínimo 3 caracteres"),
-  image: z.string().url("URL inválida").optional().or(z.literal("")),
+  image: z.string().optional(),
 })
 
 interface ProfileFormProps {
   user: AuthUser
   /** Read by the server page — no client fetch, no flicker of the switch. */
   initialEmailNotifications: boolean
+  /** To list only the pages this user can open as home page. */
+  permissions: string[]
 }
 
-export function ProfileForm({ user, initialEmailNotifications }: ProfileFormProps) {
+export function ProfileForm({ user, permissions, initialEmailNotifications }: ProfileFormProps) {
+  const router = useRouter()
   const [profileLoading, setProfileLoading] = useState(false)
   const [passwordLoading, setPasswordLoading] = useState(false)
   const [emailNotifications, setEmailNotifications] = useState(initialEmailNotifications)
@@ -50,10 +56,12 @@ export function ProfileForm({ user, initialEmailNotifications }: ProfileFormProp
     })
   }
 
+  const photo = useImageField(user.image)
+
   const profileForm = useForm<z.infer<typeof profileSchema>>({
     mode: "onChange",
     resolver: zodResolver(profileSchema),
-    defaultValues: { name: user.name, image: "" },
+    defaultValues: { name: user.name, image: user.image ?? "" },
   })
 
   const passwordForm = useForm<z.infer<typeof changePasswordSchema>>({
@@ -66,11 +74,13 @@ export function ProfileForm({ user, initialEmailNotifications }: ProfileFormProp
     setProfileLoading(true)
     const formData = new FormData()
     formData.append("name", data.name)
-    if (data.image) formData.append("image", data.image)
+    if (photo.file) formData.append("file", photo.file)
+    else formData.append("image", photo.removed ? "" : (user.image ?? ""))
 
     const result = await updateProfileAction(formData)
     if (result.success) {
       toast.success("Perfil atualizado")
+      router.refresh()
     } else {
       toast.error(result.error || "Erro ao atualizar perfil")
     }
@@ -104,17 +114,18 @@ export function ProfileForm({ user, initialEmailNotifications }: ProfileFormProp
         </CardHeader>
         <CardContent>
           <form onSubmit={profileForm.handleSubmit(onProfileSubmit)} className="space-y-4">
-            <div className="flex items-center gap-4">
-              <Avatar className="h-16 w-16">
-                <AvatarImage src={profileForm.watch("image") || undefined} />
-                <AvatarFallback>{user.name.slice(0, 2).toUpperCase()}</AvatarFallback>
-              </Avatar>
-              <Field className="flex-1">
-                <FieldLabel htmlFor="image">URL do avatar</FieldLabel>
-                <Input id="image" {...profileForm.register("image")} placeholder="https://... (opcional)" aria-invalid={!!profileForm.formState.errors.image} />
-                <FieldError errors={[profileForm.formState.errors.image]} />
-              </Field>
-            </div>
+            <ImageUploadPreview
+              label="Foto"
+              preview={photo.preview}
+              previewClassName="h-24 w-24 rounded-full"
+              accept="image/png,image/jpeg,image/webp"
+              formatHint="PNG, JPG ou WebP, até 2 MB"
+              dimensionHint="Imagem quadrada fica melhor"
+              onSelect={photo.select}
+              onRemove={photo.remove}
+              changeLabel="Trocar foto"
+              unoptimized
+            />
             <Field>
               <FieldLabel htmlFor="name">Nome</FieldLabel>
               <Input id="name" {...profileForm.register("name")} aria-invalid={!!profileForm.formState.errors.name} />
@@ -124,6 +135,7 @@ export function ProfileForm({ user, initialEmailNotifications }: ProfileFormProp
               <FieldLabel>E-mail</FieldLabel>
               <Input value={user.email} disabled />
             </Field>
+            <HomePageSelect permissions={permissions} />
             <Button type="submit" disabled={profileLoading}>
               {profileLoading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
               Salvar

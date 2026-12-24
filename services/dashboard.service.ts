@@ -217,6 +217,7 @@ export const dashboardService = {
     const demandsByStatus = Object.keys(DEMAND_STATUS_LABELS)
       .filter((status) => statusCount.has(status))
       .map((status) => ({
+        key: status,
         name: DEMAND_STATUS_LABELS[status],
         value: statusCount.get(status)!,
         color: DEMAND_STATUS_COLORS[status],
@@ -226,6 +227,7 @@ export const dashboardService = {
     const demandsByPriority = Object.keys(DEMAND_PRIORITY_LABELS)
       .filter((priority) => priorityCount.has(priority))
       .map((priority) => ({
+        key: priority,
         name: DEMAND_PRIORITY_LABELS[priority],
         value: priorityCount.get(priority)!,
         color: DEMAND_PRIORITY_COLORS[priority],
@@ -275,12 +277,13 @@ export const dashboardService = {
     const demandTypeById = new Map(demandTypes.map((t) => [t.id, t]));
     const demandsByType = demandsByTypeRaw.map((d) => {
       const type = demandTypeById.get(d.demandTypeId);
-      return { name: type?.name ?? "Desconhecido", value: d._count.demandId, color: type?.color ?? NO_DEMAND_TYPE_COLOR };
+      return { key: d.demandTypeId, name: type?.name ?? "Desconhecido", value: d._count.demandId, color: type?.color ?? NO_DEMAND_TYPE_COLOR };
     });
-    if (untypedCount) demandsByType.push({ name: "Sem tipo", value: untypedCount, color: NO_DEMAND_TYPE_COLOR });
+    if (untypedCount) demandsByType.push({ key: "", name: "Sem tipo", value: untypedCount, color: NO_DEMAND_TYPE_COLOR });
 
     const tagById = new Map(tags.map((t) => [t.id, t]));
     const demandsByTag = demandsByTagRaw.map((d) => ({
+      key: d.tagId,
       name: tagById.get(d.tagId)?.name || "Desconhecido",
       value: d._count.demandId,
       color: tagById.get(d.tagId)?.color || NO_DEMAND_TYPE_COLOR,
@@ -288,6 +291,7 @@ export const dashboardService = {
 
     const analystNameById = new Map(analysts.map((a) => [a.id, a.name]));
     const demandsByAnalyst = demandsByAnalystRaw.map((d) => ({
+      key: d.analystId,
       name: analystNameById.get(d.analystId) || "Desconhecido",
       value: d._count.demandId,
     }));

@@ -1,0 +1,45 @@
+import { z } from "zod"
+
+/**
+ * What each user keeps for their own screens (`user_preferences`, one row per key). Nothing here
+ * grants or restricts access: it only changes how the screens look to that user.
+ */
+export const HOME_DEFAULT = "/dashboard"
+
+const href = z.string().max(200).regex(/^\/(?!\/)[\w\-/:]*$/, "Caminho inválido")
+
+const tableSchema = z.object({
+  hidden: z.array(z.string().max(80)).max(80).default([]),
+  pageSize: z.number().int().min(10).max(100).optional(),
+})
+
+const viewsSchema = z.object({
+  items: z.array(z.object({ name: z.string().trim().min(1).max(60), query: z.string().max(2000) })).max(30),
+  defaultName: z.string().max(60).optional(),
+})
+
+const SCHEMAS = {
+  table: tableSchema,
+  views: viewsSchema,
+  favorites: z.array(href).max(15),
+  home: href,
+  dashboard: z.object({
+    order: z.array(z.string().max(60)).max(60).default([]),
+    hidden: z.array(z.string().max(60)).max(60).default([]),
+  }),
+}
+
+export type TablePreference = z.infer<typeof tableSchema>
+export type ViewsPreference = z.infer<typeof viewsSchema>
+export type Preferences = Record<string, unknown>
+
+/** `table:<path>` and `views:<path>` are per screen; the other keys are single. */
+export function preferenceSchema(key: string) {
+  if (/^(table|views):\/[\w\-/:]{0,160}$/.test(key)) return SCHEMAS[key.startsWith("table:") ? "table" : "views"]
+  return key === "favorites" || key === "home" || key === "dashboard" ? SCHEMAS[key] : null
+}
+
+/** One preference per screen, not per record: ids in the path are collapsed. */
+export function screenPath(pathname: string): string {
+  return pathname.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ":id")
+}

@@ -16,6 +16,8 @@ interface ImageUploadPreviewProps {
   onSelect: (file: File) => void
   onRemove: () => void
   changeLabel: string
+  /** For addresses on any host (next/image only optimizes the configured ones). */
+  unoptimized?: boolean
 }
 
 export function ImageUploadPreview({
@@ -28,6 +30,7 @@ export function ImageUploadPreview({
   onSelect,
   onRemove,
   changeLabel,
+  unoptimized = false,
 }: ImageUploadPreviewProps) {
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -43,7 +46,7 @@ export function ImageUploadPreview({
         >
           {preview ? (
             // `unoptimized`: the preview may be a local blob: URL of the file being chosen.
-            <Image src={preview} alt={label} fill sizes="96px" unoptimized={preview.startsWith("blob:") || preview.startsWith("data:")} className="object-contain" />
+            <Image src={preview} alt={label} fill sizes="96px" unoptimized={unoptimized || preview.startsWith("blob:") || preview.startsWith("data:")} className="object-contain" />
           ) : (
             <ImagePlus className="h-5 w-5 text-muted-foreground" />
           )}

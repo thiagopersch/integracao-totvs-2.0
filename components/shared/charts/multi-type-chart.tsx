@@ -32,6 +32,8 @@ const axisSx = {
 type DatumRecord = Record<string, string | number | null>;
 
 export interface MultiTypeChartProps {
+  /** Bar or slice clicked: its position in `data`. */
+  onSelect?: (dataIndex: number) => void;
   data: DatumRecord[];
   nameKey: string;
   series: ChartSeries[];
@@ -161,6 +163,7 @@ export function MultiTypeChart({
   area = false,
   decimal = false,
   signed = false,
+  onSelect,
 }: MultiTypeChartProps) {
   // Phones (< md, same cutoff as the rest of the app): compact axes, legend under the chart, taller pies.
   const narrow = useMediaQuery("(max-width: 767px)");
@@ -264,6 +267,7 @@ export function MultiTypeChart({
         layout={isHorizontal ? "horizontal" : "vertical"}
         grid={isHorizontal ? { vertical: true } : { horizontal: true }}
         borderRadius={4}
+        {...(onSelect ? { onAxisClick: (_event: unknown, axis: { dataIndex: number } | null) => axis && onSelect(axis.dataIndex), style: { cursor: "pointer" } } : {})}
         sx={axisSx}
         hideLegend={hideLegend}
         xAxis={isHorizontal ? [valueX] : [{ ...bandAxis, ...categoryAxisProps }]}
@@ -307,6 +311,7 @@ export function MultiTypeChart({
 
   return withDetails(
     <PieChart
+      {...(onSelect ? { onItemClick: (_event: unknown, item: { dataIndex: number }) => onSelect(item.dataIndex), style: { cursor: "pointer" } } : {})}
       slots={tooltipDetails ? { tooltip: DetailedItemTooltip } : undefined}
       height={narrow ? height + 60 : height}
       series={[

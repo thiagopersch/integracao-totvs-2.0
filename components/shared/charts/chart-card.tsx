@@ -39,6 +39,8 @@ export interface ChartCardProps {
   area?: boolean
   decimal?: boolean
   signed?: boolean
+  /** Clicking a bar or slice opens what it counts. */
+  onSelect?: (dataIndex: number) => void
 }
 
 export function ChartCard({
@@ -63,6 +65,7 @@ export function ChartCard({
   area,
   decimal,
   signed,
+  onSelect,
 }: ChartCardProps) {
   return (
     <PendingRegion pending={pending} skeleton={<div className="h-full surface p-4"><ChartSkeleton height={height ?? 260} /></div>}>
@@ -80,6 +83,7 @@ export function ChartCard({
         </CardHeader>
         <CardContent>
           <MultiTypeChart
+            onSelect={onSelect}
             data={data}
             nameKey={nameKey}
             series={series}
