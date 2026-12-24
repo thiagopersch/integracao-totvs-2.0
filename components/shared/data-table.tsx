@@ -76,6 +76,9 @@ declare module "@tanstack/react-table" {
 type SortState = { field: string; direction: "asc" | "desc" }
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100]
+/** Page size and ceiling of "export every row" (the grid accepts 100 per page at most). */
+const EXPORT_PAGE_SIZE = 100
+const EXPORT_ALL_LIMIT = 2000
 const LOCALE_TEXT = ptBR.components.MuiDataGrid.defaultProps.localeText
 /** Clicks on these never trigger `onRowClick` (actions ⋯, checkbox, links, inputs). */
 const INTERACTIVE_SELECTOR =
@@ -217,6 +220,7 @@ type ToolbarSlotProps = {
   processActions?: React.ReactNode
   processExportActions?: React.ReactNode
   onExport?: (format: ExportFormat) => void
+  onExportAll?: (format: "csv" | "xlsx") => void
   /** The page's filter box, shown between the toolbar row and the column headers while open. */
   filterPanel?: React.ReactNode
   /** Remounts the box's animation after the table was hidden by a route change. */
@@ -298,9 +302,11 @@ const normalized = (value: unknown) =>
 type ProcessesMenuProps = Pick<ToolbarSlotProps, "processActions" | "processExportActions" | "onExport"> & {
   /** The rows on screen, as exported by the menu. */
   collect: () => ExportTable | null
+  /** Server lists with more than the rows on screen: reads every page before exporting. */
+  onExportAll?: (format: "csv" | "xlsx") => void
 }
 
-function ProcessesMenu({ collect, processActions, processExportActions, onExport, serverPaged }: ProcessesMenuProps & { serverPaged?: boolean }) {
+function ProcessesMenu({ collect, processActions, processExportActions, onExport, onExportAll, serverPaged }: ProcessesMenuProps & { serverPaged?: boolean }) {
   const run = (write: (data: ExportTable) => unknown, error: string) => {
     const data = collect()
     if (data) Promise.resolve(write(data)).catch(() => toast.error(error))
@@ -339,6 +345,16 @@ function ProcessesMenu({ collect, processActions, processExportActions, onExport
         >
           <FileDown /> Exportar PDF
         </DropdownMenuItem>
+        {onExportAll && !onExport && (
+          <>
+            <DropdownMenuItem onClick={() => onExportAll("csv")}>
+              <FileText /> Todas as linhas em CSV
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onExportAll("xlsx")}>
+              <FileSpreadsheet /> Todas as linhas em Excel
+            </DropdownMenuItem>
+          </>
+        )}
         {processExportActions}
         {processActions && (
           <>
@@ -384,6 +400,7 @@ function DataTableGridToolbar(props: Partial<ToolbarSlotProps>) {
         processActions={p.processActions}
         processExportActions={p.processExportActions}
         onExport={p.onExport}
+        onExportAll={p.onExportAll}
       />
     </div>
   )
@@ -790,6 +807,47 @@ export function DataTable<TData, TValue>({
     [byId]
   )
 
+  // "Export every row" walks the server pages with the list's own paging, so filters, sort and
+  // access rules are exactly the ones on screen, then puts the page size back.
+  const exportJob = useRef<{ format: "csv" | "xlsx"; previousSize: number; next: number; headers: string[]; rows: ExportTable["rows"] } | null>(null)
+  const collectRef = useRef<() => ExportTable | null>(() => null)
+  const [exportTick, setExportTick] = useState(0)
+  const canExportAll =
+    manual && !!onPageChange && !!onPageSizeChange && (total ?? 0) > data.length && (total ?? 0) <= EXPORT_ALL_LIMIT
+
+  function startExportAll(format: "csv" | "xlsx") {
+    exportJob.current = { format, previousSize: pageSize, next: 1, headers: [], rows: [] }
+    toast.success("Lendo todas as páginas…")
+    onPageSizeChange?.(EXPORT_PAGE_SIZE)
+    setExportTick((t) => t + 1)
+  }
+
+  useEffect(() => {
+    const job = exportJob.current
+    if (!job || loading || refreshing || page !== job.next || pageSize !== EXPORT_PAGE_SIZE) return
+    // Lets the grid take the new rows before they are read.
+    const timer = setTimeout(() => {
+      const table = collectRef.current()
+      if (table) {
+        job.headers = table.headers
+        job.rows.push(...table.rows)
+      }
+      if (table && job.next < (pageCount ?? 1)) {
+        job.next += 1
+        onPageChange?.(job.next)
+        return
+      }
+      exportJob.current = null
+      const result = { headers: job.headers, rows: job.rows }
+      const write = job.format === "csv" ? exportRowsAsCsv(result, exportFileName()) : exportRowsAsXlsx(result, exportFileName())
+      Promise.resolve(write)
+        .then(() => toast.success(`${job.rows.length} linha(s) exportada(s)`))
+        .catch(() => toast.error("Erro ao exportar"))
+      onPageSizeChange?.(job.previousSize)
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [data, page, pageSize, pageCount, loading, refreshing, exportTick, onPageChange, onPageSizeChange])
+
   const toolbarProps: ToolbarSlotProps = {
     searchable,
     searchPlaceholder,
@@ -812,6 +870,7 @@ export function DataTable<TData, TValue>({
     processActions,
     processExportActions,
     onExport,
+    onExportAll: canExportAll ? startExportAll : undefined,
     filterPanel,
     filterPanelKey,
   }
@@ -879,6 +938,10 @@ export function DataTable<TData, TValue>({
     }
   }
 
+  useEffect(() => {
+    collectRef.current = phone ? collectCardRows : () => collectExportRows(apiRef)
+  })
+
   const selectCards = (ids: string[], selected: boolean) => {
     const next = new Set(selectedRows.map((row, index) => rowKey(row, index)))
     for (const id of ids) {
@@ -903,6 +966,7 @@ export function DataTable<TData, TValue>({
             processActions={processActions}
             processExportActions={processExportActions}
             onExport={onExport}
+            onExportAll={canExportAll ? startExportAll : undefined}
           />
         }
         hasFilterPanel={!!filterPanel}
