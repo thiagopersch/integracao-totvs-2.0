@@ -18,7 +18,30 @@ const viewsSchema = z.object({
   defaultName: z.string().max(60).optional(),
 })
 
+const ids = z.array(z.string().max(60)).max(40).optional()
+
+const templatesSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(60),
+        values: z.object({
+          name: z.string().max(200),
+          description: z.string().max(5000),
+          clientId: z.string().max(60).optional(),
+          priority: z.string().max(20).optional(),
+          analystIds: ids,
+          departmentIds: ids,
+          demandTypeIds: ids,
+          tagIds: ids,
+        }),
+      })
+    )
+    .max(20),
+})
+
 const SCHEMAS = {
+  demandTemplates: templatesSchema,
   table: tableSchema,
   views: viewsSchema,
   favorites: z.array(href).max(15),
@@ -31,12 +54,13 @@ const SCHEMAS = {
 
 export type TablePreference = z.infer<typeof tableSchema>
 export type ViewsPreference = z.infer<typeof viewsSchema>
+export type DemandTemplate = z.infer<typeof templatesSchema>["items"][number]
 export type Preferences = Record<string, unknown>
 
 /** `table:<path>` and `views:<path>` are per screen; the other keys are single. */
 export function preferenceSchema(key: string) {
   if (/^(table|views):\/[\w\-/:]{0,160}$/.test(key)) return SCHEMAS[key.startsWith("table:") ? "table" : "views"]
-  return key === "favorites" || key === "home" || key === "dashboard" ? SCHEMAS[key] : null
+  return key === "favorites" || key === "home" || key === "dashboard" || key === "demandTemplates" ? SCHEMAS[key] : null
 }
 
 /** One preference per screen, not per record: ids in the path are collapsed. */

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import {
+import { ClipboardPlus,
   AlignLeft,
   Building2,
   CircleCheck,
@@ -17,6 +17,8 @@ import {
   Users,
   Video,
 } from "lucide-react"
+import { useRouter } from "next/navigation"
+import { intervalDraft, saveDemandDraft } from "@/lib/demand-draft"
 import { deleteAgendaEvent, respondAgendaEvent, setAgendaEventClient } from "@/actions/agenda"
 import { AsyncAutocomplete } from "@/components/ui/async-autocomplete"
 import { Button } from "@/components/ui/button"
@@ -82,6 +84,8 @@ export function EventDetailDialog({
   const canUpdate = useHasPermission("agenda", "update")
   const canDelete = useHasPermission("agenda", "delete")
   const canSeeClients = useHasPermission("clients", "read")
+  const canLogDemand = useHasPermission("demands", "create")
+  const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [ask, setAsk] = useState<ChangeRequest | null>(null)
   const [wholeSeries, setWholeSeries] = useState(false)
@@ -91,6 +95,17 @@ export function EventDetailDialog({
   const shown = data?.event ?? event
   const recurring = data?.recurring ?? !!event.recurringEventId
   const guests = shown.attendees
+
+  /** Opens a new demand filled with this meeting (all-day events give only the day). */
+  function logAsDemand() {
+    saveDemandDraft({
+      name: shown.title.slice(0, 200),
+      description: shown.description.replace(/<[^>]+>/g, " ").trim().slice(0, 2000) || shown.title,
+      clientId: data?.client?.id,
+      ...(shown.allDay ? { date: shown.start, endDate: shown.start } : intervalDraft(new Date(shown.start), new Date(shown.end))),
+    })
+    router.push("/operations/demands")
+  }
 
   async function run(
     action: () => Promise<{ success: true } | { success: false; error: string; code?: string }>,
@@ -260,6 +275,11 @@ export function EventDetailDialog({
             {shown.htmlLink && (
               <Button variant="ghost" nativeButton={false} render={<a href={shown.htmlLink} {...external} />}>
                 <ExternalLink className="mr-2 h-4 w-4" /> Google Agenda
+              </Button>
+            )}
+            {canLogDemand && (
+              <Button variant="outline" disabled={!data || busy} onClick={logAsDemand}>
+                <ClipboardPlus className="mr-2 h-4 w-4" /> Lançar demanda
               </Button>
             )}
             {canDelete && shown.canEdit && (

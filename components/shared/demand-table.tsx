@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
 import { DataTable } from "@/components/shared/data-table"
 import { DataTableFilterPanel } from "@/components/shared/data-table-filter-panel"
@@ -20,7 +20,7 @@ import { DateRangePicker } from "@/components/ui/date-range-picker"
 import { format, parse } from "date-fns"
 import type { DateRange } from "@/components/ui/date-range-picker"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
-import { Plus, Copy, Pencil, FileDown, FileUp, Repeat } from "lucide-react"
+import { Plus, Copy, LayoutTemplate, Pencil, FileDown, FileUp, Repeat } from "lucide-react"
 import { SeriesScopeChoice } from "@/components/demands/demand-recurrence-fields"
 import { WithTooltip } from "@/components/shared/with-tooltip"
 import { describeRecurrence, toYmd, type RecurrenceFrequency } from "@/lib/demand-recurrence"
@@ -42,7 +42,11 @@ import type { PaginationMeta } from "@/types/common"
 import type { Period } from "@/lib/period"
 import Link from "next/link"
 import { branchItems, pruneBranchIds } from "@/lib/branches"
-import { DemandFormDialog, type DemandFormCatalogs, type DemandFormContext } from "@/components/demands/demand-form-dialog"
+import { DemandFormDialog, type DemandFormCatalogs, type DemandFormContext, type DemandFormDefaults } from "@/components/demands/demand-form-dialog"
+import { DemandLaunchTools } from "@/components/demands/demand-launch-tools"
+import { takeDemandDraft } from "@/lib/demand-draft"
+import type { DemandTemplate } from "@/lib/preferences"
+import { usePreference } from "@/providers/preferences-provider"
 import { RegistrySync } from "@/components/shared/registry-sync"
 import { DemandBulkEditDialog } from "@/components/demands/demand-bulk-edit-dialog"
 import { formatHours } from "@/lib/contract-usage"
@@ -205,7 +209,30 @@ export function DemandTable({
   })
   const { period, setPeriod, isPending: isPeriodPending } = usePeriodFilter(initialPeriod)
 
+  // What a new demand starts with (stopwatch, template or calendar event).
+  const [newDefaults, setNewDefaults] = useState<DemandFormDefaults>()
+  const [templates, setTemplates] = usePreference<{ items: DemandTemplate[] }>("demandTemplates")
+
   const columns: ColumnDef<DemandRow>[] = useMemo(() => {
+    function saveAsTemplate(row: DemandRow) {
+      const name = row.name.slice(0, 60)
+      const template: DemandTemplate = {
+        name,
+        values: {
+          name: row.name,
+          description: row.description.slice(0, 5000),
+          clientId: row.client?.id,
+          priority: row.priority,
+          analystIds: row.demandAnalysts.map((a) => a.analyst.id),
+          departmentIds: row.demandDepartments.map((d) => d.department.id),
+          demandTypeIds: row.demandDemandTypes.map((t) => t.demandType.id),
+          tagIds: row.demandTags.map((t) => t.tag.id),
+        },
+      }
+      setTemplates({ items: [...(templates?.items ?? []).filter((t) => t.name !== name), template].slice(-20) })
+      toast.success("Modelo salvo")
+    }
+
     async function handleDuplicate(id: string) {
       const toastId = toast.loading("Duplicando demanda…")
       const result = await duplicateDemand(id).catch(() => ({ success: false as const, error: undefined, data: undefined }))
@@ -355,9 +382,14 @@ export function DemandTable({
         }
         extraItems={
           canCreate ? (
-            <DropdownMenuItem onClick={() => handleDuplicate(row.original.id)}>
-              <Copy className="h-4 w-4 mr-2" /> Duplicar
-            </DropdownMenuItem>
+            <>
+              <DropdownMenuItem onClick={() => handleDuplicate(row.original.id)}>
+                <Copy className="h-4 w-4 mr-2" /> Duplicar
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => saveAsTemplate(row.original)}>
+                <LayoutTemplate className="h-4 w-4 mr-2" /> Salvar como modelo
+              </DropdownMenuItem>
+            </>
           ) : undefined
         }
       />
@@ -365,11 +397,28 @@ export function DemandTable({
   }
     if (canCreate || canUpdate || canDelete) columns.push(actionsColumn)
     return columns
-  }, [branches.length, canCreate, canUpdate, canDelete, router, setEditDialog, setDeleteDialog])
+  }, [branches.length, canCreate, canUpdate, canDelete, router, setEditDialog, setDeleteDialog, templates, setTemplates])
+
+  function startDemand(defaults?: DemandFormDefaults) {
+    setNewDefaults(defaults)
+    setEditDialog({ open: true })
+  }
+
+  useEffect(() => {
+    if (!canCreate) return
+    const timer = setTimeout(() => {
+      const draft = takeDemandDraft()
+      if (draft) startDemand(draft)
+    }, 0)
+    return () => clearTimeout(timer)
+    // Only on arrival at the screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const newDialog = (
     <>
-      <Button onClick={() => setEditDialog({ open: true })}>
+      <DemandLaunchTools onStart={startDemand} />
+      <Button onClick={() => startDemand()}>
         <Plus className="h-4 w-4 mr-2" /> Nova Demanda
       </Button>
       <DemandFormDialog
@@ -378,6 +427,7 @@ export function DemandTable({
         catalogs={{ analysts, clients, branches, requesters, departments, demandTypes, tags }}
         context={formContext}
         demand={editDialog.entity}
+        defaults={newDefaults}
         onSaved={refresh}
       />
     </>

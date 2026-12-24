@@ -552,3 +552,13 @@ export async function getDemandForEdit(id: string) {
   if (!demand || (scope && !demand.demandAnalysts.some(({ analyst }) => analyst.id === scope))) return null;
   return demand;
 }
+
+/**
+ * The same warning while the form is being filled, for a single demand too. It only informs: saving
+ * is not blocked. `demandId` = the demand being edited, whose current hours leave the month.
+ */
+export async function previewContractOverrun(clientId: string, date: string, minutes: number, demandId?: string): Promise<UsageExceed[]> {
+  const ctx = await requirePermission("demands", "read");
+  if (!ctx.allowedClientIds.includes(clientId) || !/^\d{4}-\d{2}-\d{2}/.test(date) || !(minutes > 0)) return [];
+  return contractUsageService.projectUsage(ctx.organizationId, clientId, [{ date: date.slice(0, 10), minutes }], demandId ? [demandId] : []);
+}

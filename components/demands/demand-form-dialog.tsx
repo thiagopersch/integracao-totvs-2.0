@@ -22,7 +22,7 @@ import { branchesOfClient, type BranchLink, type BranchOption } from "@/lib/bran
 import { autoPickSingle, departmentsForClient, pruneSelection, requestersForDepartments } from "@/lib/demand-cascade"
 import { DatePicker } from "@/components/ui/date-picker"
 import { TimePicker } from "@/components/ui/time-picker"
-import { createDemand, updateDemand } from "@/actions/demands"
+import { createDemand, updateDemand, previewContractOverrun } from "@/actions/demands"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import {
   DemandRecurrenceFields,
@@ -144,6 +144,16 @@ export type DemandFormDefaults = {
   description?: string
   /** Pre-selected analysts (e.g. the task assignee's); falls back to the current user's analyst. */
   analystIds?: string[]
+  /** From the stopwatch or a calendar event (`yyyy-MM-dd`, `HH:mm`). */
+  date?: string
+  startTime?: string
+  endDate?: string
+  endTime?: string
+  /** From a saved template. */
+  priority?: string
+  departmentIds?: string[]
+  demandTypeIds?: string[]
+  tagIds?: string[]
 }
 
 type TaskOption = { id: string; number: number; title: string }
@@ -188,11 +198,11 @@ function initialValues(demand: DemandFormEntity | null | undefined, defaults: De
   return {
     name: defaults.name ?? "",
     description: defaults.description ?? "",
-    date: today,
-    startTime: "08:00",
-    endDate: today,
-    endTime: "09:00",
-    priority: "MEDIUM",
+    date: defaults.date ?? today,
+    startTime: defaults.startTime ?? "08:00",
+    endDate: defaults.endDate ?? defaults.date ?? today,
+    endTime: defaults.endTime ?? "09:00",
+    priority: defaults.priority ?? "MEDIUM",
     status: "PENDING",
     notes: "",
     analystIds: defaults.analystIds?.length ? defaults.analystIds : myAnalystId ? [myAnalystId] : [],
@@ -200,8 +210,8 @@ function initialValues(demand: DemandFormEntity | null | undefined, defaults: De
     branchId: "",
     requesterIds: [],
     departmentIds: [],
-    demandTypeIds: [],
-    tagIds: [],
+    demandTypeIds: defaults.demandTypeIds ?? [],
+    tagIds: defaults.tagIds ?? [],
     projectId: defaults.projectId ?? "",
     projectTaskId: defaults.projectTaskId ?? "",
   } as CreateDemandInput
@@ -268,7 +278,8 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
   if (!demand && initial.clientId) {
     const [branchId = ""] = autoPickSingle([], branchesOfClient(branches, initial.clientId))
     initial.branchId = branchId
-    initial.departmentIds = autoPickSingle([], departmentsForClient(departments, initial.clientId, [], branchId))
+    const departmentOptions = departmentsForClient(departments, initial.clientId, [], branchId)
+    initial.departmentIds = autoPickSingle(pruneSelection(defaults.departmentIds ?? [], departmentOptions), departmentOptions)
     initial.requesterIds = autoPickSingle([], requestersForDepartments(requesters, departments, initial.clientId, initial.departmentIds, [], branchId))
   }
   const [tasks, setTasks] = useState<{ projectId: string; items: TaskOption[] }>(() => ({
@@ -354,6 +365,24 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
   // Cascade: client → branch → departments → requesters. Values already saved on the demand stay listed
   // while its client and branch are unchanged, so legacy (unlinked) links don't vanish.
   const clientId = form.watch("clientId") || ""
+
+  // Heads-up when these hours would reach the client's contract (a repeat asks on save instead).
+  const overrunKey = clientId && watchedDate && previewMinutes && !recurrence.enabled ? `${clientId}|${watchedDate}|${previewMinutes}` : ""
+  const [overrun, setOverrun] = useState<{ key: string; exceed: UsageExceedView[] } | null>(null)
+  useEffect(() => {
+    if (!overrunKey) return
+    let stale = false
+    const timer = setTimeout(() => {
+      const [client, date, minutes] = overrunKey.split("|")
+      previewContractOverrun(client, date, Number(minutes), demand?.id)
+        .then((exceed) => !stale && setOverrun({ key: overrunKey, exceed }))
+        .catch(() => {})
+    }, 500)
+    return () => {
+      stale = true
+      clearTimeout(timer)
+    }
+  }, [overrunKey, demand?.id])
   const branchId = form.watch("branchId") || ""
   const departmentIds = form.watch("departmentIds") || []
   const isSaved = (nextClientId: string, nextBranchId: string) =>
@@ -703,6 +732,9 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
                 </Select>
               </Field>
             </div>
+            {overrun && overrun.key === overrunKey && overrun.exceed.length > 0 && (
+              <RecurrenceExceedList exceed={overrun.exceed} clientName={clients.find((c) => c.id === clientId)?.name} />
+            )}
             <DemandRecurrenceFields
               value={recurrence}
               onChange={setRecurrence}
