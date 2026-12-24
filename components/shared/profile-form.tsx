@@ -133,8 +133,8 @@ export function ProfileForm({ user, permissions, initialEmailNotifications }: Pr
               <FieldError errors={[profileForm.formState.errors.name]} />
             </Field>
             <Field>
-              <FieldLabel>E-mail</FieldLabel>
-              <Input value={user.email} disabled />
+              <FieldLabel htmlFor="profileEmail">E-mail</FieldLabel>
+              <Input id="profileEmail" value={user.email} disabled />
             </Field>
             <HomePageSelect permissions={permissions} />
             <Button type="submit" disabled={profileLoading}>
@@ -229,8 +229,8 @@ export function ProfileForm({ user, permissions, initialEmailNotifications }: Pr
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-center gap-2">
-            <Checkbox checked disabled />
-            <Label className="text-muted-foreground">No aplicativo (sempre ativo)</Label>
+            <Checkbox id="appNotifications" checked disabled />
+            <Label htmlFor="appNotifications" className="text-muted-foreground">No aplicativo (sempre ativo)</Label>
           </div>
           <div className="flex items-center gap-2">
             <Checkbox

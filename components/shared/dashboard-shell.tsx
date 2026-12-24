@@ -16,6 +16,7 @@ import { AiAssistantBubble } from "@/components/ai-assistant/ai-assistant-bubble
 import { CommandPalette } from "@/components/shared/command-palette"
 import { DashboardSidebar } from "@/components/shared/dashboard-sidebar"
 import { NotificationBell } from "@/components/shared/notification-bell"
+import { PageHelpButton } from "@/components/shared/page-help-button"
 import { PendingPage } from "@/components/shared/pending-page"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
@@ -136,6 +137,10 @@ export function DashboardShell({
       </Drawer>
 
       <Box sx={{ display: "flex", minWidth: 0, flex: 1, flexDirection: "column", overflow: "hidden" }}>
+        {/* First stop of the Tab key: keyboard and screen-reader users jump over the menu. */}
+        <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[2000] focus:rounded-md focus:bg-background focus:px-3 focus:py-2">
+          Pular para o conteúdo
+        </a>
         <AppBar position="static" color="inherit" elevation={0} className="glass-bar" sx={{ zIndex: 1, bgcolor: "transparent", borderRadius: 0 }}>
           <Toolbar sx={{ gap: 0.5, minHeight: { xs: 56, md: 64 }, px: { xs: 1, md: 2 } }}>
             <IconButton aria-label="Abrir menu" onClick={() => setMobileOpen(true)} sx={{ display: { md: "none" } }}>
@@ -173,6 +178,7 @@ export function DashboardShell({
                 </Tooltip>
               )}
             </Box>
+            {current && <PageHelpButton href={current.href} label={current.label} />}
             <Tooltip title="Buscar (Ctrl/Cmd + K)">
               <IconButton aria-label="Busca global" onClick={() => setSearchOpen(true)}>
                 <Search className="size-5" />
@@ -209,7 +215,7 @@ export function DashboardShell({
           </Toolbar>
         </AppBar>
         {/* Phones: room below the content, so the floating assistant button never covers the last control. */}
-        <Box component="main" className="tech-backdrop" sx={{ flex: 1, overflow: "auto", pb: { xs: aiEnabled ? "80px" : 0, md: 0 } }}>
+        <Box component="main" id="conteudo" tabIndex={-1} className="tech-backdrop" sx={{ flex: 1, overflow: "auto", pb: { xs: aiEnabled ? "80px" : 0, md: 0 } }}>
           {pendingHref && <PendingPage />}
           {/* Hidden, not unmounted: an abandoned or redirected navigation keeps the page's state. */}
           <div className={pendingHref ? "hidden" : "contents"}>{children}</div>
