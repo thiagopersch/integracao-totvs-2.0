@@ -21,6 +21,8 @@ import { PendingIcon } from "@/components/shared/pending-icon"
 import { NAV_ICONS } from "@/lib/nav-icons"
 import { findNavItemByPathname, type NavGroup, type NavLeaf } from "@/lib/nav-items"
 
+type NavigateEvent = { preventDefault: () => void }
+
 function isItemActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(href + "/")
 }
@@ -132,12 +134,17 @@ export function DashboardSidebar({
   collapsed,
   onToggle,
   warnings = {},
+  activePath,
+  onNavigate,
 }: {
   groups: NavGroup[]
   collapsed: boolean
   onToggle: () => void
   /** Pending registrations by item href — shown as an amber "!" with the text as tooltip. */
   warnings?: Record<string, string>
+  /** Path to highlight: the clicked destination while it loads, otherwise the current one. */
+  activePath: string
+  onNavigate: (href: string) => void
 }) {
   const pathname = usePathname()
   const activeGroupLabel = useMemo(
@@ -157,8 +164,16 @@ export function DashboardSidebar({
 
   // Only the most specific match is active — /projetos/gestao/campos highlights "Propriedades",
   // not also its parent route "Gestão de Projetos".
-  const activeHref = findNavItemByPathname(pathname)?.href
-  const itemActive = (href: string) => (activeHref ? activeHref === href : isItemActive(pathname, href))
+  const activeHref = findNavItemByPathname(activePath)?.href
+  const itemActive = (href: string) => (activeHref ? activeHref === href : isItemActive(activePath, href))
+
+  /** `onNavigate` only fires for client-side navigations: modified clicks still open a new tab. */
+  function handleNavigate(href: string, event: NavigateEvent) {
+    setFlyout(null)
+    if (href === pathname) return
+    event.preventDefault()
+    onNavigate(href)
+  }
 
   function renderLink(href: string, label: string, icon: string, nested = false) {
     const Icon = NAV_ICONS[icon] ?? Settings
@@ -167,6 +182,7 @@ export function DashboardSidebar({
         key={href}
         component={Link}
         href={href}
+        onNavigate={(event: NavigateEvent) => handleNavigate(href, event)}
         selected={itemActive(href)}
         sx={{ ...itemSx, justifyContent: collapsed && !nested ? "center" : "flex-start", px: collapsed && !nested ? 1 : 1.75 }}
       >
@@ -196,7 +212,7 @@ export function DashboardSidebar({
     }
 
     const GroupIcon = NAV_ICONS[group.icon] ?? Settings
-    const active = isGroupActive(pathname, group)
+    const active = isGroupActive(activePath, group)
 
     // Collapsed sidebar: one icon per group; click opens a flyout menu with its routes.
     if (collapsed) {
@@ -284,7 +300,7 @@ export function DashboardSidebar({
         {flyoutGroup?.items.flatMap((item, index) => {
           const Icon = NAV_ICONS[item.icon] ?? Settings
           const link = (
-            <MenuItem key={item.href} component={Link} href={item.href} selected={itemActive(item.href)} sx={{ gap: 1.5, minWidth: 200 }}>
+            <MenuItem key={item.href} component={Link} href={item.href} onNavigate={(event: NavigateEvent) => handleNavigate(item.href, event)} selected={itemActive(item.href)} sx={{ gap: 1.5, minWidth: 200 }}>
               <Icon className="size-4" />
               {item.label}
             </MenuItem>

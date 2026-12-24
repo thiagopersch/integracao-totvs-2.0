@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useTransition } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import AppBar from "@mui/material/AppBar"
 import Box from "@mui/material/Box"
@@ -14,6 +14,7 @@ import { logoutAction } from "@/actions/auth/login"
 import { AiAssistantBubble } from "@/components/ai-assistant/ai-assistant-bubble"
 import { DashboardSidebar } from "@/components/shared/dashboard-sidebar"
 import { NotificationBell } from "@/components/shared/notification-bell"
+import { PendingPage } from "@/components/shared/pending-page"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
   DropdownMenu,
@@ -61,6 +62,20 @@ export function DashboardShell({
     setMobileOpen(false)
   }
 
+  // When the destination isn't prefetched yet (slow server, cold function), Next keeps the old page
+  // on screen until the server answers and the click looks ignored. Menu navigations go through this
+  // transition so the selection, the title and a skeleton change on the click itself.
+  const [navigating, startNavigation] = useTransition()
+  const [requestedHref, setRequestedHref] = useState<string | null>(null)
+  const pendingHref = navigating ? requestedHref : null
+  const shownPath = pendingHref ?? pathname
+
+  function navigate(href: string) {
+    setRequestedHref(href)
+    setMobileOpen(false)
+    startNavigation(() => router.push(href))
+  }
+
   function toggleCollapsed() {
     const next = !collapsed
     setCollapsed(next)
@@ -92,7 +107,7 @@ export function DashboardShell({
           "& .MuiDrawer-paper": { width, overflowX: "hidden", position: "relative", transition: (theme) => theme.transitions.create("width"), border: 0, borderRight: "1px solid var(--hairline)", borderRadius: 0, zIndex: 2 },
         }}
       >
-        <DashboardSidebar warnings={warnings} groups={groups} collapsed={collapsed} onToggle={toggleCollapsed} />
+        <DashboardSidebar warnings={warnings} groups={groups} collapsed={collapsed} onToggle={toggleCollapsed} activePath={shownPath} onNavigate={navigate} />
       </Drawer>
       <Drawer
         variant="temporary"
@@ -101,7 +116,7 @@ export function DashboardShell({
         ModalProps={{ keepMounted: false }}
         sx={{ display: { xs: "block", md: "none" }, "& .MuiDrawer-paper": { width: WIDTH, maxWidth: "85vw" } }}
       >
-        <DashboardSidebar warnings={warnings} groups={groups} collapsed={false} onToggle={() => setMobileOpen(false)} />
+        <DashboardSidebar warnings={warnings} groups={groups} collapsed={false} onToggle={() => setMobileOpen(false)} activePath={shownPath} onNavigate={navigate} />
       </Drawer>
 
       <Box sx={{ display: "flex", minWidth: 0, flex: 1, flexDirection: "column", overflow: "hidden" }}>
@@ -115,7 +130,7 @@ export function DashboardShell({
             </IconButton>
             {/* A span, not a heading: each page keeps its own <h1>. */}
             <Typography component="span" noWrap className="font-heading" sx={{ flex: 1, minWidth: 0, fontSize: { xs: "1rem", md: "1.125rem" }, fontWeight: 700 }}>
-              {findNavItemByPathname(pathname)?.label}
+              {findNavItemByPathname(shownPath)?.label}
             </Typography>
             <Tooltip title={resolvedTheme === "dark" ? "Tema claro" : "Tema escuro"}>
               <IconButton aria-label="Alternar tema" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
@@ -136,7 +151,7 @@ export function DashboardShell({
                   <span className="text-xs font-normal">{user.email}</span>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => router.push("/profile")}>
+                <DropdownMenuItem onClick={() => navigate("/profile")}>
                   <User /> Perfil
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
@@ -149,7 +164,9 @@ export function DashboardShell({
         </AppBar>
         {/* Phones: room below the content, so the floating assistant button never covers the last control. */}
         <Box component="main" className="tech-backdrop" sx={{ flex: 1, overflow: "auto", pb: { xs: aiEnabled ? "80px" : 0, md: 0 } }}>
-          {children}
+          {pendingHref && <PendingPage />}
+          {/* Hidden, not unmounted: an abandoned or redirected navigation keeps the page's state. */}
+          <div className={pendingHref ? "hidden" : "contents"}>{children}</div>
         </Box>
       </Box>
       <AiAssistantBubble enabled={aiEnabled} />
