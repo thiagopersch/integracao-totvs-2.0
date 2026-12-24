@@ -33,6 +33,18 @@ export async function createProject(input: unknown) {
   }
 }
 
+export async function duplicateProject(id: string) {
+  const { organizationId, userId, allowedClientIds } = await requirePermission("projects", "create");
+  try {
+    const project = await projectService.duplicate(id, { organizationId, userId, allowedClientIds });
+    await auditService.log({ action: "CREATE", entity: ENTITY, entityId: project.id, newData: { code: project.code, copiedFrom: id } });
+    invalidate();
+    return { success: true, data: { id: project.id, code: project.code } };
+  } catch (error) {
+    return { success: false, error: (error as Error).message };
+  }
+}
+
 export async function updateProject(id: string, input: unknown) {
   const { organizationId, userId, allowedClientIds } = await requirePermission("projects", "update");
   const parsed = projectSchema.safeParse(input);

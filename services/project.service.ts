@@ -582,6 +582,135 @@ export const projectService = {
     throw new Error("Não foi possível gerar o código do projeto. Tente novamente.");
   },
 
+  /**
+   * A new project with the same structure (stages, phases, tasks, checklists, dependencies, members),
+   * to start over: no dates, hours, comments or history, and every task back to the beginning.
+   */
+  async duplicate(id: string, ctx: ProjectCtx) {
+    const source = await this.assertAccessible(id, ctx);
+    const [members, stages, phases, tasks, dependencies] = await Promise.all([
+      prisma.projectMember.findMany({ where: { projectId: id }, select: { userId: true } }),
+      prisma.projectStage.findMany({ where: { projectId: id, deletedAt: null }, orderBy: { position: "asc" } }),
+      prisma.projectPhase.findMany({ where: { projectId: id, deletedAt: null }, orderBy: { position: "asc" } }),
+      prisma.projectTask.findMany({
+        where: { projectId: id, deletedAt: null },
+        include: { checklistItems: { where: { deletedAt: null } }, tags: { select: { tagId: true } } },
+      }),
+      prisma.projectTaskDependency.findMany({ where: { predecessor: { projectId: id }, successor: { projectId: id } } }),
+    ]);
+    const newId = () => crypto.randomUUID();
+    const projectId = newId();
+    const stageIds = new Map(stages.map((s) => [s.id, newId()]));
+    const phaseIds = new Map(phases.map((p) => [p.id, newId()]));
+    const taskIds = new Map(tasks.map((t) => [t.id, newId()]));
+    const itemIds = new Map(tasks.flatMap((t) => t.checklistItems.map((i) => [i.id, newId()] as const)));
+    const startStatus = (stageId: string | null) => (stages.find((s) => s.id === stageId)?.category === "BACKLOG" ? "BACKLOG" : "TODO");
+    const startStage = (status: "BACKLOG" | "TODO") => stages.find((s) => s.category === status) ?? stages[0];
+    // Parents before children, so every parent_id already exists when it is referenced.
+    const byDepth = <T extends { id: string; parentId: string | null }>(rows: T[]) => {
+      const parents = new Map(rows.map((r) => [r.id, r.parentId]));
+      const depth = (key: string, seen = 0): number => (parents.get(key) && seen < 50 ? 1 + depth(parents.get(key)!, seen + 1) : 0);
+      return [...rows].sort((a, b) => depth(a.id) - depth(b.id));
+    };
+
+    return prisma.$transaction(
+      async (tx) => {
+        const project = await tx.project.create({
+          data: {
+            id: projectId,
+            organizationId: ctx.organizationId,
+            code: await nextCode(tx, ctx.organizationId),
+            name: `${source.name} (cópia)`,
+            description: source.description,
+            objective: source.objective,
+            scope: source.scope,
+            outOfScope: source.outOfScope,
+            assumptions: source.assumptions,
+            successCriteria: source.successCriteria,
+            clientId: source.clientId,
+            managerId: source.managerId,
+            sponsorName: source.sponsorName,
+            status: "PLANNING",
+            priority: source.priority,
+            budgetHours: source.budgetHours,
+            budgetAmount: source.budgetAmount,
+            color: source.color,
+            settings: (source.settings ?? undefined) as Prisma.InputJsonValue | undefined,
+            customFields: source.customFields as Prisma.InputJsonValue,
+            members: { create: members.map((m) => ({ userId: m.userId })) },
+            stages: {
+              create: stages.map((s) => ({
+                id: stageIds.get(s.id)!,
+                name: s.name,
+                color: s.color,
+                category: s.category,
+                wipLimit: s.wipLimit,
+                position: s.position,
+              })),
+            },
+            phases: {
+              create: phases.map((p) => ({
+                id: phaseIds.get(p.id)!,
+                name: p.name,
+                color: p.color,
+                description: p.description,
+                position: p.position,
+              })),
+            },
+          },
+        });
+        for (const task of byDepth(tasks)) {
+          const status = startStatus(task.stageId);
+          const stage = startStage(status);
+          await tx.projectTask.create({
+            data: {
+              id: taskIds.get(task.id)!,
+              organizationId: ctx.organizationId,
+              projectId,
+              parentId: task.parentId ? (taskIds.get(task.parentId) ?? null) : null,
+              stageId: stage ? stageIds.get(stage.id)! : null,
+              phaseId: task.phaseId ? (phaseIds.get(task.phaseId) ?? null) : null,
+              number: task.number,
+              title: task.title,
+              description: task.description,
+              status,
+              priority: task.priority,
+              assigneeId: task.assigneeId,
+              estimateHours: task.estimateHours,
+              isMilestone: task.isMilestone,
+              boardPosition: task.boardPosition,
+              outlinePosition: task.outlinePosition,
+              customFields: task.customFields as Prisma.InputJsonValue,
+              tags: { create: task.tags.map((t) => ({ tagId: t.tagId })) },
+            },
+          });
+          for (const item of byDepth(task.checklistItems)) {
+            await tx.projectTaskChecklistItem.create({
+              data: {
+                id: itemIds.get(item.id)!,
+                taskId: taskIds.get(task.id)!,
+                parentId: item.parentId ? (itemIds.get(item.parentId) ?? null) : null,
+                title: item.title,
+                position: item.position,
+              },
+            });
+          }
+        }
+        const links = dependencies.filter((d) => taskIds.has(d.predecessorId) && taskIds.has(d.successorId));
+        await tx.projectTaskDependency.createMany({
+          data: links.map((d) => ({
+            predecessorId: taskIds.get(d.predecessorId)!,
+            successorId: taskIds.get(d.successorId)!,
+            type: d.type,
+            lagDays: d.lagDays,
+          })),
+        });
+        return project;
+      },
+      { timeout: 60_000 },
+    );
+  },
+
   async update(id: string, input: ProjectInput, ctx: ProjectCtx): Promise<{ project: Project; old: Project }> {
     const old = await this.assertAccessible(id, ctx);
     const links = await this.assertLinks(input, ctx, old.contractId);

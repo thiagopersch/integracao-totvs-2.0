@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import type { ColumnDef } from "@tanstack/react-table"
-import { FolderOpen, Plus, RefreshCcw } from "lucide-react"
+import { Copy, FolderOpen, Plus, RefreshCcw } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { DataTable } from "@/components/shared/data-table"
 import { DataTableFilterPanel } from "@/components/shared/data-table-filter-panel"
@@ -27,7 +27,7 @@ import { OptionSelect, toOptions } from "@/components/projects/option-select"
 import type { ProjectPickerOptions } from "@/components/projects/project-settings-form"
 import { PriorityBadge, ProgressCell, ProjectHealthBadge, ProjectNotices, ProjectStatusBadge } from "@/components/projects/project-badges"
 import { CustomFieldValueView } from "@/components/projects/custom-fields/custom-field-value"
-import { bulkDeleteProjects, deleteProject, setProjectLifecycleStatus } from "@/actions/projects"
+import { bulkDeleteProjects, deleteProject, setProjectLifecycleStatus, duplicateProject } from "@/actions/projects"
 import { useCrudTable } from "@/hooks/use-crud-table"
 import { useHasPermission } from "@/hooks/use-permissions"
 import { CUSTOM_FIELD_PARAM_PREFIX, type CustomFieldDef } from "@/lib/custom-fields"
@@ -101,6 +101,13 @@ export function ProjectTable({ data, meta, options, defs }: ProjectTableProps) {
     Object.fromEntries(filterKeys.map((k) => [k, searchParams.get(k) || ""]))
   )
   const setFilter = (key: string, value: string) => setFilters((prev) => ({ ...prev, [key]: value }))
+
+  async function duplicate(project: ProjectRow) {
+    const result = await duplicateProject(project.id)
+    if (!result.success || !result.data) return void toast.error(result.error ?? "Erro ao duplicar")
+    toast.success(`Projeto ${result.data.code} criado`)
+    router.push(`/operations/projects/${result.data.id}`)
+  }
 
   async function changeStatus(project: ProjectRow, status: string) {
     const result = await setProjectLifecycleStatus(project.id, { status })
@@ -230,6 +237,11 @@ export function ProjectTable({ data, meta, options, defs }: ProjectTableProps) {
               <DropdownMenuItem onClick={() => router.push(`/operations/projects/${row.original.id}`)}>
                 <FolderOpen className="mr-2 h-4 w-4" /> Abrir projeto
               </DropdownMenuItem>
+              {canCreate && (
+                <DropdownMenuItem onClick={() => duplicate(row.original)}>
+                  <Copy className="mr-2 h-4 w-4" /> Duplicar como modelo
+                </DropdownMenuItem>
+              )}
               {canUpdate && (
                 <DropdownMenuSub>
                   <DropdownMenuSubTrigger>
@@ -254,7 +266,7 @@ export function ProjectTable({ data, meta, options, defs }: ProjectTableProps) {
     })
     return cols
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canUpdate, canDelete, listDefs, usersById, isMobile, isNarrow])
+  }, [canCreate, canUpdate, canDelete, listDefs, usersById, isMobile, isNarrow])
 
   // Filter box order: select fields first, then text inputs, then switches.
   const filterableDefs = defs.filter((d) => FILTERABLE_TYPES.has(d.type))
