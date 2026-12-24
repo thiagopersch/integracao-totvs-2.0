@@ -1,5 +1,6 @@
 "use server"
 
+import { prisma } from "@/lib/prisma";
 import { after } from "next/server";
 
 import { cacheLife, cacheTag } from "next/cache";
@@ -461,6 +462,36 @@ export async function bulkUpdateDemands(ids: string[], input: BulkUpdateDemandIn
       invalidateDemandTags();
     }
     return { success: true, updatedCount: result.updated.length, failed: result.failed };
+  } catch (error) {
+    return { success: false, error: (error as Error).message };
+  }
+}
+
+/** Status only (the board): unlike a full edit, it doesn't require the demand's other fields to be complete. */
+export async function setDemandStatus(id: string, status: string) {
+  const ctx = await requirePermission("demands", "update");
+  const parsed = bulkUpdateDemandSchema.safeParse({ status });
+  if (!parsed.success || !parsed.data.status) return { success: false, error: "Situação inválida" };
+  try {
+    const scope = await getDemandAnalystScope(ctx);
+    await demandService.assertBranchAccess([id], ctx.organizationId, registryScopeOf(ctx));
+    const demand = await prisma.demand.findFirst({
+      where: {
+        id,
+        organizationId: ctx.organizationId,
+        deletedAt: null,
+        clientId: { in: ctx.allowedClientIds },
+        ...(scope ? { demandAnalysts: { some: { analystId: scope } } } : {}),
+      },
+      select: { clientId: true },
+    });
+    if (!demand) return { success: false, error: "Demanda não encontrada ou fora do seu escopo de acesso" };
+    await prisma.demand.update({ where: { id }, data: { status: parsed.data.status } });
+    await auditService.log({ action: "UPDATE", entity: "Demand", entityId: id, newData: { status: parsed.data.status } });
+    await syncLinkedTasks([id], ctx);
+    demandSheetSyncService.scheduleDemandsChanged(ctx.organizationId, { clientIds: [demand.clientId] });
+    invalidateDemandTags();
+    return { success: true };
   } catch (error) {
     return { success: false, error: (error as Error).message };
   }

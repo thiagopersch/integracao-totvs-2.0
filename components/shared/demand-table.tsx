@@ -25,11 +25,12 @@ import { SeriesScopeChoice } from "@/components/demands/demand-recurrence-fields
 import { WithTooltip } from "@/components/shared/with-tooltip"
 import { describeRecurrence, toYmd, type RecurrenceFrequency } from "@/lib/demand-recurrence"
 import type { SeriesScope } from "@/schemas/demand.schema"
-import { deleteDemand, duplicateDemand, bulkDeleteDemands, type getDemandFilterOptions } from "@/actions/demands"
+import { deleteDemand, duplicateDemand, bulkDeleteDemands, setDemandStatus, type getDemandFilterOptions } from "@/actions/demands"
 import { formatDateOnly } from "@/utils/format"
 import { TruncatedText } from "@/components/shared/truncated-text"
 import { toast } from "@/lib/toast"
 import { useCrudTable } from "@/hooks/use-crud-table"
+import { DemandBoard, DemandCalendar } from "@/components/demands/demand-views"
 import { useHasPermission } from "@/hooks/use-permissions"
 import { usePeriodFilter } from "@/hooks/use-period-filter"
 import { PeriodSelect } from "@/components/shared/period-select"
@@ -112,6 +113,12 @@ const STATUS_LABELS: Record<string, string> = {
   CANCELLED: "Cancelada",
 }
 
+const VIEWS = [
+  { value: "list", label: "Lista" },
+  { value: "board", label: "Quadro" },
+  { value: "calendar", label: "Calendário" },
+] as const
+
 const STATUS_COLORS: Record<string, string> = {
   PENDING: "#f97316",
   IN_PROGRESS: "#3b82f6",
@@ -193,6 +200,20 @@ export function DemandTable({
   const [deleteScope, setDeleteScope] = useState<SeriesScope>("this")
   const canCreate = useHasPermission("demands", "create")
   const canUpdate = useHasPermission("demands", "update")
+  const [view = "list", setView] = usePreference<"list" | "board" | "calendar">("demands:view")
+
+  function changeView(next: "list" | "board" | "calendar") {
+    setView(next)
+    // The board and the calendar show what the list loaded: load as much as the list allows.
+    if (next !== "list" && meta.pageSize < 100) pushParams({ pageSize: 100, page: 1 })
+  }
+
+  async function moveDemand(row: DemandRow, status: string) {
+    const result = await setDemandStatus(row.id, status)
+    if (!result.success) return void toast.error(result.error ?? "Erro ao mover")
+    toast.success("Situação atualizada")
+    refresh()
+  }
   const canDelete = useHasPermission("demands", "delete")
   const [exportOpen, setExportOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
@@ -578,6 +599,34 @@ export function DemandTable({
       </PageHeader>
 
       <DemandThreadDialog demand={thread} onClose={() => setThread(null)} />
+      <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Visão das demandas">
+        {VIEWS.map((item) => (
+          <Button key={item.value} type="button" size="sm" variant={view === item.value ? "default" : "outline"} aria-pressed={view === item.value} onClick={() => changeView(item.value)}>
+            {item.label}
+          </Button>
+        ))}
+      </div>
+      {view === "board" && (
+        <DemandBoard
+          rows={data}
+          total={meta.total}
+          statuses={STATUS_LABELS}
+          colors={STATUS_COLORS}
+          onOpen={canUpdate ? (row) => setEditDialog({ open: true, entity: row }) : undefined}
+          onMove={canUpdate ? moveDemand : undefined}
+        />
+      )}
+      {view === "calendar" && (
+        <DemandCalendar
+          rows={data}
+          total={meta.total}
+          statuses={STATUS_LABELS}
+          colors={STATUS_COLORS}
+          onOpen={canUpdate ? (row) => setEditDialog({ open: true, entity: row }) : undefined}
+        />
+      )}
+      {view !== "list" && canCreate && <div className="mt-3">{newDialog}</div>}
+      {view === "list" && (
       <DataTable
         refreshing={isPending || isPeriodPending}
         columns={columns}
@@ -625,6 +674,7 @@ export function DemandTable({
           onSuccess: () => refresh(),
         }}
       />
+      )}
 
       <DemandExportDialog
         clients={filterOptions.clients}
