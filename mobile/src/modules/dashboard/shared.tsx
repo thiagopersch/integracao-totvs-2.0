@@ -11,17 +11,19 @@ import { font, spacing, useTheme } from "@/theme/theme"
 
 export type Named = { name: string; value: number; color?: string }
 
-export type UsageLevel = "ok" | "warning" | "critical" | "exceeded"
+export type UsageLevel = "ok" | "warning" | "critical" | "finished" | "exceeded"
 export const USAGE_LEVEL_LABELS: Record<UsageLevel, string> = {
   ok: "Normal",
   warning: "Atenção",
   critical: "Crítico",
+  finished: "Finalizado",
   exceeded: "Excedido",
 }
 export const USAGE_LEVEL_COLORS: Record<UsageLevel, string> = {
   ok: "#22c55e",
   warning: "#eab308",
   critical: "#f97316",
+  finished: "#3b82f6",
   exceeded: "#ef4444",
 }
 

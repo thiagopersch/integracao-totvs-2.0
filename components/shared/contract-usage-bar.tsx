@@ -25,7 +25,7 @@ interface ContractUsageBarProps {
 }
 
 /** Monthly contract consumption: "42,5h / 50h · 85%" over a bar tinted by usage level
- *  (green → yellow at 80% → orange at 90% → red at 100%). */
+ *  (green → yellow at 80% → orange at 90% → blue at 100% → red above). */
 export function ContractUsageBar({
   usedHours,
   contractedHours,

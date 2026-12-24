@@ -764,6 +764,7 @@ export const USAGE_LEVELS = {
   ok: { name: "Normal", color: "#22c55e" },
   warning: { name: "Atenção", color: "#eab308" },
   critical: { name: "Crítico", color: "#f97316" },
+  finished: { name: "Finalizado", color: "#3b82f6" },
   exceeded: { name: "Excedido", color: "#ef4444" },
 } as const
 

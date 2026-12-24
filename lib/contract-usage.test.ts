@@ -31,7 +31,8 @@ describe("contract usage thresholds", () => {
     expect(usageLevel(50)).toBe("ok")
     expect(usageLevel(80)).toBe("warning")
     expect(usageLevel(90)).toBe("critical")
-    expect(usageLevel(100)).toBe("exceeded")
+    expect(usageLevel(100)).toBe("finished")
+    expect(usageLevel(100.1)).toBe("exceeded")
   })
 
   it("builds period keys and labels", () => {
@@ -138,6 +139,12 @@ describe("usage percentage never rounds up", () => {
     expect(usagePercent(79.98, 80)).toBe(99.9)
     expect(usageLevel(usagePercent(79.98, 80))).toBe("critical")
     expect(usagePercent(80, 80)).toBe(100)
+  })
+
+  it("is exceeded only past the contracted hours, even by one minute", () => {
+    expect(usageLevel(usagePercent(80, 80))).toBe("finished")
+    expect(usagePercent(80 + 1 / 60, 80)).toBe(100.1)
+    expect(usageLevel(usagePercent(80 + 1 / 60, 80))).toBe("exceeded")
   })
 
   it("is not fooled by float noise", () => {

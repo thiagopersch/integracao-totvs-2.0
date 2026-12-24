@@ -71,7 +71,7 @@ export const VARIABLE_CATALOG: VariableGroup[] = [
       { key: "usagePercent", label: "Percentual consumido", example: "85%" },
       { key: "usageThreshold", label: "Porcentagem do template que disparou o aviso", example: "85%" },
       { key: "remainingPercent", label: "Percentual restante", example: "15%" },
-      { key: "usageLevel", label: "Situação (Normal/Atenção/Crítico/Excedido)", example: "Atenção" },
+      { key: "usageLevel", label: "Situação (Normal/Atenção/Crítico/Finalizado/Excedido)", example: "Atenção" },
       { key: "demandsCount", label: "Demandas lançadas no mês", example: "12" },
       { key: "hourlyRate", label: "Valor médio da hora (analistas)", example: "R$ 150,00" },
       { key: "contractedValue", label: "Valor contratado no mês", example: "R$ 6.000,00" },

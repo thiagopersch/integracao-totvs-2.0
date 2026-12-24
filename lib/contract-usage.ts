@@ -7,12 +7,13 @@ export const CONTRACT_ALERT_THRESHOLDS = [80, 85, 90, 95, 100] as const;
 /** Minimum percentage for a contract to be shown as "em atenção" (dashboard / contracts table). */
 export const CONTRACT_ATTENTION_PERCENT = CONTRACT_ALERT_THRESHOLDS[0];
 
-export type UsageLevel = "ok" | "warning" | "critical" | "exceeded";
+export type UsageLevel = "ok" | "warning" | "critical" | "finished" | "exceeded";
 
 export const USAGE_LEVEL_COLORS: Record<UsageLevel, string> = {
   ok: "#22c55e",
   warning: "#eab308",
   critical: "#f97316",
+  finished: "#3b82f6",
   exceeded: "#ef4444",
 };
 
@@ -20,6 +21,7 @@ export const USAGE_LEVEL_LABELS: Record<UsageLevel, string> = {
   ok: "Normal",
   warning: "Atenção",
   critical: "Crítico",
+  finished: "Finalizado",
   exceeded: "Excedido",
 };
 
@@ -27,15 +29,17 @@ export function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-/** Truncated to 1 decimal, never rounded up: 79,98h of 80h is 99,9%, and 100% only once the hours
- *  are really used up. The epsilon absorbs float noise (57/100*100 = 56,999…). */
+/** 1 decimal, never rounded onto 100%: 79,98h of 80h is 99,9% and 80,02h is 100,1%, so 100% means
+ *  exactly the contracted hours. The epsilon absorbs float noise (57/100*100 = 56,999…). */
 export function usagePercent(usedHours: number, contractedHours: number): number {
   if (contractedHours <= 0) return 0;
-  return Math.floor((usedHours / contractedHours) * 1000 + 1e-6) / 10;
+  const permille = (usedHours / contractedHours) * 1000;
+  return (usedHours > contractedHours ? Math.ceil(permille - 1e-6) : Math.floor(permille + 1e-6)) / 10;
 }
 
 export function usageLevel(percent: number): UsageLevel {
-  if (percent >= 100) return "exceeded";
+  if (percent > 100) return "exceeded";
+  if (percent === 100) return "finished";
   if (percent >= 90) return "critical";
   if (percent >= CONTRACT_ATTENTION_PERCENT) return "warning";
   return "ok";
