@@ -4,9 +4,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
-import { ClipboardPlus, Loader2 } from "lucide-react"
+import { ClipboardPlus, Loader2, Sparkles } from "lucide-react"
 import { useRouter } from "next/navigation"
 import {
+  explainClientError,
   getClientErrorGroup,
   getClientErrors,
   listClientErrorAssignees,
@@ -17,6 +18,7 @@ import {
 import { getStoredLogDetails } from "@/actions/rubeus-log-store"
 import { ChartGrid, InsightChart, InsightsError, KpiCard, KpiGrid } from "@/components/dashboard/insights/insight-parts"
 import { FAIL_COLOR } from "@/components/dashboard/insights/format"
+import type { ErrorExplanation } from "@/services/error-explain.service"
 import { LogDetailDialog } from "@/components/rubeus-logs/log-detail-dialog"
 import { HeatmapCard } from "@/components/shared/charts/heatmap-card"
 import { ColorBadge } from "@/components/shared/color-badge"
@@ -165,6 +167,56 @@ function StatusForm({
   )
 }
 
+/** Only on click: the masked error text goes to the AI configured in the system. */
+function ExplainError({ clientId, groupId }: { clientId: string; groupId: string }) {
+  const [loading, setLoading] = useState(false)
+  const [result, setResult] = useState<ErrorExplanation | null>(null)
+
+  async function explain() {
+    setLoading(true)
+    try {
+      const response = await explainClientError(clientId, groupId)
+      if (response.success) setResult(response.explanation)
+      else toast.error(response.error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const list = (title: string, items: string[]) =>
+    items.length > 0 && (
+      <div>
+        <h4 className="font-medium">{title}</h4>
+        <ul className="list-disc pl-5">
+          {items.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </div>
+    )
+
+  return (
+    <div className="space-y-2">
+      <Button variant="outline" onClick={() => void explain()} disabled={loading}>
+        {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
+        Explicar com IA
+      </Button>
+      {result && (
+        <div className="space-y-2 break-words rounded-md border border-input p-3 text-sm">
+          <p>{result.summary}</p>
+          {list("Causas prováveis", result.causes)}
+          {list("O que fazer", result.actions)}
+          <details className="text-xs text-muted-foreground">
+            <summary className="cursor-pointer">O que foi enviado à IA</summary>
+            <pre className="whitespace-pre-wrap">{result.sent}</pre>
+          </details>
+          <p className="text-xs text-muted-foreground">Sugestão gerada por IA: confira antes de agir.</p>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function GroupDialog({
   clientId,
   groupId,
@@ -266,6 +318,7 @@ function GroupDialog({
                   onChanged()
                 }}
               />
+              <ExplainError clientId={clientId} groupId={group.id} />
               {canCreateDemand && (
                 <Button
                   variant="outline"

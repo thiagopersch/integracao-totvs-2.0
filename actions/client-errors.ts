@@ -7,6 +7,8 @@ import { lastAppDays, toInstantRange } from "@/lib/app-time"
 import { requireClientDashboard } from "@/lib/client-dashboard-guard"
 import { periodToDateRange, type Period } from "@/lib/period"
 import { prisma } from "@/lib/prisma"
+import { rateLimit } from "@/lib/rate-limiter"
+import { errorExplainService } from "@/services/error-explain.service"
 import { auditService } from "@/services/audit.service"
 import { rubeusErrorGroupService } from "@/services/rubeus-error-group.service"
 
@@ -54,6 +56,31 @@ export async function getClientErrorGroup(clientId: string, groupId: string) {
 }
 
 export type ClientErrorGroup = NonNullable<Awaited<ReturnType<typeof getClientErrorGroup>>>
+
+export async function explainClientError(clientId: string, groupId: string) {
+  const ctx = await requireClientDashboard(clientId, GRANT)
+  const group = await prisma.rubeusErrorGroup.findFirst({
+    where: { id: z.string().uuid().parse(groupId), organizationId: ctx.organizationId, clientId },
+    select: { id: true, title: true, categoriesTitle: true },
+  })
+  if (!group) return { success: false as const, error: "Erro não encontrado" }
+  if (!(await rateLimit(`explain-error:${ctx.userId}`, 60_000, 6)).allowed) {
+    return { success: false as const, error: "Muitos pedidos seguidos. Aguarde um minuto." }
+  }
+  try {
+    const explanation = await errorExplainService.explain(ctx.organizationId, { title: group.title, category: group.categoriesTitle })
+    await auditService.log({
+      action: "UPDATE",
+      entity: "RubeusErrorGroup",
+      entityId: group.id,
+      newData: { clientId, explainedByAi: true },
+      notify: false,
+    })
+    return { success: true as const, explanation }
+  } catch (error) {
+    return { success: false as const, error: (error as Error).message }
+  }
+}
 
 export async function setClientErrorStatus(clientId: string, input: unknown) {
   const ctx = await requireClientDashboard(clientId, GRANT)
