@@ -196,6 +196,7 @@ export const authService = {
         themeColor: true,
         deletedAt: true,
         passwordChangedAt: true,
+        sessionsRevokedAt: true,
         updatedAt: true,
         lastAccessAt: true,
         userRoles: {
@@ -210,6 +211,7 @@ export const authService = {
     })
     if (!user || user.deletedAt || !user.status) return null
     if (user.passwordChangedAt && user.passwordChangedAt.getTime() > authenticatedAt) return null
+    if (user.sessionsRevokedAt && user.sessionsRevokedAt.getTime() > authenticatedAt) return null
 
     await touchLastAccess(user)
 

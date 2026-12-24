@@ -5,6 +5,7 @@ import { getClientIp } from "@/lib/client-ip"
 import { issueMobileToken } from "@/lib/mobile-session-token"
 import { MobileApiError, mobileRoute, readJson, serializeSession } from "@/lib/mobile-api"
 import { securitySettingsService } from "@/services/security-settings.service"
+import { loginHistoryService } from "@/services/login-history.service"
 import { twoFactorService } from "@/services/two-factor.service"
 import { TWO_FACTOR_MESSAGES } from "@/lib/two-factor"
 
@@ -41,6 +42,8 @@ export const POST = mobileRoute(async (request) => {
       method: second.method,
     })
   }
+
+  await loginHistoryService.record(result.user.id, "mobile", request.headers)
 
   const { token, expiresAt } = await issueMobileToken(result.user.id)
   return {

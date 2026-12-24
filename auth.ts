@@ -4,6 +4,7 @@ import Credentials from "next-auth/providers/credentials"
 import { authService } from "@/services/auth.service"
 import { loginSchema } from "@/schemas/auth.schema"
 import { twoFactorService } from "@/services/two-factor.service"
+import { loginHistoryService } from "@/services/login-history.service"
 import { twoFactorErrorCode, type TwoFactorMethod, type TwoFactorProblem } from "@/lib/two-factor"
 import { AUTH_CONFIG } from "@/config/auth.config"
 import { rateLimit } from "@/lib/rate-limiter"
@@ -54,7 +55,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         email: {},
         password: {},
       },
-      async authorize(credentials) {
+      async authorize(credentials, request) {
         const parsed = loginSchema.safeParse(credentials)
         if (!parsed.success) return null
 
@@ -80,6 +81,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           codeByEmail === "true"
         )
         if (!second.ok) throw new TwoFactorError(second.method, second.problem)
+        await loginHistoryService.record(result.user.id, "web", request.headers)
 
         return {
           id: result.user.id,

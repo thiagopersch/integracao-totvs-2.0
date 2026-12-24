@@ -1,6 +1,8 @@
 import { Suspense } from "react"
 import { redirect } from "next/navigation"
 import { authService } from "@/services/auth.service"
+import { loginHistoryService } from "@/services/login-history.service"
+import { SessionsCard } from "@/components/shared/sessions-card"
 import { twoFactorService } from "@/services/two-factor.service"
 import { TwoFactorCard } from "@/components/shared/two-factor-card"
 import { getRequestContext } from "@/lib/tenant"
@@ -27,6 +29,9 @@ export default function ProfilePage() {
         <TwoFactorContent />
       </Suspense>
       <Suspense fallback={null}>
+        <LoginsContent />
+      </Suspense>
+      <Suspense fallback={null}>
         <GoogleAgendaContent />
       </Suspense>
     </div>
@@ -46,6 +51,12 @@ async function TwoFactorContent() {
   const { userId } = await getRequestContext()
   const { available, enabled } = await twoFactorService.status(userId)
   return available ? <TwoFactorCard enabled={enabled} /> : null
+}
+
+async function LoginsContent() {
+  const { userId } = await getRequestContext()
+  const logins = await loginHistoryService.recent(userId)
+  return <SessionsCard logins={logins} />
 }
 
 async function GoogleAgendaContent() {

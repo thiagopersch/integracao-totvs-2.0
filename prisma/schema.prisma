@@ -294,6 +294,8 @@ model User {
   themeColor        String?       @map("theme_color")
   /// Sessions signed in before this instant are rejected (password changed/reset elsewhere).
   passwordChangedAt DateTime?     @map("password_changed_at")
+  /// "Sign out everywhere": sessions signed in before this instant are rejected.
+  sessionsRevokedAt DateTime?     @map("sessions_revoked_at")
   createdAt         DateTime      @default(now()) @map("created_at")
   updatedAt         DateTime      @updatedAt @map("updated_at")
   deletedAt         DateTime?     @map("deleted_at")
@@ -304,6 +306,7 @@ model User {
   preferences                UserPreference[]
   passwordResetTokens        PasswordResetToken[]
   twoFactor                  UserTwoFactor?
+  logins                     UserLogin[]
   passwordHistory            PasswordHistory[]
   auditLogs                  AuditLog[]
   soapLogs                   SoapLog[]
@@ -367,6 +370,21 @@ model UserTwoFactor {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("user_two_factor")
+}
+
+/// Recent sign-ins shown on the profile; only the latest ones of each user are kept.
+model UserLogin {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  channel   String
+  userAgent String?  @map("user_agent")
+  ip        String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("user_logins")
 }
 
 model UserClient {
