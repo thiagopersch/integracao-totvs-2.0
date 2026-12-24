@@ -2,12 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
-import { Eye } from "lucide-react"
+import { Eye, GitCompare } from "lucide-react"
 import { listBackupHistoryForCode } from "@/actions/admin/backups"
 import { DataTable } from "@/components/shared/data-table"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { CompareBackupVersionsDialog } from "@/components/shared/compare-backup-versions-dialog"
 import { ViewBackupSentenceDialog } from "@/components/shared/view-backup-sentence-dialog"
 import type { BackupListRow as Backup } from "@/types/backup"
 
@@ -32,6 +33,8 @@ export function BackupCodeHistoryDialog({
   const [data, setData] = useState<Backup[]>([])
   const [sort, setSort] = useState<{ field: string; direction: "asc" | "desc" }>({ field: "createdAt", direction: "desc" })
   const [viewDialog, setViewDialog] = useState<{ open: boolean; backup: Backup | null }>({ open: false, backup: null })
+
+  const [compare, setCompare] = useState<Backup | null>(null)
 
   useEffect(() => {
     if (!open || !codeSentence) return
@@ -75,9 +78,16 @@ export function BackupCodeHistoryDialog({
     {
       id: "actions",
       cell: ({ row }) => (
-        <Button variant="ghost" size="sm" onClick={() => setViewDialog({ open: true, backup: row.original })}>
-          <Eye className="h-4 w-4 mr-2" /> Visualizar
-        </Button>
+        <span className="flex gap-1">
+          <Button variant="ghost" size="sm" onClick={() => setViewDialog({ open: true, backup: row.original })}>
+            <Eye className="h-4 w-4 mr-2" /> Visualizar
+          </Button>
+          {data.length > 1 && (
+            <Button variant="ghost" size="sm" onClick={() => setCompare(row.original)}>
+              <GitCompare className="h-4 w-4 mr-2" /> Comparar
+            </Button>
+          )}
+        </span>
       ),
     },
   ]
@@ -105,6 +115,8 @@ export function BackupCodeHistoryDialog({
           </DialogBody>
         </DialogContent>
       </Dialog>
+
+      <CompareBackupVersionsDialog versions={data} newer={compare} onClose={() => setCompare(null)} />
 
       <ViewBackupSentenceDialog
         open={viewDialog.open}
