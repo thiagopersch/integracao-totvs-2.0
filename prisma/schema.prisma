@@ -3243,6 +3243,7 @@ model RubeusCrmSearch {
 
   @@index([organizationId, createdAt])
   @@index([clientId, createdAt])
+  @@index([channelId])
   @@index([userId, createdAt])
   @@map("rubeus_crm_searches")
 }
