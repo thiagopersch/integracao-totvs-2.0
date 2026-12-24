@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Loader2 } from "lucide-react"
+import QRCode from "qrcode"
 import { confirmTwoFactorSetup, disableTwoFactor, startTwoFactorSetup } from "@/actions/two-factor"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -14,7 +15,7 @@ import { toast } from "@/lib/toast"
 /** Profile: pair an authenticator app. The e-mail code stays available as the alternative. */
 export function TwoFactorCard({ enabled }: { enabled: boolean }) {
   const router = useRouter()
-  const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null)
+  const [setup, setSetup] = useState<{ secret: string; uri: string; qr: string } | null>(null)
   const [code, setCode] = useState("")
   const [password, setPassword] = useState("")
   const [busy, setBusy] = useState(false)
@@ -34,9 +35,14 @@ export function TwoFactorCard({ enabled }: { enabled: boolean }) {
   async function start() {
     setBusy(true)
     const result = await startTwoFactorSetup()
+    if (!result.success) {
+      setBusy(false)
+      return toast.error(result.error)
+    }
+    // Drawn in the browser: the secret is never sent to an image service. The typed key stays as fallback.
+    const qr = await QRCode.toDataURL(result.uri, { width: 220, margin: 2 }).catch(() => "")
     setBusy(false)
-    if (!result.success) return toast.error(result.error)
-    setSetup({ secret: result.secret, uri: result.uri })
+    setSetup({ secret: result.secret, uri: result.uri, qr })
   }
 
   return (
@@ -80,9 +86,13 @@ export function TwoFactorCard({ enabled }: { enabled: boolean }) {
             }}
           >
             <p className="text-sm">
-              No aplicativo autenticador (Google Authenticator, Microsoft Authenticator, Authy), escolha “inserir chave
-              de configuração” e use:
+              No aplicativo autenticador (Google Authenticator, Microsoft Authenticator, Authy), leia o código abaixo ou
+              escolha “inserir chave de configuração” e use a chave:
             </p>
+            {setup.qr && (
+              // eslint-disable-next-line @next/next/no-img-element -- generated in the browser, nothing to optimize
+              <img src={setup.qr} alt="QR code para o aplicativo autenticador" width={220} height={220} className="rounded-md" />
+            )}
             <p className="select-all break-all rounded-md border p-3 font-mono text-sm">{setup.secret.replace(/(.{4})/g, "$1 ").trim()}</p>
             <p className="text-sm">
               Neste celular?{" "}
