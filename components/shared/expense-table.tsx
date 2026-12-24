@@ -16,8 +16,9 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Field, FieldLabel, FieldError } from "@/components/ui/field"
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { Plus, Loader2 } from "lucide-react"
-import { createExpense, updateExpense, deleteExpense, bulkDeleteExpenses } from "@/actions/expenses"
+import { Plus, Loader2, Paperclip, Repeat } from "lucide-react"
+import { ATTACHMENT_EXTENSIONS } from "@/lib/demand-attachments"
+import { createExpense, updateExpense, deleteExpense, bulkDeleteExpenses, launchRecurringExpenses } from "@/actions/expenses"
 import { createExpenseSchema, type CreateExpenseInput } from "@/schemas/expense.schema"
 import { formatDecimal } from "@/lib/masks"
 import { toast } from "@/lib/toast"
@@ -33,6 +34,9 @@ export interface ExpenseRow {
   period: string
   clientId: string | null
   projectId: string | null
+  reimbursable: boolean
+  recurring: boolean
+  receiptName: string | null
   client: { id: string; name: string; color: string } | null
 }
 
@@ -70,8 +74,10 @@ export function ExpenseTable({ data, meta, clients, categories }: ExpenseTablePr
   const canUpdate = useHasPermission("expenses", "update")
   const canDelete = useHasPermission("expenses", "delete")
   const [loading, setLoading] = useState(false)
+  const [receipt, setReceipt] = useState<File | null>(null)
+  const [launching, setLaunching] = useState(false)
 
-  const emptyValues: CreateExpenseInput = { category: "", description: "", amount: 0, period: currentPeriod(), clientId: null, projectId: null }
+  const emptyValues: CreateExpenseInput = { category: "", description: "", amount: 0, period: currentPeriod(), clientId: null, projectId: null, reimbursable: false, recurring: false }
   const form = useForm<CreateExpenseInput>({
     mode: "onChange",
     resolver: zodResolver(createExpenseSchema) as Resolver<CreateExpenseInput>,
@@ -83,6 +89,8 @@ export function ExpenseTable({ data, meta, clients, categories }: ExpenseTablePr
           period: editDialog.entity.period,
           clientId: editDialog.entity.clientId,
           projectId: editDialog.entity.projectId,
+          reimbursable: editDialog.entity.reimbursable,
+          recurring: editDialog.entity.recurring,
         }
       : emptyValues,
   })
@@ -96,12 +104,16 @@ export function ExpenseTable({ data, meta, clients, categories }: ExpenseTablePr
     formData.append("period", values.period)
     formData.append("clientId", values.clientId ?? "")
     formData.append("projectId", values.projectId ?? "")
+    formData.append("reimbursable", String(!!values.reimbursable))
+    formData.append("recurring", String(!!values.recurring))
+    if (receipt) formData.append("receipt", receipt)
 
     const result = editDialog.entity ? await updateExpense(editDialog.entity.id, formData) : await createExpense(formData)
 
     if (result.success) {
       toast.success(editDialog.entity ? "Despesa atualizada" : "Despesa criada")
       form.reset()
+      setReceipt(null)
       setEditDialog({ open: false })
       refresh()
     } else {
@@ -110,7 +122,20 @@ export function ExpenseTable({ data, meta, clients, categories }: ExpenseTablePr
     setLoading(false)
   }
 
+  async function launchRecurring() {
+    setLaunching(true)
+    try {
+      const result = await launchRecurringExpenses(currentPeriod())
+      if (!result.success) return void toast.error(result.error)
+      toast.success(result.count ? `${result.count} despesa(s) recorrente(s) lançada(s)` : "Nada a lançar: o mês já tem as recorrentes")
+      refresh()
+    } finally {
+      setLaunching(false)
+    }
+  }
+
   function handleCancel() {
+    setReceipt(null)
     form.reset()
     setEditDialog({ open: false })
   }
@@ -132,6 +157,20 @@ export function ExpenseTable({ data, meta, clients, categories }: ExpenseTablePr
           ),
       },
       { accessorKey: "amount", header: "Valor", cell: ({ row }) => <span className="tabular-nums">{brl(row.original.amount)}</span> },
+      {
+        id: "marks",
+        header: "Observação",
+        cell: ({ row }) => (
+          <span className="flex items-center gap-2">
+            {[row.original.reimbursable && "Reembolsável", row.original.recurring && "Recorrente"].filter(Boolean).join(" · ")}
+            {row.original.receiptName && (
+              <a href={`/api/expenses/${row.original.id}/receipt`} aria-label={`Baixar ${row.original.receiptName}`} title={row.original.receiptName}>
+                <Paperclip className="h-4 w-4" />
+              </a>
+            )}
+          </span>
+        ),
+      },
     ]
     if (canUpdate || canDelete) {
       cols.push({
@@ -152,9 +191,15 @@ export function ExpenseTable({ data, meta, clients, categories }: ExpenseTablePr
       open={editDialog.open}
       onOpenChange={(open) => {
         setEditDialog({ open, entity: open ? editDialog.entity : undefined })
-        if (!open) form.reset()
+        if (!open) {
+          form.reset()
+          setReceipt(null)
+        }
       }}
     >
+      <Button variant="outline" onClick={launchRecurring} disabled={launching}>
+        <Repeat className="h-4 w-4 mr-2" /> Lançar recorrentes do mês
+      </Button>
       <DialogTrigger render={<Button><Plus className="h-4 w-4 mr-2" /> Nova Despesa</Button>} />
       <DialogContent size="sm">
         <DialogHeader>
@@ -217,6 +262,17 @@ export function ExpenseTable({ data, meta, clients, categories }: ExpenseTablePr
               />
               <FieldError errors={[form.formState.errors.clientId]} />
             </Field>
+            <Field>
+              <FieldLabel htmlFor="receipt">Comprovante</FieldLabel>
+              <Input id="receipt" type="file" accept={ATTACHMENT_EXTENSIONS.map((e) => `.${e}`).join(",")} onChange={(e) => setReceipt(e.target.files?.[0] ?? null)} />
+              {editDialog.entity?.receiptName && <p className="text-xs text-muted-foreground">Atual: {editDialog.entity.receiptName}. Escolher outro substitui.</p>}
+            </Field>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="h-4 w-4" {...form.register("reimbursable")} /> Reembolsável
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="h-4 w-4" {...form.register("recurring")} /> Repete todo mês
+            </label>
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={handleCancel} disabled={loading}>Cancelar</Button>

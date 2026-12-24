@@ -2,6 +2,8 @@
 
 import { updateTag } from "@/lib/cache-invalidate";
 import { expenseService } from "@/services/expense.service";
+import { attachmentError } from "@/lib/demand-attachments";
+import { storePrivateFile } from "@/lib/private-file";
 import { auditService } from "@/services/audit.service";
 import { createExpenseSchema, updateExpenseSchema } from "@/schemas/expense.schema";
 import { requirePermission } from "@/lib/rbac";
@@ -13,10 +15,33 @@ function parseExpenseForm(formData: FormData) {
     description: formData.get("description") as string,
     amount: formData.get("amount") ? Number(formData.get("amount")) : undefined,
     period: formData.get("period") as string,
+    // Absent (mobile app) keeps the stored value.
+    reimbursable: formData.has("reimbursable") ? formData.get("reimbursable") === "true" : undefined,
+    recurring: formData.has("recurring") ? formData.get("recurring") === "true" : undefined,
     // Empty = general expense, not tied to a client (clears it on update).
     clientId: (formData.get("clientId") as string) || null,
     projectId: (formData.get("projectId") as string) || null,
   };
+}
+
+/** Stores the chosen receipt; null when none was sent. */
+async function saveReceipt(formData: FormData, organizationId: string) {
+  const file = formData.get("receipt");
+  if (!(file instanceof File) || file.size === 0) return null;
+  const invalid = attachmentError(file);
+  if (invalid) throw new Error(invalid);
+  return { receiptUrl: await storePrivateFile(file, `expenses/${organizationId}`), receiptName: file.name.slice(-200) };
+}
+
+export async function launchRecurringExpenses(period: string) {
+  const { organizationId, allowedClientIds, userId } = await requirePermission("expenses", "create");
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) return { success: false as const, error: "Mês inválido" };
+  const count = await expenseService.launchRecurring(period, organizationId, allowedClientIds, userId ?? null);
+  if (count) {
+    await auditService.log({ action: "CREATE", entity: "Expense", entityId: period, newData: { recurring: true, count, period } });
+    revalidateExpenses();
+  }
+  return { success: true as const, count };
 }
 
 function revalidateExpenses() {
@@ -32,7 +57,8 @@ export async function createExpense(formData: FormData) {
   }
 
   try {
-    const entity = await expenseService.create(parsed.data, organizationId, allowedClientIds, userId ?? null);
+    const receipt = await saveReceipt(formData, organizationId);
+    const entity = await expenseService.create(parsed.data, organizationId, allowedClientIds, userId ?? null, receipt);
     await auditService.log({
       action: "CREATE",
       entity: "Expense",
@@ -54,7 +80,8 @@ export async function updateExpense(id: string, formData: FormData) {
   }
 
   try {
-    const entity = await expenseService.update(id, parsed.data, organizationId, allowedClientIds);
+    const receipt = await saveReceipt(formData, organizationId);
+    const entity = await expenseService.update(id, parsed.data, organizationId, allowedClientIds, receipt);
     await auditService.log({
       action: "UPDATE",
       entity: "Expense",

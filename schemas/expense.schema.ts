@@ -7,6 +7,8 @@ export const createExpenseSchema = z.object({
   description: z.string().trim().min(1, "Descrição é obrigatória").max(200, "Descrição deve ter no máximo 200 caracteres"),
   amount: z.coerce.number().min(0.01, "Valor deve ser maior que zero").max(100_000_000, "Valor muito alto"),
   period: periodSchema,
+  reimbursable: z.boolean().optional(),
+  recurring: z.boolean().optional(),
   /** Empty = despesa geral (não vinculada a um cliente). */
   clientId: z.string().min(1).nullable().optional(),
   projectId: z.string().min(1).nullable().optional(),

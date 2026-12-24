@@ -1009,6 +1009,12 @@ model Expense {
   amount         Float
   /// "2026-12" — mesmo formato de periodKey() em lib/contract-usage.ts.
   period         String
+  reimbursable   Boolean   @default(false)
+  /// Offered again in the next month ("Lançar recorrentes").
+  recurring      Boolean   @default(false)
+  /// Private file (lib/private-file.ts); never sent to the browser.
+  receiptUrl     String?   @map("receipt_url")
+  receiptName    String?   @map("receipt_name")
   clientId       String?   @map("client_id")
   projectId      String?   @map("project_id")
   createdById    String?   @map("created_by_id")

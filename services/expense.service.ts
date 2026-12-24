@@ -2,9 +2,15 @@ import { prisma } from "@/lib/prisma";
 import { findBlockingReferences, formatBlockingReferences, type BlockingReference } from "@/lib/entity-relations";
 import { assertClientAllowed } from "@/lib/client-access";
 import { safeOrderBy } from "@/lib/sort";
+import { missingRecurring, previousPeriod } from "@/lib/expense-recurring";
 import type { CreateExpenseInput, UpdateExpenseInput } from "@/schemas/expense.schema";
 import type { ListParams } from "@/types/common";
 import type { BulkDeleteResult } from "@/repositories/base.repository";
+
+type Receipt = { receiptUrl: string; receiptName: string } | null;
+
+/** The file address stays on the server. */
+const omit = { receiptUrl: true } as const;
 
 const includeRelations = {
   client: { select: { id: true, name: true, color: true } },
@@ -58,7 +64,7 @@ export const expenseService = {
     const orderBy = params.sort ? safeOrderBy(params.sort) : { period: "desc" as const };
 
     const [data, total] = await Promise.all([
-      prisma.expense.findMany({ where, orderBy, skip: (page - 1) * pageSize, take: pageSize, include: includeRelations }),
+      prisma.expense.findMany({ where, orderBy, skip: (page - 1) * pageSize, take: pageSize, include: includeRelations, omit }),
       prisma.expense.count({ where }),
     ]);
     return { data, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } };
@@ -75,15 +81,16 @@ export const expenseService = {
     return rows.map((r) => r.category);
   },
 
-  async create(input: CreateExpenseInput, organizationId: string, allowedClientIds: string[], createdById: string | null) {
+  async create(input: CreateExpenseInput, organizationId: string, allowedClientIds: string[], createdById: string | null, receipt: Receipt = null) {
     await assertLinks(input, organizationId, allowedClientIds);
     return prisma.expense.create({
-      data: { ...input, clientId: input.clientId || null, projectId: input.projectId || null, organizationId, createdById },
+      data: { ...input, ...receipt, clientId: input.clientId || null, projectId: input.projectId || null, organizationId, createdById },
       include: includeRelations,
+      omit,
     });
   },
 
-  async update(id: string, input: UpdateExpenseInput, organizationId: string, allowedClientIds: string[]) {
+  async update(id: string, input: UpdateExpenseInput, organizationId: string, allowedClientIds: string[], receipt: Receipt = null) {
     const existing = await prisma.expense.findFirst({ where: { id, ...scopeWhere(organizationId, allowedClientIds) } });
     if (!existing) throw new Error("Despesa não encontrada");
     await assertLinks(input, organizationId, allowedClientIds);
@@ -91,11 +98,40 @@ export const expenseService = {
       where: { id },
       data: {
         ...input,
+        ...receipt,
         ...(input.clientId !== undefined ? { clientId: input.clientId || null } : {}),
         ...(input.projectId !== undefined ? { projectId: input.projectId || null } : {}),
       },
       include: includeRelations,
+      omit,
     });
+  },
+
+  /** Copies the previous month's recurring expenses that `period` doesn't have. */
+  async launchRecurring(period: string, organizationId: string, allowedClientIds: string[], createdById: string | null) {
+    const scope = scopeWhere(organizationId, allowedClientIds);
+    const [previous, current] = await Promise.all([
+      prisma.expense.findMany({ where: { ...scope, period: previousPeriod(period), recurring: true } }),
+      prisma.expense.findMany({ where: { ...scope, period } }),
+    ]);
+    const missing = missingRecurring(previous, current);
+    if (missing.length === 0) return 0;
+    await prisma.expense.createMany({
+      // The receipt belongs to the month it was issued for, so it isn't copied.
+      data: missing.map((e) => ({
+        organizationId,
+        createdById,
+        period,
+        category: e.category,
+        description: e.description,
+        amount: e.amount,
+        clientId: e.clientId,
+        projectId: e.projectId,
+        reimbursable: e.reimbursable,
+        recurring: true,
+      })),
+    });
+    return missing.length;
   },
 
   async remove(id: string, organizationId: string, allowedClientIds: string[]) {
