@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { toast } from "@/lib/toast"
-import { ArrowLeft, BookmarkPlus, CheckCircle2, Download, FileJson, Loader2, MoreVertical, Upload } from "lucide-react"
+import { ArrowLeft, BookmarkPlus, CheckCircle2, Download, FileJson, History, Loader2, MoreVertical, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -30,6 +30,7 @@ import { MapeamentoTab } from "@/components/mapeador/mapeamento-tab"
 import { InformacoesAdicionaisTab } from "@/components/mapeador/informacoes-adicionais-tab"
 import { VisualizadorTab } from "@/components/mapeador/visualizador-tab"
 import { PrototipoTab } from "@/components/mapeador/prototipo-tab"
+import { VersionsDialog } from "@/components/mapeador/versions-dialog"
 import { WithTooltip } from "@/components/shared/with-tooltip"
 
 function downloadBase64(base64: string, fileName: string, mimeType: string) {
@@ -77,6 +78,7 @@ export function MapeadorClient({ initialProjeto, clientes }: MapeadorClientProps
   const setActiveTab = useMapeadorStore((s) => s.setActiveTab)
   const setNome = useMapeadorStore((s) => s.setNome)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [exporting, setExporting] = useState<"json" | "xlsx" | null>(null)
   const [saveModeloOpen, setSaveModeloOpen] = useState(false)
   const [modeloNome, setModeloNome] = useState("")
@@ -253,12 +255,17 @@ export function MapeadorClient({ initialProjeto, clientes }: MapeadorClientProps
                 {exporting === "xlsx" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}{" "}
                 Exportar Excel
               </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setHistoryOpen(true)}>
+                <History className="h-4 w-4" /> Histórico de versões
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => setSaveModeloOpen(true)}>
                 <BookmarkPlus className="h-4 w-4" /> Salvar como modelo
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+
+        <VersionsDialog projetoId={projeto.id} open={historyOpen} onOpenChange={setHistoryOpen} />
 
         <Dialog open={saveModeloOpen} onOpenChange={setSaveModeloOpen}>
           <DialogContent>

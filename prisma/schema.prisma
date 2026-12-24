@@ -3551,3 +3551,15 @@ model ProjectTaskAttachment {
   @@index([taskId])
   @@map("project_task_attachments")
 }
+
+/// Point-in-time copy of a mapping project (steps, extra info and prototype), kept before changes.
+model MapeadorVersao {
+  id          String   @id @default(uuid())
+  projetoId   String   @map("projeto_id")
+  snapshot    Json
+  createdById String   @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([projetoId, createdAt])
+  @@map("mapeador_versoes")
+}

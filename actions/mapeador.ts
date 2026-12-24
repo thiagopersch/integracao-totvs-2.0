@@ -226,3 +226,19 @@ export async function importMapeadorProjeto(json: string) {
     return fail(error);
   }
 }
+
+export async function listMapeadorVersoes(projetoId: string) {
+  const ctx = await requirePermission("mapeador_projetos", "read");
+  return mapeadorService.listVersions(projetoId, ctx);
+}
+
+export async function restoreMapeadorVersao(projetoId: string, versaoId: string) {
+  const ctx = await requirePermission("mapeador_projetos", "update");
+  try {
+    await mapeadorService.restoreVersion(projetoId, versaoId, ctx);
+    revalidatePath(`/operations/projects/mapper/${projetoId}`);
+    return { success: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}

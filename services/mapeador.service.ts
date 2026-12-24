@@ -64,7 +64,73 @@ async function findProjeto(id: string, a: MapeadorAccess) {
   return projeto;
 }
 
+/** One automatic copy at most every 10 minutes (typing saves constantly); the 30 newest are kept. */
+const VERSION_INTERVAL_MS = 10 * 60_000;
+const VERSIONS_KEPT = 30;
+
+async function keepVersion(projetoId: string, a: MapeadorAccess, force = false) {
+  try {
+    const last = await prisma.mapeadorVersao.findFirst({ where: { projetoId }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+    if (!force && last && Date.now() - last.createdAt.getTime() < VERSION_INTERVAL_MS) return;
+    const projeto = await mapeadorService.getProjeto(projetoId, a);
+    if (!projeto) return;
+    await prisma.mapeadorVersao.create({
+      data: { projetoId, createdById: a.userId, snapshot: projeto as unknown as Prisma.InputJsonValue },
+    });
+    const old = await prisma.mapeadorVersao.findMany({ where: { projetoId }, orderBy: { createdAt: "desc" }, skip: VERSIONS_KEPT, select: { id: true } });
+    if (old.length) await prisma.mapeadorVersao.deleteMany({ where: { id: { in: old.map((v) => v.id) } } });
+  } catch (error) {
+    // A failed copy must not stop the person from saving their work.
+    console.error("[mapeador] falha ao guardar versão:", (error as Error).message);
+  }
+}
+
 export const mapeadorService = {
+  async listVersions(projetoId: string, a: MapeadorAccess) {
+    await findProjeto(projetoId, a);
+    const rows = await prisma.mapeadorVersao.findMany({ where: { projetoId }, orderBy: { createdAt: "desc" } });
+    const users = await prisma.user.findMany({ where: { id: { in: rows.map((r) => r.createdById) } }, select: { id: true, name: true } });
+    return rows.map((r) => ({
+      id: r.id,
+      createdAt: r.createdAt,
+      author: users.find((u) => u.id === r.createdById)?.name ?? "—",
+      steps: (r.snapshot as unknown as MapeadorProjetoDTO).etapas.length,
+    }));
+  },
+
+  /** The current state is kept first, so restoring can itself be undone. */
+  async restoreVersion(projetoId: string, versionId: string, a: MapeadorAccess) {
+    await findProjeto(projetoId, a);
+    const version = await prisma.mapeadorVersao.findFirst({ where: { id: versionId, projetoId } });
+    if (!version) throw new Error("Versão não encontrada");
+    const data = version.snapshot as unknown as MapeadorProjetoDTO;
+    await keepVersion(projetoId, a, true);
+    await prisma.$transaction([
+      prisma.mapeadorEtapa.deleteMany({ where: { projetoId } }),
+      ...data.etapas.map((etapa, index) =>
+        prisma.mapeadorEtapa.create({
+          data: {
+            id: etapa.id,
+            projetoId,
+            ordem: etapa.ordem ?? index + 1,
+            nome: etapa.nome,
+            condicao: etapa.condicao,
+            regras: etapa.regras,
+            camposPorEtapa: (etapa.camposPorEtapa ?? []) as unknown as Prisma.InputJsonValue,
+            feedbacks: (etapa.feedbacks ?? []) as unknown as Prisma.InputJsonValue,
+          },
+        })
+      ),
+      prisma.mapeadorProjeto.update({
+        where: { id: projetoId, organizationId: a.organizationId },
+        data: {
+          informacoesAdicionais: (data.informacoesAdicionais ?? {}) as Prisma.InputJsonValue,
+          prototipoConfig: (data.prototipoConfig ?? {}) as Prisma.InputJsonValue,
+        },
+      }),
+    ]);
+  },
+
   async listProjetos(a: MapeadorAccess): Promise<MapeadorProjetoSummary[]> {
     const projetos = await prisma.mapeadorProjeto.findMany({
       where: { ...(await projetoScope(a)), deletedAt: null },
@@ -155,6 +221,7 @@ export const mapeadorService = {
 
   async updateInformacoesAdicionais(id: string, data: MapeadorInformacoesAdicionais, a: MapeadorAccess) {
     await findProjeto(id, a);
+    await keepVersion(id, a);
     return prisma.mapeadorProjeto.update({
       where: { id, organizationId: a.organizationId },
       data: { informacoesAdicionais: data as Prisma.InputJsonValue },
@@ -163,6 +230,7 @@ export const mapeadorService = {
 
   async updatePrototipoConfig(id: string, data: MapeadorPrototipoConfig, a: MapeadorAccess) {
     await findProjeto(id, a);
+    await keepVersion(id, a);
     return prisma.mapeadorProjeto.update({
       where: { id, organizationId: a.organizationId },
       data: { prototipoConfig: data as Prisma.InputJsonValue },
@@ -171,6 +239,7 @@ export const mapeadorService = {
 
   async createEtapa(projetoId: string, nome: string, a: MapeadorAccess) {
     await findProjeto(projetoId, a);
+    await keepVersion(projetoId, a);
 
     const last = await prisma.mapeadorEtapa.findFirst({
       where: { projetoId },
@@ -187,6 +256,7 @@ export const mapeadorService = {
       omit: { camposPorEtapa: false },
     });
     if (!etapa) throw new Error("Etapa não encontrada");
+    await keepVersion(etapa.projetoId, a);
 
     const last = await prisma.mapeadorEtapa.findFirst({
       where: { projetoId: etapa.projetoId },
@@ -220,6 +290,7 @@ export const mapeadorService = {
       where: { id: etapaId, projeto: { deletedAt: null, ...(await projetoScope(a)) } },
     });
     if (!etapa) throw new Error("Etapa não encontrada");
+    await keepVersion(etapa.projetoId, a);
 
     return prisma.mapeadorEtapa.update({
       where: { id: etapaId },
@@ -236,6 +307,7 @@ export const mapeadorService = {
       where: { id: etapaId, projeto: { deletedAt: null, ...(await projetoScope(a)) } },
     });
     if (!etapa) throw new Error("Etapa não encontrada");
+    await keepVersion(etapa.projetoId, a);
 
     return prisma.mapeadorEtapa.delete({ where: { id: etapaId } });
   },
@@ -245,6 +317,7 @@ export const mapeadorService = {
     // Only steps of that project (an id of another project's step must not be reordered through this one).
     const own = await prisma.mapeadorEtapa.count({ where: { projetoId, id: { in: orderedIds } } });
     if (own !== new Set(orderedIds).size) throw new Error("Etapa não encontrada");
+    await keepVersion(projetoId, a);
 
     await prisma.$transaction(
       orderedIds.map((id, index) => prisma.mapeadorEtapa.update({ where: { id }, data: { ordem: index + 1 } }))
