@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { CalendarClock, History, Loader2, Pencil, Plus, Send, Trash2 } from "lucide-react"
+import { CalendarClock, History, Loader2, Pencil, Plus, Send, Trash2, Eye } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { PageHeader } from "@/components/shared/page-header"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
@@ -29,6 +29,8 @@ import {
   createReportSchedule,
   deleteReportSchedule,
   previewReportSchedule,
+  previewReportEmail,
+  sendReportTestToMe,
   runReportScheduleNow,
   setReportScheduleActive,
   updateReportSchedule,
@@ -189,6 +191,25 @@ export function ReportSchedulesClient({ schedules, templates, clients, branches,
   const [historyTarget, setHistoryTarget] = useState<{ id: string; name: string } | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [running, setRunning] = useState(false)
+  const [emailPreview, setEmailPreview] = useState<{ id: string; subject: string; html: string; text: string; attachments: string[] } | null>(null)
+  const [sendingTest, setSendingTest] = useState(false)
+
+  async function openPreview(id: string) {
+    setBusyId(id)
+    const result = await previewReportEmail(id)
+    setBusyId(null)
+    if (result.success) setEmailPreview({ id, ...result.email })
+    else toast.error(result.error)
+  }
+
+  async function sendTest() {
+    if (!emailPreview) return
+    setSendingTest(true)
+    const result = await sendReportTestToMe(emailPreview.id)
+    setSendingTest(false)
+    if (result.success) toast.success(`Teste enviado para ${result.to}`)
+    else toast.error(result.error)
+  }
 
   const patch = (p: Partial<FormState>) => setForm((f) => ({ ...f, ...p }))
   const selectedTemplate = templates.find((t) => t.id === form.templateId)
@@ -432,6 +453,17 @@ export function ReportSchedulesClient({ schedules, templates, clients, branches,
                             </Button>
                           </WithTooltip>
                         )}
+                        <WithTooltip label="Prévia do e-mail">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Prévia do e-mail de ${row.name}`}
+                            disabled={busyId === row.id}
+                            onClick={() => openPreview(row.id)}
+                          >
+                            <Eye className="h-4 w-4" />
+                          </Button>
+                        </WithTooltip>
                         <WithTooltip label="Histórico de envios">
                           <Button
                             variant="ghost"
@@ -694,6 +726,36 @@ export function ReportSchedulesClient({ schedules, templates, clients, branches,
           </ul>
         )}
       </ConfirmDialog>
+
+      <Dialog open={!!emailPreview} dirty={false} onOpenChange={(open) => !open && setEmailPreview(null)}>
+        <DialogContent size="lg">
+          <DialogHeader>
+            <DialogTitle className="break-words">{emailPreview?.subject}</DialogTitle>
+          </DialogHeader>
+          <DialogBody className="space-y-2">
+            {emailPreview && emailPreview.attachments.length > 0 && (
+              <p className="break-words text-xs text-muted-foreground">Anexos: {emailPreview.attachments.join(", ")}</p>
+            )}
+            {emailPreview?.html ? (
+              // Sandboxed: the template's HTML can't run scripts or reach this page.
+              <iframe title="Prévia do e-mail" sandbox="" srcDoc={emailPreview.html} className="h-[60vh] w-full rounded-md border bg-white" />
+            ) : (
+              <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap text-sm">{emailPreview?.text}</pre>
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEmailPreview(null)}>
+              Fechar
+            </Button>
+            {permissions.execute && (
+              <Button onClick={sendTest} disabled={sendingTest}>
+                {sendingTest && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Enviar teste para mim
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <ConfirmDialog
         open={!!deleteId}

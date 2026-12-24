@@ -30,6 +30,12 @@ import type { BackupSchedule, Client, MessageTemplate, Prisma } from "@/generate
 
 const SCHEDULER_LOCK = "demand-report-scheduler";
 
+/** Preview and "send me a test": one e-mail, to `to` only, handed to `deliver`. */
+export interface ReportSample {
+  to: string;
+  deliver: typeof sendEmail;
+}
+
 type ScheduleRecord = NonNullable<Awaited<ReturnType<typeof prisma.demandReportSchedule.findFirst>>>;
 
 export interface ScheduleRunResult {
@@ -410,13 +416,13 @@ export const demandReportService = {
     return result;
   },
 
-  async send(schedule: ScheduleRecord, now: Date, userId?: string): Promise<ScheduleRunResult> {
+  async send(schedule: ScheduleRecord, now: Date, userId?: string, sample?: ReportSample): Promise<ScheduleRunResult> {
     const template = await messageTemplateService.getById(schedule.templateId, schedule.organizationId);
     if (!template || template.channel !== "EMAIL") throw new Error("O template de e-mail da regra não existe mais");
     if (!template.isActive) throw new Error(`O template "${template.name}" está inativo`);
     const mode = reportMode(template);
     if (!mode) throw new Error(`O template "${template.name}" não pode ser usado em regras de envio`);
-    if (mode !== "DEMANDS_PER_CLIENT") return this.sendAllClients(schedule, template, mode, now, userId);
+    if (mode !== "DEMANDS_PER_CLIENT") return this.sendAllClients(schedule, template, mode, now, userId, sample);
 
     const { period, clients } = await this.previewClients(schedule, now);
     if (clients.length === 0) {
@@ -427,8 +433,9 @@ export const demandReportService = {
     let failed = 0;
     let skipped = 0;
     const problems: string[] = [];
-    for (const client of clients) {
-      const to = [...schedule.toEmails, ...(schedule.sendToClientEmail && client.email ? [client.email.trim()] : [])];
+    const deliver = sample?.deliver ?? sendEmail;
+    for (const client of sample ? clients.slice(0, 1) : clients) {
+      const to = sample ? [sample.to] : [...schedule.toEmails, ...(schedule.sendToClientEmail && client.email ? [client.email.trim()] : [])];
       if (to.length === 0) {
         skipped++;
         problems.push(`${client.name}: sem destinatário (cliente sem e-mail cadastrado)`);
@@ -439,9 +446,9 @@ export const demandReportService = {
       const { rendered, attachments } = await renderClientReport(schedule.organizationId, template, client, period, demands, recipients);
       let sendError = "";
       // The e-mail log belongs to who runs it, or to the rule's creator on an unattended run.
-      const status = await sendEmail(schedule.organizationId, recipients, rendered.subject, rendered.text, userId ?? schedule.createdByUserId ?? undefined, {
+      const status = await deliver(schedule.organizationId, recipients, rendered.subject, rendered.text, userId ?? schedule.createdByUserId ?? undefined, {
         html: rendered.html,
-        cc: [...new Set([...schedule.ccEmails, ...template.ccEmails])],
+        cc: sample ? [] : [...new Set([...schedule.ccEmails, ...template.ccEmails])],
         attachments,
         clientId: client.id,
         onError: (message) => (sendError = message),
@@ -468,10 +475,11 @@ export const demandReportService = {
     template: MessageTemplate,
     mode: Exclude<ReportMode, "DEMANDS_PER_CLIENT">,
     now: Date,
-    userId?: string
+    userId?: string,
+    sample?: ReportSample
   ): Promise<ScheduleRunResult> {
     const period = resolveReportPeriod(isReportPeriodKind(schedule.period) ? schedule.period : "currentMonth", now);
-    const recipients = [...new Set(schedule.toEmails.map((e) => e.trim()).filter(Boolean))];
+    const recipients = sample ? [sample.to] : [...new Set(schedule.toEmails.map((e) => e.trim()).filter(Boolean))];
     if (recipients.length === 0) throw new Error("A regra não tem destinatários em \"Para\"");
     const baseVars: TemplateVars = {
       ...(await messageRenderService.baseVars(schedule.organizationId)),
@@ -511,9 +519,9 @@ export const demandReportService = {
       clientsCount = usage.length;
     }
 
-    const status = await sendEmail(schedule.organizationId, recipients, rendered.subject, rendered.text, userId ?? schedule.createdByUserId ?? undefined, {
+    const status = await (sample?.deliver ?? sendEmail)(schedule.organizationId, recipients, rendered.subject, rendered.text, userId ?? schedule.createdByUserId ?? undefined, {
       html: rendered.html,
-      cc: [...new Set([...schedule.ccEmails, ...template.ccEmails])],
+      cc: sample ? [] : [...new Set([...schedule.ccEmails, ...template.ccEmails])],
       attachments,
     });
     if (status === "SKIPPED") throw new Error("Envio de e-mail desativado — configure o SMTP em Configurações > E-mail (SMTP)");
@@ -521,6 +529,15 @@ export const demandReportService = {
       return { status: "FAILED", message: "Falha no envio (veja Rastreamento de Atividades)", sent: 0, failed: 1, skipped: 0 };
     }
     return { status: "SUCCESS", message: `1 e-mail enviado com ${clientsCount} cliente(s) — ${label}`, sent: 1, failed: 0, skipped: 0 };
+  },
+
+  /** Builds what "Enviar agora" would send, for one e-mail only, without recording a run. */
+  async sample(id: string, userId: string, organizationId: string, sample: ReportSample, now = new Date()): Promise<ScheduleRunResult> {
+    const schedule = await this.getById(id, organizationId);
+    if (!schedule) throw new Error("Regra de envio não encontrada");
+    const cut = await restrictRuleClients(organizationId, schedule.clientIds, [schedule.createdByUserId, userId]);
+    if (cut && !cut.length) throw new Error("Nenhum cliente desta regra está liberado para o usuário");
+    return this.send(cut ? { ...schedule, clientIds: cut } : schedule, now, userId, sample);
   },
 
   /** Sample attachments for "Enviar teste": the client with the most recent demand in the current month. */

@@ -6,6 +6,8 @@ import { assertClientListScope } from "@/lib/client-scope";
 import { assertBranchesOfClients } from "@/services/branch.service";
 import { auditService } from "@/services/audit.service";
 import { demandReportService } from "@/services/demand-report.service";
+import { sendEmail } from "@/lib/mailer";
+import { rateLimit } from "@/lib/rate-limiter";
 import { messageTemplateService } from "@/services/message-template.service";
 import { demandReportScheduleSchema } from "@/schemas/demand-report-schedule.schema";
 
@@ -122,6 +124,45 @@ export async function previewReportSchedule(id: string) {
     to: schedule.toEmails,
     cc: schedule.ccEmails,
   };
+}
+
+/** The e-mail as it would go out now (for the first client, when it is one per client). Sends nothing. */
+export async function previewReportEmail(id: string) {
+  const ctx = await requirePermission("report_schedules", "read");
+  if (!(await demandReportService.getOwned(id, ctx))) return { success: false as const, error: "Regra de envio não encontrada" };
+  try {
+    let email: { subject: string; html: string; text: string; attachments: string[] } | null = null;
+    const result = await demandReportService.sample(id, ctx.userId, ctx.organizationId, {
+      to: "previa@exemplo.invalid",
+      deliver: async (_org, _to, subject, text, _user, options) => {
+        email = { subject, text, html: options?.html ?? "", attachments: options?.attachments?.map((a) => a.filename) ?? [] };
+        return "SENT";
+      },
+    });
+    return email ? { success: true as const, email: email as { subject: string; html: string; text: string; attachments: string[] } } : { success: false as const, error: result.message };
+  } catch (e) {
+    return { success: false as const, error: (e as Error).message };
+  }
+}
+
+/** Sends that same e-mail to the signed-in user only: no client, no copy. */
+export async function sendReportTestToMe(id: string) {
+  const ctx = await requirePermission("report_schedules", "execute");
+  if (!(await demandReportService.getOwned(id, ctx))) return { success: false as const, error: "Regra de envio não encontrada" };
+  if (!(await rateLimit(`report-test:${ctx.userId}`, 60_000, 5)).allowed) {
+    return { success: false as const, error: "Muitos testes seguidos. Aguarde um minuto." };
+  }
+  try {
+    const me = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { email: true } });
+    if (!me) return { success: false as const, error: "Usuário não encontrado" };
+    const result = await demandReportService.sample(id, ctx.userId, ctx.organizationId, {
+      to: me.email,
+      deliver: (org, to, subject, text, userId, options) => sendEmail(org, to, `[TESTE] ${subject}`, text, userId, options),
+    });
+    return result.sent ? { success: true as const, to: me.email } : { success: false as const, error: result.message };
+  } catch (e) {
+    return { success: false as const, error: (e as Error).message };
+  }
 }
 
 export async function runReportScheduleNow(id: string) {
