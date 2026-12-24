@@ -7,6 +7,8 @@
  * which pulls in prisma/pg and cannot be imported from Client Components).
  */
 export const ENTITY_LABELS: Record<string, string> = {
+  ClientContact: "Contato",
+  ClientDocument: "Documento do cliente",
   Dataserver: "Dataservers",
   Process: "Processos",
   Client: "Clientes",

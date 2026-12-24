@@ -510,6 +510,8 @@ model Client {
   rubeusErrorGroups  RubeusErrorGroup[]
   errorAlerts        ClientErrorAlert[]
   timelineNotes      ClientNote[]
+  contacts           ClientContact[]
+  documents          ClientDocument[]
   rubeusCrmChannels  RubeusCrmChannel[]
   rubeusCrmSearches  RubeusCrmSearch[]
 
@@ -3368,4 +3370,40 @@ model TbcHealthCheck {
 
   @@index([tbcId, createdAt])
   @@map("tbc_health_checks")
+}
+
+model ClientContact {
+  id        String    @id @default(uuid())
+  clientId  String    @map("client_id")
+  name      String
+  role      String
+  email     String?
+  phone     String?
+  notes     String?
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+  @@map("client_contacts")
+}
+
+/// Files of a client, handed out only by /api/clients/documents/[id] (`url` never reaches the browser).
+model ClientDocument {
+  id             String    @id @default(uuid())
+  clientId       String    @map("client_id")
+  name           String
+  description    String?
+  size           Int
+  url            String
+  uploadedByName String    @map("uploaded_by_name")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+  @@map("client_documents")
 }

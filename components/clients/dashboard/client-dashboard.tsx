@@ -21,6 +21,8 @@ import {
   type ClientDashboardAccess,
   type TabProps,
 } from "@/components/clients/dashboard/tabs"
+import { ContactsTab } from "@/components/clients/dashboard/contacts-tab"
+import { DocumentsTab } from "@/components/clients/dashboard/documents-tab"
 import { ErrorsTab } from "@/components/clients/dashboard/errors-tab"
 import { TimelineTab } from "@/components/clients/dashboard/timeline-tab"
 import { ReportButton } from "@/components/clients/dashboard/report-dialog"
@@ -63,6 +65,8 @@ const TABS: TabDef[] = [
   { value: "contracts", label: "Contratos", Content: ContractsTab, visible: (a) => a.contracts, usesPeriod: true },
   { value: "projects", label: "Projetos", Content: ProjectsTab, visible: (a) => a.projects, usesPeriod: false },
   { value: "finance", label: "Financeiro", Content: FinanceTab, visible: (a) => a.finance, usesPeriod: true },
+  { value: "contacts", label: "Contatos", Content: ContactsTab, visible: () => true, usesPeriod: false },
+  { value: "documents", label: "Documentos", Content: DocumentsTab, visible: () => true, usesPeriod: false },
   { value: "timeline", label: "Linha do tempo", Content: TimelineTab, visible: () => true, usesPeriod: false },
 ]
 
