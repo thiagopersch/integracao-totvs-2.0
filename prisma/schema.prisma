@@ -303,6 +303,7 @@ model User {
   lastAccessAt               DateTime?                 @map("last_access_at")
   preferences                UserPreference[]
   passwordResetTokens        PasswordResetToken[]
+  twoFactor                  UserTwoFactor?
   passwordHistory            PasswordHistory[]
   auditLogs                  AuditLog[]
   soapLogs                   SoapLog[]
@@ -348,6 +349,26 @@ model User {
 /**
  * Restricts which clients a user can see data for — enforced on Filters, Contracts, TBCs and Backups.
  */
+/// Second login step of a user (services/two-factor.service.ts). Its own table so no user query
+/// ever carries the secret.
+model UserTwoFactor {
+  userId             String    @id @map("user_id")
+  /// Authenticator app key, encrypted (lib/secret-box).
+  secret             String?
+  enabledAt          DateTime? @map("enabled_at")
+  /// Last accepted 30s step: a code can't be used twice.
+  lastStep           Int?      @map("last_step")
+  emailCodeHash      String?   @map("email_code_hash")
+  emailCodeExpiresAt DateTime? @map("email_code_expires_at")
+  emailCodeSentAt    DateTime? @map("email_code_sent_at")
+  emailCodeAttempts  Int       @default(0) @map("email_code_attempts")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_two_factor")
+}
+
 model UserClient {
   userId   String @map("user_id")
   clientId String @map("client_id")
@@ -1248,6 +1269,10 @@ model SecuritySettings {
   /// When on, SaveRecord/DeleteRecord/ExecuteProcess need the "soap:write" permission.
   soapWriteRequiresPermission  Boolean  @default(false) @map("soap_write_requires_permission")
   soapConfirmWrites            Boolean  @default(true) @map("soap_confirm_writes")
+  twoFactorEnabled             Boolean  @default(false) @map("two_factor_enabled")
+  twoFactorRequiredAdmins      Boolean  @default(false) @map("two_factor_required_admins")
+  twoFactorRequiredAll         Boolean  @default(false) @map("two_factor_required_all")
+  twoFactorEmailCodeMinutes    Int      @default(10) @map("two_factor_email_code_minutes")
   forgotPasswordEnabled        Boolean  @default(true) @map("forgot_password_enabled")
   resetTokenTtlMinutes         Int      @default(5) @map("reset_token_ttl_minutes")
   resetCooldownSeconds         Int      @default(60) @map("reset_cooldown_seconds")

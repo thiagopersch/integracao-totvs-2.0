@@ -6,6 +6,7 @@ import { useForm, Controller } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { loginAction } from "@/actions/auth/login"
 import { loginSchema, type LoginInput } from "@/schemas/auth.schema"
+import type { TwoFactorMethod } from "@/lib/two-factor"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { PasswordInput } from "@/components/ui/password-input"
@@ -16,6 +17,9 @@ import { Loader2, LogIn } from "lucide-react"
 
 export default function LoginPage() {
   const [loading, setLoading] = useState(false)
+  // Set once the password is accepted and the account asks for a second step.
+  const [twoFactor, setTwoFactor] = useState<TwoFactorMethod | null>(null)
+  const [code, setCode] = useState("")
 
   const {
     register,
@@ -26,11 +30,13 @@ export default function LoginPage() {
     resolver: zodResolver(loginSchema),
   })
 
-  async function onSubmit(data: LoginInput) {
+  async function onSubmit(data: LoginInput, codeByEmail = twoFactor === "email") {
     setLoading(true)
     const formData = new FormData()
     formData.append("email", data.email)
     formData.append("password", data.password)
+    if (codeByEmail) formData.append("codeByEmail", "true")
+    if (twoFactor && codeByEmail === (twoFactor === "email")) formData.append("code", code)
 
     const result = await loginAction(formData)
 
@@ -43,6 +49,16 @@ export default function LoginPage() {
       // happened to trigger a refetch.
       window.location.assign("/")
     } else {
+      const second = "twoFactor" in result ? result.twoFactor : undefined
+      if (second) {
+        setTwoFactor(second.method)
+        setCode("")
+        if (second.problem === "required") {
+          if (second.method === "email") toast.success("Enviamos um código para o seu e-mail.")
+          setLoading(false)
+          return
+        }
+      }
       toast.error(result.error ?? "Erro ao fazer login")
       setLoading(false)
     }
@@ -59,7 +75,48 @@ export default function LoginPage() {
           <CardDescription>Faça login para acessar o painel</CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <form onSubmit={handleSubmit((data) => onSubmit(data))} className="space-y-4">
+            {twoFactor && (
+              <>
+                <Field>
+                  <FieldLabel htmlFor="code">Código de verificação</FieldLabel>
+                  <Input
+                    id="code"
+                    autoFocus
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+                  />
+                  <p className="text-sm text-muted-foreground">
+                    {twoFactor === "totp"
+                      ? "Abra o aplicativo autenticador e digite os 6 números."
+                      : "Digite os 6 números que enviamos para o seu e-mail."}
+                  </p>
+                </Field>
+                <Button type="submit" className="w-full" disabled={loading || code.length !== 6}>
+                  {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                  Confirmar
+                </Button>
+                <div className="flex justify-between gap-2 text-sm">
+                  <button type="button" className="text-primary hover:underline" onClick={() => setTwoFactor(null)}>
+                    Voltar
+                  </button>
+                  {twoFactor === "totp" && (
+                    <button
+                      type="button"
+                      className="text-primary hover:underline"
+                      disabled={loading}
+                      onClick={handleSubmit((data) => onSubmit(data, true))}
+                    >
+                      Receber código por e-mail
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+            <div className={twoFactor ? "hidden" : "space-y-4"}>
             <Field>
               <FieldLabel htmlFor="email">E-mail</FieldLabel>
               <Input
@@ -96,10 +153,11 @@ export default function LoginPage() {
                 </Link>
               </p>
             </Field>
-            <Button type="submit" className="w-full" disabled={loading}>
+            <Button type={twoFactor ? "button" : "submit"} className="w-full" disabled={loading}>
               {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
               Entrar
             </Button>
+            </div>
           </form>
           <p className="mt-4 text-center text-xs text-muted-foreground">
             <a href="/privacidade" className="hover:underline">

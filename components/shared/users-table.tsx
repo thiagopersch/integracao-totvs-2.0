@@ -23,7 +23,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Plus, Building2, Loader2, KeyRound, Copy, Check, Share2 } from "lucide-react"
+import { Plus, Building2, Loader2, KeyRound, Copy, Check, Share2, ShieldOff } from "lucide-react"
 import { ClientAccessPicker } from "./client-access-picker"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import {
@@ -33,6 +33,7 @@ import {
   setUserStatus,
   setUserClients,
   resetUserPassword,
+  removeUserTwoFactor,
 } from "@/actions/admin/users"
 import { UserForm } from "./user-form"
 import { useCrudTable } from "@/hooks/use-crud-table"
@@ -120,6 +121,16 @@ export function UsersTable({ data, meta, clients, branches, roles, canReleaseRec
       toast.error(result.error || "Erro ao redefinir senha")
     }
     setResettingPassword(false)
+  }
+
+  const [twoFactorReset, setTwoFactorReset] = useState<{ open: boolean; id?: string; name?: string }>({ open: false })
+
+  async function handleRemoveTwoFactor() {
+    if (!twoFactorReset.id) return
+    const result = await removeUserTwoFactor(twoFactorReset.id)
+    if (result.success) toast.success("Verificação em duas etapas removida")
+    else toast.error(("error" in result && result.error) || "Erro ao remover")
+    setTwoFactorReset({ open: false })
   }
 
   async function handleCopyTempPassword() {
@@ -241,6 +252,9 @@ export function UsersTable({ data, meta, clients, branches, roles, canReleaseRec
                 >
                   <KeyRound className="h-4 w-4 mr-2" /> Redefinir senha
                 </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setTwoFactorReset({ open: true, id: row.original.id, name: row.original.name })}>
+                  <ShieldOff className="h-4 w-4 mr-2" /> Remover duas etapas
+                </DropdownMenuItem>
               </>
             )
           }
@@ -259,6 +273,7 @@ export function UsersTable({ data, meta, clients, branches, roles, canReleaseRec
     handleToggleStatus,
     openClientsDialog,
     setResetConfirm,
+    setTwoFactorReset,
   ])
 
   const newDialog = (
@@ -401,6 +416,14 @@ export function UsersTable({ data, meta, clients, branches, roles, canReleaseRec
         loadingLabel="Redefinindo..."
         loading={resettingPassword}
         onConfirm={handleConfirmReset}
+      />
+      <ConfirmDialog
+        open={twoFactorReset.open}
+        onOpenChange={(open) => setTwoFactorReset((prev) => ({ ...prev, open }))}
+        title="Remover duas etapas"
+        description={`${twoFactorReset.name ?? "Este usuário"} precisará cadastrar o aplicativo autenticador de novo (use quando perder o celular). Continuar?`}
+        confirmLabel="Remover"
+        onConfirm={handleRemoveTwoFactor}
       />
 
       <Dialog

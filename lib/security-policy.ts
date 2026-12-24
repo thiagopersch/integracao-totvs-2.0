@@ -35,6 +35,7 @@ export const SECURITY_NUMBER_FIELDS = {
   notificationRetentionDays: { default: 0, min: 0, max: 3650, floor: 30 },
   contractExpiryAlertDays: { default: 0, min: 0, max: 365 },
   tbcMonitorMinutes: { default: 0, min: 0, max: 1440, floor: 15 },
+  twoFactorEmailCodeMinutes: { default: 10, min: 1, max: 30 },
 } as const
 
 export const SECURITY_BOOLEAN_FIELDS = {
@@ -43,6 +44,9 @@ export const SECURITY_BOOLEAN_FIELDS = {
   resetDisconnectGoogle: false,
   soapWriteRequiresPermission: false,
   soapConfirmWrites: true,
+  twoFactorEnabled: false,
+  twoFactorRequiredAdmins: false,
+  twoFactorRequiredAll: false,
 } as const
 
 /** Free text of the two password e-mails; empty = the default below. */

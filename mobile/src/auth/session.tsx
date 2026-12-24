@@ -38,7 +38,7 @@ type SessionContextValue = {
   lastEmail: string
   /** Message shown on the login screen after an automatic sign-out. */
   notice: string | null
-  signIn: (serverUrl: string, email: string, password: string) => Promise<void>
+  signIn: (serverUrl: string, email: string, password: string, second?: { code?: string; codeByEmail?: boolean }) => Promise<void>
   signOut: (notice?: string) => Promise<void>
   /** After a password change/reset: the server issued a new token. */
   applyAuth: (auth: AuthResponse) => Promise<void>
@@ -143,10 +143,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [refresh, status])
 
   const signIn = useCallback(
-    async (server: string, email: string, password: string) => {
+    async (server: string, email: string, password: string, second?: { code?: string; codeByEmail?: boolean }) => {
       const auth = await api<AuthResponse>("/auth/login", {
         method: "POST",
-        body: { email, password },
+        body: { email, password, ...second },
         auth: false,
         baseUrl: server,
       })

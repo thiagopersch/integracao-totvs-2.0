@@ -11,6 +11,7 @@ import { securitySettingsService } from "@/services/security-settings.service";
 import { rateLimit } from "@/lib/rate-limiter";
 import { logger } from "@/lib/logger";
 import { PasswordChangeRequiredError } from "@/lib/tenant";
+import { parseTwoFactorErrorCode, TWO_FACTOR_MESSAGES } from "@/lib/two-factor";
 
 export async function loginAction(formData: FormData) {
   const data = {
@@ -38,8 +39,18 @@ export async function loginAction(formData: FormData) {
   }
 
   try {
-    await signIn("credentials", { ...parsed.data, redirect: false });
+    const code = String(formData.get("code") ?? "").trim();
+    await signIn("credentials", {
+      ...parsed.data,
+      ...(code && { code }),
+      ...(formData.get("codeByEmail") === "true" && { codeByEmail: "true" }),
+      redirect: false,
+    });
   } catch (error) {
+    const second = error instanceof CredentialsSignin ? parseTwoFactorErrorCode(error.code) : null;
+    if (second) {
+      return { success: false, error: TWO_FACTOR_MESSAGES[second.problem], twoFactor: second };
+    }
     if (error instanceof CredentialsSignin && error.code.startsWith("rate_limited:")) {
       const minutes = Number(error.code.split(":")[1]);
       return { success: false, error: `Muitas tentativas. Tente novamente em ${minutes} minuto(s).` };

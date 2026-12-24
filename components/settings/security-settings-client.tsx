@@ -105,6 +105,17 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    title: "Verificação em duas etapas",
+    description:
+      "Código além da senha: aplicativo autenticador (cada um ativa no Perfil) ou e-mail. Vale também no app do celular. Para exigir, o envio de e-mail precisa estar funcionando.",
+    switches: [
+      { key: "twoFactorEnabled", label: "Permitir a verificação em duas etapas" },
+      { key: "twoFactorRequiredAdmins", label: "Exigir de administradores e gerentes" },
+      { key: "twoFactorRequiredAll", label: "Exigir de todos os usuários" },
+    ],
+    numbers: [{ key: "twoFactorEmailCodeMinutes", label: "Validade do código por e-mail (minutos)" }],
+  },
+  {
     title: "Gravação no TOTVS RM",
     description: "Chamadas SOAP que gravam, excluem ou executam processos no RM do cliente.",
     switches: [

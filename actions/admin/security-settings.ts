@@ -40,6 +40,12 @@ export async function saveSecuritySettings(input: SecurityPolicy) {
     return { success: false as const, error: "O texto do e-mail de redefinição precisa conter {{link}}" }
   }
 
+  // Requiring the e-mail code without a working e-mail would lock everyone out.
+  const requires = data.twoFactorEnabled && (data.twoFactorRequiredAdmins || data.twoFactorRequiredAll)
+  if (requires && (await passwordResetService.deliveryProblems(organizationId)).some((p) => /e-?mail|smtp/i.test(p))) {
+    return { success: false as const, error: "Configure o envio de e-mail antes de exigir a verificação em duas etapas" }
+  }
+
   try {
     const saved = await securitySettingsService.save(data, userId)
     await auditService.log({

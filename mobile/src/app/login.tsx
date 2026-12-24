@@ -24,8 +24,11 @@ export default function LoginScreen() {
   const [errors, setErrors] = useState<{ server?: string; email?: string; password?: string; form?: string }>({})
   const [loading, setLoading] = useState(false)
   const passwordRef = useRef<TextInputInstance>(null)
+  // Set once the password is accepted and the account asks for a second step.
+  const [twoFactor, setTwoFactor] = useState<"totp" | "email" | null>(null)
+  const [code, setCode] = useState("")
 
-  const submit = async () => {
+  const submit = async (codeByEmail = twoFactor === "email") => {
     if (loading) return
     const next: typeof errors = {}
     const url = normalizeServerUrl(server)
@@ -41,9 +44,21 @@ export default function LoginScreen() {
     }
     setLoading(true)
     try {
-      await signIn(url.url, cleanEmail, password)
+      const sameStep = !!twoFactor && codeByEmail === (twoFactor === "email")
+      await signIn(url.url, cleanEmail, password, {
+        ...(sameStep && code ? { code } : {}),
+        ...(codeByEmail ? { codeByEmail: true } : {}),
+      })
     } catch (error) {
+      if (error instanceof ApiError && error.code.startsWith("TWO_FACTOR_")) {
+        const method = error.extra.method === "email" ? "email" : "totp"
+        setTwoFactor(method)
+        setCode("")
+        setErrors(error.code === "TWO_FACTOR_REQUIRED" ? {} : { form: error.message })
+        return
+      }
       setPassword("")
+      setTwoFactor(null)
       if (error instanceof ApiError && error.status === 422) {
         setErrors({
           email: fieldError(error, "email"),
@@ -137,12 +152,38 @@ export default function LoginScreen() {
           autoComplete="current-password"
           textContentType="password"
           returnKeyType="go"
-          onSubmitEditing={submit}
+          onSubmitEditing={() => submit()}
           error={errors.password}
           editable={!loading}
         />
 
-        <Button title="Entrar" icon="log-in-outline" onPress={submit} loading={loading} />
+        {twoFactor ? (
+          <>
+            <TextField
+              label="Código de verificação"
+              icon="keypad-outline"
+              value={code}
+              onChangeText={(text) => setCode(text.replace(/\D/g, "").slice(0, 6))}
+              keyboardType="number-pad"
+              textContentType="oneTimeCode"
+              autoComplete="one-time-code"
+              hint={twoFactor === "totp" ? "Digite o código do aplicativo autenticador." : "Digite o código enviado para o seu e-mail."}
+              autoFocus
+              editable={!loading}
+            />
+            {twoFactor === "totp" ? (
+              <Button title="Receber código por e-mail" variant="ghost" compact onPress={() => submit(true)} />
+            ) : null}
+          </>
+        ) : null}
+
+        <Button
+          title={twoFactor ? "Confirmar" : "Entrar"}
+          icon="log-in-outline"
+          onPress={() => submit()}
+          loading={loading}
+          disabled={!!twoFactor && code.length !== 6}
+        />
 
         {editingServer ? (
           <View style={{ gap: spacing.sm }}>

@@ -1,6 +1,8 @@
 "use server"
 
 import { updateTag } from "@/lib/cache-invalidate"
+import { prisma } from "@/lib/prisma"
+import { twoFactorService } from "@/services/two-factor.service"
 import { userService } from "@/services/user.service"
 import { auditService } from "@/services/audit.service"
 import { createUserSchema, updateUserSchema } from "@/schemas/user.schema"
@@ -277,6 +279,22 @@ export async function bulkRestoreUsers(ids: string[]) {
     })
     updateTag("users")
     return { success: true, count }
+  } catch (error) {
+    return { success: false, error: (error as Error).message }
+  }
+}
+
+/** For someone who lost the phone: the next login asks only for what the policy requires. */
+export async function removeUserTwoFactor(id: string) {
+  const { organizationId, role, userId } = await requirePermission("users", "update")
+  const denied = (await denyUserManagement(role, [id])) ?? (await denyPeerPasswordReset(role, userId, id))
+  if (denied) return denied
+  try {
+    const user = await prisma.user.findFirst({ where: { id, organizationId }, select: { id: true } })
+    if (!user) return { success: false, error: "Usuário não encontrado" }
+    await twoFactorService.remove(id)
+    await auditService.log({ action: "UPDATE", entity: "User", entityId: id, organizationId, userId, newData: { twoFactor: null } })
+    return { success: true }
   } catch (error) {
     return { success: false, error: (error as Error).message }
   }

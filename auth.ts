@@ -3,6 +3,8 @@ import NextAuth, { CredentialsSignin } from "next-auth"
 import Credentials from "next-auth/providers/credentials"
 import { authService } from "@/services/auth.service"
 import { loginSchema } from "@/schemas/auth.schema"
+import { twoFactorService } from "@/services/two-factor.service"
+import { twoFactorErrorCode, type TwoFactorMethod, type TwoFactorProblem } from "@/lib/two-factor"
 import { AUTH_CONFIG } from "@/config/auth.config"
 import { rateLimit } from "@/lib/rate-limiter"
 import { logger } from "@/lib/logger"
@@ -13,6 +15,14 @@ class TooManyAttemptsError extends CredentialsSignin {
   constructor(minutes: number) {
     super()
     this.code = `rate_limited:${minutes}`
+  }
+}
+
+/** The password was right; the second step is pending or failed. */
+class TwoFactorError extends CredentialsSignin {
+  constructor(method: TwoFactorMethod, problem: TwoFactorProblem) {
+    super()
+    this.code = twoFactorErrorCode(method, problem)
   }
 }
 
@@ -62,6 +72,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         const result = await authService.login(parsed.data)
         if (!result) return null
+
+        const { code, codeByEmail } = credentials as { code?: unknown; codeByEmail?: unknown }
+        const second = await twoFactorService.challenge(
+          result.user,
+          typeof code === "string" ? code.trim() : undefined,
+          codeByEmail === "true"
+        )
+        if (!second.ok) throw new TwoFactorError(second.method, second.problem)
 
         return {
           id: result.user.id,

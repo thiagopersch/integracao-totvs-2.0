@@ -5,10 +5,12 @@ import { getClientIp } from "@/lib/client-ip"
 import { issueMobileToken } from "@/lib/mobile-session-token"
 import { MobileApiError, mobileRoute, readJson, serializeSession } from "@/lib/mobile-api"
 import { securitySettingsService } from "@/services/security-settings.service"
+import { twoFactorService } from "@/services/two-factor.service"
+import { TWO_FACTOR_MESSAGES } from "@/lib/two-factor"
 
 /** E-mail + password → Bearer token. Same limits as the web login (per IP + account, and per account). */
 export const POST = mobileRoute(async (request) => {
-  const body = await readJson<{ email?: unknown; password?: unknown }>(request)
+  const body = await readJson<{ email?: unknown; password?: unknown; code?: unknown; codeByEmail?: unknown }>(request)
   const parsed = loginSchema.safeParse({ email: body.email, password: body.password })
   if (!parsed.success) {
     throw new MobileApiError(422, "VALIDATION", "Informe um e-mail válido e a senha.", {
@@ -31,6 +33,14 @@ export const POST = mobileRoute(async (request) => {
 
   const result = await authService.login(parsed.data, ip)
   if (!result) throw new MobileApiError(401, "INVALID_CREDENTIALS", "E-mail ou senha incorretos.")
+
+  const code = typeof body.code === "string" ? body.code.trim() : undefined
+  const second = await twoFactorService.challenge(result.user, code, body.codeByEmail === true)
+  if (!second.ok) {
+    throw new MobileApiError(401, `TWO_FACTOR_${second.problem.toUpperCase()}`, TWO_FACTOR_MESSAGES[second.problem], {
+      method: second.method,
+    })
+  }
 
   const { token, expiresAt } = await issueMobileToken(result.user.id)
   return {
