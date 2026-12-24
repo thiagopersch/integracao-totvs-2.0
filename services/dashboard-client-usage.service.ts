@@ -2,7 +2,7 @@ import { addBranchUsage, type BranchUsage, type ClientBranchUsage } from "@/lib/
 import type { InstantRange } from "@/lib/app-time"
 import { dashboardIntegrationsService } from "@/services/dashboard-integrations.service"
 import { prisma } from "@/lib/prisma"
-import { isClosedScope, scopeBalanceBefore } from "@/lib/contract-usage"
+import { isClosedScope, scopeBalanceBefore, usagePercent } from "@/lib/contract-usage"
 
 const MONTH_LABELS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -110,7 +110,6 @@ export const dashboardClientUsageService = {
         })
       : []
 
-    const percentOf = (horas: number, contrato: number) => (contrato > 0 ? round2((horas / contrato) * 100) : 0)
     return MONTH_LABELS.map((label, m) => {
       const monthStart = new Date(Date.UTC(year, m, 1))
       const monthEnd = new Date(Date.UTC(year, m + 1, 1))
@@ -178,14 +177,14 @@ export const dashboardClientUsageService = {
             color: t.color,
             horas: clientHours,
             contrato: round2(t.contrato),
-            percentual: percentOf(clientHours, t.contrato),
+            percentual: usagePercent(clientHours, t.contrato),
             analysts: [...t.analysts.values()]
               .map((a) => ({ name: a.name, horas: round2(a.minutes / 60) }))
               .sort((a, b) => b.horas - a.horas || a.name.localeCompare(b.name, "pt-BR")),
           }
         })
         .sort((a, b) => b.horas - a.horas || a.client.localeCompare(b.client, "pt-BR"))
-      return { month: label, horas, contrato, percentual: percentOf(horas, contrato), breakdown }
+      return { month: label, horas, contrato, percentual: usagePercent(horas, contrato), breakdown }
     })
   },
 

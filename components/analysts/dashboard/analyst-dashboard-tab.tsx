@@ -8,6 +8,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { cn } from "@/lib/utils"
 import { formatCurrency, formatNumber } from "@/utils/format"
 import type { AnalystUsageRow } from "@/services/analyst-dashboard.service"
+import { formatHours } from "@/lib/contract-usage"
 
 const HOURS_SERIES: ChartSeries[] = [
   { key: "normal", name: "Horas normais", color: "var(--chart-1)" },
@@ -18,7 +19,6 @@ const VALUE_SERIES: ChartSeries[] = [
   { key: "valorExcedente", name: "Valor excedente (R$)", color: "var(--chart-critical)", fixedColor: true },
 ]
 
-const formatHours = (value: number) => `${formatNumber(value)}h`
 
 type ContractValues = AnalystUsageRow["totals"]
 

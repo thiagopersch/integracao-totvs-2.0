@@ -19,6 +19,7 @@ import {
   USAGE_LEVEL_COLORS,
   USAGE_LEVEL_LABELS,
   USAGE_TONE_CLASSES,
+  usagePercent,
   usageTone,
   type UsageLevel,
 } from "@/lib/contract-usage"
@@ -382,7 +383,7 @@ export function DashboardClient({
                         ]}
                         usage={clientBranchUsage.contracts[c.clientId] ?? []}
                         format={(slice) =>
-                          c.contractedHours > 0 ? `${branchHours(slice)} · ${formatPercent((slice.minutes / 60 / c.contractedHours) * 100)}` : branchHours(slice)
+                          c.contractedHours > 0 ? `${branchHours(slice)} · ${formatPercent(usagePercent(slice.minutes / 60, c.contractedHours))}` : branchHours(slice)
                         }
                       >
                       <Link
@@ -538,7 +539,7 @@ export function DashboardClient({
             onMeasureChange={setRankingMeasure}
             emptyMessage="Nenhum contrato ou demanda registrada"
             height={300}
-            valueFormatter={(v) => `${formatNumber(v)}h`}
+            valueFormatter={formatHours}
           />
 
           {/* Whole year, all clients or one (the period's month is ignored). */}

@@ -13,13 +13,14 @@ import { Label } from "@/components/ui/label"
 import { MultiSelect } from "@/components/ui/multi-select"
 import type { ShareDemandRow } from "@/lib/share/projections"
 import { formatDateOnly } from "@/utils/format"
+import { formatHours } from "@/lib/contract-usage"
 
 const STATUS_LABELS: Record<string, string> = { PENDING: "Pendente", IN_PROGRESS: "Em Andamento", COMPLETED: "Concluída", CANCELLED: "Cancelada" }
 const STATUS_COLORS: Record<string, string> = { PENDING: "#f97316", IN_PROGRESS: "#3b82f6", COMPLETED: "#22c55e", CANCELLED: "#ef4444" }
 const PRIORITY_LABELS: Record<string, string> = { LOW: "Baixa", MEDIUM: "Média", HIGH: "Alta", URGENT: "Urgente" }
 const PRIORITY_COLORS: Record<string, string> = { LOW: "#22c55e", MEDIUM: "#3b82f6", HIGH: "#f97316", URGENT: "#ef4444" }
 
-const hours = (minutes: number) => (minutes / 60).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const hours = (minutes: number) => formatHours(minutes / 60)
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 
 type Filters = { status: string[]; priority: string[]; branch: string[]; analyst: string[]; range: DateRange | undefined }
@@ -57,7 +58,7 @@ const columns: ColumnDef<ShareDemandRow>[] = [
   {
     accessorKey: "durationMinutes",
     header: "Duração (h)",
-    cell: ({ row }) => `${hours(row.original.durationMinutes)}h`,
+    cell: ({ row }) => hours(row.original.durationMinutes),
   },
   {
     id: "status",
@@ -195,7 +196,7 @@ export function ShareDemandsView({ rows, total }: { rows: ShareDemandRow[]; tota
         emptyMessage="Nenhuma demanda para este cliente."
         footer={
           <p className="px-1 pt-2 text-sm text-muted-foreground">
-            {visible.length} {visible.length === 1 ? "demanda" : "demandas"} · <span className="font-medium text-foreground">{hours(totalHours)}h</span> no total
+            {visible.length} {visible.length === 1 ? "demanda" : "demandas"} · <span className="font-medium text-foreground">{hours(totalHours)}</span> no total
           </p>
         }
       />

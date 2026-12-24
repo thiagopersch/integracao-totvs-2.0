@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { bestTemplateForPercent, normalizeUsageThresholds, templateThresholdsDue, crossedThresholds, formatMonthLabel, monthForPeriod, pendingThresholds, periodKey, periodKeysInRange, sumMinutesByClient, usageLevel, usagePercent, usageTone, isClosedScope, scopeBalanceBefore } from "./contract-usage";
+import { bestTemplateForPercent, normalizeUsageThresholds, templateThresholdsDue, crossedThresholds, formatMonthLabel, monthForPeriod, pendingThresholds, periodKey, periodKeysInRange, sumMinutesByClient, usageLevel, usagePercent, usageTone, formatHours, isClosedScope, scopeBalanceBefore } from "./contract-usage";
 
 describe("contract usage thresholds", () => {
   it("computes the usage percentage", () => {
@@ -132,3 +132,27 @@ describe("limiares por template", () => {
     expect(bestTemplateForPercent(50, templates)).toBe(-1);
   });
 });
+
+describe("usage percentage never rounds up", () => {
+  it("keeps 79,98h of 80h below 100%", () => {
+    expect(usagePercent(79.98, 80)).toBe(99.9)
+    expect(usageLevel(usagePercent(79.98, 80))).toBe("critical")
+    expect(usagePercent(80, 80)).toBe(100)
+  })
+
+  it("is not fooled by float noise", () => {
+    expect(usagePercent(57, 100)).toBe(57)
+    expect(usagePercent(0.57, 1)).toBe(57)
+  })
+})
+
+describe("formatHours", () => {
+  it("shows hours and minutes", () => {
+    expect(formatHours(79.98)).toBe("79h59")
+    expect(formatHours(80)).toBe("80h")
+    expect(formatHours(1.08)).toBe("1h05")
+    expect(formatHours(0.75)).toBe("45min")
+    expect(formatHours(0)).toBe("0h")
+    expect(formatHours(1234.5)).toBe("1.234h30")
+  })
+})

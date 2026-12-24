@@ -116,7 +116,7 @@ export function Dashboard({ workspace }: { workspace: Workspace }) {
         <Card>
           <SectionTitle>Contrato do cliente (mês)</SectionTitle>
           <Muted>
-            {hoursLabel(usage.usedHours)} de {hoursLabel(usage.contractedHours)} ({Math.round(usage.percent)}%)
+            {hoursLabel(usage.usedHours)} de {hoursLabel(usage.contractedHours)} ({Math.floor(usage.percent)}%)
           </Muted>
           <ProgressBar value={usage.percent} color={usageColor(usage.percent)} />
           <Muted>

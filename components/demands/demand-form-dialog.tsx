@@ -39,6 +39,7 @@ import { createDemandSchema, updateDemandSchema, type CreateDemandInput } from "
 import { addDays, daysBetween, MAX_DEMAND_MINUTES, scheduleMinutes, splitAtMonthEnd } from "@/lib/demand-schedule"
 import { toDateInputValue } from "@/utils/format"
 import type { Analyst, Client, Department, DemandType, Requester, Tag } from "@/generated/prisma/client"
+import { formatHours } from "@/lib/contract-usage"
 
 
 export const DEMAND_STATUS_LABELS: Record<string, string> = {
@@ -154,7 +155,7 @@ function toTimeInputValue(d: string | Date | null): string {
 }
 
 export function formatDurationHours(minutes: number): string {
-  return (minutes / 60).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return formatHours(minutes / 60)
 }
 
 function monthName(date: string): string {
@@ -651,13 +652,13 @@ function DemandFormBody({ onOpenChange, catalogs, context, demand, defaults = {}
             </div>
             {parts.length > 1 && (
               <FieldDescription>
-                Cruza a virada do mês: serão salvas 2 demandas ({parts.map((p) => `${formatDurationHours(p.minutes)}h em ${monthName(p.date)}`).join(" e ")}).
+                Cruza a virada do mês: serão salvas 2 demandas ({parts.map((p) => `${formatDurationHours(p.minutes)} em ${monthName(p.date)}`).join(" e ")}).
               </FieldDescription>
             )}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <Field>
                 <FieldLabel>Duração</FieldLabel>
-                <Input readOnly disabled value={previewMinutes > 0 ? `${formatDurationHours(previewMinutes)}h` : "-"} />
+                <Input readOnly disabled value={previewMinutes > 0 ? `${formatDurationHours(previewMinutes)}` : "-"} />
               </Field>
               <Field>
                 <FieldLabel htmlFor="priority">Prioridade</FieldLabel>

@@ -45,6 +45,7 @@ import { branchItems, pruneBranchIds } from "@/lib/branches"
 import { DemandFormDialog, type DemandFormCatalogs, type DemandFormContext } from "@/components/demands/demand-form-dialog"
 import { RegistrySync } from "@/components/shared/registry-sync"
 import { DemandBulkEditDialog } from "@/components/demands/demand-bulk-edit-dialog"
+import { formatHours } from "@/lib/contract-usage"
 
 type DemandRow = {
   id: string
@@ -128,7 +129,7 @@ const PRIORITY_COLORS: Record<string, string> = {
 }
 
 function formatDurationHours(minutes: number): string {
-  return (minutes / 60).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return formatHours(minutes / 60)
 }
 
 const SORTABLE_COLUMNS = ["name", "branchName", "projectName", "date", "priority"]
@@ -281,7 +282,7 @@ export function DemandTable({
     {
       accessorKey: "durationMinutes",
       header: "Duração (h)",
-      cell: ({ row }) => `${formatDurationHours(row.getValue("durationMinutes") as number)}h`,
+      cell: ({ row }) => `${formatDurationHours(row.getValue("durationMinutes") as number)}`,
     },
     {
       id: "analyst",
@@ -499,7 +500,7 @@ export function DemandTable({
         <DateRangePicker value={dateRange} onValueChange={setDateRange} placeholder="Selecione uma data ou período" />
       </div>
       <div className="space-y-2">
-        <Label>Duração mínima: {formatDurationHours(Math.min(minDuration, maxDurationFilter))}h</Label>
+        <Label>Duração mínima: {formatDurationHours(Math.min(minDuration, maxDurationFilter))}</Label>
         <Slider
           min={0}
           max={maxDurationFilter}

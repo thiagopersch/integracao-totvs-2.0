@@ -8,7 +8,7 @@ import { useState, type ReactNode } from "react"
 import { Pressable, ScrollView, Text, View } from "react-native"
 import Svg, { Circle, G, Line, Path, Polyline, Rect } from "react-native-svg"
 
-import { formatNumber } from "@/lib/format"
+import { formatHours, formatNumber } from "@/lib/format"
 import { font, radius, spacing, useTheme } from "@/theme/theme"
 
 import { Card, Chip, Muted, Row, Skeleton } from "./ui"
@@ -46,7 +46,7 @@ export function colored(rows: { name: string; value: number; color?: string | nu
 export const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
 export const percent = (value: number | null | undefined) =>
   value == null ? "—" : `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`
-export const hoursLabel = (value: number) => `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}h`
+export const hoursLabel = formatHours
 export function ms(value: number): string {
   if (value < 1000) return `${Math.round(value)}ms`
   if (value < 60000) return `${(value / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}s`

@@ -164,7 +164,7 @@ export function Overview({ workspace, tasks }: { workspace: Workspace; tasks: Ta
         {usage ? (
           <View style={{ gap: 4 }}>
             <Muted>
-              Contrato do cliente (mês): {hours(usage.usedHours)} de {hours(usage.contractedHours)} ({Math.round(usage.percent)}%)
+              Contrato do cliente (mês): {hours(usage.usedHours)} de {hours(usage.contractedHours)} ({Math.floor(usage.percent)}%)
             </Muted>
             <ProgressBar value={usage.percent} color={usageColor(usage.percent)} />
           </View>

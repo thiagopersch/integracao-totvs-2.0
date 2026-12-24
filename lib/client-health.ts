@@ -46,7 +46,7 @@ export function clientHealth(input: HealthInput): { score: number | null; band: 
       ],
       ["soap", `${Math.round(soapRate * 100)}% das chamadas SOAP falharam (30 dias)`, soapRate * 20],
       ["backups", `${input.backupFailing} de ${input.backupFilters} filtros com backup em erro`, backupRate * 15],
-      ["contract", `Contrato do mês em ${Math.round(percent)}%`, percent > 100 ? 10 : percent > 80 ? 5 : 0],
+      ["contract", `Contrato do mês em ${Math.floor(percent)}%`, percent > 100 ? 10 : percent > 80 ? 5 : 0],
       [
         "demands",
         `${plural(input.overdueDemands, "demanda aberta", "demandas abertas")} com data passada`,

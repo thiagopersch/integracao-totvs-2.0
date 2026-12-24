@@ -293,9 +293,9 @@ describe("schema, defaults and catalog", () => {
     })
     expect(vars).toMatchObject({
       contractedHours: "40h",
-      usedHours: "42,5h",
+      usedHours: "42h30",
       remainingHours: "0h",
-      exceededHours: "2,5h",
+      exceededHours: "2h30",
       usagePercent: "106,3%",
       usageLevel: "Excedido",
       contractStartDate: "01/10/2026",
@@ -354,7 +354,7 @@ describe("extra variables", () => {
       demandDate: "02/10/2026",
       demandStartTime: "08:00",
       demandEndTime: "10:30",
-      demandHours: "2,5h",
+      demandHours: "2h30",
       demandStatus: "Concluída",
       demandPriority: "Alta",
       demandType: "Suporte",

@@ -77,8 +77,7 @@ const FILTER_KEYS: (keyof DemandFilters)[] = [
 /** Steps and floor of the web's "Duração mínima" slider (minutes). */
 const MIN_DURATION_STEP = 15
 const MIN_DURATION_FLOOR_MAX = 8 * 60
-const formatDurationHours = (minutes: number) =>
-  (minutes / 60).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const formatDurationHours = (minutes: number) => formatHours(minutes / 60)
 
 /** Setor filter: only the departments of the chosen clients (all when no client is chosen). */
 function departmentsForClients(departments: DemandOptions["filters"]["departments"], clientIds: string[]) {
@@ -433,7 +432,7 @@ function ActiveFilters({
       ) : null}
       {Number(filters.minDuration) > 0 ? (
         <Chip
-          label={`≥ ${formatDurationHours(Number(filters.minDuration))}h`}
+          label={`≥ ${formatDurationHours(Number(filters.minDuration))}`}
           icon="timer-outline"
           selected
           onRemove={() => onChange({ ...filters, minDuration: undefined })}
@@ -670,7 +669,7 @@ function MinDurationField({ value, max, onChange }: { value: number; max: number
   const step = (delta: number) => onChange(Math.max(0, Math.min(max, current + delta)))
   return (
     <View style={{ gap: spacing.sm }}>
-      <FieldLabel label={`Duração mínima: ${formatDurationHours(current)}h`} />
+      <FieldLabel label={`Duração mínima: ${formatDurationHours(current)}`} />
       <Row gap={spacing.sm}>
         <IconButton icon="remove" label="Diminuir 15 minutos" onPress={() => step(-MIN_DURATION_STEP)} />
         <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: "hidden" }}>

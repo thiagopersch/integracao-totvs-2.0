@@ -1,4 +1,5 @@
 import type { ErrorKind } from "@/lib/error-kind";
+import { formatHours } from "@/lib/contract-usage"
 
 /**
  * Catalog for the newer, purpose-built notification types (failures that were previously silent).
@@ -239,7 +240,6 @@ export function buildContractUsageThresholdNotification(params: {
 }): BuiltNotification {
   const exceeded = params.threshold >= 100;
   const percentLabel = `${params.percent.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
-  const hoursLabel = (h: number) => `${h.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}h`;
   return {
     type: NOTIFICATION_TYPES.CONTRACT_USAGE_THRESHOLD,
     title: exceeded
@@ -247,9 +247,9 @@ export function buildContractUsageThresholdNotification(params: {
       : `Contrato em atenção — ${params.clientName} (${percentLabel})`,
     body: `O consumo de horas do contrato de ${params.clientName} em ${params.periodLabel} ${
       exceeded ? "excedeu o contratado e chegou a" : "atingiu"
-    } ${percentLabel}: ${hoursLabel(params.usedHours)} de ${hoursLabel(params.contractedHours)}${
+    } ${percentLabel}: ${formatHours(params.usedHours)} de ${formatHours(params.contractedHours)}${
       params.extraHours
-        ? ` (${hoursLabel(params.baseHours ?? params.contractedHours - params.extraHours)} contratadas + ${hoursLabel(params.extraHours)} extras)`
+        ? ` (${formatHours(params.baseHours ?? params.contractedHours - params.extraHours)} contratadas + ${formatHours(params.extraHours)} extras)`
         : ""
     }.`,
     data: {

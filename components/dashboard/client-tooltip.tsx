@@ -8,12 +8,13 @@ import { branchSlices, type BranchSlice, type BranchUsage } from "@/lib/client-b
 import type { BranchOption } from "@/lib/branches"
 import { cn } from "@/lib/utils"
 import { formatNumber } from "@/utils/format"
+import { formatHours } from "@/lib/contract-usage"
 
 /** A tooltip can't be scrolled, so a long list of branches is summarized. */
 const MAX_BRANCHES = 10
 
 export const branchHours = (slice: { minutes: number }) =>
-  `${formatNumber(Math.round((slice.minutes / 60) * 100) / 100)}h`
+  formatHours(slice.minutes / 60)
 export const branchDemands = (slice: { count: number }) =>
   `${formatNumber(slice.count)} demanda${slice.count === 1 ? "" : "s"}`
 

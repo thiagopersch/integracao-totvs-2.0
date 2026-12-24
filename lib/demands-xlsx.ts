@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { usagePercent } from "@/lib/contract-usage";
 import type { ExportRow } from "@/lib/export-mappers";
 
 /** Sheet with columns sized to their content. */
@@ -47,7 +48,7 @@ export interface ClientDemandsGroup {
 
 const hoursNumber = (minutes: number) => Math.round((minutes / 60) * 100) / 100;
 const round2 = (n: number) => Math.round(n * 100) / 100;
-const percentOf = (usedHours: number, contractedHours: number) => (contractedHours > 0 ? round2((usedHours / contractedHours) * 100) : "");
+const percentOf = (usedHours: number, contractedHours: number) => (contractedHours > 0 ? usagePercent(usedHours, contractedHours) : "");
 
 /**
  * "Resumo" rows of the ALL_CLIENTS demands report (also written to Google Sheets): per client,

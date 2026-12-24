@@ -17,6 +17,7 @@ import { dashboardFinanceService } from "@/services/dashboard-finance.service"
 import { dashboardIntegrationsService } from "@/services/dashboard-integrations.service"
 import { rubeusLogStoreService } from "@/services/rubeus-log-store.service"
 import { formatCurrency, formatDateOnly, formatDate, formatNumber } from "@/utils/format"
+import { formatHours } from "@/lib/contract-usage"
 
 /**
  * Data of the monthly report. A section is only built when the person has its grant, and no names of
@@ -56,7 +57,7 @@ const SAMPLES = 3
 const DEMANDS_LISTED = 100
 const MONTH_TITLE = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" })
 
-const hours = (value: number) => `${formatNumber(Math.round(value * 10) / 10)} h`
+const hours = formatHours
 const table = (head: string[], rows: string[][], label?: string): ReportBlock => ({ kind: "table", head, rows, label })
 const text = (value: string): ReportBlock => ({ kind: "text", text: value })
 const isBinary = (content: string) =>
@@ -298,7 +299,7 @@ const BUILDERS: Record<
         [
           ["Horas contratadas", hours(f.contract.contractedHours)],
           ["Horas utilizadas", hours(f.contract.usedHours)],
-          ["Utilização", f.contract.percent === null ? "—" : `${formatNumber(Math.round(f.contract.percent))}%`],
+          ["Utilização", f.contract.percent === null ? "—" : `${formatNumber(Math.floor(f.contract.percent))}%`],
         ]
       ),
     ]

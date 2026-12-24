@@ -1,6 +1,6 @@
 import * as XLSX from "xlsx";
 import { autoSizedSheet } from "@/lib/demands-xlsx";
-import { USAGE_LEVEL_LABELS, type UsageLevel } from "@/lib/contract-usage";
+import { USAGE_LEVEL_LABELS, usagePercent, type UsageLevel } from "@/lib/contract-usage";
 
 export interface UsageSheetRow {
   clientName: string;
@@ -55,7 +55,7 @@ export function contractUsageXlsxBuffer(rows: UsageSheetRow[], periodLabel: stri
       contractedHours: contracted,
       usedHours: used,
       demandsCount: sum("demandsCount"),
-      percent: contracted > 0 ? (used / contracted) * 100 : 0,
+      percent: usagePercent(used, contracted),
       level: "",
     }),
   ];

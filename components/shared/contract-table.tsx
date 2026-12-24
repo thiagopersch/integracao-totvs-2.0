@@ -54,7 +54,7 @@ import {
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { createContractSchema, updateContractSchema, type CreateContractInput } from "@/schemas/contract.schema"
 import { formatDecimal } from "@/lib/masks"
-import { CONTRACT_TYPE_LABELS, type UsageLevel } from "@/lib/contract-usage"
+import { formatHours, CONTRACT_TYPE_LABELS, type UsageLevel } from "@/lib/contract-usage"
 import { PendingIcon } from "@/components/shared/pending-icon"
 import { formatCurrency, formatDateOnly, toDateInputValue } from "@/utils/format"
 import { toast } from "@/lib/toast"
@@ -365,18 +365,17 @@ export function ContractTable({
       header: "Horas Contratadas",
       meta: { minWidth: 150 },
       cell: ({ row }) => {
-        const base = (row.getValue("contractedHours") as number).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        const base = formatHours(row.getValue("contractedHours") as number)
         const extra = row.original.monthExtraHours
         if (!extra) return <span className="tabular-nums">{base}</span>
-        const hours = (value: number) => `${value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}h`
         // Written out, not in a tooltip: touch screens have no hover.
         return (
           <div className="tabular-nums">
             <p>{base}</p>
             <p className="whitespace-nowrap text-xs text-muted-foreground">
-              + {hours(extra)} extras em {usageMonthLabel}
+              + {formatHours(extra)} extras em {usageMonthLabel}
             </p>
-            <p className="whitespace-nowrap text-xs font-medium">Total: {hours((row.getValue("contractedHours") as number) + extra)}</p>
+            <p className="whitespace-nowrap text-xs font-medium">Total: {formatHours((row.getValue("contractedHours") as number) + extra)}</p>
           </div>
         )
       },

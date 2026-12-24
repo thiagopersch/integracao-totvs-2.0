@@ -431,7 +431,7 @@ export function YearlyUsageChart({ year, withAnalyst }: { year: number; withAnal
     clientId === "all" ? "Todos os clientes" : (options.data?.clients.find((c) => c.id === clientId)?.name ?? "cliente")
   const analystName =
     analystId === "all" ? "Todos os analistas" : options.data?.analysts.find((a) => a.id === analystId)?.name
-  const title = `Consumo do contrato em ${year} — ${clientName}${withAnalyst ? ` · ${analystName}` : ""} (${hoursLabel(horas)} de ${hoursLabel(contrato)} · ${percent(contrato > 0 ? (horas / contrato) * 100 : 0)})`
+  const title = `Consumo do contrato em ${year} — ${clientName}${withAnalyst ? ` · ${analystName}` : ""} (${hoursLabel(horas)} de ${hoursLabel(contrato)} · ${percent(contrato > 0 ? Math.floor((horas / contrato) * 1000 + 1e-6) / 10 : 0)})`
   const chosen = rows.find((r) => r.month === month)
 
   return (

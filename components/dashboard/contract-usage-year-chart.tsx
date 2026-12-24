@@ -13,7 +13,7 @@ import type { ChartKind, ChartSeries } from "@/components/shared/charts/chart-ty
 import { ClientSelect } from "@/components/shared/client-select"
 import { Combobox } from "@/components/ui/combobox"
 import { Field, FieldLabel } from "@/components/ui/field"
-import { formatNumber } from "@/utils/format"
+import { formatHours, usagePercent } from "@/lib/contract-usage"
 import type { ClientMonthUsage, YearlyUsageRow } from "@/services/dashboard-client-usage.service"
 
 const PERCENT_SERIES: ChartSeries[] = [{ key: "percentual", name: "% do contrato consumido", color: "var(--chart-2)" }]
@@ -27,7 +27,6 @@ const ALL = "all"
 /** The tooltip follows the pointer and can't be scrolled, so very long months are summarized. */
 const TOOLTIP_CLIENTS = 10
 
-const decimal = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 2 })
 /** One decimal, like the chart's own values. */
 const percentage = (value: number) => `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`
 
@@ -43,14 +42,14 @@ function MonthBreakdown({ clients }: { clients: ClientMonthUsage[] }) {
             <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
             <span className="truncate">{c.client}</span>
             <span className="ml-auto shrink-0 pl-3 tabular-nums">
-              {c.contrato > 0 ? `${decimal(c.horas)}h de ${decimal(c.contrato)}h · ${percentage(c.percentual)}` : `${decimal(c.horas)}h · sem contrato`}
+              {c.contrato > 0 ? `${formatHours(c.horas)} de ${formatHours(c.contrato)} · ${percentage(c.percentual)}` : `${formatHours(c.horas)} · sem contrato`}
             </span>
           </p>
           <ClientBranches clientId={c.clientId} usage={c.branches} hideIdle className="py-1 pl-4" />
           {c.analysts.map((a) => (
             <p key={a.name} className="flex gap-2 pl-4 text-muted-foreground">
               <span className="truncate">{a.name}</span>
-              <span className="ml-auto shrink-0 pl-3 tabular-nums">{decimal(a.horas)}h</span>
+              <span className="ml-auto shrink-0 pl-3 tabular-nums">{formatHours(a.horas)}</span>
             </p>
           ))}
         </div>
@@ -105,7 +104,7 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
   const totals = useMemo(() => {
     const horas = (rows ?? []).reduce((s, r) => s + r.horas, 0)
     const contrato = (rows ?? []).reduce((s, r) => s + r.contrato, 0)
-    return { horas, contrato, pct: contrato > 0 ? (horas / contrato) * 100 : 0 }
+    return { horas, contrato, pct: usagePercent(horas, contrato) }
   }, [rows])
 
   const chartRows = useMemo(() => (rows ?? []).map((r) => ({ month: r.month, horas: r.horas, contrato: r.contrato, percentual: r.percentual })), [rows])
@@ -115,7 +114,7 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
   const analystName = analystId === ALL ? "Todos os analistas" : options?.analysts.find((a) => a.id === analystId)?.name
   const analystItems = [{ value: ALL, label: "Todos os analistas" }, ...(options?.analysts ?? []).map((a) => ({ value: a.id, label: a.name }))]
   const titleStart = `Consumo do contrato em ${year} — ${clientName}`
-  const titleEnd = `${withAnalyst && analystName ? ` · ${analystName}` : ""} (${formatNumber(Math.round(totals.horas * 10) / 10)}h de ${formatNumber(Math.round(totals.contrato * 10) / 10)}h · ${totals.pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)`
+  const titleEnd = `${withAnalyst && analystName ? ` · ${analystName}` : ""} (${formatHours(totals.horas)} de ${formatHours(totals.contrato)} · ${totals.pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%)`
   const title = branch ? (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       {titleStart} <ColorBadge label={branch.name} color={branch.color} /> {titleEnd.trim()}
@@ -166,7 +165,7 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
         allowedKinds={["bar-v", "line", "bar-h"]}
         emptyMessage={options && options.clients.length === 0 ? "Nenhum cliente disponível" : "Sem dados para o ano"}
         height={300}
-        valueFormatter={(v) => (measure === "percent" ? `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%` : `${formatNumber(v)}h`)}
+        valueFormatter={(v) => (measure === "percent" ? `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%` : formatHours(v))}
       />
     </div>
   )

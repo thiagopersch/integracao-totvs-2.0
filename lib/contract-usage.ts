@@ -27,9 +27,11 @@ export function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
+/** Truncated to 1 decimal, never rounded up: 79,98h of 80h is 99,9%, and 100% only once the hours
+ *  are really used up. The epsilon absorbs float noise (57/100*100 = 56,999…). */
 export function usagePercent(usedHours: number, contractedHours: number): number {
   if (contractedHours <= 0) return 0;
-  return round2((usedHours / contractedHours) * 100);
+  return Math.floor((usedHours / contractedHours) * 1000 + 1e-6) / 10;
 }
 
 export function usageLevel(percent: number): UsageLevel {
@@ -153,8 +155,14 @@ export function formatMonthLabel(period: { year: number; month: number }): strin
   return label.replace(" de ", "/");
 }
 
+/** Decimal hours as hours and minutes: 79.98 → "79h59", 80 → "80h", 0.75 → "45min", 0 → "0h". */
 export function formatHours(hours: number): string {
-  return `${hours.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}h`;
+  const total = Math.round(Math.abs(hours) * 60);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  const sign = hours < 0 && total > 0 ? "-" : "";
+  if (h === 0) return m === 0 ? "0h" : `${sign}${m}min`;
+  return `${sign}${h.toLocaleString("pt-BR")}h${m === 0 ? "" : String(m).padStart(2, "0")}`;
 }
 
 /**

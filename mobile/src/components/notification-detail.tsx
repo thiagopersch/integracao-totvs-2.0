@@ -7,7 +7,7 @@ import type { AppNotification } from "@/api/types"
 import { SheetModal } from "@/components/sheet-modal"
 import { useToast } from "@/components/toast"
 import { Badge, Body, Button, Card, InfoRow, Muted, ProgressBar, Row } from "@/components/ui"
-import { formatDateTime, formatNumber } from "@/lib/format"
+import { formatHours, formatDateTime, formatNumber } from "@/lib/format"
 import { usageColor } from "@/lib/labels"
 import { routeForHref } from "@/lib/nav"
 import { openWebPage } from "@/lib/web-flow"
@@ -66,7 +66,6 @@ function Content({ notification, onClose }: { notification: AppNotification; onC
   const toast = useToast()
   const data = (notification.data ?? {}) as Data
   const labels = notification.labels
-  const hours = (value: number) => `${formatNumber(value, 1)}h`
 
   const fields: [string, string | undefined | null][] = [
     ["Data", formatDateTime(notification.createdAt)],
@@ -118,8 +117,8 @@ function Content({ notification, onClose }: { notification: AppNotification; onC
             <Muted>Consumo{data.threshold ? ` (limite de ${data.threshold}%)` : ""}</Muted>
             <ProgressBar value={data.percent} color={usageColor(data.percent)} />
             <Muted>
-              {hours(data.usedHours)} de {hours(data.contractedHours)} · {formatNumber(data.percent, 1)}%
-              {data.extraHours ? ` · base ${hours(data.baseHours ?? 0)} + ${hours(data.extraHours)} extras` : ""}
+              {formatHours(data.usedHours)} de {formatHours(data.contractedHours)} · {formatNumber(data.percent, 1)}%
+              {data.extraHours ? ` · base ${formatHours(data.baseHours ?? 0)} + ${formatHours(data.extraHours)} extras` : ""}
             </Muted>
           </View>
         ) : null}
