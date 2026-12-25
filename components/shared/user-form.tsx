@@ -48,7 +48,7 @@ export function UserForm({ user, clients, branches, roles, onSuccess, onCancel }
     formState: { errors, dirtyFields },
   } = useForm<CreateUserInput>({
     mode: "onChange",
-    resolver: zodResolver(user ? updateUserSchema : createUserSchema) as Resolver<CreateUserInput>,
+    resolver: zodResolver(user ? updateUserSchema : createUserSchema) as unknown as Resolver<CreateUserInput>,
     defaultValues: user
       ? {
           name: user.name,
