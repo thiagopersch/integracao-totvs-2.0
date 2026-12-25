@@ -1,54 +1,26 @@
 "use client"
 
-import { ConfirmDialog } from "@/components/shared/confirm-dialog"
-import { isSoapWriteMethod } from "@/lib/soap/write-methods"
-import { PendingRegion } from "@/components/shared/pending-region"
 import { useCallback, useEffect, useMemo, useRef, useState, Fragment } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
+import { Copy, Download, Loader2, Play } from "lucide-react"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { SoapSavedCallsBar } from "@/components/shared/soap-saved-calls-bar"
+import { ContextStep } from "@/components/soap-builder/context-step"
+import { ParamsStep } from "@/components/soap-builder/params-step"
+import { RequestDialog } from "@/components/soap-builder/request-dialog"
+import { ResponseCard } from "@/components/soap-builder/response-card"
+import { SoapSteps } from "@/components/soap-builder/soap-steps"
+import { TargetStep } from "@/components/soap-builder/target-step"
+import type {
+  ClientOption,
+  DataserverOption,
+  EndpointType,
+  ProcessOption,
+  SistemaOption,
+  TbcOption,
+} from "@/components/soap-builder/types"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Combobox } from "@/components/ui/combobox"
-import { ClientSelect } from "@/components/shared/client-select"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
-import { ScrollArea } from "@/components/ui/scroll-area"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import {
-  Dialog,
-  DialogBody,
-  DialogClose,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
-import { CodeEditor } from "@/components/shared/code-editor"
-import { SoapSchemaView } from "@/components/shared/soap-schema-view"
-import { SoapDataTableView } from "@/components/shared/soap-data-table-view"
-import { SchemaRecordFields, XmlLeafFields } from "@/components/shared/soap-request-fields"
-import { PrimaryKeyInputs } from "@/components/tbc-checklist/primary-key-inputs"
-import {
-  Play,
-  Copy,
-  Download,
-  Loader2,
-  Code2,
-  FileJson,
-  Table2,
-  Globe,
-  ListChecks,
-  TriangleAlert,
-  Search,
-  CircleCheck,
-  CircleX,
-  FileSpreadsheet,
-  Terminal,
-} from "lucide-react"
+import { Card, CardContent } from "@/components/ui/card"
 import { toast } from "@/lib/toast"
 import { isHttpError, postJson } from "@/lib/http"
 import { xmlToJson, jsonToXml, safeFormatXmlDeep } from "@/utils/xml"
@@ -59,57 +31,22 @@ import {
   parseDataServerSchema,
   parseProcessSchema,
   parseReadViewResult,
-  isSendableField,
   type DataTable,
   type SchemaTable,
 } from "@/utils/soap-schema"
 import { formatDuration } from "@/utils/format"
-import { soapCurl, tablesAsSheet } from "@/lib/soap-curl"
-import { exportRowsAsXlsx } from "@/lib/table-export"
-import { SoapSavedCallsBar } from "@/components/shared/soap-saved-calls-bar"
+import { soapCurl } from "@/lib/soap-curl"
+import { isSoapWriteMethod } from "@/lib/soap/write-methods"
 import type { SoapBuilderSnapshot, SoapSavedCall } from "@/types/soap"
-import { useRouter, useSearchParams } from "next/navigation"
 import { useSoapStore } from "@/store/soap.store"
 import { buildPkFiltro, parsePkFiltro } from "@/lib/tbc-checklist-filtro"
-import { getProcessPrimaryKey, listXmlLeafGroups, setXmlLeafValue, xmlLeafValue } from "@/utils/xml-fields"
-import { SoapPrimaryKeyFields } from "@/components/shared/soap-primary-key-fields"
+import { getProcessPrimaryKey, listXmlLeafGroups, xmlLeafValue } from "@/utils/xml-fields"
 import {
   buildMethodTemplateXml,
   ENTITY_NAME_TAG,
   XML_PARAM_TAG,
   XML_PARAM_WRAP_METHODS,
 } from "@/lib/soap/builder-templates"
-import { Field, FieldLabel } from "@/components/ui/field"
-
-type EndpointMethod = {
-  id: string
-  method: string
-  label: string
-  active: boolean
-}
-
-type EndpointType = {
-  id: string
-  type: string
-  label: string
-  suffix: string
-  active: boolean
-  methods: EndpointMethod[]
-}
-
-type TbcOption = {
-  id: string
-  name: string
-  link: string
-  user: string
-  notRequiredLicense: boolean
-  client: { id: string; name: string } | null
-}
-
-type ClientOption = { id: string; name: string; color: string }
-type SistemaOption = { id: string; code: string; internalName: string; externalName: string }
-type DataserverOption = { id: string; code: string; name: string }
-type ProcessOption = { id: string; code: string; name: string }
 
 interface SoapBuilderClientProps {
   initialEndpointTypes: EndpointType[]
@@ -265,6 +202,7 @@ export function SoapBuilderClient({
   // flow need one automatic GetSchema round-trip before the request can be filled in or sent.
   // ReadView also gets one, purely informational — it identifies which table(s) the dataserver's
   // filter condition actually runs against, without touching the Filtro/request XML itself.
+  const hasParams = isReadViewMethod || isDataserverPkMethod || isXmlParamMethod || isConsultaSqlMethod
   const needsGuidedSchema = isXmlParamMethod || isDataserverPkMethod || isReadViewMethod
   const guidedEntityId = selectedType?.type === "process" ? selectedProcessId : selectedDataserverId
   // Coligada/filial/nível start empty and are typed by the user; codSystem/user come from the
@@ -1077,52 +1015,6 @@ export function SoapBuilderClient({
     URL.revokeObjectURL(url)
   }
 
-  const renderTable = useCallback((jsonData: Record<string, unknown> | null, emptyMessage: string) => {
-    if (!jsonData || typeof jsonData !== "object")
-      return <p className="text-muted-foreground text-sm p-4">{emptyMessage}</p>
-    const entries = Object.entries(jsonData)
-    if (entries.length === 0) return <p className="text-muted-foreground text-sm p-4">{emptyMessage}</p>
-
-    const firstValue = entries[0][1]
-    if (Array.isArray(firstValue)) {
-      if (firstValue.length === 0) return <p className="text-muted-foreground text-sm p-4">{emptyMessage}</p>
-      const columns = Object.keys(firstValue[0] || {})
-      return (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              {columns.map((col) => (
-                <TableHead key={col}>{col}</TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {(firstValue as Record<string, unknown>[]).map((row, i) => (
-              <TableRow key={i}>
-                {columns.map((col) => (
-                  <TableCell key={col}>{String(row[col] ?? "")}</TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )
-    }
-
-    return (
-      <Table>
-        <TableBody>
-          {entries.map(([key, value]) => (
-            <TableRow key={key}>
-              <TableHead className="w-1/3">{key}</TableHead>
-              <TableCell>{String(value ?? "")}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    )
-  }, [])
-
   return (
     <div className="p-4 md:p-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1149,486 +1041,89 @@ export function SoapBuilderClient({
         </div>
       </div>
 
+      <SoapSteps
+        targetReady={!!(selectedTypeId && selectedMethodId && selectedTbcId)}
+        contextReady={contextComplete}
+        paramsReady={
+          hasParams ? !guidedParamsPending && !primaryKeyMissing && !consultaSqlMissingRequired : undefined
+        }
+        answered={!!response}
+      />
       <Card>
         <CardContent className="pt-6 space-y-4">
-          <fieldset className="space-y-3 rounded-xl border p-3">
-            <legend className="px-1 text-sm font-medium text-muted-foreground">Destino da chamada</legend>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-              <Field>
-                <FieldLabel>Tipo</FieldLabel>
-                <Select
-                  items={endpointTypes.map((t) => ({ value: t.id, label: `${t.label} (${t.type})` }))}
-                  value={selectedTypeId || null}
-                  onValueChange={(v) => {
-                    const type = endpointTypes.find((t) => t.id === v)
-                    if (type) handleSelectType(type)
-                  }}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Selecionar tipo..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {endpointTypes.map((t) => (
-                      <SelectItem key={t.id} value={t.id}>
-                        {t.label} ({t.type})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-              {selectedType?.type === "dataserver" && (
-                <Field>
-                  <FieldLabel>Dataserver</FieldLabel>
-                  <Combobox
-                    items={dataservers.map((d) => ({ value: d.id, label: `${d.name} (${d.code})` }))}
-                    value={selectedDataserverId}
-                    onValueChange={handleSelectDataserver}
-                    placeholder="Selecionar dataserver..."
-                    searchPlaceholder="Buscar dataserver..."
-                    emptyText="Nenhum dataserver encontrado."
-                  />
-                </Field>
-              )}
-              {selectedType?.type === "process" && (
-                <Field>
-                  <FieldLabel>Processo</FieldLabel>
-                  <Combobox
-                    items={processes.map((p) => ({ value: p.id, label: `${p.name} (${p.code})` }))}
-                    value={selectedProcessId}
-                    onValueChange={handleSelectProcess}
-                    placeholder="Selecionar processo..."
-                    searchPlaceholder="Buscar processo..."
-                    emptyText="Nenhum processo encontrado."
-                  />
-                </Field>
-              )}
-              <Field>
-                <FieldLabel>Método</FieldLabel>
-                <Select
-                  items={methods.map((m) => ({ value: m.id, label: `${m.label} (${m.method})` }))}
-                  value={selectedMethodId || null}
-                  onValueChange={(v) => handleSelectMethod(v || "")}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Selecionar método..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {methods.map((m) => (
-                      <SelectItem key={m.id} value={m.id}>
-                        {m.label} ({m.method})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field>
-                <FieldLabel>Sistema TOTVS</FieldLabel>
-                <Select
-                  items={sistemas.map((s) => ({ value: s.id, label: `${s.code} - ${s.internalName}` }))}
-                  value={selectedSistemaId || null}
-                  onValueChange={(v) => handleSelectSistema(v || "")}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Selecionar sistema..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {sistemas.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>
-                        {s.code} - {s.internalName}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-            </div>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Field>
-                <FieldLabel>Cliente</FieldLabel>
-                <ClientSelect
-                  searchable
-                  clients={clients}
-                  value={selectedClientId}
-                  onValueChange={handleSelectClient}
-                  placeholder="Selecionar cliente..."
-                />
-              </Field>
-              <Field>
-                <FieldLabel>TBC</FieldLabel>
-                <Combobox
-                  items={tbcsForClient.map((t) => ({
-                    value: t.id,
-                    label: `${t.name}${t.client ? ` (${t.client.name})` : ""}`,
-                  }))}
-                  value={selectedTbcId}
-                  onValueChange={handleSelectTbc}
-                  placeholder="Selecionar TBC..."
-                  searchPlaceholder="Buscar TBC..."
-                  emptyText="Nenhum TBC encontrado."
-                />
-              </Field>
-            </div>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_auto]">
-              <Field>
-                <FieldLabel>URL da requisição</FieldLabel>
-                <Input
-                  value={fullUrl}
-                  readOnly
-                  className="w-full font-mono text-xs"
-                  placeholder="Selecione o sistema e o TBC..."
-                />
-              </Field>
-              <Field>
-                <FieldLabel>Tempo limite (ms)</FieldLabel>
-                <Input
-                  type="number"
-                  value={timeout}
-                  onChange={(e) => setTimeout_(Number(e.target.value))}
-                  className="w-full md:w-40"
-                />
-              </Field>
-            </div>
-          </fieldset>
+          <TargetStep
+            endpointTypes={endpointTypes}
+            selectedType={selectedType}
+            selectedTypeId={selectedTypeId}
+            handleSelectType={handleSelectType}
+            dataservers={dataservers}
+            selectedDataserverId={selectedDataserverId}
+            handleSelectDataserver={handleSelectDataserver}
+            processes={processes}
+            selectedProcessId={selectedProcessId}
+            handleSelectProcess={handleSelectProcess}
+            methods={methods}
+            selectedMethodId={selectedMethodId}
+            handleSelectMethod={handleSelectMethod}
+            sistemas={sistemas}
+            selectedSistemaId={selectedSistemaId}
+            handleSelectSistema={handleSelectSistema}
+            clients={clients}
+            selectedClientId={selectedClientId}
+            handleSelectClient={handleSelectClient}
+            tbcsForClient={tbcsForClient}
+            selectedTbcId={selectedTbcId}
+            handleSelectTbc={handleSelectTbc}
+            fullUrl={fullUrl}
+            timeout={timeout}
+            setTimeout_={setTimeout_}
+          />
 
-          <fieldset className="space-y-3 rounded-xl border p-3">
-            <legend className="px-1 text-sm font-medium text-muted-foreground">Contexto de execução</legend>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:grid-cols-5">
-              <Field>
-                <FieldLabel>Coligada</FieldLabel>
-                <Input
-                  type="number"
-                  value={context.coligate ?? ""}
-                  onChange={(e) => setContext({ coligate: e.target.value === "" ? null : Number(e.target.value) })}
-                  onBlur={maybeAutoExecute}
-                  className="w-full"
-                />
-              </Field>
-              <Field>
-                <FieldLabel>Filial</FieldLabel>
-                <Input
-                  type="number"
-                  value={context.branch ?? ""}
-                  onChange={(e) => setContext({ branch: e.target.value === "" ? null : Number(e.target.value) })}
-                  onBlur={maybeAutoExecute}
-                  className="w-full"
-                />
-              </Field>
-              <Field>
-                <FieldLabel>Nível de Ensino</FieldLabel>
-                <Input
-                  type="number"
-                  value={context.levelEducation ?? ""}
-                  onChange={(e) =>
-                    setContext({ levelEducation: e.target.value === "" ? null : Number(e.target.value) })
-                  }
-                  onBlur={maybeAutoExecute}
-                  className="w-full"
-                />
-              </Field>
-              <Field>
-                <FieldLabel>Código do Sistema</FieldLabel>
-                <Input
-                  value={context.codSystem}
-                  onChange={(e) => setContext({ codSystem: e.target.value })}
-                  onBlur={maybeAutoExecute}
-                  className="w-full"
-                />
-              </Field>
-              <Field>
-                <FieldLabel>Usuário</FieldLabel>
-                <Input
-                  value={context.user}
-                  onChange={(e) => setContext({ user: e.target.value })}
-                  onBlur={maybeAutoExecute}
-                  className="w-full"
-                />
-              </Field>
-            </div>
-          </fieldset>
+          <ContextStep
+            context={context}
+            setContext={setContext}
+            maybeAutoExecute={maybeAutoExecute}
+          />
 
-          {(isReadViewMethod || isDataserverPkMethod || isXmlParamMethod || isConsultaSqlMethod) && (
-            <fieldset className="space-y-3 rounded-xl border p-3">
-              <legend className="px-1 text-sm font-medium text-muted-foreground">Parâmetros do método</legend>
-
-              {isConsultaSqlMethod && (
-                <div className="space-y-3">
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-                    <div className="space-y-2">
-                      <Label>
-                        Coligada da sentença <span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        type="number"
-                        value={sqlCodColigada}
-                        onChange={(e) => handleSqlFieldChange("codColigada", e.target.value)}
-                        className="w-full"
-                        required
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>
-                        Código da sentença <span className="text-destructive">*</span>
-                      </Label>
-                      <Input
-                        value={sqlCodSentenca}
-                        onChange={(e) => handleSqlFieldChange("codSentenca", e.target.value)}
-                        className="w-full"
-                        required
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label className="text-xs text-muted-foreground">
-                        Código do sistema (Sistema TOTVS) <span className="text-destructive">*</span>
-                      </Label>
-                      <Input value={selectedSistemaCode} readOnly required className="w-full" />
-                    </div>
-                    {isConsultaSqlContextoMethod && (
-                      <Field>
-                        <FieldLabel>Contexto (ex.: CODCOLIGADA=1)</FieldLabel>
-                        <Input
-                          value={sqlContext}
-                          onChange={(e) => handleSqlFieldChange("context", e.target.value)}
-                          className="w-full"
-                        />
-                      </Field>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={handleSearchSentence}
-                      disabled={
-                        sentenceLookupLoading ||
-                        !sqlCodColigada.trim() ||
-                        !sqlCodSentenca.trim() ||
-                        !selectedSistemaCode ||
-                        !selectedTbcId
-                      }
-                    >
-                      {sentenceLookupLoading ? (
-                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      ) : (
-                        <Search className="h-4 w-4 mr-2" />
-                      )}
-                      Buscar sentença
-                    </Button>
-                    {sentenceFound === true && (
-                      <span className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-500">
-                        <CircleCheck className="h-3.5 w-3.5" />
-                        Sentença encontrada
-                        {sentenceParams.length > 0
-                          ? ` — ${sentenceParams.length} parâmetro(s) identificado(s)`
-                          : " — sem parâmetros"}
-                      </span>
-                    )}
-                    {sentenceFound === false && (
-                      <span className="flex items-center gap-1 text-xs text-destructive">
-                        <CircleX className="h-3.5 w-3.5" />
-                        Sentença não encontrada
-                      </span>
-                    )}
-                  </div>
-
-                  {sentenceFound === true && sentenceParams.length > 0 ? (
-                    <div className="space-y-2">
-                      <Label>Parâmetros da sentença</Label>
-                      <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:grid-cols-4">
-                        {sentenceParams.map((param) => (
-                          <div key={param} className="space-y-2">
-                            <Label className="text-xs text-muted-foreground">
-                              {param} <span className="text-destructive">*</span>
-                            </Label>
-                            <Input
-                              value={sentenceParamValues[param] ?? ""}
-                              onChange={(e) => handleSentenceParamValueChange(param, e.target.value)}
-                              className="w-full"
-                              required
-                            />
-                          </div>
-                        ))}
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        Todos os parâmetros identificados na sentença devem ser preenchidos para executar.
-                      </p>
-                    </div>
-                  ) : sentenceFound === true ? (
-                    <p className="text-sm text-muted-foreground">Esta sentença não possui parâmetros.</p>
-                  ) : (
-                    <Field>
-                      <FieldLabel>
-                        Parâmetros (ex.: CODUSUARIO=MESTRE — múltiplos separados por &quot;;&quot;)
-                      </FieldLabel>
-                      <Input
-                        value={sqlParameters}
-                        onChange={(e) => handleSqlFieldChange("parameters", e.target.value)}
-                        className="w-full"
-                      />
-                      <p className="text-xs text-muted-foreground">
-                        Ou use &quot;Buscar sentença&quot; acima para identificar os parâmetros automaticamente.
-                      </p>
-                    </Field>
-                  )}
-                  {!selectedSistemaCode && (
-                    <p className="text-xs text-muted-foreground">
-                      Selecione o Sistema TOTVS acima para preencher o codSistema automaticamente.
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {isReadViewMethod && (
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Label className="mb-0">Tabela(s) do dataserver</Label>
-                    {guidedParamsLoading ? (
-                      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <Loader2 className="h-3 w-3 animate-spin" /> Identificando...
-                      </span>
-                    ) : dataserverSchemaTables && dataserverSchemaTables.length ? (
-                      dataserverSchemaTables.map((table) => (
-                        <Tooltip key={table.name}>
-                          <TooltipTrigger
-                            render={
-                              <Badge variant="outline" className="cursor-default font-mono text-xs">
-                                <Table2 className="h-3 w-3 mr-1" />
-                                {table.name}
-                              </Badge>
-                            }
-                          />
-                          <TooltipContent className="max-w-xs">
-                            {table.fields.length
-                              ? `Campos: ${table.fields.map((f) => f.name).join(", ")}`
-                              : "Sem campos"}
-                          </TooltipContent>
-                        </Tooltip>
-                      ))
-                    ) : (
-                      <span className="text-xs text-muted-foreground">
-                        Selecione o dataserver e o TBC para identificar automaticamente.
-                      </span>
-                    )}
-                  </div>
-                  {guidedParamsPending && !guidedParamsLoading ? (
-                    <p className="text-sm text-muted-foreground">
-                      Selecione o dataserver e o TBC para carregar a chave primária automaticamente.
-                    </p>
-                  ) : (
-                    !guidedParamsLoading && (
-                      <div className="space-y-2">
-                        <Label>Filtro pela chave primária (preencha apenas os campos desejados)</Label>
-                        <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:grid-cols-4 [&>div]:contents">
-                          <PrimaryKeyInputs
-                            fields={primaryKeyFields}
-                            values={readViewPkValues}
-                            onChange={handleReadViewPkChange}
-                          />
-                        </div>
-                      </div>
-                    )
-                  )}
-                </div>
-              )}
-
-              {isDataserverPkMethod &&
-                (guidedParamsLoading ? (
-                  <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Loader2 className="h-4 w-4 animate-spin" /> Carregando chave primária do dataserver...
-                  </p>
-                ) : primaryKeyFields.length ? (
-                  <div className="space-y-2">
-                    <Label>Chave primária</Label>
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3 lg:grid-cols-4">
-                      {primaryKeyFields.map((field) => (
-                        <div key={field.name} className="space-y-2">
-                          <Label className="text-xs text-muted-foreground">
-                            {field.caption || field.name} ({field.name})
-                          </Label>
-                          <Input
-                            value={primaryKeyValues[field.name] ?? ""}
-                            onChange={(e) => handlePrimaryKeyValueChange(field.name, e.target.value)}
-                            className="w-full"
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    {guidedParamsPending
-                      ? "Selecione o dataserver e o TBC para carregar a chave primária automaticamente."
-                      : "Este Data Server não declara chave primária no schema."}
-                  </p>
-                ))}
-
-              {isXmlParamMethod && (
-                <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                  {guidedParamsLoading ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" /> Carregando estrutura de campos...
-                    </>
-                  ) : guidedParamsPending ? (
-                    "Selecione a entidade e o TBC para carregar a estrutura automaticamente."
-                  ) : (
-                    'Estrutura carregada — preencha os valores na aba "Campos" do card Resposta.'
-                  )}
-                </p>
-              )}
-
-              {recordKeyTables.map((table) => (
-                <SoapPrimaryKeyFields
-                  key={table.name}
-                  title={`Chave primária — ${table.name}`}
-                  fields={table.fields
-                    .filter((f) => f.isPrimaryKey && isSendableField(f))
-                    .map((f) => ({
-                      key: `${table.name}.${f.name}`,
-                      label: f.caption && f.caption !== f.name ? `${f.caption} (${f.name})` : f.name,
-                      value: recordValues[table.name]?.[f.name] ?? "",
-                      onChange: (value) => handleRecordValueChange(table.name, f.name, value),
-                    }))}
-                />
-              ))}
-              {recordKeyTables.length === 0 &&
-                isXmlParamMethod &&
-                selectedType?.type === "dataserver" &&
-                !guidedParamsPending && (
-                  <p className="text-sm text-muted-foreground">
-                    Este Data Server não declara chave primária no schema.
-                  </p>
-                )}
-
-              {processKey ? (
-                <div className="space-y-2">
-                  <SoapPrimaryKeyFields
-                    title={processKey.tableName ? `Chave primária — ${processKey.tableName}` : "Chave primária"}
-                    fields={processKey.fields.map(({ name, value, path }) => ({
-                      key: name,
-                      label: name,
-                      value,
-                      disabled: !path,
-                      onChange: (next) => path && setRequestXml(setXmlLeafValue(xmlContent, path, next)),
-                    }))}
-                  />
-                  {processKey.fields.some((f) => !f.path) && (
-                    <p className="text-xs text-muted-foreground">
-                      O processo declara a chave, mas o modelo não traz onde gravar o valor — informe em &quot;Ver
-                      requisição&quot;.
-                    </p>
-                  )}
-                </div>
-              ) : (
-                hasProcessFields && (
-                  <p className="text-sm text-muted-foreground">Este processo não declara chave primária.</p>
-                )
-              )}
-
-              {schemaFailed && (
-                <Button type="button" variant="outline" size="sm" onClick={() => setSchemaRetry((n) => n + 1)}>
-                  Tentar carregar a estrutura novamente
-                </Button>
-              )}
-            </fieldset>
+          {hasParams && (
+            <ParamsStep
+              selectedType={selectedType}
+              selectedTbcId={selectedTbcId}
+              selectedSistemaCode={selectedSistemaCode}
+              xmlContent={xmlContent}
+              isConsultaSqlMethod={isConsultaSqlMethod}
+              isConsultaSqlContextoMethod={isConsultaSqlContextoMethod}
+              isReadViewMethod={isReadViewMethod}
+              isDataserverPkMethod={isDataserverPkMethod}
+              isXmlParamMethod={isXmlParamMethod}
+              sqlCodColigada={sqlCodColigada}
+              sqlCodSentenca={sqlCodSentenca}
+              sqlParameters={sqlParameters}
+              sqlContext={sqlContext}
+              handleSqlFieldChange={handleSqlFieldChange}
+              handleSearchSentence={handleSearchSentence}
+              sentenceLookupLoading={sentenceLookupLoading}
+              sentenceFound={sentenceFound}
+              sentenceParams={sentenceParams}
+              sentenceParamValues={sentenceParamValues}
+              handleSentenceParamValueChange={handleSentenceParamValueChange}
+              guidedParamsLoading={guidedParamsLoading}
+              guidedParamsPending={guidedParamsPending}
+              dataserverSchemaTables={dataserverSchemaTables}
+              primaryKeyFields={primaryKeyFields}
+              primaryKeyValues={primaryKeyValues}
+              handlePrimaryKeyValueChange={handlePrimaryKeyValueChange}
+              readViewPkValues={readViewPkValues}
+              handleReadViewPkChange={handleReadViewPkChange}
+              recordKeyTables={recordKeyTables}
+              recordValues={recordValues}
+              handleRecordValueChange={handleRecordValueChange}
+              processKey={processKey}
+              hasProcessFields={hasProcessFields}
+              setRequestXml={setRequestXml}
+              schemaFailed={schemaFailed}
+              onRetrySchema={() => setSchemaRetry((n) => n + 1)}
+            />
           )}
 
           <div className="flex items-center justify-between gap-2">
@@ -1670,188 +1165,45 @@ export function SoapBuilderClient({
               )}
               Executar
             </Button>
-            <Dialog open={requestDialogOpen} dirty={false} onOpenChange={setRequestDialogOpen}>
-              <DialogTrigger
-                render={
-                  <Button variant="outline">
-                    <Code2 className="h-4 w-4 mr-2" /> Ver requisição
-                  </Button>
-                }
-              />
-              <DialogContent size="lg">
-                <DialogHeader>
-                  <DialogTitle>Requisição SOAP</DialogTitle>
-                </DialogHeader>
-                <DialogBody className="flex min-h-0 flex-1 flex-col">
-                  <Tabs value={activeTab} onValueChange={setActiveTab}>
-                    <TabsList>
-                      <TabsTrigger value="xml">
-                        <Code2 className="h-3 w-3 mr-1" /> XML
-                      </TabsTrigger>
-                      <TabsTrigger value="json">
-                        <FileJson className="h-3 w-3 mr-1" /> JSON
-                      </TabsTrigger>
-                      <TabsTrigger value="full">
-                        <Globe className="h-3 w-3 mr-1" /> XML Completo
-                      </TabsTrigger>
-                    </TabsList>
-                  </Tabs>
-                  {activeTab === "xml" ? (
-                    <CodeEditor
-                      value={xmlContent}
-                      onChange={handleXmlChange}
-                      language="xml"
-                      resetKey={requestVersion}
-                      minHeight="55vh"
-                    />
-                  ) : activeTab === "json" ? (
-                    <CodeEditor
-                      value={jsonContent}
-                      onChange={handleJsonChange}
-                      language="json"
-                      resetKey={requestVersion}
-                      minHeight="55vh"
-                    />
-                  ) : (
-                    <CodeEditor value={fullEnvelope} language="xml" readOnly resetKey={fullEnvelope} minHeight="55vh" />
-                  )}
-                </DialogBody>
-                <DialogFooter>
-                  <DialogClose render={<Button variant="outline">Fechar</Button>} />
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
+            <RequestDialog
+              requestDialogOpen={requestDialogOpen}
+              setRequestDialogOpen={setRequestDialogOpen}
+              activeTab={activeTab}
+              setActiveTab={setActiveTab}
+              xmlContent={xmlContent}
+              handleXmlChange={handleXmlChange}
+              jsonContent={jsonContent}
+              handleJsonChange={handleJsonChange}
+              requestVersion={requestVersion}
+              fullEnvelope={fullEnvelope}
+            />
           </div>
         </CardContent>
       </Card>
 
-      <PendingRegion pending={loading}>
-        <Card>
-          <CardHeader className="py-3">
-            <CardTitle className="text-sm flex items-center justify-between">
-              <span>Resposta</span>
-              {response && (
-                <div className="flex items-center gap-2">
-                  {!!dataTables?.some((t) => t.rows.length) && (
-                    <Button type="button" variant="outline" size="sm" onClick={() => void exportRowsAsXlsx(tablesAsSheet(dataTables), "resposta-soap", { autoWidth: true, autoFilter: true })}>
-                      <FileSpreadsheet className="h-4 w-4 mr-1" /> Excel
-                    </Button>
-                  )}
-                  <Button type="button" variant="outline" size="sm" onClick={copyAsCurl} title="Sem usuário e senha">
-                    <Terminal className="h-4 w-4 mr-1" /> Copiar cURL
-                  </Button>
-                  <Badge variant="outline">{formatDuration(response.duration)}</Badge>
-                  <Badge variant={response.status < 400 ? "default" : "destructive"}>{response.status}</Badge>
-                </div>
-              )}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {noDataWarning && (
-              <Alert variant="destructive" className="mb-3">
-                <TriangleAlert />
-                <AlertTitle>Nenhum dado retornado</AlertTitle>
-                <AlertDescription>{noDataWarning}</AlertDescription>
-              </Alert>
-            )}
-            <Tabs value={responseTab} onValueChange={setResponseTab}>
-              <TabsList className="mb-2">
-                {isXmlParamMethod && (
-                  <TabsTrigger value="fields">
-                    <ListChecks className="h-3 w-3 mr-1" /> Campos
-                  </TabsTrigger>
-                )}
-                <TabsTrigger value="xml">XML</TabsTrigger>
-                <TabsTrigger value="json">JSON</TabsTrigger>
-                <TabsTrigger value="raw">Raw</TabsTrigger>
-                <TabsTrigger value="table">
-                  <Table2 className="h-3 w-3 mr-1" /> Tabela
-                </TabsTrigger>
-              </TabsList>
-              {isXmlParamMethod && (
-                <TabsContent value="fields" className="m-0">
-                  {guidedParamsLoading ? (
-                    <p className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
-                      <Loader2 className="h-4 w-4 animate-spin" /> Carregando estrutura de campos...
-                    </p>
-                  ) : guidedParamsPending ? (
-                    <p className="p-4 text-sm text-muted-foreground">
-                      Selecione a entidade e o TBC para carregar a estrutura automaticamente.
-                    </p>
-                  ) : selectedType?.type === "dataserver" ? (
-                    <SchemaRecordFields
-                      dataserverCode={selectedDataserverCode}
-                      tables={dataserverSchemaTables ?? []}
-                      values={recordValues}
-                      onChange={handleRecordValueChange}
-                    />
-                  ) : (
-                    <XmlLeafFields xml={xmlContent} onChange={setRequestXml} />
-                  )}
-                </TabsContent>
-              )}
-              <TabsContent value="xml" className="m-0">
-                {response ? (
-                  <CodeEditor
-                    value={safeFormatXmlDeep(response.xmlResponse)}
-                    language="xml"
-                    readOnly
-                    theme="dark"
-                    resetKey={responseVersion}
-                    minHeight="400px"
-                  />
-                ) : error ? (
-                  <pre className="text-xs font-mono text-destructive whitespace-pre-wrap p-3">{error}</pre>
-                ) : (
-                  <p className="text-muted-foreground text-sm p-4">Execute uma chamada para ver a resposta</p>
-                )}
-              </TabsContent>
-              <TabsContent value="json" className="m-0">
-                {response ? (
-                  <CodeEditor
-                    value={JSON.stringify(response.jsonResponse, null, 2)}
-                    language="json"
-                    readOnly
-                    theme="dark"
-                    resetKey={responseVersion}
-                    minHeight="400px"
-                  />
-                ) : (
-                  <p className="text-muted-foreground text-sm p-4">Execute uma chamada para ver a resposta</p>
-                )}
-              </TabsContent>
-              <TabsContent value="raw" className="m-0">
-                <ScrollArea className="h-[400px] rounded-lg border border-input p-4">
-                  {response ? (
-                    <pre className="text-xs font-mono whitespace-pre-wrap">{response.xmlResponse}</pre>
-                  ) : (
-                    <p className="text-muted-foreground text-sm">Execute uma chamada para ver a resposta raw</p>
-                  )}
-                </ScrollArea>
-              </TabsContent>
-              <TabsContent value="table" className="m-0">
-                <ScrollArea
-                  className={
-                    schemaTables || dataTables
-                      ? "h-[600px] rounded-lg border border-input p-3"
-                      : "h-[400px] rounded-lg border border-input"
-                  }
-                >
-                  {response && schemaTables ? (
-                    <SoapSchemaView tables={schemaTables} showPrimaryKey={schemaSourceType === "dataserver"} />
-                  ) : response && dataTables ? (
-                    <SoapDataTableView tables={dataTables} />
-                  ) : response ? (
-                    <div>{renderTable(response.jsonResponse, "Sem dados tabulares")}</div>
-                  ) : (
-                    <p className="text-muted-foreground text-sm p-4">Execute uma chamada para ver os dados em tabela</p>
-                  )}
-                </ScrollArea>
-              </TabsContent>
-            </Tabs>
-          </CardContent>
-        </Card>
-      </PendingRegion>
+      <ResponseCard
+        loading={loading}
+        response={response}
+        error={error}
+        responseTab={responseTab}
+        setResponseTab={setResponseTab}
+        responseVersion={responseVersion}
+        noDataWarning={noDataWarning}
+        schemaTables={schemaTables}
+        schemaSourceType={schemaSourceType}
+        dataTables={dataTables}
+        copyAsCurl={copyAsCurl}
+        isXmlParamMethod={isXmlParamMethod}
+        guidedParamsLoading={guidedParamsLoading}
+        guidedParamsPending={guidedParamsPending}
+        selectedType={selectedType}
+        selectedDataserverCode={selectedDataserverCode}
+        dataserverSchemaTables={dataserverSchemaTables}
+        recordValues={recordValues}
+        handleRecordValueChange={handleRecordValueChange}
+        xmlContent={xmlContent}
+        setRequestXml={setRequestXml}
+      />
     </div>
   )
 }
