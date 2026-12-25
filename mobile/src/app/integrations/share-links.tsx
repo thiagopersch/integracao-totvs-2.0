@@ -45,6 +45,8 @@ const FEATURES = [
   { id: "DEMANDS", name: "Demandas" },
   { id: "CHECKLIST", name: "Checklist" },
   { id: "DOCS", name: "Documentação" },
+  { id: "REQUESTS", name: "Solicitações" },
+  { id: "CLOSING", name: "Fechamento de horas" },
 ]
 const DOC_TOOLS = [
   { id: "DOCS", name: "Documentação" },
