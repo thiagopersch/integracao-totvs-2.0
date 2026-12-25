@@ -64,6 +64,8 @@ Depois de mudar qualquer variável, faça um novo deploy (ou reinicie o servidor
 
 ## 5. Serviços opcionais
 
+O passo a passo de cada conta e chave está em [contas-e-chaves.md](contas-e-chaves.md).
+
 | Serviço | Variáveis | Sem ele |
 | --- | --- | --- |
 | Redis (Upstash) | `UPSTASH_REDIS_REST_URL` e `_TOKEN` (ou `KV_REST_API_URL` e `_TOKEN`) | Limite de tentativas e cache valem por instância |

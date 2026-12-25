@@ -5,21 +5,14 @@
 import { randomBytes } from "node:crypto"
 import { CodeChallengeMethod, OAuth2Client } from "google-auth-library"
 import { decryptSecret, encryptSecret, isEncrypted } from "@/lib/secret-box"
+import { DIRECTORY_SCOPE, REQUESTED_SCOPES, REQUIRED_SCOPES } from "@/lib/google-calendar/scopes"
 
 export const OAUTH_COOKIE = "agenda_oauth"
 export const OAUTH_COOKIE_PATH = "/api/agenda/oauth"
 export const OAUTH_TTL_SECONDS = 10 * 60
 export const CALLBACK_PATH = "/api/agenda/oauth/callback"
 
-const SCOPE = "https://www.googleapis.com/auth"
-export const REQUIRED_SCOPES = [
-  `${SCOPE}/calendar.events`,
-  `${SCOPE}/calendar.calendarlist.readonly`,
-  `${SCOPE}/calendar.events.freebusy`,
-]
-/** Optional: without it the guest field only suggests the app's own contacts. */
-export const DIRECTORY_SCOPE = `${SCOPE}/directory.readonly`
-export const REQUESTED_SCOPES = ["openid", "email", ...REQUIRED_SCOPES, DIRECTORY_SCOPE]
+export { REQUIRED_SCOPES, DIRECTORY_SCOPE, REQUESTED_SCOPES }
 
 /** From the configured public URL, never from the request's Host header. */
 export function redirectUri(): string {
