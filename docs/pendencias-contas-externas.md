@@ -15,9 +15,13 @@ Para conferir: erre a senha várias vezes seguidas e veja o bloqueio continuar d
 
 ## G7 — Monitoramento de erros (Sentry)
 
-O código ainda não tem Sentry. Para ativar:
+O código já está pronto e fica desligado enquanto não houver DSN. Para ativar:
 
 1. Crie a conta e um projeto **Next.js** em sentry.io e copie o DSN.
-2. Peça a integração: instalar `@sentry/nextjs`, desligada quando não houver DSN.
-3. Na Vercel, grave `SENTRY_DSN` e `NEXT_PUBLIC_SENTRY_DSN`.
-4. Antes de ligar, desative o envio de dados pessoais e do corpo das requisições (LGPD), porque o sistema trafega senhas de TBC e dados de alunos.
+2. Na Vercel, grave `SENTRY_DSN` (servidor) e `NEXT_PUBLIC_SENTRY_DSN` (navegador), ambiente Production.
+3. Faça um novo deploy (a variável do navegador só entra no build).
+4. No Sentry, em **Settings → Security & Privacy**, deixe o _Data Scrubber_ ligado e ligue _Prevent Storing of IP Addresses_.
+
+Vai para o Sentry só o erro e a pilha: sem requisição, usuário, cookies, variáveis ou histórico de ações, e a
+mensagem passa por um filtro de senhas, tokens, e-mails, CPF e XML (`lib/monitoring/options.ts`).
+São reportados os erros não tratados; falhas já tratadas pela aplicação continuam nos logs internos.

@@ -2,11 +2,13 @@
 
 import { useEffect } from "react"
 import { LoadError } from "@/components/shared/load-error"
+import { reportClientError } from "@/lib/monitoring/capture"
 
 /** Any page of the app that fails to render or loses a Server Action: say so and offer a retry. */
 export default function DashboardError({ error, retry }: { error: unknown; retry: () => void }) {
   useEffect(() => {
     console.error(error)
+    reportClientError(error)
   }, [error])
 
   const digest = (error as { digest?: string } | null)?.digest
