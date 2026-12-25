@@ -63,7 +63,13 @@ const SCHEMAS = {
   favorites: z.array(href).max(15),
   home: href,
   email: z.object({ muted: z.array(z.string().max(40)).max(40), digest: z.boolean() }),
-  "rubeus:client": z.object({ clientId: z.string().max(60) }),
+  // Ids only: the client, the saved Rubeus account (never its password) and the process of the form test.
+  "rubeus:client": z.object({
+    clientId: z.string().max(60),
+    accountId: z.string().max(60).optional(),
+    idPortal: z.string().max(60).optional(),
+    idPs: z.string().max(60).optional(),
+  }),
   "demands:view": z.enum(["list", "board", "calendar"]),
   dashboard: z.object({
     order: z.array(z.string().max(60)).max(60).default([]),

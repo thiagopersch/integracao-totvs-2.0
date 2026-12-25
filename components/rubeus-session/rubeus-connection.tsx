@@ -17,6 +17,8 @@ import { useDestroyOnLeave } from "@/hooks/use-destroy-on-leave"
 import { useHasPermission } from "@/hooks/use-permissions"
 import { rubeusAccess, rubeusLogin, rubeusLoginSaved } from "@/lib/rubeus-account/client"
 import type { RubeusLoginResponse } from "@/lib/rubeus-account/types"
+import { usePreference } from "@/providers/preferences-provider"
+import type { RubeusRemembered } from "@/lib/rubeus-remembered"
 import { toast } from "@/lib/toast"
 
 interface RubeusConnectionProps {
@@ -57,7 +59,10 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
   // Accounts the team saved (name + e-mail only — the password never reaches the browser).
   const canUseSaved = useHasPermission("rubeus_credentials", "use")
   const [savedAccounts, setSavedAccounts] = useState<{ id: string; name: string; email: string }[]>([])
-  const [savedId, setSavedId] = useState("")
+  const [chosenId, setSavedId] = useState("")
+  const [remembered, remember] = usePreference<RubeusRemembered>("rubeus:client")
+  // The remembered account only preselects: signing in still takes the click.
+  const savedId = chosenId || (savedAccounts.find((a) => a.id === remembered?.accountId) ?? savedAccounts[0])?.id || ""
   const [savedFailed, setSavedFailed] = useState(false)
   const [savedAttempt, setSavedAttempt] = useState(0)
   // Bumped on leave/sign-out, so a request still in flight can't bring the data back.
@@ -88,7 +93,6 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
         if (cancelled) return
         setSavedFailed(false)
         setSavedAccounts(accounts)
-        setSavedId((current) => current || accounts[0]?.id || "")
       })
       .catch(() => !cancelled && setSavedFailed(true))
     return () => {
@@ -152,6 +156,7 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
     }
     setSession(res.data)
     setManual(false)
+    if (remembered?.clientId) remember({ ...remembered, accountId: savedId })
   }
 
   async function access(target = clientId) {

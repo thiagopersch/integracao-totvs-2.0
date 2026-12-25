@@ -617,8 +617,8 @@ export function DataTable<TData, TValue>({
       }
       if (typeof col.header === "function") {
         const header = col.header
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- shim of TanStack's HeaderContext
         def.renderHeader = () =>
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- shim of TanStack's HeaderContext
           (header as (ctx: any) => React.ReactNode)({ column: { id }, header: { id }, table: {} })
       }
       return def

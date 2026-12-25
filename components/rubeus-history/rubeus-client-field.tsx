@@ -4,6 +4,7 @@ import { History } from "lucide-react"
 import { useEffect, useEffectEvent, useRef } from "react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
+import { rememberClient, type RubeusRemembered } from "@/lib/rubeus-remembered"
 import { usePreference } from "@/providers/preferences-provider"
 import { ClientSelect } from "@/components/shared/client-select"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
@@ -27,7 +28,7 @@ export function RubeusClientField({
 }) {
   const { clients, clientId, selectClient, clientError, restored, historyId } = history
   // Off until the person ticks it; the choice is theirs alone and only picks the client (never a session).
-  const [remembered, remember] = usePreference<{ clientId: string }>("rubeus:client")
+  const [remembered, remember] = usePreference<RubeusRemembered>("rubeus:client")
   const remembering = !!remembered?.clientId
 
   function choose(id: string) {
@@ -58,14 +59,14 @@ export function RubeusClientField({
           disabled={disabled}
           onValueChange={(id) => {
             choose(id)
-            if (remembering && id) remember({ clientId: id })
+            if (remembering && id) remember(rememberClient(remembered, id))
           }}
         />
       )}
       {clientId && (
         <Label className="flex items-center gap-2 font-normal">
-          <Checkbox checked={remembering} onCheckedChange={(v) => remember({ clientId: v ? clientId : "" })} />
-          Lembrar este cliente nas ferramentas da Rubeus
+          <Checkbox checked={remembering} onCheckedChange={(v) => remember(v ? rememberClient(remembered, clientId) : { clientId: "" })} />
+          Lembrar cliente, conta salva e processo nas ferramentas da Rubeus
         </Label>
       )}
       {clientError ? (

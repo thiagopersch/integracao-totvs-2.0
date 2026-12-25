@@ -1,10 +1,13 @@
 "use client"
 
+import { useEffect, useEffectEvent, useRef } from "react"
 import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
 import { PortalSelect, type Portal } from "@/components/ps-docs/portal-select"
 import { ProcessSelect, useProcesses } from "@/components/ps-docs/process-select"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import type { PsCredentials } from "@/lib/ps-docs/credential"
+import type { RubeusRemembered } from "@/lib/rubeus-remembered"
+import { usePreference } from "@/providers/preferences-provider"
 
 export interface PortalPickerState {
   portals: Portal[] | null
@@ -27,7 +30,10 @@ export function PortalProcessFields({
   portalError,
   processError,
   disabled,
+  clientId,
 }: {
+  /** When given, portal and process are remembered for this client (opt-in, see RubeusClientField). */
+  clientId?: string
   picker: PortalPickerState
   idPortal: string
   idPs: string
@@ -43,6 +49,21 @@ export function PortalProcessFields({
     idPortal,
   })
 
+  const [remembered, remember] = usePreference<RubeusRemembered>("rubeus:client")
+  const sameClient = !!clientId && remembered?.clientId === clientId
+  // Once per visit, and never over a choice or a history restore already on screen.
+  const restored = useRef(false)
+  const restore = useEffectEvent(() => {
+    if (restored.current || !picker.portals) return
+    restored.current = true
+    if (idPortal || !sameClient || !picker.portals.some((p) => String(p.id) === remembered.idPortal)) return
+    onPortalChange(remembered.idPortal!)
+    onProcessChange(remembered.idPs ?? "")
+  })
+  useEffect(() => {
+    restore()
+  }, [picker.portals])
+
   return (
     <>
       <Field>
@@ -56,6 +77,7 @@ export function PortalProcessFields({
             if (id === idPortal) return
             onPortalChange(id)
             onProcessChange("")
+            if (sameClient) remember({ ...remembered, idPortal: id, idPs: "" })
           }}
           disabled={disabled}
           invalid={!!portalError}
@@ -75,7 +97,10 @@ export function PortalProcessFields({
           processes={processes}
           loading={loading}
           value={idPs}
-          onChange={onProcessChange}
+          onChange={(id) => {
+            onProcessChange(id)
+            if (sameClient) remember({ ...remembered, idPortal, idPs: id })
+          }}
           idPortal={idPortal}
           disabled={disabled}
           invalid={!!processError}

@@ -562,6 +562,7 @@ function PsFichaTestPage() {
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <PortalProcessFields
+                clientId={history.clientId}
                 picker={portalPicker}
                 idPortal={idPortal}
                 idPs={idPs}

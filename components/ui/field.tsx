@@ -151,7 +151,8 @@ function useFloatingLabel(id?: string): FloatingLabel | null {
     variant,
     label: info.node,
     static: !isPlainText(info.node),
-    id: id ?? info.htmlFor,
+    // Without an id of its own the control still gets one, so the floating label names it.
+    id: id ?? info.htmlFor ?? me,
     namedByField: Boolean(info.htmlFor),
     rootProps: { "data-floating-label": "" },
   }
