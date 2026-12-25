@@ -142,7 +142,7 @@ export async function sendTestMessageTemplate(id: string) {
   const template = await messageTemplateService.getOwned(id, ctx);
   if (!template) return { success: false, error: "Template não encontrado" };
   if (template.channel !== "EMAIL") {
-    return { success: false, error: "O envio de WhatsApp ainda não está integrado — use a pré-visualização." };
+    return { success: false, error: "O teste de WhatsApp fica em Configurações › E-mail; aqui use a pré-visualização." };
   }
   if (!email) return { success: false, error: "Seu usuário não tem e-mail cadastrado" };
 

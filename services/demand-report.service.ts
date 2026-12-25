@@ -21,6 +21,7 @@ import { isReportPeriodKind, resolveReportPeriod, type ResolvedReportPeriod } fr
 import { computeNextReportRunAt } from "@/lib/report-schedule";
 import { messageRenderService, renderEmailFromContent } from "@/services/message-render.service";
 import { messageTemplateService, type MessageTemplateScope } from "@/services/message-template.service";
+import { whatsappService } from "@/services/whatsapp.service";
 import { isAdminScope, listRecordUsers, visibleWhere } from "@/lib/record-access";
 import { auditService } from "@/services/audit.service";
 import { demandIncludeRelations } from "@/services/demand.service";
@@ -203,7 +204,7 @@ async function renderClientReport(
   const rendered = renderEmailFromContent(template.subject, (template.content ?? []) as unknown as BlockTree, vars, undefined, {
     emailWidth: template.emailWidth,
   });
-  return { rendered, attachments };
+  return { rendered, attachments, vars };
 }
 
 function toData(input: DemandReportScheduleInput) {
@@ -443,7 +444,7 @@ export const demandReportService = {
       }
       const demands = await getClientDemands(schedule.organizationId, client.id, period, schedule.branchIds);
       const recipients = [...new Set(to)];
-      const { rendered, attachments } = await renderClientReport(schedule.organizationId, template, client, period, demands, recipients);
+      const { rendered, attachments, vars } = await renderClientReport(schedule.organizationId, template, client, period, demands, recipients);
       let sendError = "";
       // The e-mail log belongs to who runs it, or to the rule's creator on an unattended run.
       const status = await deliver(schedule.organizationId, recipients, rendered.subject, rendered.text, userId ?? schedule.createdByUserId ?? undefined, {
@@ -453,8 +454,15 @@ export const demandReportService = {
         clientId: client.id,
         onError: (message) => (sendError = message),
       });
-      if (status === "SENT") sent++;
-      else if (status === "SKIPPED") {
+      if (status === "SENT") {
+        sent++;
+        if (!sample) {
+          await whatsappService.notify(schedule.organizationId, "DEMAND_REPORT", vars, {
+            id: client.id,
+            phone: schedule.sendToClientEmail ? client.phone : null,
+          });
+        }
+      } else if (status === "SKIPPED") {
         // SMTP disabled/not configured: every other client would be skipped the same way.
         throw new Error("Envio de e-mail desativado — configure o SMTP em Configurações > E-mail (SMTP)");
       } else {

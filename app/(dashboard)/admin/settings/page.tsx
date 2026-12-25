@@ -1,6 +1,8 @@
 import { Suspense } from "react"
 import { redirect } from "next/navigation"
 import { getEmailSettings } from "@/actions/integrations/email-settings"
+import { getWhatsAppSettings } from "@/actions/integrations/whatsapp-settings"
+import { WhatsAppSettingsClient } from "@/components/settings/whatsapp-settings-client"
 import { getSecuritySettings } from "@/actions/admin/security-settings"
 import { SecuritySettingsClient } from "@/components/settings/security-settings-client"
 import { getGoogleAgendaSettings } from "@/actions/integrations/google-agenda"
@@ -159,10 +161,16 @@ async function IntegrationSection({ integration }: { integration: IntegrationKin
 
 async function Email() {
   const settings = await getEmailSettings()
+  const whatsapp = await getWhatsAppSettings().catch((error) => {
+    if (!isMissingTableError(error)) throw error
+    logMigrationPending("WhatsApp", error)
+    return undefined
+  })
   return (
     <div className="space-y-4">
       <EmailSettingsClient initialSettings={settings} />
       <IntegrationSection integration="SMTP" />
+      {whatsapp === undefined ? <MigrationPendingNotice feature="O envio por WhatsApp" /> : <WhatsAppSettingsClient initialSettings={whatsapp} />}
     </div>
   )
 }

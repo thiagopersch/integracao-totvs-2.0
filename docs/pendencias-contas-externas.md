@@ -25,3 +25,17 @@ O código já está pronto e fica desligado enquanto não houver DSN. Para ativa
 Vai para o Sentry só o erro e a pilha: sem requisição, usuário, cookies, variáveis ou histórico de ações, e a
 mensagem passa por um filtro de senhas, tokens, e-mails, CPF e XML (`lib/monitoring/options.ts`).
 São reportados os erros não tratados; falhas já tratadas pela aplicação continuam nos logs internos.
+
+## WhatsApp (Meta Cloud API)
+
+O código está pronto e desligado. Para ativar:
+
+1. Em developers.facebook.com, crie um app do tipo **Business**, adicione o produto **WhatsApp** e registre o número.
+2. Crie um **token permanente** (usuário do sistema no Gerenciador de Negócios, permissão `whatsapp_business_messaging`).
+3. Crie e aprove um modelo de mensagem (categoria utilidade, idioma `pt_BR`) com uma variável no corpo,
+   por exemplo: `Aviso da PerschTech: {{1}} Responda este número se tiver dúvidas.`
+4. No sistema, em **Configurações › E-mail**, preencha o cartão **WhatsApp**, envie o teste e ative.
+5. Crie/ative um modelo de WhatsApp em **Modelos de mensagem** para _Consumo de horas_ e/ou _Relatório de demandas_.
+
+Como funciona: a mensagem sai depois que o e-mail do mesmo aviso é enviado. Se o e-mail falhar ou o SMTP estiver
+desligado, nada é enviado por WhatsApp. Envie ao cliente somente com autorização dele (LGPD e regra da Meta).

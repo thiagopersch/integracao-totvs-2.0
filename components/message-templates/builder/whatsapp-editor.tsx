@@ -88,7 +88,7 @@ export function WhatsAppEditor({
           />
         </div>
         <p className="flex justify-between text-xs text-muted-foreground">
-          <span>Use *negrito*, _itálico_, ~tachado~ e ```monoespaçado```. O envio por WhatsApp será integrado em uma próxima etapa.</span>
+          <span>Use *negrito*, _itálico_, ~tachado~ e ```monoespaçado```. Enviado nos avisos de consumo de horas e de relatório de demandas, quando ativado em Configurações › E-mail.</span>
           <span className="shrink-0 tabular-nums">
             {value.length}/{MAX_LENGTH}
           </span>

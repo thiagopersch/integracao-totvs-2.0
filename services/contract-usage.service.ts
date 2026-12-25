@@ -27,6 +27,7 @@ import { buildContractUsageThresholdNotification } from "@/lib/notification-type
 import { notificationService } from "@/services/notification.service";
 import { messageRenderService } from "@/services/message-render.service";
 import { messageTemplateService } from "@/services/message-template.service";
+import { whatsappService } from "@/services/whatsapp.service";
 import type { MessageTemplate } from "@/generated/prisma/client";
 import { buildContractUsageVars, buildDemandVars, buildGeneralVars } from "@/lib/message-templates/vars-builder";
 
@@ -446,6 +447,10 @@ async function sendUsageEmail(
     html: email.html,
     clientId: usage.clientId,
   });
+  // Only after a sent e-mail: a failed one is retried later and would repeat the message.
+  if (status === "SENT") {
+    await whatsappService.notify(organizationId, "CONTRACT_USAGE", vars, { id: usage.clientId, phone: sentToClient ? client.phone : null });
+  }
   return { status, to, cc, percent: usage.percent };
 }
 

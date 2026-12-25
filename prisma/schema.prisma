@@ -198,6 +198,7 @@ model Organization {
   demandRecurrences      DemandRecurrence[]
   notifications          Notification[]
   emailSettings          EmailSettings?
+  whatsappSettings WhatsAppSettings?
   aiSettings             AiSettings?
   aiAssistantConfigs     AiAssistantConfig[]
   aiConversations        AiConversation[]
@@ -2025,6 +2026,27 @@ model MapeadorTemplateProjeto {
 /**
  * SMTP credentials for the EMAIL notification channel — configured per organization here instead of fixed .env vars.
  */
+/// WhatsApp Business (Meta Cloud API) sending. Off until an admin configures and enables it.
+model WhatsAppSettings {
+  id               String   @id @default(uuid())
+  organizationId   String   @unique @map("organization_id")
+  enabled          Boolean  @default(false)
+  phoneNumberId    String   @map("phone_number_id")
+  /// Encrypted (lib/secret-box).
+  accessToken      String   @map("access_token")
+  /// Approved Meta template with one body variable; empty = free text (only inside the 24h window).
+  templateName     String?  @map("template_name")
+  templateLanguage String   @default("pt_BR") @map("template_language")
+  sendToClient     Boolean  @default(false) @map("send_to_client")
+  alertPhone       String?  @map("alert_phone")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@map("whatsapp_settings")
+}
+
 model EmailSettings {
   id                 String   @id @default(uuid())
   organizationId     String   @unique @map("organization_id")
