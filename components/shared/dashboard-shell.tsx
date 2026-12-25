@@ -10,13 +10,13 @@ import IconButton from "@mui/material/IconButton"
 import Toolbar from "@mui/material/Toolbar"
 import Tooltip from "@mui/material/Tooltip"
 import Typography from "@mui/material/Typography"
-import { LogOut, Menu as MenuIcon, Moon, Search, Star, Sun, User } from "lucide-react"
+import { CircleHelp, EllipsisVertical, LogOut, Menu as MenuIcon, Moon, Search, Star, Sun, User } from "lucide-react"
 import { logoutAction } from "@/actions/auth/login"
 import { AiAssistantBubble } from "@/components/ai-assistant/ai-assistant-bubble"
 import { CommandPalette } from "@/components/shared/command-palette"
 import { DashboardSidebar } from "@/components/shared/dashboard-sidebar"
 import { NotificationBell } from "@/components/shared/notification-bell"
-import { PageHelpButton } from "@/components/shared/page-help-button"
+import { PageHelpButton, PageHelpDialog } from "@/components/shared/page-help-button"
 import { PendingPage } from "@/components/shared/pending-page"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
@@ -74,6 +74,7 @@ export function DashboardShell({
   const pendingHref = navigating ? requestedHref : null
   const shownPath = pendingHref ?? pathname
   const [searchOpen, setSearchOpen] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
   const [storedFavorites, setFavorites] = usePreference<string[]>("favorites")
   const favorites = storedFavorites ?? []
 
@@ -99,6 +100,9 @@ export function DashboardShell({
     // Read by the server layout, so a reload keeps the sidebar as the user left it.
     document.cookie = `${SIDEBAR_COOKIE}=${next ? "1" : "0"}; path=/; max-age=31536000; samesite=lax`
   }
+
+  const isDark = resolvedTheme === "dark"
+  const toggleTheme = () => setTheme(isDark ? "light" : "dark")
 
   async function handleLogout() {
     const res = await logoutAction()
@@ -156,7 +160,12 @@ export function DashboardShell({
                   {currentModule.label} ›
                 </Typography>
               )}
-              <Typography component="span" noWrap className="font-heading" sx={{ minWidth: 0, fontSize: { xs: "1rem", md: "1.125rem" }, fontWeight: 700 }}>
+              {/* Phones: long page names take a second line instead of being cut. */}
+              <Typography
+                component="span"
+                className="font-heading line-clamp-2 md:line-clamp-1"
+                sx={{ minWidth: 0, fontSize: { xs: "1rem", md: "1.125rem" }, lineHeight: 1.25, fontWeight: 700 }}
+              >
                 {inside ? (
                   <Link href={current.href} className="hover:underline">
                     {current.label}
@@ -172,23 +181,53 @@ export function DashboardShell({
               )}
               {current && (
                 <Tooltip title={isFavorite ? "Remover dos favoritos" : "Adicionar aos favoritos"}>
-                  <IconButton size="small" aria-label="Favoritar página" aria-pressed={isFavorite} onClick={toggleFavorite}>
+                  <IconButton size="small" aria-label="Favoritar página" aria-pressed={isFavorite} onClick={toggleFavorite} sx={{ display: { xs: "none", md: "inline-flex" } }}>
                     <Star className={isFavorite ? "size-4 fill-amber-400 text-amber-400" : "size-4"} />
                   </IconButton>
                 </Tooltip>
               )}
             </Box>
-            {current && <PageHelpButton href={current.href} label={current.label} />}
-            <Tooltip title="Buscar (Ctrl/Cmd + K)">
-              <IconButton aria-label="Busca global" onClick={() => setSearchOpen(true)}>
-                <Search className="size-5" />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title={resolvedTheme === "dark" ? "Tema claro" : "Tema escuro"}>
-              <IconButton aria-label="Alternar tema" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
-                {resolvedTheme === "dark" ? <Sun className="size-5" /> : <Moon className="size-5" />}
-              </IconButton>
-            </Tooltip>
+            <Box sx={{ display: { xs: "none", md: "contents" } }}>
+              {current && <PageHelpButton href={current.href} label={current.label} />}
+              <Tooltip title="Buscar (Ctrl/Cmd + K)">
+                <IconButton aria-label="Busca global" onClick={() => setSearchOpen(true)}>
+                  <Search className="size-5" />
+                </IconButton>
+              </Tooltip>
+              <Tooltip title={isDark ? "Tema claro" : "Tema escuro"}>
+                <IconButton aria-label="Alternar tema" onClick={toggleTheme}>
+                  {isDark ? <Sun className="size-5" /> : <Moon className="size-5" />}
+                </IconButton>
+              </Tooltip>
+            </Box>
+            {/* Phones: the same actions behind one button, so the page name has room. */}
+            <Box sx={{ display: { xs: "block", md: "none" } }}>
+              <DropdownMenu>
+                <DropdownMenuTrigger aria-label="Mais opções" className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-full hover:bg-foreground/5">
+                  <EllipsisVertical className="size-5" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-60">
+                  {current && (
+                    <DropdownMenuItem onClick={toggleFavorite}>
+                      <Star className={isFavorite ? "fill-amber-400 text-amber-400" : undefined} />
+                      {isFavorite ? "Remover dos favoritos" : "Adicionar aos favoritos"}
+                    </DropdownMenuItem>
+                  )}
+                  {current && (
+                    <DropdownMenuItem onClick={() => setHelpOpen(true)}>
+                      <CircleHelp /> Ajuda desta página
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onClick={() => setSearchOpen(true)}>
+                    <Search /> Buscar
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={toggleTheme}>
+                    {isDark ? <Sun /> : <Moon />}
+                    {isDark ? "Tema claro" : "Tema escuro"}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </Box>
             <NotificationBell />
             <DropdownMenu>
               <DropdownMenuTrigger aria-label="Conta" className="ml-1 flex cursor-pointer items-center justify-center rounded-full p-1 hover:bg-foreground/5 max-md:min-h-11 max-md:min-w-11">
@@ -222,6 +261,7 @@ export function DashboardShell({
         </Box>
       </Box>
       <AiAssistantBubble enabled={aiEnabled} />
+      {current && <PageHelpDialog href={current.href} label={current.label} open={helpOpen} onOpenChange={setHelpOpen} />}
       <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} groups={groups} onNavigate={navigate} />
     </Box>
   )
