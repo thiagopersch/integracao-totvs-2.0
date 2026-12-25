@@ -8,7 +8,7 @@ import { PasswordInput } from "@/components/ui/password-input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldLabel, FieldDescription } from "@/components/ui/field"
-import { Card, CardContent } from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Loader2 } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { saveEmailSettings } from "@/actions/integrations/email-settings"
@@ -81,13 +81,14 @@ export function EmailSettingsClient({ initialSettings }: EmailSettingsClientProp
   }
 
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        Configure o servidor SMTP usado para enviar notificações por e-mail. Substitui a antiga configuração fixa via .env.
-      </p>
-
       <Card>
-        <CardContent className="pt-6">
+        <CardHeader>
+          <CardTitle>E-mail de envio</CardTitle>
+          <CardDescription>
+            A conta de onde saem os avisos e os links de senha. Os dados são fornecidos por quem administra o seu e-mail.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <Field className="md:col-span-2">
@@ -155,6 +156,5 @@ export function EmailSettingsClient({ initialSettings }: EmailSettingsClientProp
           </form>
         </CardContent>
       </Card>
-    </div>
   )
 }

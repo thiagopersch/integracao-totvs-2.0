@@ -1,3 +1,4 @@
+import { ACTIVATABLE, activeFirst } from "@/lib/list-order";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { findBlockingReferences, findBlockingReferencesMany, formatBlockingReferences, type BlockingReference } from "@/lib/entity-relations";
@@ -156,14 +157,20 @@ export class BaseRepository<T extends { id: string; deletedAt: Date | null }> {
     return { createdAt: "desc" as const };
   }
 
+  /** The caller's sort (or the default), with switched-off records last. */
+  private listOrder(sort?: SortParams) {
+    const activatable = this.modelName ? ACTIVATABLE[this.modelName] : undefined;
+    const fallback = activatable?.alphabetical ? { [activatable.alphabetical]: "asc" as const } : this.defaultOrderBy();
+    const orderBy = sort ? this.orderByFor(sort) : fallback;
+    return activatable ? activeFirst(activatable.active, orderBy, sort) : orderBy;
+  }
+
   async findAll(params: ListParams & { status?: boolean }, organizationId?: string, extraWhere?: Record<string, unknown>) {
     const page = params.page || 1;
     const pageSize = params.pageSize || 10;
     const where = await this.buildWhere(params, organizationId);
     if (extraWhere) Object.assign(where, extraWhere);
-    const orderBy = params.sort
-      ? this.orderByFor(params.sort)
-      : this.defaultOrderBy();
+    const orderBy = this.listOrder(params.sort);
     const include = this.listInclude();
 
     const [data, total] = await Promise.all([
@@ -283,7 +290,10 @@ export class BaseRepository<T extends { id: string; deletedAt: Date | null }> {
   async listAll(organizationId?: string): Promise<T[]> {
     return this.model.findMany({
       where: { deletedAt: null, ...(organizationId ? { organizationId } : {}) },
-      orderBy: { name: "asc" as const },
+      orderBy:
+        this.modelName && ACTIVATABLE[this.modelName]
+          ? activeFirst(ACTIVATABLE[this.modelName].active, { name: "asc" })
+          : { name: "asc" as const },
     }) as Promise<T[]>;
   }
 }

@@ -1,3 +1,4 @@
+import { activeFirst } from "@/lib/list-order"
 import { prisma } from "@/lib/prisma";
 import type {
   CreateSoapEndpointTypeInput,
@@ -80,7 +81,7 @@ export const soapEndpointService = {
     const [data, total] = await Promise.all([
       prisma.soapEndpointType.findMany({
         where,
-        orderBy,
+        orderBy: activeFirst("active", orderBy, params.sort),
         skip: (page - 1) * pageSize,
         take: pageSize,
         include: { methods: true },
@@ -187,7 +188,7 @@ export const soapEndpointService = {
     const [data, total] = await Promise.all([
       prisma.soapEndpointMethod.findMany({
         where,
-        orderBy,
+        orderBy: activeFirst("active", orderBy, params.sort),
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),

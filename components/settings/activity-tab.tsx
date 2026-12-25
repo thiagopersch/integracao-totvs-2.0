@@ -58,10 +58,6 @@ export async function ActivityTab({ params }: { params: Record<string, string> }
   ]
 
   return (
-    <>
-      <p className="mb-3 text-sm text-muted-foreground">
-        CRUD, chamadas SOAP, e-mails, integrações externas e exclusões bloqueadas — tudo em uma única grade.
-      </p>
       <ActivityLogTable
       data={data}
       meta={meta}
@@ -75,6 +71,5 @@ export async function ActivityTab({ params }: { params: Record<string, string> }
       statusCodes={statusCodes}
       canReexecuteSoap={canReexecuteSoap}
       />
-    </>
   )
 }

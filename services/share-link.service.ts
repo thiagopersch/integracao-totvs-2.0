@@ -1,3 +1,4 @@
+import { activeFirst } from "@/lib/list-order"
 import { prisma } from "@/lib/prisma";
 import { safeOrderBy } from "@/lib/sort";
 import { assertClientAllowed } from "@/lib/client-access";
@@ -152,10 +153,10 @@ export const shareLinkService = {
             ]
           : params.sort && SORTABLE_FIELDS.has(params.sort.field)
             ? safeOrderBy(params.sort)
-            : { createdAt: "desc" };
+            : [{ revokedAt: { sort: "desc", nulls: "first" } }, { isActive: "desc" }, { name: "asc" }];
 
     const [rows, total] = await Promise.all([
-      prisma.clientShareLink.findMany({ where, orderBy, skip: (page - 1) * pageSize, take: pageSize, select: linkSelect }),
+      prisma.clientShareLink.findMany({ where, orderBy: params.sort ? activeFirst("isActive", orderBy, params.sort.field === "status" ? { ...params.sort, field: "isActive" } : params.sort) : orderBy, skip: (page - 1) * pageSize, take: pageSize, select: linkSelect }),
       prisma.clientShareLink.count({ where }),
     ]);
     // Admins see every link, so they also get who reaches each one: its creator, the users it was

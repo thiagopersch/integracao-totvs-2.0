@@ -81,7 +81,7 @@ export const shareLinkSessionService = {
         });
         const locked = pinFailedCount >= SHARE_PIN_MAX_FAILURES;
         if (locked) {
-          const { sharePinLockMinutes } = await securitySettingsService.get();
+          const { sharePinLockMinutes } = await securitySettingsService.get(link.organizationId);
           await prisma.clientShareLink.update({
             where: { id: link.id },
             data: { pinFailedCount: 0, pinLockedUntil: new Date(now.getTime() + sharePinLockMinutes * 60_000) },

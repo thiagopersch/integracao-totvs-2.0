@@ -219,7 +219,7 @@ export function ParamsStep({ selectedType, selectedTbcId, selectedSistemaCode, x
           </div>
           {guidedParamsPending && !guidedParamsLoading ? (
             <p className="text-sm text-muted-foreground">
-              Selecione o dataserver e o TBC para carregar a chave primária automaticamente.
+              Preencha o contexto e selecione o dataserver e o TBC para carregar a chave primária.
             </p>
           ) : (
             !guidedParamsLoading && (
@@ -264,7 +264,7 @@ export function ParamsStep({ selectedType, selectedTbcId, selectedSistemaCode, x
         ) : (
           <p className="text-sm text-muted-foreground">
             {guidedParamsPending
-              ? "Selecione o dataserver e o TBC para carregar a chave primária automaticamente."
+              ? "Preencha o contexto e selecione o dataserver e o TBC para carregar a chave primária."
               : "Este Data Server não declara chave primária no schema."}
           </p>
         ))}

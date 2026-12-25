@@ -25,7 +25,7 @@ export const POST = mobileRoute(async (request) => {
     throw new MobileApiError(422, "VALIDATION", message, { errors: { newPassword: [message] } })
   }
 
-  const { changePasswordMaxAttempts, changePasswordWindowMinutes } = await securitySettingsService.get()
+  const { changePasswordMaxAttempts, changePasswordWindowMinutes } = await securitySettingsService.getForUser(session.user.id)
   const window = changePasswordWindowMinutes * 60 * 1000
   if (!(await rateLimit(`change-password:${session.user.id}`, window, changePasswordMaxAttempts)).allowed) {
     throw new MobileApiError(429, "RATE_LIMITED", "Muitas tentativas. Tente novamente mais tarde.")

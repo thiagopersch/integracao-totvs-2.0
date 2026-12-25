@@ -6,7 +6,8 @@ import { SessionsCard } from "@/components/shared/sessions-card"
 import { twoFactorService } from "@/services/two-factor.service"
 import { TwoFactorCard } from "@/components/shared/two-factor-card"
 import { getRequestContext } from "@/lib/tenant"
-import { ProfileForm } from "@/components/shared/profile-form"
+import { AppearanceCard, NotificationsCard, PasswordCard, ProfileDataCard } from "@/components/shared/profile-form"
+import { SectionTabs, type Section } from "@/components/shared/section-tabs"
 import { notificationService } from "@/services/notification.service"
 import { PageHeader } from "@/components/shared/page-header"
 import { FormSkeleton } from "@/components/shared/skeletons"
@@ -25,32 +26,79 @@ export default function ProfilePage() {
       <Suspense fallback={<FormSkeleton />}>
         <ProfileContent />
       </Suspense>
-      <Suspense fallback={null}>
-        <TwoFactorContent />
-      </Suspense>
-      <Suspense fallback={null}>
-        <LoginsContent />
-      </Suspense>
-      <Suspense fallback={null}>
-        <GoogleAgendaContent />
-      </Suspense>
     </div>
   )
 }
 
 async function ProfileContent() {
-  const { userId, permissions } = await getRequestContext();
-  const [user, settings] = await Promise.all([authService.getUserById(userId), notificationService.getSettings(userId)]);
+  const { userId, organizationId, permissions } = await getRequestContext();
+  const [user, settings, twoFactor] = await Promise.all([
+    authService.getUserById(userId),
+    notificationService.getSettings(userId),
+    twoFactorService.status(userId),
+  ]);
   if (!user) redirect("/login");
 
   const emailNotifications = settings.some((s) => s.channel === "EMAIL" && s.enabled);
-  return <ProfileForm user={user} permissions={permissions} initialEmailNotifications={emailNotifications} />
-}
+  // The profile must keep working on a database without the Agenda tables yet.
+  const agenda = hasPermission(permissions, "agenda", "read")
+    ? await googleCalendarService.getStatus(userId, organizationId).catch((error) => {
+        if (!isMissingTableError(error)) throw error
+        logMigrationPending("Google Agenda", error)
+        return null
+      })
+    : null
 
-async function TwoFactorContent() {
-  const { userId } = await getRequestContext()
-  const { available, enabled } = await twoFactorService.status(userId)
-  return available ? <TwoFactorCard enabled={enabled} /> : null
+  const sections: Section[] = [
+    { value: "identification", label: "Identificação", content: <ProfileDataCard user={user} permissions={permissions} /> },
+    {
+      value: "security",
+      label: "Segurança",
+      items: [
+        { value: "password", label: "Alterar senha", content: <PasswordCard /> },
+        ...(twoFactor.available
+          ? [{ value: "two-factor", label: "Verificação em duas etapas", content: <TwoFactorCard enabled={twoFactor.enabled} /> }]
+          : []),
+        {
+          value: "logins",
+          label: "Acessos recentes",
+          content: (
+            <Suspense fallback={<FormSkeleton />}>
+              <LoginsContent />
+            </Suspense>
+          ),
+        },
+      ],
+    },
+    { value: "appearance", label: "Identidade visual", content: <AppearanceCard /> },
+    { value: "notifications", label: "Notificações", content: <NotificationsCard initialEmailNotifications={emailNotifications} /> },
+    ...(agenda
+      ? [
+          {
+            value: "agenda",
+            label: "Agenda",
+            items: [
+              { value: "google", label: "Google Agenda", content: <GoogleConnectionCard status={agenda} /> },
+              ...(agenda.connected
+                ? [
+                    {
+                      value: "calendars",
+                      label: "Minhas agendas",
+                      content: (
+                        <Suspense fallback={<FormSkeleton />}>
+                          <MyCalendarsContent />
+                        </Suspense>
+                      ),
+                    },
+                  ]
+                : []),
+            ],
+          },
+        ]
+      : []),
+  ]
+
+  return <SectionTabs sections={sections} />
 }
 
 async function LoginsContent() {
@@ -59,32 +107,16 @@ async function LoginsContent() {
   return <SessionsCard logins={logins} />
 }
 
-async function GoogleAgendaContent() {
-  const { userId, organizationId, permissions } = await getRequestContext()
-  if (!hasPermission(permissions, "agenda", "read")) return null
-  // The profile must keep working on a database without the Agenda tables yet.
-  const status = await googleCalendarService.getStatus(userId, organizationId).catch((error) => {
-    if (!isMissingTableError(error)) throw error
-    logMigrationPending("Google Agenda", error)
-    return null
-  })
-  if (!status) return null
-
-  // The user picks which of their Google calendars are theirs (only possible while connected).
-  let calendars: MyCalendarOption[] | null = null
-  if (status.connected) {
-    try {
-      const session = await googleCalendarService.open(userId, organizationId)
-      calendars = (await agendaService.listAllCalendars(session)).map((c) => ({ id: c.id, name: c.name, primary: c.primary, color: c.color }))
-    } catch {
-      // Expired grant or Google unavailable: the connection card already explains it.
-    }
+async function MyCalendarsContent() {
+  const { userId, organizationId } = await getRequestContext()
+  let calendars: MyCalendarOption[]
+  try {
+    const session = await googleCalendarService.open(userId, organizationId)
+    calendars = (await agendaService.listAllCalendars(session)).map((c) => ({ id: c.id, name: c.name, primary: c.primary, color: c.color }))
+  } catch {
+    // Expired grant or Google unavailable: the connection tab explains it.
+    return <p className="text-sm text-muted-foreground">Não foi possível ler as agendas. Confira a conexão na aba Google Agenda.</p>
   }
-  const selected = calendars ? (await userCalendarService.list(userId)).map((c) => c.calendarId) : []
-  return (
-    <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-      <GoogleConnectionCard status={status} />
-      {calendars && <MyCalendarsCard options={calendars} selected={selected} />}
-    </div>
-  )
+  const selected = (await userCalendarService.list(userId)).map((c) => c.calendarId)
+  return <MyCalendarsCard options={calendars} selected={selected} />
 }

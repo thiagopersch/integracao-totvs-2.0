@@ -96,7 +96,7 @@ export async function reexecuteSoapLog(logId: string) {
     const endpointType = await soapEndpointService.getActiveTypeBySuffix(log.process)
     const endpointMethod = await soapEndpointService.getActiveMethodByKey(endpointType.id, log.method)
 
-    const writeProblem = await soapWriteProblem(permissions, endpointMethod.method)
+    const writeProblem = await soapWriteProblem(permissions, endpointMethod.method, organizationId)
     if (writeProblem) return { success: false, error: writeProblem }
 
     const result = await soapService.execute(

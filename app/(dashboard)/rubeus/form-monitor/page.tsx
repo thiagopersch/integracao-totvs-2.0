@@ -6,7 +6,7 @@ import { requirePermission } from "@/lib/rbac"
 
 async function Monitors() {
   const { organizationId } = await requirePermission("form_monitors", "manage")
-  const monitors = await prisma.formMonitor.findMany({ where: { organizationId }, orderBy: { name: "asc" } })
+  const monitors = await prisma.formMonitor.findMany({ where: { organizationId }, orderBy: [{ enabled: "desc" }, { name: "asc" }] })
   return <FormMonitorTable monitors={monitors} />
 }
 

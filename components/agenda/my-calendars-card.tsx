@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { saveMyCalendars } from "@/actions/agenda-calendars"
+import { ActionBar } from "@/components/shared/action-bar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -62,9 +63,11 @@ export function MyCalendarsCard({ options, selected }: { options: MyCalendarOpti
             </label>
           ))}
         </div>
-        <Button onClick={() => void save()} disabled={busy || chosen.size === 0}>
-          {busy ? "Salvando..." : "Salvar agendas"}
-        </Button>
+        <ActionBar>
+          <Button onClick={() => void save()} disabled={busy || chosen.size === 0}>
+            {busy ? "Salvando..." : "Salvar agendas"}
+          </Button>
+        </ActionBar>
       </CardContent>
     </Card>
   )

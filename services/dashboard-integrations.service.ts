@@ -167,6 +167,14 @@ export const dashboardIntegrationsService = {
     );
   },
 
+  /** Calls per day and client, for the chart that tells who made the requests. */
+  async getSoapDailyByClient(organizationId: string, allowedClientIds: string[], range: Range): Promise<{ day: string; clientId: string; total: number }[]> {
+    const day = local("created_at");
+    const rows = await prisma.$queryRaw<{ key: string; cid: string; total: Num }[]>(Prisma.sql`${soapBase(organizationId, allowedClientIds, range)}
+        SELECT to_char(${day}, 'YYYY-MM-DD') AS key, cid, COUNT(*) AS total FROM scoped GROUP BY 1, 2`);
+    return rows.map((r) => ({ day: r.key, clientId: r.cid, total: n(r.total) }));
+  },
+
   /** The same rule as `soapBase`, as a Prisma filter (latest executions list). */
   async soapScopeWhere(organizationId: string, allowedClientIds: string[]): Promise<Prisma.SoapLogWhereInput> {
     const tbcs = await prisma.tbc.findMany({ where: { organizationId, clientId: { in: allowedClientIds } }, select: { link: true } });

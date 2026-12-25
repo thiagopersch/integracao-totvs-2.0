@@ -29,7 +29,7 @@ const MOBILE_API_PREFIX = "/api/mobile/"
 async function limitMobileRequest(request: Request) {
   const token = bearerToken(request.headers)
   const claims = token ? await verifyMobileToken(token) : null
-  const policy = await securitySettingsService.get()
+  const policy = claims ? await securitySettingsService.getForUser(claims.userId) : await securitySettingsService.get()
   const max = claims ? policy.rateLimitUserPerMinute : policy.rateLimitAnonymousPerMinute
   const window = AUTH_CONFIG.RATE_LIMIT_WINDOW_MS
   const key = claims ? `mobile:user:${claims.userId}` : `mobile:ip:${getClientIp(request.headers)}`
@@ -61,7 +61,7 @@ export default auth(async (request) => {
   const userId = session?.user?.id
   const isRouteData =
     request.method === "GET" && !pathname.startsWith("/api/") && request.headers.get("sec-fetch-dest") === "empty"
-  const policy = await securitySettingsService.get()
+  const policy = await securitySettingsService.get(session?.user?.organizationId)
   const max = isShare
     ? policy.rateLimitSharePerMinute
     : !userId

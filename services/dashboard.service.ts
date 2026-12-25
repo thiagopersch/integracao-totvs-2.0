@@ -1,3 +1,4 @@
+import { toClientChart } from "@/lib/dashboard-client-chart";
 import { prisma } from "@/lib/prisma";
 import { activeContractWhere } from "@/lib/contract-active";
 import { contractUsageService } from "@/services/contract-usage.service";
@@ -190,7 +191,12 @@ export const dashboardService = {
     ]);
     const contractBranches = Object.assign({}, monthBranches, ...scopeBranches) as typeof monthBranches;
 
-    const chartData = dailyStats.map((row) => ({ date: row.day, calls: row.ok + row.fail }));
+    const dailyByClient = await dashboardIntegrationsService.getSoapDailyByClient(organizationId, allowedClientIds, dailyRange);
+    const chartClientIds = [...new Set(dailyByClient.map((row) => row.clientId))];
+    const chartClients = chartClientIds.length
+      ? await prisma.client.findMany({ where: { organizationId, id: { in: chartClientIds } }, select: { id: true, name: true, color: true }, orderBy: { name: "asc" } })
+      : [];
+    const chartData = toClientChart(dailyStats, dailyByClient, chartClients.map((c) => c.id));
 
     const clientStatusData = [
       { name: "Ativos", value: totalClients },
@@ -334,6 +340,7 @@ export const dashboardService = {
       },
       recentLogs,
       chartData,
+      chartClients,
       clientStatusData,
       tbcStatusData,
       filterStatusData,

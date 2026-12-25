@@ -10,53 +10,70 @@ const before = (days: number, now: number) => new Date(now - days * DAY_MS)
 /** Daily clean-up, entirely driven by the security policy: everything is off until an admin sets days. */
 export const housekeepingService = {
   async inactivateIdleUsers(now = Date.now()): Promise<number> {
-    const { inactivateUsersAfterDays } = await securitySettingsService.get()
-    if (inactivateUsersAfterDays === 0) return 0
-    const cutoff = before(inactivateUsersAfterDays, now)
-    const idle = await prisma.user.findMany({
-      where: {
-        status: true,
-        deletedAt: null,
-        role: { not: "ADMIN" },
-        // An edit or a reactivation restarts the count.
-        updatedAt: { lt: cutoff },
-        OR: [{ lastAccessAt: { lt: cutoff } }, { lastAccessAt: null, createdAt: { lt: cutoff } }],
-      },
-      select: { id: true, organizationId: true },
-    })
-    if (idle.length === 0) return 0
-
-    const ids = idle.map((u) => u.id)
-    await prisma.user.updateMany({ where: { id: { in: ids } }, data: { status: false } })
-    await googleCalendarService.disconnectMany(ids)
-    for (const user of idle) {
-      await auditService.log({
-        action: "UPDATE",
-        entity: "User",
-        entityId: user.id,
-        organizationId: user.organizationId,
-        newData: { status: false, reason: `Sem acesso há mais de ${inactivateUsersAfterDays} dias` },
-        notify: false,
+    let total = 0
+    for (const { organizationId, policy } of await securitySettingsService.allPolicies()) {
+      const days = policy.inactivateUsersAfterDays
+      if (days === 0) continue
+      const cutoff = before(days, now)
+      const idle = await prisma.user.findMany({
+        where: {
+          organizationId,
+          status: true,
+          deletedAt: null,
+          role: { not: "ADMIN" },
+          // An edit or a reactivation restarts the count.
+          updatedAt: { lt: cutoff },
+          OR: [{ lastAccessAt: { lt: cutoff } }, { lastAccessAt: null, createdAt: { lt: cutoff } }],
+        },
+        select: { id: true, organizationId: true },
       })
+      if (idle.length === 0) continue
+
+      const ids = idle.map((u) => u.id)
+      await prisma.user.updateMany({ where: { id: { in: ids } }, data: { status: false } })
+      await googleCalendarService.disconnectMany(ids)
+      for (const user of idle) {
+        await auditService.log({
+          action: "UPDATE",
+          entity: "User",
+          entityId: user.id,
+          organizationId: user.organizationId,
+          newData: { status: false, reason: `Sem acesso há mais de ${days} dias` },
+          notify: false,
+        })
+      }
+      total += idle.length
     }
-    return idle.length
+    return total
   },
 
   async purgeOldRecords(now = Date.now()): Promise<Record<string, number>> {
-    const policy = await securitySettingsService.get()
-    const where = (days: number) => ({ where: { createdAt: { lt: before(days, now) } } })
-    const targets = [
-      ["soapLogs", policy.soapLogRetentionDays, (days: number) => prisma.soapLog.deleteMany(where(days))],
-      ["auditLogs", policy.auditLogRetentionDays, (days: number) => prisma.auditLog.deleteMany(where(days))],
-      ["emailLogs", policy.emailLogRetentionDays, (days: number) => prisma.emailLog.deleteMany(where(days))],
-      ["apiLogs", policy.apiLogRetentionDays, (days: number) => prisma.apiLog.deleteMany(where(days))],
-      ["notifications", policy.notificationRetentionDays, (days: number) => prisma.notification.deleteMany(where(days))],
-    ] as const
-
     const removed: Record<string, number> = {}
-    for (const [name, days, purge] of targets) {
-      if (days === 0) continue
-      removed[name] = (await purge(days)).count
+    const fallback = await securitySettingsService.get()
+    const scopes = (await securitySettingsService.allPolicies()).map(({ organizationId, policy }) => ({
+      organizationId: organizationId as string | null,
+      policy,
+    }))
+    // Audit entries without an organization follow the default rules.
+    scopes.push({ organizationId: null, policy: fallback })
+
+    for (const { organizationId, policy } of scopes) {
+      const where = (days: number) => ({ createdAt: { lt: before(days, now) } })
+      const targets = organizationId
+        ? ([
+            ["soapLogs", policy.soapLogRetentionDays, (days: number) => prisma.soapLog.deleteMany({ where: { ...where(days), organizationId } })],
+            ["auditLogs", policy.auditLogRetentionDays, (days: number) => prisma.auditLog.deleteMany({ where: { ...where(days), organizationId } })],
+            ["emailLogs", policy.emailLogRetentionDays, (days: number) => prisma.emailLog.deleteMany({ where: { ...where(days), organizationId } })],
+            ["apiLogs", policy.apiLogRetentionDays, (days: number) => prisma.apiLog.deleteMany({ where: { ...where(days), organizationId } })],
+            ["notifications", policy.notificationRetentionDays, (days: number) => prisma.notification.deleteMany({ where: { ...where(days), organizationId } })],
+          ] as const)
+        : ([
+            ["auditLogs", policy.auditLogRetentionDays, (days: number) => prisma.auditLog.deleteMany({ where: { ...where(days), organizationId: null } })],
+          ] as const)
+      for (const [name, days, purge] of targets) {
+        if (days === 0) continue
+        removed[name] = (removed[name] ?? 0) + (await purge(days)).count
+      }
     }
     return removed
   },

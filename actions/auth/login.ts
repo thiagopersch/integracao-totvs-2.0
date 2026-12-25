@@ -22,7 +22,7 @@ export async function loginAction(formData: FormData) {
   // Keyed per source IP + account: one attacker can't lock everybody out (the old fixed
   // "login:internal" key was shared by all users), and authorize() caps attempts per account.
   const ip = getClientIp(await headers());
-  const { loginPerIpMaxAttempts, loginPerIpWindowMinutes } = await securitySettingsService.get();
+  const { loginPerIpMaxAttempts, loginPerIpWindowMinutes } = await securitySettingsService.getForEmail(String(data.email ?? ""));
   const rateCheck = await rateLimit(
     `login:${ip}:${String(data.email ?? "").toLowerCase()}`,
     loginPerIpWindowMinutes * 60 * 1000,
@@ -128,7 +128,7 @@ export async function changePasswordAction(formData: FormData) {
     return { success: false, error: parsed.error.issues[0]?.message ?? "Senha inválida" };
   }
 
-  const { changePasswordMaxAttempts, changePasswordWindowMinutes } = await securitySettingsService.get();
+  const { changePasswordMaxAttempts, changePasswordWindowMinutes } = await securitySettingsService.getForUser(userId);
   const changeWindow = changePasswordWindowMinutes * 60 * 1000;
   if (!(await rateLimit(`change-password:${userId}`, changeWindow, changePasswordMaxAttempts)).allowed) {
     return { success: false, error: "Muitas tentativas. Tente novamente mais tarde." };

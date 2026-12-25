@@ -1,3 +1,4 @@
+import { activeFirst } from "@/lib/list-order"
 import { after } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
@@ -124,7 +125,7 @@ export const demandSheetSyncService = {
       params.sort && SORTABLE_FIELDS.has(params.sort.field) ? safeOrderBy(params.sort) : { name: "asc" as const }
 
     const [data, total] = await Promise.all([
-      prisma.demandSheetSync.findMany({ where, orderBy, skip: (page - 1) * pageSize, take: pageSize }),
+      prisma.demandSheetSync.findMany({ where, orderBy: activeFirst("isActive", orderBy, params.sort), skip: (page - 1) * pageSize, take: pageSize }),
       prisma.demandSheetSync.count({ where }),
     ])
     // Admins see every sync, so they also get who each one belongs to (owner + users it was released to).

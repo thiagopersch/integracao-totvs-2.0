@@ -24,7 +24,7 @@ const inputSchema = z.object({
 export async function getSecuritySettings() {
   const { organizationId } = await requirePermission("security_settings", "manage")
   const [settings, deliveryProblems] = await Promise.all([
-    securitySettingsService.get(),
+    securitySettingsService.get(organizationId),
     passwordResetService.deliveryProblems(organizationId),
   ])
   return { settings, deliveryProblems }
@@ -47,11 +47,11 @@ export async function saveSecuritySettings(input: SecurityPolicy) {
   }
 
   try {
-    const saved = await securitySettingsService.save(data, userId)
+    const saved = await securitySettingsService.save(data, userId, organizationId)
     await auditService.log({
       action: "UPDATE",
       entity: "SecuritySettings",
-      entityId: "singleton",
+      entityId: organizationId,
       organizationId,
       userId,
       newData: saved,

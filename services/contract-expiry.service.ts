@@ -8,18 +8,27 @@ const TYPE = "CONTRACT_EXPIRING"
 /** In-app notice to the administrators about contracts close to their end date. Off until an admin sets the days. */
 export const contractExpiryService = {
   async runDaily(now = Date.now()) {
-    const { contractExpiryAlertDays: days } = await securitySettingsService.get()
-    if (days === 0) return { notified: 0 }
+    const rules = new Map(
+      (await securitySettingsService.allPolicies())
+        .filter(({ policy }) => policy.contractExpiryAlertDays > 0)
+        .map(({ organizationId, policy }) => [organizationId, policy.contractExpiryAlertDays])
+    )
+    if (rules.size === 0) return { notified: 0 }
     const today = new Date(new Date(now).toISOString().slice(0, 10))
-    const contracts = await prisma.clientContract.findMany({
-      where: {
-        status: "ACTIVE",
-        deletedAt: null,
-        endDate: { gte: today, lte: new Date(today.getTime() + days * DAY_MS) },
-        client: { deletedAt: null },
-      },
-      select: { id: true, endDate: true, client: { select: { id: true, name: true, organizationId: true } } },
-    })
+    const contracts = []
+    for (const [organizationId, days] of rules) {
+      contracts.push(
+        ...(await prisma.clientContract.findMany({
+          where: {
+            status: "ACTIVE",
+            deletedAt: null,
+            endDate: { gte: today, lte: new Date(today.getTime() + days * DAY_MS) },
+            client: { deletedAt: null, organizationId },
+          },
+          select: { id: true, endDate: true, client: { select: { id: true, name: true, organizationId: true } } },
+        }))
+      )
+    }
 
     let notified = 0
     for (const contract of contracts) {

@@ -61,7 +61,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         // Enforced here too (not only in loginAction): /api/auth/callback/credentials can be posted to
         // directly, bypassing the Server Action. Admin-editable (/admin/settings?tab=security).
-        const { loginPerAccountMaxAttempts, loginPerAccountWindowMinutes } = await securitySettingsService.get()
+        const { loginPerAccountMaxAttempts, loginPerAccountWindowMinutes } = await securitySettingsService.getForEmail(parsed.data.email)
         const limited = await rateLimit(
           `login-account:${parsed.data.email.toLowerCase()}`,
           loginPerAccountWindowMinutes * 60 * 1000,
@@ -118,7 +118,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (token.id) {
         // Idle for longer than the admin allows: sign out. `refreshedAt` moves at least once per
         // refresh interval while the session is in use.
-        const { sessionIdleHours } = await securitySettingsService.get()
+        const { sessionIdleHours } = await securitySettingsService.get(token.organizationId)
         if (token.refreshedAt && Date.now() - token.refreshedAt > sessionIdleHours * 3_600_000) return null
 
         // Re-read role/permissions/client access from the DB only when something changed (one cheap

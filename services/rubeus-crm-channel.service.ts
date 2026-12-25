@@ -1,3 +1,4 @@
+import { activeFirst } from "@/lib/list-order"
 import { assertClientAllowed, branchIdScopeWhere, branchScopeWhere } from "@/lib/client-access"
 import { prisma } from "@/lib/prisma"
 import { resolveChannelBranch } from "@/lib/rubeus-crm/branch-rule"
@@ -101,7 +102,7 @@ export const rubeusCrmChannelService = {
           ? safeOrderBy(params.sort)
           : { name: "asc" }
     const [rows, total] = await Promise.all([
-      prisma.rubeusCrmChannel.findMany({ where, orderBy, skip: (page - 1) * pageSize, take: pageSize, select: viewSelect }),
+      prisma.rubeusCrmChannel.findMany({ where, orderBy: activeFirst("isActive", orderBy, params.sort), skip: (page - 1) * pageSize, take: pageSize, select: viewSelect }),
       prisma.rubeusCrmChannel.count({ where }),
     ])
     return { data: rows.map(toView), meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } }

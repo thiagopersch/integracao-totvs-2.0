@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { saveBranding } from "@/actions/admin/branding"
+import { ActionBar } from "@/components/shared/action-bar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
@@ -48,7 +49,7 @@ export function BrandingCard({ initial }: { initial: Branding }) {
         <CardDescription>Nome, logotipo e cor mostrados a quem ainda não entrou.</CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={submit} className="grid max-w-2xl gap-4 sm:grid-cols-2">
+        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor="branding-name">Nome</FieldLabel>
             <Input id="branding-name" value={name} maxLength={60} placeholder={DEFAULT_BRANDING.name} onChange={(e) => setName(e.target.value)} />
@@ -88,9 +89,11 @@ export function BrandingCard({ initial }: { initial: Branding }) {
               </div>
             )}
           </Field>
-          <Button type="submit" className="w-fit" disabled={saving}>
-            Salvar tela de login
-          </Button>
+          <ActionBar className="sm:col-span-2">
+            <Button type="submit" disabled={saving}>
+              Salvar tela de login
+            </Button>
+          </ActionBar>
         </form>
       </CardContent>
     </Card>

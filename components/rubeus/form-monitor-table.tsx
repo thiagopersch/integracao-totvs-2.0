@@ -2,17 +2,21 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import Chip from "@mui/material/Chip"
+import FormControlLabel from "@mui/material/FormControlLabel"
+import IconButton from "@mui/material/IconButton"
+import Switch from "@mui/material/Switch"
+import TextField from "@mui/material/TextField"
+import { Pause, Pencil, Play, RefreshCw, Trash2 } from "lucide-react"
 import type { ColumnDef } from "@tanstack/react-table"
 import { checkFormMonitor, deleteFormMonitor, saveFormMonitor } from "@/actions/form-monitor"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { DataTable } from "@/components/shared/data-table"
 import { PageHeader } from "@/components/shared/page-header"
 import { TruncatedText } from "@/components/shared/truncated-text"
+import { WithTooltip } from "@/components/shared/with-tooltip"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { toast } from "@/lib/toast"
 
 type Monitor = {
@@ -62,7 +66,11 @@ export function FormMonitorTable({ monitors }: { monitors: Monitor[] }) {
   const columns: ColumnDef<Monitor>[] = [
     { accessorKey: "name", header: "Nome", meta: { flex: 2, minWidth: 180 } },
     { accessorKey: "url", header: "Endereço", meta: { flex: 3, minWidth: 220 }, cell: ({ row }) => <TruncatedText text={row.original.url} /> },
-    { id: "situation", header: "Situação", accessorFn: situation, meta: { flex: 2, minWidth: 180 }, cell: ({ row }) => <TruncatedText text={situation(row.original)} /> },
+    { id: "situation", header: "Situação", accessorFn: situation, meta: { flex: 2, minWidth: 180 }, cell: ({ row }) => {
+      const m = row.original
+      const color = !m.enabled ? "default" : !m.lastCheckedAt ? "info" : m.failures ? "error" : "success"
+      return <Chip size="small" variant="outlined" color={color} label={situation(m)} title={situation(m)} />
+    } },
     {
       accessorKey: "lastCheckedAt",
       header: "Última verificação",
@@ -73,21 +81,34 @@ export function FormMonitorTable({ monitors }: { monitors: Monitor[] }) {
       id: "actions",
       header: "",
       enableSorting: false,
-      meta: { width: 330 },
+      meta: { width: 180 },
       cell: ({ row }) => (
         <div className="flex gap-1">
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => checkFormMonitor(row.original.id), "A página respondeu normalmente")}>
-            Verificar
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => open(asDraft(row.original))}>
-            Editar
-          </Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => saveFormMonitor({ ...asDraft(row.original), enabled: !row.original.enabled }), "Monitor atualizado")}>
-            {row.original.enabled ? "Pausar" : "Ativar"}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setRemoving(row.original)}>
-            Excluir
-          </Button>
+          <WithTooltip label="Verificar agora" disabledSafe>
+            <IconButton size="small" aria-label="Verificar agora" disabled={busy} onClick={() => run(() => checkFormMonitor(row.original.id), "A página respondeu normalmente")}>
+              <RefreshCw className="size-4" />
+            </IconButton>
+          </WithTooltip>
+          <WithTooltip label="Editar" disabledSafe>
+            <IconButton size="small" aria-label="Editar" onClick={() => open(asDraft(row.original))}>
+              <Pencil className="size-4" />
+            </IconButton>
+          </WithTooltip>
+          <WithTooltip label={row.original.enabled ? "Pausar" : "Ativar"} disabledSafe>
+            <IconButton
+              size="small"
+              aria-label={row.original.enabled ? "Pausar" : "Ativar"}
+              disabled={busy}
+              onClick={() => run(() => saveFormMonitor({ ...asDraft(row.original), enabled: !row.original.enabled }), "Monitor atualizado")}
+            >
+              {row.original.enabled ? <Pause className="size-4" /> : <Play className="size-4" />}
+            </IconButton>
+          </WithTooltip>
+          <WithTooltip label="Excluir" disabledSafe>
+            <IconButton size="small" aria-label="Excluir" onClick={() => setRemoving(row.original)}>
+              <Trash2 className="size-4" />
+            </IconButton>
+          </WithTooltip>
         </div>
       ),
     },
@@ -113,26 +134,27 @@ export function FormMonitorTable({ monitors }: { monitors: Monitor[] }) {
             <DialogDescription>Os administradores são avisados depois de duas falhas seguidas.</DialogDescription>
           </DialogHeader>
           {draft && (
-            <DialogBody className="space-y-3">
-              <div className="space-y-1">
-                <Label htmlFor="monitor-name">Nome</Label>
-                <Input id="monitor-name" value={draft.name} onChange={(e) => field("name", e.target.value)} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="monitor-url">Endereço da página pública</Label>
-                <Input id="monitor-url" value={draft.url} onChange={(e) => field("url", e.target.value)} placeholder="https://" />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="monitor-text">Texto que precisa aparecer no código da página (opcional)</Label>
-                <Input id="monitor-text" value={draft.expectedText} onChange={(e) => field("expectedText", e.target.value)} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="monitor-interval">Verificar a cada (minutos)</Label>
-                <Input id="monitor-interval" type="number" min={15} max={1440} value={draft.intervalMinutes} onChange={(e) => field("intervalMinutes", Number(e.target.value))} />
-              </div>
-              <Label className="flex items-center gap-2 font-normal">
-                <Checkbox checked={draft.enabled} onCheckedChange={(v) => field("enabled", v === true)} /> Ativo
-              </Label>
+            <DialogBody className="space-y-4 pt-2">
+              <TextField fullWidth size="small" label="Nome" value={draft.name} onChange={(e) => field("name", e.target.value)} />
+              <TextField fullWidth size="small" label="Endereço da página pública" placeholder="https://" value={draft.url} onChange={(e) => field("url", e.target.value)} />
+              <TextField
+                fullWidth
+                size="small"
+                label="Texto que precisa aparecer na página"
+                helperText="Opcional. Procurado no código da página."
+                value={draft.expectedText}
+                onChange={(e) => field("expectedText", e.target.value)}
+              />
+              <TextField
+                fullWidth
+                size="small"
+                type="number"
+                label="Verificar a cada (minutos)"
+                slotProps={{ htmlInput: { min: 15, max: 1440 } }}
+                value={draft.intervalMinutes}
+                onChange={(e) => field("intervalMinutes", Number(e.target.value))}
+              />
+              <FormControlLabel control={<Switch checked={draft.enabled} onChange={(_e, checked) => field("enabled", checked)} />} label="Ativo" />
             </DialogBody>
           )}
           <DialogFooter>

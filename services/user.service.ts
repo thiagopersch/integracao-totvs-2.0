@@ -210,7 +210,7 @@ export const userService = {
     const [roleId, validClientIds, hashedPassword, validExtraRoleIds] = await Promise.all([
       findSystemRoleId(fields.role, organizationId),
       findOrganizationClientIds(clientIds, organizationId),
-      hashPassword(fields.password),
+      hashPassword(fields.password, organizationId),
       findCustomRoleIds(extraRoleIds, organizationId),
     ])
     const validBranchIds = await findClientBranchIds(branchIds, validClientIds, organizationId)
@@ -308,7 +308,7 @@ export const userService = {
 
   /** Admin-initiated reset: sets a temporary password and forces the user to pick a new one at next login. */
   async resetPassword(id: string, temporaryPassword: string, organizationId: string) {
-    const hashedPassword = await hashPassword(temporaryPassword)
+    const hashedPassword = await hashPassword(temporaryPassword, organizationId)
     // passwordChangedAt drops the user's open sessions — they must sign in with the temporary password.
     const user = await userRepository.update(
       id,

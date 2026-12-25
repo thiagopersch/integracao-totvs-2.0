@@ -244,6 +244,7 @@ model Organization {
   branches                  Branch[]
 
   @@map("organizations")
+  securitySettings SecuritySettings?
 }
 
 model SoapEndpointType {
@@ -1268,6 +1269,10 @@ model AppConfig {
 /// `updatedByUserId` is informational only (no FK, so this table never blocks on a deleted user).
 model SecuritySettings {
   id                           String   @id @default(uuid())
+  /// One row per organization. The row without one is the old platform-wide configuration, used
+  /// by an organization until it saves its own.
+  organizationId               String?  @unique @map("organization_id")
+  organization                 Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   /// bcrypt cost factor for every newly hashed password (lib/encryption.ts). Changing it never
   /// invalidates existing hashes — the cost is stored inside each hash string.
   bcryptSaltRounds             Int      @default(12) @map("bcrypt_salt_rounds")

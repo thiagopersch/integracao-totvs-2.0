@@ -1,3 +1,4 @@
+import { activeFirst } from "@/lib/list-order"
 import { prisma } from "@/lib/prisma";
 import { BaseRepository } from "@/repositories/base.repository";
 import type { CreateSentenceInput, UpdateSentenceInput } from "@/schemas/sentence.schema";
@@ -19,12 +20,12 @@ export const sentenceService = {
     const where = await sentenceRepository.buildWhere(params, organizationId);
     const orderBy = params.sort
       ? safeOrderBy(params.sort)
-      : { createdAt: "desc" as const };
+      : { name: "asc" as const };
 
     const [data, total] = await Promise.all([
       prisma.sentence.findMany({
         where,
-        orderBy,
+        orderBy: activeFirst("status", orderBy, params.sort),
         skip: (page - 1) * pageSize,
         take: pageSize,
         include: { category: { select: { id: true, name: true } } },

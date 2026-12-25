@@ -1,5 +1,6 @@
 "use client"
 
+import { SectionTabs } from "@/components/shared/section-tabs"
 import { ClientBadge } from "@/components/dashboard/client-tooltip"
 import { useState } from "react"
 import Link from "next/link"
@@ -194,154 +195,179 @@ export function ProjectDashboardTab({ data, today }: { data: ProjectPortfolio; t
 
   return (
     <div className="space-y-4">
-      <ProjectKpiCards data={data} />
+      <SectionTabs
+        keepMounted={false}
+        sections={[
+          {
+            value: "overview",
+            label: "Indicadores e atenção",
+            content: (
+              <div className="space-y-4">
+                <ProjectKpiCards data={data} />
 
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
-          <div>
-            <CardTitle className="text-sm font-medium">Projetos em atenção</CardTitle>
-            <p className="text-xs text-muted-foreground">Projetos ativos, dos mais críticos para os saudáveis</p>
-          </div>
-          <Link href={PROJECTS_HREF} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-muted-foreground hover:text-foreground">
-            Ver todos <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </CardHeader>
-        <CardContent>
-          {data.attentionProjects.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">Nenhum projeto ativo</p>
-          ) : (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {data.attentionProjects.map((p) => (
-                <Link
-                  key={p.id}
-                  href={`${PROJECTS_HREF}/${p.id}`}
-                  className={cn(
-                    "flex min-w-0 flex-col gap-2 rounded-lg border p-3 transition-colors hover:bg-muted/40",
-                    p.health === "RED" && "border-destructive/50"
-                  )}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: p.color }} />
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium" title={`${p.code} - ${p.name}`}>
-                      <span className="font-mono text-xs text-muted-foreground">{p.code}</span> - {p.name}
-                    </span>
-                    <ProjectHealthBadge health={p.health} auto={p.healthAuto} reasons={p.healthReasons} />
-                  </div>
-                  <ProgressCell value={p.progress} color={p.color} />
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                    {p.client && (
-                      <ClientBadge
-                        solid={false}
-                        clientId={p.client.id}
-                        name={p.client.name}
-                        color={p.client.color}
-                        metrics={[["Projeto", p.code], ["Tarefas", `${p.doneCount}/${p.taskCount}`], ["Atrasadas", p.overdueCount]]}
-                      />
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
+                    <div>
+                      <CardTitle className="text-sm font-medium">Projetos em atenção</CardTitle>
+                      <p className="text-xs text-muted-foreground">Projetos ativos, dos mais críticos para os saudáveis</p>
+                    </div>
+                    <Link href={PROJECTS_HREF} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-muted-foreground hover:text-foreground">
+                      Ver todos <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </CardHeader>
+                  <CardContent>
+                    {data.attentionProjects.length === 0 ? (
+                      <p className="py-6 text-center text-sm text-muted-foreground">Nenhum projeto ativo</p>
+                    ) : (
+                      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                        {data.attentionProjects.map((p) => (
+                          <Link
+                            key={p.id}
+                            href={`${PROJECTS_HREF}/${p.id}`}
+                            className={cn(
+                              "flex min-w-0 flex-col gap-2 rounded-lg border p-3 transition-colors hover:bg-muted/40",
+                              p.health === "RED" && "border-destructive/50"
+                            )}
+                          >
+                            <div className="flex items-center gap-2">
+                              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: p.color }} />
+                              <span className="min-w-0 flex-1 truncate text-sm font-medium" title={`${p.code} - ${p.name}`}>
+                                <span className="font-mono text-xs text-muted-foreground">{p.code}</span> - {p.name}
+                              </span>
+                              <ProjectHealthBadge health={p.health} auto={p.healthAuto} reasons={p.healthReasons} />
+                            </div>
+                            <ProgressCell value={p.progress} color={p.color} />
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                              {p.client && (
+                                <ClientBadge
+                                  solid={false}
+                                  clientId={p.client.id}
+                                  name={p.client.name}
+                                  color={p.client.color}
+                                  metrics={[["Projeto", p.code], ["Tarefas", `${p.doneCount}/${p.taskCount}`], ["Atrasadas", p.overdueCount]]}
+                                />
+                              )}
+                              <span>
+                                {p.doneCount}/{p.taskCount} tarefas
+                              </span>
+                              {p.overdueCount > 0 && <span className="font-medium text-destructive">{p.overdueCount} atrasada(s)</span>}
+                              {p.plannedEndDate && (
+                                <span className="inline-flex items-center gap-1">
+                                  <CalendarClock className="h-3 w-3" /> {formatDateOnly(p.plannedEndDate)}
+                                </span>
+                              )}
+                              {p.manager && <span className="ml-auto truncate">{p.manager.name}</span>}
+                            </div>
+                            <ProjectNotices project={p} />
+                          </Link>
+                        ))}
+                      </div>
                     )}
-                    <span>
-                      {p.doneCount}/{p.taskCount} tarefas
-                    </span>
-                    {p.overdueCount > 0 && <span className="font-medium text-destructive">{p.overdueCount} atrasada(s)</span>}
-                    {p.plannedEndDate && (
-                      <span className="inline-flex items-center gap-1">
-                        <CalendarClock className="h-3 w-3" /> {formatDateOnly(p.plannedEndDate)}
-                      </span>
-                    )}
-                    {p.manager && <span className="ml-auto truncate">{p.manager.name}</span>}
-                  </div>
-                  <ProjectNotices project={p} />
-                </Link>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                  </CardContent>
+                </Card>
+              </div>
+            ),
+          },
+          {
+            value: "tasks",
+            label: "Tarefas e prazos",
+            content: (
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <TaskListCard
+                  title="Minhas tarefas"
+                  icon={UserCheck}
+                  tasks={data.myTasks}
+                  today={today}
+                  empty="Nenhuma tarefa aberta atribuída a você"
+                />
+                <TaskListCard
+                  title="Prazos: atrasados e próximos 7 dias"
+                  icon={CalendarClock}
+                  projects={data.dueProjects}
+                  tasks={data.dueTasks}
+                  today={today}
+                  empty="Nenhum prazo vencido ou próximo"
+                  showAssignee
+                />
+              </div>
+            ),
+          },
+          {
+            value: "charts",
+            label: "Gráficos",
+            content: (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  <ChartCard
+                    title="Projetos por Status"
+                    data={charts.projectsByStatus}
+                    nameKey="name"
+                    series={VALUE_SERIES}
+                    kind={statusKind}
+                    onKindChange={setStatusKind}
+                    colorKey="color"
+                    emptyMessage="Nenhum projeto cadastrado"
+                    valueFormatter={formatNumber}
+                  />
+                  <ChartCard
+                    title="Saúde dos Projetos Ativos"
+                    data={charts.projectsByHealth}
+                    nameKey="name"
+                    series={VALUE_SERIES}
+                    kind={healthKind}
+                    onKindChange={setHealthKind}
+                    colorKey="color"
+                    emptyMessage="Nenhum projeto ativo"
+                    valueFormatter={formatNumber}
+                  />
+                  <ChartCard
+                    title="Tarefas Abertas por Prioridade"
+                    data={charts.tasksByPriority}
+                    nameKey="name"
+                    series={VALUE_SERIES}
+                    kind={priorityKind}
+                    onKindChange={setPriorityKind}
+                    colorKey="color"
+                    emptyMessage="Nenhuma tarefa aberta"
+                    valueFormatter={formatNumber}
+                  />
+                </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <TaskListCard
-          title="Minhas tarefas"
-          icon={UserCheck}
-          tasks={data.myTasks}
-          today={today}
-          empty="Nenhuma tarefa aberta atribuída a você"
-        />
-        <TaskListCard
-          title="Prazos: atrasados e próximos 7 dias"
-          icon={CalendarClock}
-          projects={data.dueProjects}
-          tasks={data.dueTasks}
-          today={today}
-          empty="Nenhum prazo vencido ou próximo"
-          showAssignee
-        />
-      </div>
+                <p className="text-xs text-muted-foreground">
+                  Horas por projeto somam só as demandas vinculadas a um projeto ativo, de todo o período. Demandas lançadas no contrato sem projeto não entram.
+                </p>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        <ChartCard
-          title="Projetos por Status"
-          data={charts.projectsByStatus}
-          nameKey="name"
-          series={VALUE_SERIES}
-          kind={statusKind}
-          onKindChange={setStatusKind}
-          colorKey="color"
-          emptyMessage="Nenhum projeto cadastrado"
-          valueFormatter={formatNumber}
-        />
-        <ChartCard
-          title="Saúde dos Projetos Ativos"
-          data={charts.projectsByHealth}
-          nameKey="name"
-          series={VALUE_SERIES}
-          kind={healthKind}
-          onKindChange={setHealthKind}
-          colorKey="color"
-          emptyMessage="Nenhum projeto ativo"
-          valueFormatter={formatNumber}
-        />
-        <ChartCard
-          title="Tarefas Abertas por Prioridade"
-          data={charts.tasksByPriority}
-          nameKey="name"
-          series={VALUE_SERIES}
-          kind={priorityKind}
-          onKindChange={setPriorityKind}
-          colorKey="color"
-          emptyMessage="Nenhuma tarefa aberta"
-          valueFormatter={formatNumber}
-        />
-      </div>
-
-      <p className="text-xs text-muted-foreground">
-        Horas por projeto somam só as demandas vinculadas a um projeto ativo, de todo o período. Demandas lançadas no contrato sem projeto não entram.
-      </p>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <ChartCard
-          title="Tarefas Abertas por Responsável"
-          data={charts.tasksByAssignee}
-          nameKey="name"
-          series={ASSIGNEE_SERIES}
-          kind={assigneeKind}
-          onKindChange={setAssigneeKind}
-          emptyMessage="Nenhuma tarefa aberta"
-          valueFormatter={formatNumber}
-          height={300}
-        />
-        <ChartCard
-          title={`Horas por Projeto — ${formatHours(kpis.loggedHours)} em demandas vinculadas${kpis.budgetHours ? ` de ${formatHours(kpis.budgetHours)} orçadas` : ""}`}
-          data={charts.hoursByProject}
-          nameKey="name"
-          series={HOURS_SERIES}
-          kind={hoursKind}
-          onKindChange={setHoursKind}
-          measure={hoursMeasure}
-          onMeasureChange={setHoursMeasure}
-          emptyMessage="Nenhuma hora apontada em projetos ativos"
-          valueFormatter={(v) => `${formatNumber(v)}h`}
-          height={300}
-        />
-      </div>
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                  <ChartCard
+                    title="Tarefas Abertas por Responsável"
+                    data={charts.tasksByAssignee}
+                    nameKey="name"
+                    series={ASSIGNEE_SERIES}
+                    kind={assigneeKind}
+                    onKindChange={setAssigneeKind}
+                    emptyMessage="Nenhuma tarefa aberta"
+                    valueFormatter={formatNumber}
+                    height={300}
+                  />
+                  <ChartCard
+                    title={`Horas por Projeto — ${formatHours(kpis.loggedHours)} em demandas vinculadas${kpis.budgetHours ? ` de ${formatHours(kpis.budgetHours)} orçadas` : ""}`}
+                    data={charts.hoursByProject}
+                    nameKey="name"
+                    series={HOURS_SERIES}
+                    kind={hoursKind}
+                    onKindChange={setHoursKind}
+                    measure={hoursMeasure}
+                    onMeasureChange={setHoursMeasure}
+                    emptyMessage="Nenhuma hora apontada em projetos ativos"
+                    valueFormatter={(v) => `${formatNumber(v)}h`}
+                    height={300}
+                  />
+                </div>
+              </div>
+            ),
+          },
+        ]}
+      />
     </div>
   )
 }

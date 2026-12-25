@@ -57,7 +57,7 @@ async function sendEmailCode(user: TwoFactorUser, minutes: number): Promise<bool
 export const twoFactorService = {
   /** Runs after the password was accepted. Passes straight through when the admin left it off. */
   async challenge(user: TwoFactorUser, code: string | undefined, wantEmail = false): Promise<TwoFactorResult> {
-    const policy = await securitySettingsService.get()
+    const policy = await securitySettingsService.getForUser(user.id)
     if (!policy.twoFactorEnabled || switchedOff()) return { ok: true }
 
     const record = await prisma.userTwoFactor.findUnique({ where: { userId: user.id } })
@@ -108,7 +108,7 @@ export const twoFactorService = {
 
   async status(userId: string): Promise<{ available: boolean; enabled: boolean }> {
     const [{ twoFactorEnabled }, record] = await Promise.all([
-      securitySettingsService.get(),
+      securitySettingsService.getForUser(userId),
       prisma.userTwoFactor.findUnique({ where: { userId }, select: { enabledAt: true } }),
     ])
     return { available: twoFactorEnabled, enabled: !!record?.enabledAt }

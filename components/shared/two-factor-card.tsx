@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { Loader2 } from "lucide-react"
 import QRCode from "qrcode"
 import { confirmTwoFactorSetup, disableTwoFactor, startTwoFactorSetup } from "@/actions/two-factor"
+import { ActionBar } from "@/components/shared/action-bar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -46,7 +47,7 @@ export function TwoFactorCard({ enabled }: { enabled: boolean }) {
   }
 
   return (
-    <Card className="mt-6">
+    <Card>
       <CardHeader>
         <CardTitle>Verificação em duas etapas</CardTitle>
         <CardDescription>
@@ -58,7 +59,7 @@ export function TwoFactorCard({ enabled }: { enabled: boolean }) {
       <CardContent className="space-y-4">
         {enabled ? (
           <form
-            className="flex max-w-md flex-wrap items-end gap-2"
+            className="flex flex-wrap items-end justify-end gap-2"
             onSubmit={(e) => {
               e.preventDefault()
               void run(() => disableTwoFactor(password), "Verificação desativada")
@@ -73,10 +74,12 @@ export function TwoFactorCard({ enabled }: { enabled: boolean }) {
             </Button>
           </form>
         ) : !setup ? (
-          <Button onClick={start} disabled={busy}>
-            {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Ativar
-          </Button>
+          <ActionBar>
+            <Button onClick={start} disabled={busy}>
+              {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Ativar
+            </Button>
+          </ActionBar>
         ) : (
           <form
             className="max-w-md space-y-3"
@@ -111,14 +114,14 @@ export function TwoFactorCard({ enabled }: { enabled: boolean }) {
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
               />
             </Field>
-            <div className="flex gap-2">
-              <Button type="submit" disabled={busy || code.length !== 6}>
-                Confirmar
-              </Button>
+            <ActionBar>
               <Button type="button" variant="outline" onClick={() => setSetup(null)}>
                 Cancelar
               </Button>
-            </div>
+              <Button type="submit" disabled={busy || code.length !== 6}>
+                Confirmar
+              </Button>
+            </ActionBar>
           </form>
         )}
       </CardContent>

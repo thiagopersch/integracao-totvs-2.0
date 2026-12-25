@@ -13,12 +13,13 @@ async function canEditClients() {
 }
 
 export async function isCnpjLookupEnabled() {
-  return !!(await canEditClients()) && (await securitySettingsService.get()).cnpjLookupEnabled
+  const ctx = await canEditClients()
+  return !!ctx && (await securitySettingsService.get(ctx.organizationId)).cnpjLookupEnabled
 }
 
 export async function lookupCnpj(document: string) {
   const ctx = await canEditClients()
-  if (!ctx || !(await securitySettingsService.get()).cnpjLookupEnabled) {
+  if (!ctx || !(await securitySettingsService.get(ctx.organizationId)).cnpjLookupEnabled) {
     return { success: false as const, error: "Consulta de CNPJ indisponível" }
   }
   const digits = String(document).replace(/\D/g, "")

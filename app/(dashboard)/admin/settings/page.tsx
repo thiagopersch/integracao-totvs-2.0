@@ -9,7 +9,7 @@ import { getGoogleAgendaSettings } from "@/actions/integrations/google-agenda"
 import { getIntegrationSetting } from "@/actions/integrations/integration-settings"
 import { GoogleAgendaSettingsForm } from "@/components/agenda/google-agenda-settings-form"
 import { BrandingCard } from "@/components/settings/branding-card"
-import { HealthPanel } from "@/components/settings/health-panel"
+import { JobsPanel, ServicesPanel } from "@/components/settings/health-panel"
 import { ActivityTab } from "@/components/settings/activity-tab"
 import { AiTabs } from "@/components/settings/ai-tabs"
 import { AiAssistantsSection } from "@/components/ai-assistants/ai-assistants-section"
@@ -18,6 +18,7 @@ import { IntegrationCard } from "@/components/settings/integration-card"
 import { AiInstructionTable } from "@/components/shared/ai-instruction-table"
 import { LegalDocumentTable } from "@/components/shared/legal-document-table"
 import { MigrationPendingNotice } from "@/components/shared/migration-pending-notice"
+import { SectionTabs } from "@/components/shared/section-tabs"
 import { PageHeader } from "@/components/shared/page-header"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
 import { getFirstAllowedRoute } from "@/lib/nav-items"
@@ -38,6 +39,13 @@ import { RubeusRoutineSection } from "@/components/rubeus-routine/rubeus-routine
 import { hasPermission } from "@/lib/permissions"
 
 type Params = Record<string, string>
+
+const TAB_HINTS: Partial<Record<SettingsTab, string>> = {
+  email: "Conta de onde saem os avisos do sistema por e-mail (e por WhatsApp, se ligado).",
+  audit: "Cadastros, chamadas SOAP, e-mails, integrações externas e exclusões bloqueadas, tudo em uma única lista.",
+  security:
+    "Regras desta organização. Um valor fora do permitido é ajustado ao limite mais próximo ao salvar, e passa a valer em até 30 segundos.",
+}
 
 export default function SettingsPage({ searchParams }: { searchParams: Promise<Params> }) {
   return (
@@ -62,6 +70,7 @@ async function SettingsContent({ searchParams }: { searchParams: Promise<Params>
       tabs={tabs.map(({ value, label }) => ({
         value,
         label,
+        hint: TAB_HINTS[value],
         content: (
           <Suspense fallback={<TableSkeleton />}>
             <TabBody tab={value} params={params} />
@@ -106,13 +115,31 @@ async function Security() {
   const { organizationId, allowedClientIds } = await getRequestContext()
   const branding = await getBranding()
   return (
-    <div className="space-y-4">
-      <Suspense fallback={<TableSkeleton />}>
-        <HealthPanel organizationId={organizationId} allowedClientIds={allowedClientIds} />
-      </Suspense>
-      <SecuritySettingsClient initialSettings={settings} deliveryProblems={deliveryProblems} />
-      <BrandingCard initial={branding} />
-    </div>
+    <SecuritySettingsClient
+      initialSettings={settings}
+      deliveryProblems={deliveryProblems}
+      general={[
+        { value: "login", label: "Tela de login", content: <BrandingCard initial={branding} /> },
+        {
+          value: "services",
+          label: "Serviços",
+          content: (
+            <Suspense fallback={<TableSkeleton />}>
+              <ServicesPanel organizationId={organizationId} allowedClientIds={allowedClientIds} />
+            </Suspense>
+          ),
+        },
+        {
+          value: "jobs",
+          label: "Tarefas periódicas",
+          content: (
+            <Suspense fallback={<TableSkeleton />}>
+              <JobsPanel />
+            </Suspense>
+          ),
+        },
+      ]}
+    />
   )
 }
 
@@ -167,11 +194,17 @@ async function Email() {
     return undefined
   })
   return (
-    <div className="space-y-4">
-      <EmailSettingsClient initialSettings={settings} />
-      <IntegrationSection integration="SMTP" />
-      {whatsapp === undefined ? <MigrationPendingNotice feature="O envio por WhatsApp" /> : <WhatsAppSettingsClient initialSettings={whatsapp} />}
-    </div>
+    <SectionTabs
+      sections={[
+        { value: "smtp", label: "Servidor de e-mail", content: <EmailSettingsClient initialSettings={settings} /> },
+        { value: "limits", label: "Tempo limite", content: <IntegrationSection integration="SMTP" /> },
+        {
+          value: "whatsapp",
+          label: "WhatsApp",
+          content: whatsapp === undefined ? <MigrationPendingNotice feature="O envio por WhatsApp" /> : <WhatsAppSettingsClient initialSettings={whatsapp} />,
+        },
+      ]}
+    />
   )
 }
 

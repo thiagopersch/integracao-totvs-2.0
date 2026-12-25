@@ -5,9 +5,9 @@ import { securitySettingsService } from "@/services/security-settings.service"
  *  to this same value) — kept here too so hashing never depends on that catch succeeding. */
 const FALLBACK_SALT_ROUNDS = 12
 
-export async function hashPassword(password: string): Promise<string> {
+export async function hashPassword(password: string, organizationId?: string): Promise<string> {
   const { bcryptSaltRounds } = await securitySettingsService
-    .get()
+    .get(organizationId)
     .catch(() => ({ bcryptSaltRounds: FALLBACK_SALT_ROUNDS }))
   return bcrypt.hash(password, bcryptSaltRounds)
 }

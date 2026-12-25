@@ -1,5 +1,6 @@
 "use client"
 
+import { SectionTabs } from "@/components/shared/section-tabs"
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -513,174 +514,204 @@ export function ReportSchedulesClient({ schedules, templates, clients, branches,
             </DialogTitle>
           </DialogHeader>
           <DialogBody className="space-y-4">
-            <Field>
-              <FieldLabel htmlFor="rs-name">Nome</FieldLabel>
-              <Input id="rs-name" value={form.name} maxLength={120} onChange={(e) => patch({ name: e.target.value })} />
-            </Field>
-
-            <div className="grid gap-4 md:grid-cols-2">
-              <Field>
-                <FieldLabel>Template de e-mail</FieldLabel>
-                <Select
-                  items={templates.map((t) => ({ value: t.id, label: t.name }))}
-                  value={form.templateId}
-                  onValueChange={(v) => v && changeTemplate(v)}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Selecione" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {templates.map((t) => (
-                      <SelectItem key={t.id} value={t.id}>
-                        <span className="flex flex-col">
-                          <span>{t.name}</span>
-                          <span className="text-xs text-muted-foreground">{templateKindLabel(t)}</span>
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FieldDescription>
-                  {selectedTemplate ? `${templateKindLabel(selectedTemplate)}. ` : ""}O anexo XLSX e o texto vêm do template.
-                </FieldDescription>
-              </Field>
-              <Field>
-                <FieldLabel>Período de referência</FieldLabel>
-                <Select
-                  items={periodKinds.map((k) => ({ value: k, label: REPORT_PERIOD_LABELS[k] }))}
-                  value={form.period}
-                  onValueChange={(v) => v && patch({ period: v })}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {periodKinds.map((k) => (
-                      <SelectItem key={k} value={k}>
-                        {REPORT_PERIOD_LABELS[k]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FieldDescription>
-                  {formUsage ? "Mês de referência do consumo, calculado na data do envio." : "Calculado na data do envio (ex.: mês atual)."}
-                </FieldDescription>
-              </Field>
-            </div>
-
-            <Field>
-              <FieldLabel>Clientes</FieldLabel>
-              <ClientMultiSelect
-                clients={clients}
-                value={form.clientIds}
-                onValueChange={(clientIds) => patch({ clientIds, branchIds: pruneBranchIds(form.branchIds, branches, clientIds) })}
-                placeholder={formUsage ? "Todos os clientes com contrato vigente" : "Todos os clientes com demandas no período"}
-              />
-              <FieldDescription>
-                {formUsage
-                  ? "Um único e-mail com uma tabela por cliente. Clientes sem contrato vigente no mês são ignorados."
-                  : formAllClients
-                    ? "Um único e-mail com uma tabela por cliente, uma abaixo da outra. Clientes sem demandas no período são ignorados."
-                    : "Um e-mail por cliente. Clientes sem demandas no período são ignorados."}
-              </FieldDescription>
-            </Field>
-
-            {!formUsage && branchOptions.length > 0 && (
-              <Field>
-                <FieldLabel>Filiais</FieldLabel>
-                <MultiSelect
-                  items={branchOptions}
-                  value={form.branchIds}
-                  onValueChange={(branchIds) => patch({ branchIds })}
-                  placeholder="Todas as filiais"
-                  searchPlaceholder="Buscar filial..."
-                />
-                <FieldDescription>Vazio = todas. Com filiais escolhidas, só entram as demandas delas.</FieldDescription>
-              </Field>
-            )}
-
-            <Field>
-              <FieldLabel htmlFor="rs-to">Para</FieldLabel>
-              <EmailListInput
-                id="rs-to"
-                value={form.toEmails}
-                onChange={(toEmails) => patch({ toEmails })}
-                placeholder="voce@empresa.com.br"
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="rs-cc">Cópia (CC)</FieldLabel>
-              <EmailListInput
-                id="rs-cc"
-                value={form.ccEmails}
-                onChange={(ccEmails) => patch({ ccEmails })}
-                placeholder="coordenador@empresa.com.br"
-              />
-            </Field>
-            {!formAllClients && (
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="rs-client-email"
-                  checked={form.sendToClientEmail}
-                  onCheckedChange={(v) => patch({ sendToClientEmail: v === true })}
-                />
-                <Label htmlFor="rs-client-email">Enviar também ao e-mail cadastrado do cliente</Label>
-              </div>
-            )}
-
-            <div className="grid gap-4 md:grid-cols-3">
-              <Field>
-                <FieldLabel>Frequência</FieldLabel>
-                <Select
-                  items={REPORT_SCHEDULES.map((s) => ({ value: s, label: REPORT_SCHEDULE_LABELS[s] }))}
-                  value={form.schedule}
-                  onValueChange={(v) => v && patch({ schedule: v })}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {REPORT_SCHEDULES.map((s) => (
-                      <SelectItem key={s} value={s}>
-                        {REPORT_SCHEDULE_LABELS[s]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-              {form.schedule === "MONTHLY" && (
-                <Field>
-                  <FieldLabel>Dia do mês</FieldLabel>
-                  <Select
-                    items={DAYS_OF_MONTH.map((d) => ({ value: d, label: dayLabel(d) }))}
-                    value={form.dayOfMonth}
-                    onValueChange={(v) => v && patch({ dayOfMonth: v })}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {DAYS_OF_MONTH.map((d) => (
-                        <SelectItem key={d} value={d}>
-                          {dayLabel(d)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-              )}
-              {form.schedule !== "NONE" && (
-                <Field>
-                  <FieldLabel htmlFor="rs-time">Horário</FieldLabel>
-                  <TimePicker id="rs-time" value={form.scheduleTime} onValueChange={(scheduleTime) => patch({ scheduleTime })} />
-                </Field>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Switch id="rs-active" checked={form.isActive} onCheckedChange={(isActive) => patch({ isActive })} />
-              <Label htmlFor="rs-active">Regra ativa</Label>
-            </div>
+            <SectionTabs
+              sections={[
+                {
+                  value: "rule",
+                  label: "Regra",
+                  content: (
+                    <div className="space-y-4 pt-1">
+                        <Field>
+                          <FieldLabel htmlFor="rs-name">Nome</FieldLabel>
+                          <Input id="rs-name" value={form.name} maxLength={120} onChange={(e) => patch({ name: e.target.value })} />
+                        </Field>
+                        <div className="grid gap-4 md:grid-cols-2">
+                          <Field>
+                            <FieldLabel>Template de e-mail</FieldLabel>
+                            <Select
+                              items={templates.map((t) => ({ value: t.id, label: t.name }))}
+                              value={form.templateId}
+                              onValueChange={(v) => v && changeTemplate(v)}
+                            >
+                              <SelectTrigger className="w-full">
+                                <SelectValue placeholder="Selecione" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {templates.map((t) => (
+                                  <SelectItem key={t.id} value={t.id}>
+                                    <span className="flex flex-col">
+                                      <span>{t.name}</span>
+                                      <span className="text-xs text-muted-foreground">{templateKindLabel(t)}</span>
+                                    </span>
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <FieldDescription>
+                              {selectedTemplate ? `${templateKindLabel(selectedTemplate)}. ` : ""}O anexo XLSX e o texto vêm do template.
+                            </FieldDescription>
+                          </Field>
+                          <Field>
+                            <FieldLabel>Período de referência</FieldLabel>
+                            <Select
+                              items={periodKinds.map((k) => ({ value: k, label: REPORT_PERIOD_LABELS[k] }))}
+                              value={form.period}
+                              onValueChange={(v) => v && patch({ period: v })}
+                            >
+                              <SelectTrigger className="w-full">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {periodKinds.map((k) => (
+                                  <SelectItem key={k} value={k}>
+                                    {REPORT_PERIOD_LABELS[k]}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <FieldDescription>
+                              {formUsage ? "Mês de referência do consumo, calculado na data do envio." : "Calculado na data do envio (ex.: mês atual)."}
+                            </FieldDescription>
+                          </Field>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Switch id="rs-active" checked={form.isActive} onCheckedChange={(isActive) => patch({ isActive })} />
+                          <Label htmlFor="rs-active">Regra ativa</Label>
+                        </div>
+                    </div>
+                  ),
+                },
+                {
+                  value: "content",
+                  label: "Clientes",
+                  content: (
+                    <div className="space-y-4 pt-1">
+                        <Field>
+                          <FieldLabel>Clientes</FieldLabel>
+                          <ClientMultiSelect
+                            clients={clients}
+                            value={form.clientIds}
+                            onValueChange={(clientIds) => patch({ clientIds, branchIds: pruneBranchIds(form.branchIds, branches, clientIds) })}
+                            placeholder={formUsage ? "Todos os clientes com contrato vigente" : "Todos os clientes com demandas no período"}
+                          />
+                          <FieldDescription>
+                            {formUsage
+                              ? "Um único e-mail com uma tabela por cliente. Clientes sem contrato vigente no mês são ignorados."
+                              : formAllClients
+                                ? "Um único e-mail com uma tabela por cliente, uma abaixo da outra. Clientes sem demandas no período são ignorados."
+                                : "Um e-mail por cliente. Clientes sem demandas no período são ignorados."}
+                          </FieldDescription>
+                        </Field>
+                        {!formUsage && branchOptions.length > 0 && (
+                          <Field>
+                            <FieldLabel>Filiais</FieldLabel>
+                            <MultiSelect
+                              items={branchOptions}
+                              value={form.branchIds}
+                              onValueChange={(branchIds) => patch({ branchIds })}
+                              placeholder="Todas as filiais"
+                              searchPlaceholder="Buscar filial..."
+                            />
+                            <FieldDescription>Vazio = todas. Com filiais escolhidas, só entram as demandas delas.</FieldDescription>
+                          </Field>
+                        )}
+                    </div>
+                  ),
+                },
+                {
+                  value: "recipients",
+                  label: "Destinatários",
+                  content: (
+                    <div className="space-y-4 pt-1">
+                        <Field>
+                          <FieldLabel htmlFor="rs-to">Para</FieldLabel>
+                          <EmailListInput
+                            id="rs-to"
+                            value={form.toEmails}
+                            onChange={(toEmails) => patch({ toEmails })}
+                            placeholder="voce@empresa.com.br"
+                          />
+                        </Field>
+                        <Field>
+                          <FieldLabel htmlFor="rs-cc">Cópia (CC)</FieldLabel>
+                          <EmailListInput
+                            id="rs-cc"
+                            value={form.ccEmails}
+                            onChange={(ccEmails) => patch({ ccEmails })}
+                            placeholder="coordenador@empresa.com.br"
+                          />
+                        </Field>
+                        {!formAllClients && (
+                          <div className="flex items-center gap-2">
+                            <Checkbox
+                              id="rs-client-email"
+                              checked={form.sendToClientEmail}
+                              onCheckedChange={(v) => patch({ sendToClientEmail: v === true })}
+                            />
+                            <Label htmlFor="rs-client-email">Enviar também ao e-mail cadastrado do cliente</Label>
+                          </div>
+                        )}
+                    </div>
+                  ),
+                },
+                {
+                  value: "schedule",
+                  label: "Agendamento",
+                  content: (
+                    <div className="space-y-4 pt-1">
+                        <div className="grid gap-4 md:grid-cols-3">
+                          <Field>
+                            <FieldLabel>Frequência</FieldLabel>
+                            <Select
+                              items={REPORT_SCHEDULES.map((s) => ({ value: s, label: REPORT_SCHEDULE_LABELS[s] }))}
+                              value={form.schedule}
+                              onValueChange={(v) => v && patch({ schedule: v })}
+                            >
+                              <SelectTrigger className="w-full">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {REPORT_SCHEDULES.map((s) => (
+                                  <SelectItem key={s} value={s}>
+                                    {REPORT_SCHEDULE_LABELS[s]}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </Field>
+                          {form.schedule === "MONTHLY" && (
+                            <Field>
+                              <FieldLabel>Dia do mês</FieldLabel>
+                              <Select
+                                items={DAYS_OF_MONTH.map((d) => ({ value: d, label: dayLabel(d) }))}
+                                value={form.dayOfMonth}
+                                onValueChange={(v) => v && patch({ dayOfMonth: v })}
+                              >
+                                <SelectTrigger className="w-full">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {DAYS_OF_MONTH.map((d) => (
+                                    <SelectItem key={d} value={d}>
+                                      {dayLabel(d)}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </Field>
+                          )}
+                          {form.schedule !== "NONE" && (
+                            <Field>
+                              <FieldLabel htmlFor="rs-time">Horário</FieldLabel>
+                              <TimePicker id="rs-time" value={form.scheduleTime} onValueChange={(scheduleTime) => patch({ scheduleTime })} />
+                            </Field>
+                          )}
+                        </div>
+                    </div>
+                  ),
+                },
+              ]}
+            />
           </DialogBody>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setEditing({ open: false })}>

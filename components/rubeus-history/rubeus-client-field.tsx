@@ -66,7 +66,7 @@ export function RubeusClientField({
       {clientId && (
         <Label className="flex items-center gap-2 font-normal">
           <Checkbox checked={remembering} onCheckedChange={(v) => remember(v ? rememberClient(remembered, clientId) : { clientId: "" })} />
-          Lembrar cliente, conta salva e processo nas ferramentas da Rubeus
+          Lembrar cliente e processo nas ferramentas da Rubeus
         </Label>
       )}
       {clientError ? (

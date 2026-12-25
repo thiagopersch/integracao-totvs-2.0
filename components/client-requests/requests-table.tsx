@@ -95,9 +95,9 @@ export function RequestsTable({ data }: { data: Row[] }) {
   }
 
   return (
-    <>
+    <div className="p-4 md:p-6">
       <PageHeader title="Solicitações" description="Pedidos abertos pelos clientes nos links compartilhados" />
-      <div className="px-6 pb-6">
+      <div>
         <DataTable
           columns={columns}
           data={rows}
@@ -154,6 +154,6 @@ export function RequestsTable({ data }: { data: Row[] }) {
           )}
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   )
 }

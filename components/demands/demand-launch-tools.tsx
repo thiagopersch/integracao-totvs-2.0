@@ -12,8 +12,8 @@ import type { DemandFormDefaults } from "@/components/demands/demand-form-dialog
 const STOPWATCH_KEY = "demand-stopwatch"
 
 const elapsed = (since: number, now: number) => {
-  const minutes = Math.max(0, Math.floor((now - since) / 60_000))
-  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`
+  const seconds = Math.max(0, Math.floor((now - since) / 1000))
+  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map((n) => String(n).padStart(2, "0")).join(":")
 }
 
 /** Stopwatch (kept in this browser, survives reloads) and the user's saved demand templates. */
@@ -28,7 +28,7 @@ export function DemandLaunchTools({ onStart }: { onStart: (defaults: DemandFormD
       setNow(Date.now())
     }
     const first = setTimeout(read, 0)
-    const tick = setInterval(read, 15_000)
+    const tick = setInterval(read, 1_000)
     return () => {
       clearTimeout(first)
       clearInterval(tick)
@@ -50,7 +50,7 @@ export function DemandLaunchTools({ onStart }: { onStart: (defaults: DemandFormD
 
   return (
     <>
-      <Button variant="outline" onClick={toggle}>
+      <Button variant="outline" onClick={toggle} className="tabular-nums">
         {startedAt ? <Square className="mr-2 h-4 w-4 text-destructive" /> : <Play className="mr-2 h-4 w-4" />}
         {startedAt ? `Parar (${elapsed(startedAt, now)})` : "Cronômetro"}
       </Button>

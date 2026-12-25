@@ -19,7 +19,7 @@ class DataSourceRepository extends BaseRepository<DataSource> {
   }
 
   protected defaultOrderBy() {
-    return { createdAt: "desc" as const };
+    return { title: "asc" as const };
   }
 
   protected listInclude() {

@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { Loader2, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { SectionTabs, type Section as Tab } from "@/components/shared/section-tabs"
 import { ActionBar } from "@/components/shared/action-bar"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -153,23 +154,44 @@ const toForm = (settings: SecurityPolicy): Form =>
     Object.entries(settings).map(([key, value]) => [key, typeof value === "boolean" ? value : String(value)])
   )
 
+/** Where each box lives: top tabs and, where there is more than one box, subtabs. */
+const LAYOUT: { value: string; label: string; boxes: { title: string; label?: string }[] }[] = [
+  { value: "recovery", label: "Recuperação de conta", boxes: [{ title: "Esqueci minha senha" }] },
+  { value: "accounts", label: "Contas", boxes: [{ title: "Tentativas de login", label: "Login" }, { title: "Senhas" }] },
+  { value: "session", label: "Sessão", boxes: [{ title: "Sessões" }] },
+  { value: "unused", label: "Contas sem uso e histórico", boxes: [{ title: "Contas sem uso e histórico" }] },
+  { value: "notices", label: "Notificações", boxes: [{ title: "Avisos" }] },
+  { value: "two-factor", label: "Verificação em duas etapas", boxes: [{ title: "Verificação em duas etapas" }] },
+  { value: "limits", label: "Limite de requisições", boxes: [{ title: "Limite de requisições (por minuto)" }] },
+  { value: "expenses", label: "Despesas", boxes: [{ title: "Despesas e cadastros" }] },
+  { value: "rm", label: "TOTVS RM", boxes: [{ title: "Gravação no TOTVS RM" }] },
+]
+
 export function SecuritySettingsClient({
+  general,
   initialSettings,
   deliveryProblems,
 }: {
+  /** Boxes of the "Geral" tab, saved on their own (not part of this form). */
+  general: Tab[]
   initialSettings: SecurityPolicy
   deliveryProblems: string[]
 }) {
   const [saved, setSaved] = useState<Form>(() => toForm(initialSettings))
   const [form, setForm] = useState<Form>(saved)
   const [loading, setLoading] = useState(false)
+  const [tab, setTab] = useState("general")
   const dirty = Object.keys(saved).some((key) => saved[key] !== form[key])
   const { confirm } = useLeaveGuard(dirty, { onDiscard: () => setForm(saved) })
 
   const update = (key: string, value: string | boolean) => setForm((prev) => ({ ...prev, [key]: value }))
 
-  async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault()
+  async function save() {
+    // The fields are spread over tabs, so the browser can't point at an empty one by itself.
+    const empty = LAYOUT.flatMap((t) => t.boxes.map((box) => ({ tab: t.label, box: box.title })))
+      .flatMap((place) => SECTIONS.find((x) => x.title === place.box)!.numbers.map((n) => ({ ...place, ...n })))
+      .find((n) => String(form[n.key]).trim() === "")
+    if (empty) return void toast.error(`Preencha “${empty.label}” na aba ${empty.tab}`)
     setLoading(true)
     const input = Object.fromEntries(
       Object.entries(form).map(([key, value]) => [key, key in SECURITY_NUMBER_FIELDS ? Number(value) : value])
@@ -190,92 +212,102 @@ export function SecuritySettingsClient({
     setLoading(false)
   }
 
-  return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      {confirm}
-      <p className="text-sm text-muted-foreground">
-        Regras aplicadas a toda a plataforma (não só esta organização). Um valor fora do intervalo permitido é ajustado
-        para o limite mais próximo ao salvar. Outras instâncias do servidor passam a usar o novo valor em até 30
-        segundos.
-      </p>
-
-      {deliveryProblems.length > 0 && form.forgotPasswordEnabled === true && (
-        <Alert variant="destructive">
-          <TriangleAlert className="h-4 w-4" />
-          <AlertTitle>O link de redefinição não vai chegar</AlertTitle>
-          <AlertDescription>{deliveryProblems.join(" ")}</AlertDescription>
-        </Alert>
-      )}
-
-      {SECTIONS.map((section) => (
-        <Card key={section.title}>
-          <CardHeader>
-            <CardTitle>{section.title}</CardTitle>
-            <CardDescription>{section.description}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {section.switches?.map(({ key, label }) => (
-              <div key={key} className="flex items-center gap-2">
-                <Switch id={key} checked={form[key] === true} onCheckedChange={(value) => update(key, value)} />
-                <label htmlFor={key} className="text-sm">
-                  {label}
-                </label>
-              </div>
-            ))}
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {section.numbers.map(({ key, label, help }) => {
-                const { min, max } = SECURITY_NUMBER_FIELDS[key]
-                return (
-                  <Field key={key}>
-                    <FieldLabel htmlFor={key}>{label}</FieldLabel>
-                    <Input
-                      id={key}
-                      type="number"
-                      required
-                      min={min}
-                      max={max}
-                      value={String(form[key])}
-                      onChange={(e) => update(key, e.target.value)}
-                    />
-                    <FieldDescription>
-                      De {min} a {max}. {help}
-                    </FieldDescription>
-                  </Field>
-                )
-              })}
-            </div>
-            {section.texts?.map(({ key, label, help, rows }) => (
+  function box(title: string) {
+    const section = SECTIONS.find((x) => x.title === title)!
+    return (
+      <div className="space-y-4">
+        {title === "Esqueci minha senha" && deliveryProblems.length > 0 && form.forgotPasswordEnabled === true && (
+          <Alert variant="destructive">
+            <TriangleAlert className="h-4 w-4" />
+            <AlertTitle>O link de redefinição não vai chegar</AlertTitle>
+            <AlertDescription>{deliveryProblems.join(" ")}</AlertDescription>
+          </Alert>
+        )}
+    <Card>
+      <CardHeader>
+        <CardTitle>{section.title}</CardTitle>
+        <CardDescription>{section.description}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {section.switches?.map(({ key, label }) => (
+          <div key={key} className="flex items-center gap-2">
+            <Switch id={key} checked={form[key] === true} onCheckedChange={(value) => update(key, value)} />
+            <label htmlFor={key} className="text-sm">
+              {label}
+            </label>
+          </div>
+        ))}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {section.numbers.map(({ key, label, help }) => {
+            const { min, max } = SECURITY_NUMBER_FIELDS[key]
+            return (
               <Field key={key}>
                 <FieldLabel htmlFor={key}>{label}</FieldLabel>
-                {rows ? (
-                  <Textarea
-                    id={key}
-                    rows={rows}
-                    maxLength={SECURITY_TEXT_FIELDS[key].max}
-                    value={String(form[key])}
-                    onChange={(e) => update(key, e.target.value)}
-                  />
-                ) : (
-                  <Input
-                    id={key}
-                    maxLength={SECURITY_TEXT_FIELDS[key].max}
-                    value={String(form[key])}
-                    onChange={(e) => update(key, e.target.value)}
-                  />
-                )}
-                {help && <FieldDescription>{help} Deixe vazio para usar o texto padrão.</FieldDescription>}
+                <Input
+                  id={key}
+                  type="number"
+                  required
+                  min={min}
+                  max={max}
+                  value={String(form[key])}
+                  onChange={(e) => update(key, e.target.value)}
+                />
+                <FieldDescription>
+                  De {min} a {max}. {help}
+                </FieldDescription>
               </Field>
-            ))}
-          </CardContent>
-        </Card>
-      ))}
+            )
+          })}
+        </div>
+        {section.texts?.map(({ key, label, help, rows }) => (
+          <Field key={key}>
+            <FieldLabel htmlFor={key}>{label}</FieldLabel>
+            {rows ? (
+              <Textarea
+                id={key}
+                rows={rows}
+                maxLength={SECURITY_TEXT_FIELDS[key].max}
+                value={String(form[key])}
+                onChange={(e) => update(key, e.target.value)}
+              />
+            ) : (
+              <Input
+                id={key}
+                maxLength={SECURITY_TEXT_FIELDS[key].max}
+                value={String(form[key])}
+                onChange={(e) => update(key, e.target.value)}
+              />
+            )}
+            {help && <FieldDescription>{help} Deixe vazio para usar o texto padrão.</FieldDescription>}
+          </Field>
+        ))}
+      </CardContent>
+    </Card>
+      </div>
+    )
+  }
 
-      <ActionBar>
-        <Button type="submit" disabled={loading || !dirty}>
-          {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-          Salvar
-        </Button>
-      </ActionBar>
-    </form>
+  const sections: Tab[] = [
+    { value: "general", label: "Geral", items: general },
+    ...LAYOUT.map(({ value, label, boxes }) => ({
+      value,
+      label,
+      items: boxes.map((b) => ({ value: b.title, label: b.label ?? b.title, content: box(b.title) })),
+    })),
+  ]
+
+  return (
+    <div className="space-y-4">
+      {confirm}
+      <SectionTabs sections={sections} value={tab} onValueChange={setTab} />
+      {tab !== "general" && (
+        <ActionBar>
+          <Button type="button" onClick={() => void save()} disabled={loading || !dirty}>
+            {loading && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
+            Salvar
+          </Button>
+        </ActionBar>
+      )}
+    </div>
   )
 }

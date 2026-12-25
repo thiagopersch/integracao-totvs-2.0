@@ -21,8 +21,7 @@ export async function requestPasswordReset(email: string) {
   const parsed = z.string().trim().email().max(254).safeParse(email)
   if (!parsed.success) return { success: false as const, error: "Informe um e-mail válido" }
 
-  const { forgotPasswordEnabled } = await securitySettingsService.get()
-  if (!forgotPasswordEnabled) return { success: false as const, error: "Redefinição de senha desativada" }
+  if (!(await securitySettingsService.forgotPasswordAvailable())) return { success: false as const, error: "Redefinição de senha desativada" }
 
   const ip = getClientIp(await headers())
   if (!(await passwordResetService.allowRequestFromIp(ip))) return { success: false as const, error: TOO_MANY }

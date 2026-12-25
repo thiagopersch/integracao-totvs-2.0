@@ -1,5 +1,6 @@
 "use client"
 
+import { SectionTabs } from "@/components/shared/section-tabs"
 import { ClientBadge, branchTooltip } from "@/components/dashboard/client-tooltip"
 import { useMemo } from "react"
 import Link from "next/link"
@@ -106,192 +107,219 @@ export function FinanceTab({ period, periodLabel }: { period: Period | null; per
         <KpiCard pending={loading} title="Analistas pagos" value={data ? data.analysts.length : "—"} hint="Com horas no período" />
       </KpiGrid>
 
-      <SectionTitle hint="Evolução por mês no período selecionado">Resultado</SectionTitle>
-      <ChartGrid>
-        <InsightChart
-          pending={loading}
-          title="Receita x custo x despesas por mês"
-          data={data?.monthly ?? []}
-          nameKey="label"
-          series={MONEY_SERIES}
-          defaultKind="bar-v"
-          allowedKinds={["bar-v", "line"]}
-          emptyMessage="Nenhum dado financeiro no período"
-          height={300}
-          decimal
-          valueFormatter={money}
-        />
-        <InsightChart
-          pending={loading}
-          title="Margem por mês"
-          data={noRevenue ? [] : (data?.monthly ?? [])}
-          nameKey="label"
-          series={[{ key: "margin", name: "Margem", color: "var(--chart-2)" }]}
-          defaultKind="line"
-          allowedKinds={["line", "bar-v"]}
-          emptyMessage={noRevenue ? "Sem receita cadastrada: não há margem a calcular" : "Nenhum dado financeiro no período"}
-          height={300}
-          decimal
-          area
-          valueFormatter={money}
-        />
-        <InsightChart
-          pending={loading}
-          title="Bruto do analista: imposto x líquido por mês"
-          data={data?.monthly ?? []}
-          nameKey="label"
-          series={PAY_SERIES}
-          defaultKind="bar-v"
-          allowedKinds={["bar-v", "line"]}
-          stacked
-          area
-          emptyMessage="Nenhum pagamento a analistas no período"
-          height={300}
-          decimal
-          valueFormatter={money}
-        />
-        <InsightChart
-          pending={loading}
-          title="Despesas por categoria"
-          data={data?.expensesByCategory ?? []}
-          nameKey="name"
-          series={VALUE_SERIES}
-          defaultKind="donut"
-          colorByIndex
-          emptyMessage="Nenhuma despesa no período"
-          height={300}
-          decimal
-          valueFormatter={money}
-        />
-      </ChartGrid>
-
-      <SectionTitle hint="Clientes com contrato, horas ou despesas no período">Clientes</SectionTitle>
-      <ChartGrid>
-        <InsightChart
-          pending={loading}
-          title="Receita x custo x despesas por cliente"
-          data={clientsChart}
-          tooltipDetails={branchTooltip(clientsChart, hoursOf)}
-          nameKey="name"
-          series={MONEY_SERIES}
-          defaultKind="bar-h"
-          allowedKinds={["bar-h", "bar-v"]}
-          emptyMessage="Nenhum cliente com contrato ou horas no período"
-          height={320}
-          decimal
-          valueFormatter={money}
-        />
-        <InsightChart
-          pending={loading}
-          title="ROI por cliente (%)"
-          data={roiChart}
-          tooltipDetails={branchTooltip(roiChart, hoursOf)}
-          nameKey="name"
-          series={ROI_SERIES}
-          defaultKind="bar-h"
-          allowedKinds={["bar-h", "bar-v"]}
-          signed
-          emptyMessage="Nenhum cliente com receita cadastrada e gastos no período"
-          height={320}
-          decimal
-          valueFormatter={(v) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`}
-        />
-        <InsightChart
-          pending={loading}
-          title="O que os analistas recebem por cliente (líquido)"
-          data={netByClient}
-          tooltipDetails={branchTooltip(netByClient, hoursOf)}
-          nameKey="name"
-          series={NET_SERIES}
-          defaultKind="bar-h"
-          colorKey="color"
-          emptyMessage="Nenhuma hora lançada no período"
-          height={320}
-          decimal
-          valueFormatter={money}
-        />
-        <InsightChart
-          pending={loading}
-          title="Bruto, imposto e líquido por analista"
-          data={analystsChart}
-          nameKey="name"
-          series={ANALYST_SERIES}
-          defaultKind="bar-h"
-          allowedKinds={["bar-h", "bar-v"]}
-          emptyMessage="Nenhum analista com horas no período"
-          height={320}
-          decimal
-          valueFormatter={money}
-        />
-      </ChartGrid>
-
-      <SectionTitle hint="Quanto cada analista recebe de cada cliente, antes e depois do imposto">Detalhamento</SectionTitle>
-      <ChartGrid>
-        <InsightTable
-          pending={loading}
-          title="Por analista"
-          rows={data?.analysts ?? []}
-          initialSort={{ key: "gross", direction: "desc" }}
-          columns={[
-            { key: "name", label: "Analista" },
-            { key: "taxRate", label: "Alíquota", numeric: true, render: (r) => (r.taxRate == null ? "—" : percent(r.taxRate)), sortValue: (r) => r.taxRate ?? -1 },
-            { key: "hoursNormal", label: "Horas", numeric: true, render: (r) => hoursLabel(r.hoursNormal + r.hoursExcess), sortValue: (r) => r.hoursNormal + r.hoursExcess },
-            { key: "gross", label: "Bruto", numeric: true, render: (r) => brl(r.gross) },
-            { key: "tax", label: "Imposto", numeric: true, render: (r) => brl(r.tax) },
-            { key: "net", label: "Líquido", numeric: true, render: (r) => brl(r.net) },
-          ]}
-        />
-        <InsightTable
-          pending={loading}
-          title="Por analista e cliente"
-          rows={data?.analystClients ?? []}
-          initialSort={{ key: "gross", direction: "desc" }}
-          columns={[
-            { key: "analystName", label: "Analista" },
-            {
-              key: "clientName",
-              label: "Cliente",
-              render: (r) => (
-                <ClientBadge
-                  clientId={r.clientId}
-                  name={r.clientName}
-                  color={r.clientColor}
-                  metrics={[["Analista", r.analystName], ["Horas", hoursLabel(r.hours)], ["Líquido", brl(r.net)]]}
-                  usage={data?.pairBranches[`${r.analystId}|${r.clientId}`] ?? []}
-                />
-              ),
-            },
-            { key: "hours", label: "Horas", numeric: true, render: (r) => hoursLabel(r.hours) },
-            { key: "gross", label: "Bruto", numeric: true, render: (r) => brl(r.gross) },
-            { key: "tax", label: "Imposto", numeric: true, render: (r) => brl(r.tax) },
-            { key: "net", label: "Líquido", numeric: true, render: (r) => brl(r.net) },
-          ]}
-        />
-      </ChartGrid>
-      <InsightTable
-        pending={loading}
-        title="Resultado por cliente"
-        rows={data?.clients ?? []}
-        initialSort={{ key: "margin", direction: "desc" }}
-        columns={[
+      <SectionTabs
+        keepMounted={false}
+        sections={[
           {
-            key: "name",
-            label: "Cliente",
-            render: (r) => (
-              <ClientBadge
-                clientId={r.clientId}
-                name={r.name}
-                color={r.color}
-                metrics={[["Receita", brl(r.revenue)], ["Custo", brl(r.cost)], ["Despesas", brl(r.expenses)], ["Margem", r.revenue > 0 ? brl(r.margin) : "—"], ["ROI", percent(r.roi)]]}
-                usage={hoursOf(r)}
-              />
+            value: "result",
+            label: "Resultado",
+            content: (
+              <div className="space-y-4">
+                <SectionTitle hint="Evolução por mês no período selecionado">Resultado</SectionTitle>
+                <ChartGrid>
+                  <InsightChart
+                    pending={loading}
+                    title="Receita x custo x despesas por mês"
+                    data={data?.monthly ?? []}
+                    nameKey="label"
+                    series={MONEY_SERIES}
+                    defaultKind="bar-v"
+                    allowedKinds={["bar-v", "line"]}
+                    emptyMessage="Nenhum dado financeiro no período"
+                    height={300}
+                    decimal
+                    valueFormatter={money}
+                  />
+                  <InsightChart
+                    pending={loading}
+                    title="Margem por mês"
+                    data={noRevenue ? [] : (data?.monthly ?? [])}
+                    nameKey="label"
+                    series={[{ key: "margin", name: "Margem", color: "var(--chart-2)" }]}
+                    defaultKind="line"
+                    allowedKinds={["line", "bar-v"]}
+                    emptyMessage={noRevenue ? "Sem receita cadastrada: não há margem a calcular" : "Nenhum dado financeiro no período"}
+                    height={300}
+                    decimal
+                    area
+                    valueFormatter={money}
+                  />
+                  <InsightChart
+                    pending={loading}
+                    title="Bruto do analista: imposto x líquido por mês"
+                    data={data?.monthly ?? []}
+                    nameKey="label"
+                    series={PAY_SERIES}
+                    defaultKind="bar-v"
+                    allowedKinds={["bar-v", "line"]}
+                    stacked
+                    area
+                    emptyMessage="Nenhum pagamento a analistas no período"
+                    height={300}
+                    decimal
+                    valueFormatter={money}
+                  />
+                  <InsightChart
+                    pending={loading}
+                    title="Despesas por categoria"
+                    data={data?.expensesByCategory ?? []}
+                    nameKey="name"
+                    series={VALUE_SERIES}
+                    defaultKind="donut"
+                    colorByIndex
+                    emptyMessage="Nenhuma despesa no período"
+                    height={300}
+                    decimal
+                    valueFormatter={money}
+                  />
+                </ChartGrid>
+              </div>
             ),
           },
-          { key: "revenue", label: "Receita", numeric: true, render: (r) => (r.revenue > 0 ? brl(r.revenue) : contractLink(r.clientId)) },
-          { key: "cost", label: "Custo", numeric: true, render: (r) => brl(r.cost) },
-          { key: "expenses", label: "Despesas", numeric: true, render: (r) => brl(r.expenses) },
-          { key: "margin", label: "Margem", numeric: true, render: (r) => (r.revenue > 0 ? brl(r.margin) : "—"), sortValue: (r) => (r.revenue > 0 ? r.margin : -Infinity) },
-          { key: "roi", label: "ROI", numeric: true, render: (r) => percent(r.roi), sortValue: (r) => r.roi ?? -Infinity },
+          {
+            value: "clients",
+            label: "Clientes",
+            content: (
+              <div className="space-y-4">
+                <SectionTitle hint="Clientes com contrato, horas ou despesas no período">Clientes</SectionTitle>
+                <ChartGrid>
+                  <InsightChart
+                    pending={loading}
+                    title="Receita x custo x despesas por cliente"
+                    data={clientsChart}
+                    tooltipDetails={branchTooltip(clientsChart, hoursOf)}
+                    nameKey="name"
+                    series={MONEY_SERIES}
+                    defaultKind="bar-h"
+                    allowedKinds={["bar-h", "bar-v"]}
+                    emptyMessage="Nenhum cliente com contrato ou horas no período"
+                    height={320}
+                    decimal
+                    valueFormatter={money}
+                  />
+                  <InsightChart
+                    pending={loading}
+                    title="ROI por cliente (%)"
+                    data={roiChart}
+                    tooltipDetails={branchTooltip(roiChart, hoursOf)}
+                    nameKey="name"
+                    series={ROI_SERIES}
+                    defaultKind="bar-h"
+                    allowedKinds={["bar-h", "bar-v"]}
+                    signed
+                    emptyMessage="Nenhum cliente com receita cadastrada e gastos no período"
+                    height={320}
+                    decimal
+                    valueFormatter={(v) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`}
+                  />
+                  <InsightChart
+                    pending={loading}
+                    title="O que os analistas recebem por cliente (líquido)"
+                    data={netByClient}
+                    tooltipDetails={branchTooltip(netByClient, hoursOf)}
+                    nameKey="name"
+                    series={NET_SERIES}
+                    defaultKind="bar-h"
+                    colorKey="color"
+                    emptyMessage="Nenhuma hora lançada no período"
+                    height={320}
+                    decimal
+                    valueFormatter={money}
+                  />
+                  <InsightChart
+                    pending={loading}
+                    title="Bruto, imposto e líquido por analista"
+                    data={analystsChart}
+                    nameKey="name"
+                    series={ANALYST_SERIES}
+                    defaultKind="bar-h"
+                    allowedKinds={["bar-h", "bar-v"]}
+                    emptyMessage="Nenhum analista com horas no período"
+                    height={320}
+                    decimal
+                    valueFormatter={money}
+                  />
+                </ChartGrid>
+              </div>
+            ),
+          },
+          {
+            value: "detail",
+            label: "Detalhamento",
+            content: (
+              <div className="space-y-4">
+                <SectionTitle hint="Quanto cada analista recebe de cada cliente, antes e depois do imposto">Detalhamento</SectionTitle>
+                <ChartGrid>
+                  <InsightTable
+                    pending={loading}
+                    title="Por analista"
+                    rows={data?.analysts ?? []}
+                    initialSort={{ key: "gross", direction: "desc" }}
+                    columns={[
+                      { key: "name", label: "Analista" },
+                      { key: "taxRate", label: "Alíquota", numeric: true, render: (r) => (r.taxRate == null ? "—" : percent(r.taxRate)), sortValue: (r) => r.taxRate ?? -1 },
+                      { key: "hoursNormal", label: "Horas", numeric: true, render: (r) => hoursLabel(r.hoursNormal + r.hoursExcess), sortValue: (r) => r.hoursNormal + r.hoursExcess },
+                      { key: "gross", label: "Bruto", numeric: true, render: (r) => brl(r.gross) },
+                      { key: "tax", label: "Imposto", numeric: true, render: (r) => brl(r.tax) },
+                      { key: "net", label: "Líquido", numeric: true, render: (r) => brl(r.net) },
+                    ]}
+                  />
+                  <InsightTable
+                    pending={loading}
+                    title="Por analista e cliente"
+                    rows={data?.analystClients ?? []}
+                    initialSort={{ key: "gross", direction: "desc" }}
+                    columns={[
+                      { key: "analystName", label: "Analista" },
+                      {
+                        key: "clientName",
+                        label: "Cliente",
+                        render: (r) => (
+                          <ClientBadge
+                            clientId={r.clientId}
+                            name={r.clientName}
+                            color={r.clientColor}
+                            metrics={[["Analista", r.analystName], ["Horas", hoursLabel(r.hours)], ["Líquido", brl(r.net)]]}
+                            usage={data?.pairBranches[`${r.analystId}|${r.clientId}`] ?? []}
+                          />
+                        ),
+                      },
+                      { key: "hours", label: "Horas", numeric: true, render: (r) => hoursLabel(r.hours) },
+                      { key: "gross", label: "Bruto", numeric: true, render: (r) => brl(r.gross) },
+                      { key: "tax", label: "Imposto", numeric: true, render: (r) => brl(r.tax) },
+                      { key: "net", label: "Líquido", numeric: true, render: (r) => brl(r.net) },
+                    ]}
+                  />
+                </ChartGrid>
+                <InsightTable
+                  pending={loading}
+                  title="Resultado por cliente"
+                  rows={data?.clients ?? []}
+                  initialSort={{ key: "margin", direction: "desc" }}
+                  columns={[
+                    {
+                      key: "name",
+                      label: "Cliente",
+                      render: (r) => (
+                        <ClientBadge
+                          clientId={r.clientId}
+                          name={r.name}
+                          color={r.color}
+                          metrics={[["Receita", brl(r.revenue)], ["Custo", brl(r.cost)], ["Despesas", brl(r.expenses)], ["Margem", r.revenue > 0 ? brl(r.margin) : "—"], ["ROI", percent(r.roi)]]}
+                          usage={hoursOf(r)}
+                        />
+                      ),
+                    },
+                    { key: "revenue", label: "Receita", numeric: true, render: (r) => (r.revenue > 0 ? brl(r.revenue) : contractLink(r.clientId)) },
+                    { key: "cost", label: "Custo", numeric: true, render: (r) => brl(r.cost) },
+                    { key: "expenses", label: "Despesas", numeric: true, render: (r) => brl(r.expenses) },
+                    { key: "margin", label: "Margem", numeric: true, render: (r) => (r.revenue > 0 ? brl(r.margin) : "—"), sortValue: (r) => (r.revenue > 0 ? r.margin : -Infinity) },
+                    { key: "roi", label: "ROI", numeric: true, render: (r) => percent(r.roi), sortValue: (r) => r.roi ?? -Infinity },
+                  ]}
+                />
+              </div>
+            ),
+          },
         ]}
       />
     </div>

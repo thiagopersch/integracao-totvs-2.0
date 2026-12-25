@@ -1,3 +1,4 @@
+import { activeFirst } from "@/lib/list-order"
 import { prisma } from "@/lib/prisma";
 import { findBlockingReferences, formatBlockingReferences, type BlockingReference } from "@/lib/entity-relations";
 import { DEFAULT_EMAIL_WIDTH, renderBlockTree } from "@/lib/message-templates/render-email";
@@ -58,12 +59,12 @@ export const messageTemplateService = {
     const orderBy =
       params.sort && SORTABLE_FIELDS.has(params.sort.field)
         ? safeOrderBy(params.sort)
-        : { updatedAt: "desc" as const };
+        : { name: "asc" as const };
 
     const [data, total] = await Promise.all([
       prisma.messageTemplate.findMany({
         where,
-        orderBy,
+        orderBy: activeFirst("isActive", orderBy, params.sort),
         skip: (page - 1) * pageSize,
         take: pageSize,
         select: { id: true, name: true, channel: true, event: true, scope: true, subject: true, isActive: true, updatedAt: true, createdByUserId: true },

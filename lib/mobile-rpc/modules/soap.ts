@@ -1,3 +1,4 @@
+import { getRequestContext } from "@/lib/tenant"
 /**
  * TOTVS RM › SOAP. The builder keeps only the form in the app; request XML, envelope and response
  * parsing are composed here. Execution and the sentence lookup call the web's own route handlers.
@@ -220,7 +221,7 @@ export const soap: RpcModule = {
       listAllProcesses(),
       listSoapSavedCalls(),
     ])
-    const { soapConfirmWrites } = await securitySettingsService.get()
+    const { soapConfirmWrites } = await securitySettingsService.get((await getRequestContext()).organizationId)
     return {
       confirmWrites: soapConfirmWrites,
       types: types.map((t) => ({

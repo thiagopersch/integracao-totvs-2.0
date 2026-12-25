@@ -359,6 +359,10 @@ export function SoapBuilderClient({
       toast.error("Selecione o TBC antes de buscar a sentença")
       return
     }
+    if (!contextComplete) {
+      toast.error("Preencha o contexto de execução antes de buscar a sentença")
+      return
+    }
     setSentenceLookupLoading(true)
     setSentenceFound(null)
     setSentenceParams([])
@@ -528,6 +532,8 @@ export function SoapBuilderClient({
    *  for the user to fill in; ReadRecord/DeleteRecordByKey load just the dataserver's primary-key
    *  column names, so the user fills in values rather than guessing the key format by hand. */
   useEffect(() => {
+    // Nothing is asked of the RM before the five context fields are filled.
+    if (!contextComplete) return
     if (!needsGuidedSchema || !guidedParamsKey || guidedParamsKey === guidedParamsLoadedFor) return
     if (!selectedType || !selectedTbcId || schemaInFlightRef.current === guidedParamsKey) return
     const schemaMethod = methods.find((m) => m.method === "GETSCHEMA" || m.method === "GETSCHEMA2")
@@ -627,13 +633,6 @@ export function SoapBuilderClient({
       } catch (err) {
         const message = isHttpError(err) ? err.response?.data?.error || err.message : (err as Error).message
         setSchemaFailedKey(guidedParamsKey)
-        // Possibly just the missing context: keep everything, completing it runs GetSchema again.
-        if (!contextComplete) {
-          toast.error(`Falha ao carregar o schema (GetSchema): ${message}`, {
-            description: "Complete o contexto de execução para tentar de novo.",
-          })
-          return
-        }
         toast.error(`Falha ao carregar o schema (GetSchema): ${message}`, {
           description: "O TBC foi limpo — selecione-o novamente para tentar de novo.",
         })

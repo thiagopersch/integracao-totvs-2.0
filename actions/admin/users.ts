@@ -1,5 +1,6 @@
 "use server"
 
+import { accessByModule } from "@/lib/permission-summary"
 import { updateTag } from "@/lib/cache-invalidate"
 import { prisma } from "@/lib/prisma"
 import { visibleNavGroups } from "@/lib/nav-items"
@@ -323,5 +324,6 @@ export async function getUserAccess(id: string) {
     clients: user.allowedClients.map((c) => c.client.name).sort((a, b) => a.localeCompare(b, "pt-BR")),
     permissions,
     menu: visibleNavGroups(permissions).map((g) => ({ label: g.label, items: g.items.map((i) => i.label) })),
+    modules: accessByModule(permissions),
   }
 }

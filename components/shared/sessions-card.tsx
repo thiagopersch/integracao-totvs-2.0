@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { signOutEverywhere } from "@/actions/sessions"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { ActionBar } from "@/components/shared/action-bar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { toast } from "@/lib/toast"
@@ -23,7 +24,7 @@ export function SessionsCard({ logins }: { logins: { id: string; device: string;
   }
 
   return (
-    <Card className="mt-6">
+    <Card>
       <CardHeader>
         <CardTitle>Acessos recentes</CardTitle>
         <CardDescription>Se não reconhecer algum, encerre as sessões e troque a sua senha.</CardDescription>
@@ -44,9 +45,11 @@ export function SessionsCard({ logins }: { logins: { id: string; device: string;
             ))}
           </ul>
         )}
-        <Button variant="outline" onClick={() => setConfirming(true)}>
-          Sair de todos os aparelhos
-        </Button>
+        <ActionBar>
+          <Button variant="outline" onClick={() => setConfirming(true)}>
+            Sair de todos os aparelhos
+          </Button>
+        </ActionBar>
         <ConfirmDialog
           open={confirming}
           onOpenChange={setConfirming}

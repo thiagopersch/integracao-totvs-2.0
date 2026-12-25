@@ -2,11 +2,15 @@
 
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
+import Chip from "@mui/material/Chip"
+import LinearProgress from "@mui/material/LinearProgress"
+import TextField from "@mui/material/TextField"
+import { DatePicker } from "@mui/x-date-pickers/DatePicker"
+import { format, isValid, parseISO } from "date-fns"
 import type { ColumnDef } from "@tanstack/react-table"
 import { setAnalystHourGoal } from "@/actions/workload"
 import { DataTable } from "@/components/shared/data-table"
 import { PageHeader } from "@/components/shared/page-header"
-import { Input } from "@/components/ui/input"
 import { useHasPermission } from "@/hooks/use-permissions"
 import { toast } from "@/lib/toast"
 
@@ -38,19 +42,19 @@ function GoalInput({ row, onSaved }: { row: Row; onSaved: () => void }) {
   }
 
   return (
-    <Input
+    <TextField
       type="number"
-      min={0}
-      max={744}
+      size="small"
+      variant="standard"
       className="w-24"
-      aria-label={`Meta de horas de ${row.name}`}
+      slotProps={{ htmlInput: { min: 0, max: 744, "aria-label": `Meta de horas de ${row.name}` } }}
       value={value}
       onClick={(e) => e.stopPropagation()}
       onChange={(e) => setValue(e.target.value)}
       onBlur={save}
       onKeyDown={(e) => {
         e.stopPropagation()
-        if (e.key === "Enter") e.currentTarget.blur()
+        if (e.key === "Enter") (e.target as HTMLInputElement).blur()
       }}
     />
   )
@@ -79,17 +83,32 @@ export function WorkloadTable({ month, data }: { month: string; data: Row[] }) {
     {
       accessorKey: "occupancy",
       header: "Ocupação",
+      meta: { minWidth: 180 },
       cell: ({ row }) =>
         row.original.occupancy === null ? (
           "—"
         ) : (
-          <span className={row.original.occupancy > 100 ? "font-semibold text-destructive" : undefined}>{row.original.occupancy}%</span>
+          <div className="flex w-full items-center gap-2">
+            <LinearProgress
+              variant="determinate"
+              value={Math.min(row.original.occupancy, 100)}
+              color={row.original.occupancy > 100 ? "error" : "primary"}
+              className="h-2 flex-1 rounded-full"
+              aria-label={`Ocupação de ${row.original.name}`}
+            />
+            <span className={row.original.occupancy > 100 ? "font-semibold text-destructive" : undefined}>{row.original.occupancy}%</span>
+          </div>
         ),
     },
     {
       accessorKey: "openTasks",
       header: "Tarefas abertas",
-      cell: ({ row }) => (row.original.lateTasks ? `${row.original.openTasks} (${row.original.lateTasks} atrasada(s))` : row.original.openTasks),
+      cell: ({ row }) => (
+        <span className="inline-flex items-center gap-2">
+          {row.original.openTasks}
+          {row.original.lateTasks > 0 && <Chip size="small" color="error" variant="outlined" label={`${row.original.lateTasks} atrasada(s)`} />}
+        </span>
+      ),
     },
     { accessorKey: "estimatedHours", header: "Horas estimadas em aberto" },
   ]
@@ -97,12 +116,15 @@ export function WorkloadTable({ month, data }: { month: string; data: Row[] }) {
   return (
     <div className="p-4 md:p-6">
       <PageHeader title="Capacidade" description="Horas entregues, meta e tarefas em aberto por analista">
-        <Input
-          type="month"
-          className="w-44"
-          aria-label="Mês"
-          value={month}
-          onChange={(e) => e.target.value && startTransition(() => router.push(`/operations/workload?month=${e.target.value}`))}
+        <DatePicker
+          label="Mês"
+          views={["year", "month"]}
+          openTo="month"
+          format="MM/yyyy"
+          className="w-48"
+          value={parseISO(`${month}-01`)}
+          onAccept={(next) => next && isValid(next) && startTransition(() => router.push(`/operations/workload?month=${format(next, "yyyy-MM")}`))}
+          slotProps={{ textField: { size: "small" } }}
         />
       </PageHeader>
       <DataTable refreshing={isPending} columns={columns} data={data} searchPlaceholder="Buscar analista..." />

@@ -5,6 +5,7 @@ import { PortalSelect, type Portal } from "@/components/ps-docs/portal-select"
 import { processLabel } from "@/components/ps-docs/process-select"
 import { Combobox } from "@/components/ui/combobox"
 import { Field, FieldLabel } from "@/components/ui/field"
+import { MultiSelect } from "@/components/ui/multi-select"
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { PortalProcessRef } from "@/lib/ps-docs/types"
@@ -24,6 +25,8 @@ export interface ProcessPickerProps {
   onPsChange: (id: string) => void
   progress: { done: number; total: number } | null
   disabled?: boolean
+  /** When set, this side takes several processes instead of one. */
+  multiple?: { values: string[]; onChange: (ids: string[]) => void }
 }
 
 /** One side of the comparison: portal first, then one of that portal's active processes. */
@@ -51,6 +54,15 @@ export function ProcessPicker(props: ProcessPickerProps) {
           <FieldLabel>Processo seletivo *</FieldLabel>
           {props.loadingProcesses ? (
             <Skeleton className="h-10 w-full" />
+          ) : props.multiple ? (
+            <MultiSelect
+              items={(processes ?? []).map((p) => ({ value: p.id, label: processLabel(p) }))}
+              value={props.multiple.values}
+              onValueChange={props.multiple.onChange}
+              placeholder={!props.portalId ? "Selecione o portal primeiro" : processes?.length === 0 ? "Nenhum processo ativo" : "Selecione os processos seletivos"}
+              searchPlaceholder="Buscar processo..."
+              disabled={props.disabled || !processes || processes.length === 0}
+            />
           ) : (
             <Combobox
               items={(processes ?? []).map((p) => ({ value: p.id, label: processLabel(p) }))}

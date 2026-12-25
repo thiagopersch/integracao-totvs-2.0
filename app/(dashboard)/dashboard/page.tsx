@@ -37,6 +37,7 @@ async function DashboardData({ searchParams }: { searchParams: Promise<Record<st
       stats,
       recentLogs,
       chartData,
+      chartClients,
       clientStatusData,
       tbcStatusData,
       filterStatusData,
@@ -70,6 +71,7 @@ async function DashboardData({ searchParams }: { searchParams: Promise<Record<st
       stats={stats}
       recentLogs={recentLogs}
       chartData={chartData}
+      chartClients={chartClients}
       clientStatusData={clientStatusData}
       tbcStatusData={tbcStatusData}
       filterStatusData={filterStatusData}

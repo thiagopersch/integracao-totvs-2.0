@@ -1,3 +1,4 @@
+import { activeFirst } from "@/lib/list-order"
 import { prisma } from "@/lib/prisma";
 import { BaseRepository } from "@/repositories/base.repository";
 import { assertClientAllowed } from "@/lib/client-access";
@@ -45,7 +46,7 @@ export const tbcService = {
     const [tbcs, total] = await Promise.all([
       prisma.tbc.findMany({
         where,
-        orderBy,
+        orderBy: activeFirst("status", orderBy, params.sort),
         skip: (page - 1) * pageSize,
         take: pageSize,
         include: { client: { select: { id: true, name: true, color: true } } },

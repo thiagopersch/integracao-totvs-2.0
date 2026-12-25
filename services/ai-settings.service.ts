@@ -1,3 +1,4 @@
+import { activeFirst } from "@/lib/list-order"
 import { decryptSecret, encryptUserSecret } from "@/lib/secret-box"
 import { prisma } from "@/lib/prisma"
 import { safeOrderBy } from "@/lib/sort"
@@ -98,7 +99,7 @@ export const aiSettingsService = {
     const orderBy: Prisma.AiAssistantConfigOrderByWithRelationInput[] =
       params.sort && SORTABLE_FIELDS.has(params.sort.field) ? [safeOrderBy(params.sort), { createdAt: "asc" }] : ORDER
     const [rows, total, active] = await Promise.all([
-      prisma.aiAssistantConfig.findMany({ where, orderBy, skip: (page - 1) * pageSize, take: pageSize, select: viewSelect }),
+      prisma.aiAssistantConfig.findMany({ where, orderBy: activeFirst("isActive", orderBy, params.sort), skip: (page - 1) * pageSize, take: pageSize, select: viewSelect }),
       prisma.aiAssistantConfig.count({ where }),
       this.activeOrder(organizationId),
     ])

@@ -134,7 +134,7 @@ export function NotificationBell() {
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           aria-label={unreadCount > 0 ? `Notificações: ${unreadCount} não lida(s)` : "Notificações"}
-          className="relative rounded-md p-2 hover:bg-accent max-md:flex max-md:items-center max-md:justify-center"
+          className="relative cursor-pointer rounded-md p-2 hover:bg-accent max-md:flex max-md:items-center max-md:justify-center"
         >
           <Bell className="h-4 w-4" />
           {unreadCount > 0 && (

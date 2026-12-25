@@ -19,6 +19,8 @@ import { toast } from "@/lib/toast"
 import { AlertTriangle, GitCompare, Loader2 } from "lucide-react"
 import { useRef, useState } from "react"
 import { LoadPortalsButton } from "@/components/ps-docs/load-portals-button"
+import { SectionTabs } from "@/components/shared/section-tabs"
+import { Switch } from "@/components/ui/switch"
 import { RubeusConnection } from "@/components/rubeus-session/rubeus-connection"
 import { useLeaveSignal } from "@/hooks/use-destroy-on-leave"
 import { NO_PORTAL_SESSION_MESSAGE } from "@/lib/rubeus-account/messages"
@@ -51,7 +53,10 @@ function ComparePsPage() {
   const { portals, loading: loadingPortals, load: loadPortals, forget: forgetLoadedPortals, credentials, cookieReady } = usePortals({ cookie, autoLoad: false })
   const [sides, setSides] = useState<Record<SideKey, SideState>>({ a: emptySide(), b: emptySide() })
   const [comparing, setComparing] = useState(false)
-  const [result, setResult] = useState<CompareResult | null>(null)
+  const [results, setResults] = useState<CompareResult[]>([])
+  /** Compare the reference (A) with several processes of the B portal at once. */
+  const [multi, setMulti] = useState(false)
+  const [psIdsB, setPsIdsB] = useState<string[]>([])
   const [warnings, setWarnings] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   // Ignore process lists that arrive after the user already switched portals.
@@ -61,7 +66,7 @@ function ComparePsPage() {
   type CompareParams = { crmDomain: string; a: { portalId: string; psId: string }; b: { portalId: string; psId: string } }
   const history = useRubeusHistory<CompareParams, { result: CompareResult; warnings: string[] }>("COMPARE", ({ params, result: saved }) => {
     setCrmDomain(params.crmDomain ?? "")
-    setResult(saved.result)
+    setResults([saved.result])
     setWarnings(saved.warnings ?? [])
   })
 
@@ -77,10 +82,12 @@ function ComparePsPage() {
     processRequest.current.b++
     forgetLoadedPortals()
     setSides({ a: emptySide(), b: emptySide() })
+    setPsIdsB([])
   }
 
   async function selectPortal(key: SideKey, portalId: string) {
     const request = ++processRequest.current[key]
+    if (key === "b") setPsIdsB([])
     patchSide(key, { portalId, psId: "", processes: null, progress: null, loadingProcesses: !!portalId })
     if (!portalId) return
     try {
@@ -99,60 +106,82 @@ function ComparePsPage() {
     }
   }
 
+  const targets = multi ? psIdsB : sides.b.psId ? [sides.b.psId] : []
+
   async function compare() {
     if (!cookieReady) return void toast.error(NO_PORTAL_SESSION_MESSAGE)
-    if (!sides.a.psId || !sides.b.psId) return void toast.error("Selecione o processo seletivo dos dois lados")
+    if (!sides.a.psId || !targets.length) return void toast.error("Selecione o processo seletivo dos dois lados")
     if (crmInvalid) return void toast.error("Informe um link do CRM válido (ex: https://crm.exemplo.com.br/)")
     if (!history.requireClient()) return
     const signal = leaveSignal()
 
     setComparing(true)
     setError(null)
-    setResult(null)
+    setResults([])
     setWarnings([])
     try {
-      const docs = []
       const allWarnings: string[] = []
-      // One side after the other — server actions are serialized anyway, and it keeps the progress readable.
-      for (const key of ["a", "b"] as const) {
-        const side = sides[key]
-        const ref = side.processes?.find((p) => p.id === side.psId)
+      const failures: string[] = []
+      const portalTitle = (key: SideKey) => portals?.find((p) => String(p.id) === sides[key].portalId)?.title
+      const processName = (key: SideKey, psId: string) => sides[key].processes?.find((p) => p.id === psId)?.name
+
+      // One process after the other — server actions are serialized anyway, and it keeps the progress readable.
+      const load = (key: SideKey, psId: string) => {
         patchSide(key, { progress: { done: 0, total: 0 } })
-        const res = await loadProcessDoc({
+        return loadProcessDoc({
           credentials,
-          idPortal: side.portalId,
-          idPs: side.psId,
+          idPortal: sides[key].portalId,
+          idPs: psId,
           crmDomain: crmDomain.trim() || undefined,
-          fallbackTitle: ref?.name,
+          fallbackTitle: processName(key, psId),
           signal,
           onStart: (_doc, total) => patchSide(key, { progress: { done: 0, total } }),
           onStage: (_doc, done, total) => patchSide(key, { progress: { done, total } }),
         })
-        if (!res.success) {
-          const msg = `PS ${key.toUpperCase()}: ${res.error}`
-          setError(msg)
-          toast.error(msg)
-          patchSide(key, { progress: null })
-          return
-        }
-        docs.push(res.doc)
-        allWarnings.push(...res.warnings.map((w) => `PS ${key.toUpperCase()} — ${w}`))
       }
 
-      const portalTitle = (key: SideKey) => portals?.find((p) => String(p.id) === sides[key].portalId)?.title
-      const processName = (key: SideKey) => sides[key].processes?.find((p) => p.id === sides[key].psId)?.name
-      const res = compareProcesses(docs[0], docs[1], {
-        a: { portal: portalTitle("a"), processo: processName("a") },
-        b: { portal: portalTitle("b"), processo: processName("b") },
-      })
-      setResult(res)
+      const reference = await load("a", sides.a.psId)
+      if (!reference.success) {
+        setError(`PS A: ${reference.error}`)
+        toast.error(`PS A: ${reference.error}`)
+        patchSide("a", { progress: null })
+        return
+      }
+      const warningsA = reference.warnings.map((w) => `PS A — ${w}`)
+      allWarnings.push(...warningsA)
+
+      const done: CompareResult[] = []
+      for (const psId of targets) {
+        const label = multi ? `PS B (${processName("b", psId) ?? psId})` : "PS B"
+        const other = await load("b", psId)
+        if (!other.success) {
+          failures.push(`${label}: ${other.error}`)
+          patchSide("b", { progress: null })
+          if (signal.aborted) break
+          continue
+        }
+        const res = compareProcesses(reference.doc, other.doc, {
+          a: { portal: portalTitle("a"), processo: processName("a", sides.a.psId) },
+          b: { portal: portalTitle("b"), processo: processName("b", psId) },
+        })
+        const pairWarnings = [...warningsA, ...other.warnings.map((w) => `${label} — ${w}`)]
+        allWarnings.push(...pairWarnings.slice(warningsA.length))
+        done.push(res)
+        setResults([...done])
+        // One history entry per pair, so each can be reopened by itself.
+        await history.save(
+          `${processName("a", sides.a.psId) ?? `PS ${sides.a.psId}`} × ${processName("b", psId) ?? `PS ${psId}`}`,
+          { crmDomain: crmDomain.trim(), a: { portalId: sides.a.portalId, psId: sides.a.psId }, b: { portalId: sides.b.portalId, psId } },
+          { result: res, warnings: pairWarnings }
+        )
+      }
+
       setWarnings(allWarnings)
-      toast.success("Comparação concluída")
-      void history.save(
-        `${processName("a") ?? `PS ${sides.a.psId}`} × ${processName("b") ?? `PS ${sides.b.psId}`}`,
-        { crmDomain: crmDomain.trim(), a: { portalId: sides.a.portalId, psId: sides.a.psId }, b: { portalId: sides.b.portalId, psId: sides.b.psId } },
-        { result: res, warnings: allWarnings }
-      )
+      if (failures.length) {
+        setError(failures.join(" · "))
+        toast.error(failures[0])
+      }
+      if (done.length) toast.success(done.length > 1 ? `${done.length} comparações concluídas` : "Comparação concluída")
       if (allWarnings.length > 0) toast.warning(`${allWarnings.length} aviso(s) durante a leitura da estrutura — confira o resultado.`)
     } catch (e) {
       setError((e as Error).message)
@@ -162,7 +191,7 @@ function ComparePsPage() {
     }
   }
 
-  const sameProcess = !!sides.a.psId && sides.a.psId === sides.b.psId
+  const sameProcess = !!sides.a.psId && targets.includes(sides.a.psId)
 
   return (
     <div className="space-y-4 p-4 md:p-6">
@@ -209,11 +238,25 @@ function ComparePsPage() {
         </CardContent>
       </Card>
 
+      <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
+        <Switch
+          checked={multi}
+          disabled={comparing}
+          onCheckedChange={(value) => {
+            setMulti(value)
+            // Keep what was already picked when switching modes.
+            if (value) setPsIdsB(sides.b.psId ? [sides.b.psId] : [])
+            else patchSide("b", { psId: psIdsB[0] ?? "" })
+          }}
+        />
+        Comparar o PS A com vários processos de uma vez
+      </label>
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {(["a", "b"] as const).map((key) => (
           <ProcessPicker
             key={key}
-            title={key === "a" ? "PS A — referência" : "PS B — a ajustar"}
+            title={key === "a" ? "PS A — referência" : multi ? "PS B — processos a ajustar" : "PS B — a ajustar"}
             description={key === "a" ? "O processo usado como modelo." : "O processo que será comparado com o modelo."}
             portals={portals}
             loadingPortals={loadingPortals}
@@ -225,12 +268,13 @@ function ComparePsPage() {
             onPsChange={(id) => patchSide(key, { psId: id, progress: null })}
             progress={sides[key].progress}
             disabled={comparing}
+            multiple={key === "b" && multi ? { values: psIdsB, onChange: setPsIdsB } : undefined}
           />
         ))}
       </div>
 
       <div className="flex flex-col items-center gap-2">
-        <Button onClick={compare} disabled={comparing || crmInvalid || !cookieReady || !sides.a.psId || !sides.b.psId}>
+        <Button onClick={compare} disabled={comparing || crmInvalid || !cookieReady || !sides.a.psId || !targets.length}>
           {comparing ? <Loader2 className="size-4 animate-spin" /> : <GitCompare className="size-4" />} Comparar
         </Button>
         <MissingFieldsHint
@@ -239,10 +283,10 @@ function ComparePsPage() {
             ["Portal (PS A)", !!sides.a.portalId],
             ["Processo seletivo (PS A)", !!sides.a.psId],
             ["Portal (PS B)", !!sides.b.portalId],
-            ["Processo seletivo (PS B)", !!sides.b.psId],
+            ["Processo seletivo (PS B)", targets.length > 0],
           ])}
         />
-        {sameProcess && <span className="text-sm text-muted-foreground">O mesmo processo foi escolhido dos dois lados.</span>}
+        {sameProcess && <span className="text-sm text-muted-foreground">O processo de referência também está entre os comparados.</span>}
       </div>
 
       {error && (
@@ -263,7 +307,16 @@ function ComparePsPage() {
         </details>
       )}
 
-      {result && <CompareResultView result={result} />}
+      {results.length === 1 && <CompareResultView result={results[0]} />}
+      {results.length > 1 && (
+        <SectionTabs
+          sections={results.map((item, index) => ({
+            value: `${index}-${item.b.idPs}`,
+            label: item.b.processo || `PS ${item.b.idPs}`,
+            content: <CompareResultView result={item} />,
+          }))}
+        />
+      )}
     </div>
   )
 }

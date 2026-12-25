@@ -40,8 +40,8 @@ async function assertLinks(input: { clientId?: string | null; projectId?: string
 }
 
 /** New and re-priced expenses wait for approval while the admin keeps that rule on. */
-const initialApproval = async () =>
-  (await securitySettingsService.get()).expenseApprovalEnabled ? { approval: "PENDING", approvedById: null, approvedAt: null } : {};
+const initialApproval = async (organizationId: string) =>
+  (await securitySettingsService.get(organizationId)).expenseApprovalEnabled ? { approval: "PENDING", approvedById: null, approvedAt: null } : {};
 
 export const expenseService = {
   async setApproval(id: string, approved: boolean, userId: string, organizationId: string, allowedClientIds: string[]) {
@@ -98,7 +98,7 @@ export const expenseService = {
   async create(input: CreateExpenseInput, organizationId: string, allowedClientIds: string[], createdById: string | null, receipt: Receipt = null) {
     await assertLinks(input, organizationId, allowedClientIds);
     return prisma.expense.create({
-      data: { ...input, ...receipt, ...(await initialApproval()), clientId: input.clientId || null, projectId: input.projectId || null, organizationId, createdById },
+      data: { ...input, ...receipt, ...(await initialApproval(organizationId)), clientId: input.clientId || null, projectId: input.projectId || null, organizationId, createdById },
       include: includeRelations,
       omit,
     });
@@ -115,7 +115,7 @@ export const expenseService = {
         ...receipt,
         // A changed amount or month voids what was approved.
         ...((input.amount !== undefined && input.amount !== existing.amount) || (input.period && input.period !== existing.period)
-          ? await initialApproval()
+          ? await initialApproval(organizationId)
           : {}),
         ...(input.clientId !== undefined ? { clientId: input.clientId || null } : {}),
         ...(input.projectId !== undefined ? { projectId: input.projectId || null } : {}),
@@ -134,7 +134,7 @@ export const expenseService = {
     ]);
     const missing = missingRecurring(previous, current);
     if (missing.length === 0) return 0;
-    const approval = await initialApproval();
+    const approval = await initialApproval(organizationId);
     await prisma.expense.createMany({
       // The receipt belongs to the month it was issued for, so it isn't copied.
       data: missing.map((e) => ({

@@ -273,7 +273,7 @@ export const demandReportService = {
   async list(scope: ReportScope) {
     const rows = await prisma.demandReportSchedule.findMany({
       where: { ...(await ownedWhere(scope)), deletedAt: null },
-      orderBy: { name: "asc" },
+      orderBy: [{ isActive: "desc" }, { name: "asc" }],
       include: { template: { select: { id: true, name: true, event: true, scope: true, isActive: true, deletedAt: true } } },
     });
     // Admins see every rule, so they also get who each one belongs to (owner + users it was released to).

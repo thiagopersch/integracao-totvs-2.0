@@ -42,7 +42,7 @@ export const passwordResetService = {
    * addresses. Callers run it after the response so its duration reveals nothing either.
    */
   async sendLink(email: string): Promise<void> {
-    const policy = await securitySettingsService.get()
+    const policy = await securitySettingsService.getForEmail(email)
     if (!policy.forgotPasswordEnabled) return
 
     const key = email.trim().toLowerCase()
@@ -89,17 +89,18 @@ export const passwordResetService = {
   },
 
   async isTokenValid(token: string): Promise<boolean> {
-    const { forgotPasswordEnabled } = await securitySettingsService.get()
-    return forgotPasswordEnabled && (await findValidToken(token)) !== null
+    const row = await findValidToken(token)
+    return !!row && (await securitySettingsService.get(row.user.organizationId)).forgotPasswordEnabled
   },
 
   async complete(
     token: string,
     newPassword: string
   ): Promise<{ success: true; userId: string } | { success: false; error: string }> {
-    const policy = await securitySettingsService.get()
-    const row = policy.forgotPasswordEnabled ? await findValidToken(token) : null
-    if (!row) return { success: false, error: INVALID_LINK_MESSAGE }
+    const found = await findValidToken(token)
+    const policy = found && (await securitySettingsService.get(found.user.organizationId))
+    const row = policy?.forgotPasswordEnabled ? found : null
+    if (!row || !policy) return { success: false, error: INVALID_LINK_MESSAGE }
 
     const problem = await passwordPolicyService.problem(row.user, newPassword)
     if (problem) return { success: false, error: problem }
@@ -127,7 +128,7 @@ export const passwordResetService = {
 
   /** "Your password was changed" notice, when the admin left it on. */
   async sendChangedNotice(userId: string): Promise<void> {
-    const policy = await securitySettingsService.get()
+    const policy = await securitySettingsService.getForUser(userId)
     if (!policy.resetNotifyOnChange) return
     const user = await prisma.user.findUnique({ where: { id: userId } })
     if (!user) return

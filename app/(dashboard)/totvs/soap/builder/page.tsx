@@ -8,6 +8,7 @@ import { listAllProcesses } from "@/actions/admin/processes"
 import { listSoapSavedCalls } from "@/actions/soap"
 import { EditorSkeleton } from "@/components/shared/skeletons"
 import { securitySettingsService } from "@/services/security-settings.service"
+import { getRequestContext } from "@/lib/tenant"
 import { SoapBuilderClient } from "./soap-builder-client"
 
 export default function SoapBuilderPage() {
@@ -29,7 +30,7 @@ async function SoapBuilderContent() {
     listSoapSavedCalls(),
   ])
   // After the reads above, which make this render request-bound.
-  const policy = await securitySettingsService.get()
+  const policy = await securitySettingsService.get((await getRequestContext()).organizationId)
 
   return (
     <SoapBuilderClient

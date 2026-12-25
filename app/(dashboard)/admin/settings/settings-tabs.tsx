@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
+import { WithTooltip } from "@/components/shared/with-tooltip"
 import { SlidingPanels } from "@/components/ui/sliding-panels"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { SettingsTab } from "@/lib/settings-tabs"
@@ -17,7 +18,7 @@ export function SettingsTabs({
   tabs,
 }: {
   active: SettingsTab
-  tabs: { value: SettingsTab; label: string; content: React.ReactNode }[]
+  tabs: { value: SettingsTab; label: string; hint?: string; content: React.ReactNode }[]
 }) {
   const pathname = usePathname()
   const urlTab = useSearchParams().get("tab")
@@ -42,7 +43,9 @@ export function SettingsTabs({
       <TabsList>
         {tabs.map((tab) => (
           <TabsTrigger key={tab.value} value={tab.value}>
-            {tab.label}
+            <WithTooltip label={tab.hint}>
+              <span>{tab.label}</span>
+            </WithTooltip>
           </TabsTrigger>
         ))}
       </TabsList>

@@ -28,7 +28,10 @@ export default function ForgotPasswordPage() {
 
 async function Content() {
   await connection()
-  const { forgotPasswordEnabled, resetTokenTtlMinutes } = await securitySettingsService.get()
+  const [forgotPasswordEnabled, { resetTokenTtlMinutes }] = await Promise.all([
+    securitySettingsService.forgotPasswordAvailable(),
+    securitySettingsService.get(),
+  ])
   if (!forgotPasswordEnabled) {
     return (
       <p className="text-center text-sm text-muted-foreground">

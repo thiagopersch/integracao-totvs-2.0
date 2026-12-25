@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const writeProblem = await soapWriteProblem(ctx.permissions, endpointMethod.method);
+    const writeProblem = await soapWriteProblem(ctx.permissions, endpointMethod.method, ctx.organizationId);
     if (writeProblem) return NextResponse.json({ error: writeProblem }, { status: 403 });
 
     const result = await soapService.execute(

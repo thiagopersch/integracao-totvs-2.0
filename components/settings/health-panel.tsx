@@ -15,15 +15,14 @@ function Line({ ok, label, detail }: { ok: boolean | null; label: string; detail
   )
 }
 
-export async function HealthPanel({ organizationId, allowedClientIds }: { organizationId: string; allowedClientIds: string[] }) {
-  const [checks, runs, tbcs] = await Promise.all([
+export async function ServicesPanel({ organizationId, allowedClientIds }: { organizationId: string; allowedClientIds: string[] }) {
+  const [checks, tbcs] = await Promise.all([
     systemHealthService.checks(organizationId),
-    systemHealthService.cronRuns(),
     tbcMonitorService.status(organizationId, allowedClientIds).catch(() => []),
   ])
   const monitored = tbcs.filter((tbc) => tbc.healthChecks.length > 0)
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="space-y-4">
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Serviços</CardTitle>
@@ -36,20 +35,8 @@ export async function HealthPanel({ organizationId, allowedClientIds }: { organi
           </ul>
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Tarefas periódicas</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ul className="space-y-3">
-            {runs?.map(({ task, label, run }) => (
-              <Line key={task} label={label} ok={run ? run.ok : null} detail={run ? `${when(run.lastRunAt)}${run.ok ? "" : ` · ${run.error}`}` : "Ainda não registrou execução"} />
-            )) ?? <li className="text-sm text-muted-foreground">Aplique a migração do banco para ver as execuções.</li>}
-          </ul>
-        </CardContent>
-      </Card>
       {monitored.length > 0 && (
-        <Card className="lg:col-span-2">
+        <Card>
           <CardHeader>
             <CardTitle className="text-base">Conexões TOTVS RM</CardTitle>
           </CardHeader>
@@ -77,5 +64,23 @@ export async function HealthPanel({ organizationId, allowedClientIds }: { organi
         </Card>
       )}
     </div>
+  )
+}
+
+export async function JobsPanel() {
+  const runs = await systemHealthService.cronRuns()
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Tarefas periódicas</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul className="space-y-3">
+          {runs?.map(({ task, label, run }) => (
+            <Line key={task} label={label} ok={run ? run.ok : null} detail={run ? `${when(run.lastRunAt)}${run.ok ? "" : ` · ${run.error}`}` : "Ainda não registrou execução"} />
+          )) ?? <li className="text-sm text-muted-foreground">Aplique a migração do banco para ver as execuções.</li>}
+        </ul>
+      </CardContent>
+    </Card>
   )
 }

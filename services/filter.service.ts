@@ -1,3 +1,4 @@
+import { activeFirst } from "@/lib/list-order"
 import { prisma } from "@/lib/prisma";
 import { BaseRepository } from "@/repositories/base.repository";
 import { computeNextRunAt } from "@/lib/backup-schedule";
@@ -40,7 +41,7 @@ export const filterService = {
     const [data, total] = await Promise.all([
       prisma.filter.findMany({
         where,
-        orderBy,
+        orderBy: activeFirst("status", orderBy, params.sort),
         skip: (page - 1) * pageSize,
         take: pageSize,
         include: {

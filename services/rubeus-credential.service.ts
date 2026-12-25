@@ -1,3 +1,4 @@
+import { activeFirst } from "@/lib/list-order"
 import { prisma } from "@/lib/prisma"
 import { decryptSecret, encryptUserSecret } from "@/lib/secret-box"
 import { safeOrderBy } from "@/lib/sort"
@@ -93,7 +94,7 @@ export const rubeusCredentialService = {
     const [rows, total] = await Promise.all([
       prisma.rubeusCredential.findMany({
         where,
-        orderBy,
+        orderBy: activeFirst("isActive", orderBy, params.sort),
         skip: (page - 1) * pageSize,
         take: pageSize,
         select: { ...viewSelect, userId: true },

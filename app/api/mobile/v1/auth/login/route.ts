@@ -22,7 +22,7 @@ export const POST = mobileRoute(async (request) => {
   const email = parsed.data.email.toLowerCase()
   const ip = getClientIp(request.headers)
   // Both limits are admin-editable (/admin/settings?tab=security).
-  const policy = await securitySettingsService.get()
+  const policy = await securitySettingsService.getForEmail(email)
   const { loginPerAccountMaxAttempts, loginPerAccountWindowMinutes } = policy
   const [perIp, perAccount] = await Promise.all([
     rateLimit(`login:${ip}:${email}`, policy.loginPerIpWindowMinutes * 60 * 1000, policy.loginPerIpMaxAttempts),

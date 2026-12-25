@@ -28,20 +28,26 @@ async function notifyAdmins(organizationId: string, title: string, body: string,
  */
 export const tbcMonitorService = {
   async runDue(now = Date.now()) {
-    const { tbcMonitorMinutes: minutes } = await securitySettingsService.get()
-    if (minutes === 0) return { checked: 0 }
+    const monitored = (await securitySettingsService.allPolicies()).filter(({ policy }) => policy.tbcMonitorMinutes > 0)
+    if (monitored.length === 0) return { checked: 0 }
     await prisma.tbcHealthCheck.deleteMany({ where: { createdAt: { lt: new Date(now - HISTORY_DAYS * DAY_MS) } } })
-    const tbcs = await prisma.tbc.findMany({
-      where: {
-        status: true,
-        deletedAt: null,
-        client: { deletedAt: null },
-        // Half a minute of slack so a cron that fires slightly early still picks it up.
-        healthChecks: { none: { createdAt: { gt: new Date(now - minutes * 60_000 + 30_000) } } },
-      },
-      select: { id: true, name: true, link: true, organizationId: true },
-      take: 200,
-    })
+    const tbcs = []
+    for (const { organizationId, policy } of monitored) {
+      tbcs.push(
+        ...(await prisma.tbc.findMany({
+          where: {
+            organizationId,
+            status: true,
+            deletedAt: null,
+            client: { deletedAt: null },
+            // Half a minute of slack so a cron that fires slightly early still picks it up.
+            healthChecks: { none: { createdAt: { gt: new Date(now - policy.tbcMonitorMinutes * 60_000 + 30_000) } } },
+          },
+          select: { id: true, name: true, link: true, organizationId: true },
+          take: 200,
+        }))
+      )
+    }
 
     for (let i = 0; i < tbcs.length; i += PARALLEL) {
       await Promise.all(tbcs.slice(i, i + PARALLEL).map((tbc) => this.check(tbc)))

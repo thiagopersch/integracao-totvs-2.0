@@ -1,5 +1,6 @@
 "use client"
 
+import { SectionTabs } from "@/components/shared/section-tabs"
 import { useState } from "react"
 import { FileSpreadsheet, Loader2, PlugZap } from "lucide-react"
 import { toast } from "@/lib/toast"
@@ -127,164 +128,185 @@ export function SheetSyncFormDialog({ open, onOpenChange, sync, clients, branche
           </DialogTitle>
         </DialogHeader>
         <DialogBody className="space-y-4">
-          <Field>
-            <FieldLabel htmlFor="ss-name">Nome</FieldLabel>
-            <Input id="ss-name" value={form.name} maxLength={120} onChange={(e) => patch({ name: e.target.value })} />
-          </Field>
-
-          <Field>
-            <FieldLabel htmlFor="ss-url">Link da planilha</FieldLabel>
-            <div className="flex gap-2">
-              <Input
-                id="ss-url"
-                value={form.spreadsheetUrl}
-                onChange={(e) => patch({ spreadsheetUrl: e.target.value })}
-                placeholder="https://docs.google.com/spreadsheets/d/..."
-              />
-              <Button type="button" variant="outline" onClick={handleTest} disabled={testing || !form.spreadsheetUrl || !google}>
-                {testing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlugZap className="mr-2 h-4 w-4" />}
-                Testar acesso
-              </Button>
-            </div>
-            <FieldDescription>
-              {google ? (
-                <>
-                  Compartilhe a planilha com <strong>{google.serviceAccountEmail}</strong> como Editor.{" "}
-                </>
-              ) : null}
-              Preenche as demandas na aba do mês (ex.: <strong>Outubro26</strong>) no layout dela; quando a aba do mês não existe,
-              cria copiando a do mês anterior. Nenhuma outra aba é alterada.
-            </FieldDescription>
-          </Field>
-
-          <div className="grid gap-4 md:grid-cols-2">
-            <Field>
-              <FieldLabel>Clientes</FieldLabel>
-              <ClientMultiSelect
-                clients={clients}
-                value={form.clientIds}
-                onValueChange={(clientIds) => patch({ clientIds, branchIds: pruneBranchIds(form.branchIds, branches, clientIds) })}
-                placeholder="Todos os clientes com demandas no período"
-              />
-              <FieldDescription>
-                Demandas destes clientes na aba do mês.
-              </FieldDescription>
-            </Field>
-            <Field>
-              <FieldLabel>Período de referência</FieldLabel>
-              <Select
-                items={SHEET_SYNC_PERIODS.map((k) => ({ value: k, label: REPORT_PERIOD_LABELS[k] }))}
-                value={form.period}
-                onValueChange={(v) => v && patch({ period: v })}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SHEET_SYNC_PERIODS.map((k) => (
-                    <SelectItem key={k} value={k}>
-                      {REPORT_PERIOD_LABELS[k]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <FieldDescription>Define a aba preenchida (mês atual = aba do mês da atualização).</FieldDescription>
-            </Field>
-          </div>
-
-          {branchOptions.length > 0 && (
-            <Field>
-              <FieldLabel>Filiais</FieldLabel>
-              <MultiSelect
-                items={branchOptions}
-                value={form.branchIds}
-                onValueChange={(branchIds) => patch({ branchIds })}
-                placeholder="Todas as filiais"
-                searchPlaceholder="Buscar filial..."
-              />
-              <FieldDescription>Vazio = todas. Com filiais escolhidas, só entram as demandas delas.</FieldDescription>
-            </Field>
-          )}
-
-          <Field>
-            <FieldLabel>Analistas</FieldLabel>
-            <MultiSelect
-              items={analystItems}
-              value={form.analystIds}
-              onValueChange={(analystIds) => patch({ analystIds })}
-              placeholder="Todos os analistas"
-              searchPlaceholder="Buscar analista..."
-            />
-            <FieldDescription>Para um apontamento por analista, selecione só o analista responsável pela planilha.</FieldDescription>
-          </Field>
-
-          <div className="grid gap-4 md:grid-cols-3">
-            <Field>
-              <FieldLabel>Frequência</FieldLabel>
-              <Select
-                items={REPORT_SCHEDULES.map((s) => ({ value: s, label: SCHEDULE_LABELS[s] }))}
-                value={form.schedule}
-                onValueChange={(v) => v && patch({ schedule: v })}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {REPORT_SCHEDULES.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {SCHEDULE_LABELS[s]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            {form.schedule === "MONTHLY" && (
-              <Field>
-                <FieldLabel>Dia do mês</FieldLabel>
-                <Select
-                  items={DAYS_OF_MONTH.map((d) => ({ value: d, label: dayLabel(d) }))}
-                  value={form.dayOfMonth}
-                  onValueChange={(v) => v && patch({ dayOfMonth: v })}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {DAYS_OF_MONTH.map((d) => (
-                      <SelectItem key={d} value={d}>
-                        {dayLabel(d)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-            )}
-            {form.schedule !== "NONE" && (
-              <Field>
-                <FieldLabel htmlFor="ss-time">Horário</FieldLabel>
-                <TimePicker id="ss-time" value={form.scheduleTime} onValueChange={(scheduleTime) => patch({ scheduleTime })} />
-              </Field>
-            )}
-          </div>
-
-          <div className="flex items-start gap-2">
-            <Switch
-              id="ss-on-change"
-              checked={form.syncOnDemandChange}
-              onCheckedChange={(syncOnDemandChange) => patch({ syncOnDemandChange })}
-            />
-            <div>
-              <Label htmlFor="ss-on-change">Atualizar ao lançar ou alterar demanda</Label>
-              <p className="text-xs text-muted-foreground">
-                Cerca de 2 minutos após a última alteração — várias alterações seguidas geram uma única atualização.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Switch id="ss-active" checked={form.isActive} onCheckedChange={(isActive) => patch({ isActive })} />
-            <Label htmlFor="ss-active">Ativa</Label>
-          </div>
+          <SectionTabs
+            sections={[
+              {
+                value: "sheet",
+                label: "Planilha",
+                content: (
+                  <div className="space-y-4 pt-1">
+                      <Field>
+                        <FieldLabel htmlFor="ss-name">Nome</FieldLabel>
+                        <Input id="ss-name" value={form.name} maxLength={120} onChange={(e) => patch({ name: e.target.value })} />
+                      </Field>
+                      <Field>
+                        <FieldLabel htmlFor="ss-url">Link da planilha</FieldLabel>
+                        <div className="flex gap-2">
+                          <Input
+                            id="ss-url"
+                            value={form.spreadsheetUrl}
+                            onChange={(e) => patch({ spreadsheetUrl: e.target.value })}
+                            placeholder="https://docs.google.com/spreadsheets/d/..."
+                          />
+                          <Button type="button" variant="outline" onClick={handleTest} disabled={testing || !form.spreadsheetUrl || !google}>
+                            {testing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlugZap className="mr-2 h-4 w-4" />}
+                            Testar acesso
+                          </Button>
+                        </div>
+                        <FieldDescription>
+                          {google ? (
+                            <>
+                              Compartilhe a planilha com <strong>{google.serviceAccountEmail}</strong> como Editor.{" "}
+                            </>
+                          ) : null}
+                          Preenche as demandas na aba do mês (ex.: <strong>Outubro26</strong>) no layout dela; quando a aba do mês não existe,
+                          cria copiando a do mês anterior. Nenhuma outra aba é alterada.
+                        </FieldDescription>
+                      </Field>
+                      <div className="flex items-center gap-2">
+                        <Switch id="ss-active" checked={form.isActive} onCheckedChange={(isActive) => patch({ isActive })} />
+                        <Label htmlFor="ss-active">Ativa</Label>
+                      </div>
+                  </div>
+                ),
+              },
+              {
+                value: "content",
+                label: "Dados enviados",
+                content: (
+                  <div className="space-y-4 pt-1">
+                      <div className="grid gap-4 md:grid-cols-2">
+                        <Field>
+                          <FieldLabel>Clientes</FieldLabel>
+                          <ClientMultiSelect
+                            clients={clients}
+                            value={form.clientIds}
+                            onValueChange={(clientIds) => patch({ clientIds, branchIds: pruneBranchIds(form.branchIds, branches, clientIds) })}
+                            placeholder="Todos os clientes com demandas no período"
+                          />
+                          <FieldDescription>
+                            Demandas destes clientes na aba do mês.
+                          </FieldDescription>
+                        </Field>
+                        <Field>
+                          <FieldLabel>Período de referência</FieldLabel>
+                          <Select
+                            items={SHEET_SYNC_PERIODS.map((k) => ({ value: k, label: REPORT_PERIOD_LABELS[k] }))}
+                            value={form.period}
+                            onValueChange={(v) => v && patch({ period: v })}
+                          >
+                            <SelectTrigger className="w-full">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {SHEET_SYNC_PERIODS.map((k) => (
+                                <SelectItem key={k} value={k}>
+                                  {REPORT_PERIOD_LABELS[k]}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FieldDescription>Define a aba preenchida (mês atual = aba do mês da atualização).</FieldDescription>
+                        </Field>
+                      </div>
+                      {branchOptions.length > 0 && (
+                        <Field>
+                          <FieldLabel>Filiais</FieldLabel>
+                          <MultiSelect
+                            items={branchOptions}
+                            value={form.branchIds}
+                            onValueChange={(branchIds) => patch({ branchIds })}
+                            placeholder="Todas as filiais"
+                            searchPlaceholder="Buscar filial..."
+                          />
+                          <FieldDescription>Vazio = todas. Com filiais escolhidas, só entram as demandas delas.</FieldDescription>
+                        </Field>
+                      )}
+                      <Field>
+                        <FieldLabel>Analistas</FieldLabel>
+                        <MultiSelect
+                          items={analystItems}
+                          value={form.analystIds}
+                          onValueChange={(analystIds) => patch({ analystIds })}
+                          placeholder="Todos os analistas"
+                          searchPlaceholder="Buscar analista..."
+                        />
+                        <FieldDescription>Para um apontamento por analista, selecione só o analista responsável pela planilha.</FieldDescription>
+                      </Field>
+                  </div>
+                ),
+              },
+              {
+                value: "schedule",
+                label: "Atualização",
+                content: (
+                  <div className="space-y-4 pt-1">
+                      <div className="grid gap-4 md:grid-cols-3">
+                        <Field>
+                          <FieldLabel>Frequência</FieldLabel>
+                          <Select
+                            items={REPORT_SCHEDULES.map((s) => ({ value: s, label: SCHEDULE_LABELS[s] }))}
+                            value={form.schedule}
+                            onValueChange={(v) => v && patch({ schedule: v })}
+                          >
+                            <SelectTrigger className="w-full">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {REPORT_SCHEDULES.map((s) => (
+                                <SelectItem key={s} value={s}>
+                                  {SCHEDULE_LABELS[s]}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </Field>
+                        {form.schedule === "MONTHLY" && (
+                          <Field>
+                            <FieldLabel>Dia do mês</FieldLabel>
+                            <Select
+                              items={DAYS_OF_MONTH.map((d) => ({ value: d, label: dayLabel(d) }))}
+                              value={form.dayOfMonth}
+                              onValueChange={(v) => v && patch({ dayOfMonth: v })}
+                            >
+                              <SelectTrigger className="w-full">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {DAYS_OF_MONTH.map((d) => (
+                                  <SelectItem key={d} value={d}>
+                                    {dayLabel(d)}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </Field>
+                        )}
+                        {form.schedule !== "NONE" && (
+                          <Field>
+                            <FieldLabel htmlFor="ss-time">Horário</FieldLabel>
+                            <TimePicker id="ss-time" value={form.scheduleTime} onValueChange={(scheduleTime) => patch({ scheduleTime })} />
+                          </Field>
+                        )}
+                      </div>
+                      <div className="flex items-start gap-2">
+                        <Switch
+                          id="ss-on-change"
+                          checked={form.syncOnDemandChange}
+                          onCheckedChange={(syncOnDemandChange) => patch({ syncOnDemandChange })}
+                        />
+                        <div>
+                          <Label htmlFor="ss-on-change">Atualizar ao lançar ou alterar demanda</Label>
+                          <p className="text-xs text-muted-foreground">
+                            Cerca de 2 minutos após a última alteração — várias alterações seguidas geram uma única atualização.
+                          </p>
+                        </div>
+                      </div>
+                  </div>
+                ),
+              },
+            ]}
+          />
         </DialogBody>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>

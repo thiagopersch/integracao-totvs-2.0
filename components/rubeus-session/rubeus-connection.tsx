@@ -17,9 +17,9 @@ import { useDestroyOnLeave } from "@/hooks/use-destroy-on-leave"
 import { useHasPermission } from "@/hooks/use-permissions"
 import { rubeusAccess, rubeusLogin, rubeusLoginSaved } from "@/lib/rubeus-account/client"
 import type { RubeusLoginResponse } from "@/lib/rubeus-account/types"
-import { usePreference } from "@/providers/preferences-provider"
-import type { RubeusRemembered } from "@/lib/rubeus-remembered"
 import { toast } from "@/lib/toast"
+
+const MANUAL_LOGIN = "manual"
 
 interface RubeusConnectionProps {
   history: RubeusHistoryField
@@ -58,13 +58,16 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
   const [manual, setManual] = useState(false)
   // Accounts the team saved (name + e-mail only — the password never reaches the browser).
   const canUseSaved = useHasPermission("rubeus_credentials", "use")
-  const [savedAccounts, setSavedAccounts] = useState<{ id: string; name: string; email: string }[]>([])
+  /** `null` while the saved accounts are loading. */
+  const [loadedAccounts, setSavedAccounts] = useState<{ id: string; name: string; email: string }[] | null>(null)
   const [chosenId, setSavedId] = useState("")
-  const [remembered, remember] = usePreference<RubeusRemembered>("rubeus:client")
-  // The remembered account only preselects: signing in still takes the click.
-  const savedId = chosenId || (savedAccounts.find((a) => a.id === remembered?.accountId) ?? savedAccounts[0])?.id || ""
   const [savedFailed, setSavedFailed] = useState(false)
   const [savedAttempt, setSavedAttempt] = useState(0)
+  const loadingAccounts = canUseSaved && !loadedAccounts && !savedFailed
+  const savedAccounts = loadedAccounts ?? []
+  // With a single saved account it comes selected; with more than one, the person picks.
+  const savedId = chosenId || (savedAccounts.length === 1 ? savedAccounts[0].id : "")
+  const typing = !loadingAccounts && (savedAccounts.length === 0 || savedId === MANUAL_LOGIN)
   // Bumped on leave/sign-out, so a request still in flight can't bring the data back.
   const generation = useRef(0)
 
@@ -143,7 +146,7 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
   }
 
   async function signInSaved() {
-    if (signingIn || !savedId) return
+    if (signingIn || !savedId || savedId === MANUAL_LOGIN) return
     const current = generation.current
     setSigningIn(true)
     setError(null)
@@ -156,7 +159,6 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
     }
     setSession(res.data)
     setManual(false)
-    if (remembered?.clientId) remember({ ...remembered, accountId: savedId })
   }
 
   async function access(target = clientId) {
@@ -179,6 +181,11 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
     onCookieChange(res.data.cookie)
     toast.success(`Conectado a ${appName}`)
   }
+
+  const accountItems = [
+    ...savedAccounts.map((a) => ({ value: a.id, label: `${a.name} — ${a.email}` })),
+    { value: MANUAL_LOGIN, label: "(Login manual)" },
+  ]
 
   const submitOnEnter = (event: KeyboardEvent) => {
     // These fields may sit inside the tool's own <form>: Enter signs in instead of submitting it.
@@ -218,65 +225,79 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
           </div>
         ) : (
           <>
+            {loadingAccounts && <Skeleton className="h-9 w-full md:w-96" />}
             {savedAccounts.length > 0 && (
-              <div className="space-y-2 border-b pb-3">
+              <div className="space-y-2">
                 <div>
                   <p className="text-sm font-medium">Usar conta salva</p>
                   <p className="text-xs text-muted-foreground">A senha fica criptografada no servidor: você não precisa digitá-la.</p>
                 </div>
                 <div className="flex flex-col gap-2 md:flex-row md:items-center">
                   <Select
-                    items={savedAccounts.map((a) => ({ value: a.id, label: `${a.name} — ${a.email}` }))}
+                    items={accountItems}
                     value={savedId}
-                    onValueChange={(id) => id && setSavedId(id)}
+                    onValueChange={(id) => {
+                      if (!id) return
+                      setSavedId(id)
+                      setError(null)
+                      // Leaving the manual login drops what was typed.
+                      setEmail("")
+                      setPassword("")
+                    }}
                     disabled={signingIn || !!disabled}
                   >
-                    <SelectTrigger className="w-full md:w-96">
-                      <SelectValue />
+                    <SelectTrigger className="w-full md:w-96" aria-label="Usar conta salva">
+                      <SelectValue placeholder="Selecione a conta" />
                     </SelectTrigger>
                     <SelectContent>
-                      {savedAccounts.map((a) => (
-                        <SelectItem key={a.id} value={a.id}>
-                          {a.name} — {a.email}
+                      {accountItems.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
-                  <Button type="button" onClick={() => void signInSaved()} disabled={signingIn || !!disabled || !savedId} className="w-full md:w-auto">
-                    {signingIn ? <Loader2 className="size-4 animate-spin" /> : <KeyRound className="size-4" />}
-                    Entrar com conta salva
-                  </Button>
+                  {savedId !== MANUAL_LOGIN && (
+                    <Button type="button" onClick={() => void signInSaved()} disabled={signingIn || !!disabled || !savedId} className="w-full md:w-auto">
+                      {signingIn ? <Loader2 className="size-4 animate-spin" /> : <KeyRound className="size-4" />}
+                      Entrar com conta salva
+                    </Button>
+                  )}
                 </div>
               </div>
             )}
-            <div>
-              <p className="text-sm font-medium">{savedAccounts.length ? "Ou entrar com e-mail e senha" : "Entrar na Rubeus"}</p>
-              <p className="text-xs text-muted-foreground">
-                O e-mail e a senha servem só para este acesso: nada é salvo e tudo é apagado quando você sai desta página.
-              </p>
-            </div>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2" onKeyDown={submitOnEnter}>
-              <Field>
-                <FieldLabel htmlFor="rubeusEmail">E-mail da Rubeus</FieldLabel>
-                <Input
-                  id="rubeusEmail"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  autoComplete="off"
-                  spellCheck={false}
-                  disabled={signingIn}
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="rubeusPassword">Senha da Rubeus</FieldLabel>
-                <PasswordInput id="rubeusPassword" value={password} onChange={setPassword} autoComplete="new-password" disabled={signingIn} />
-              </Field>
-            </div>
-            <Button type="button" onClick={() => void signIn()} disabled={signingIn || !!disabled} className="w-full md:w-auto">
-              {signingIn ? <Loader2 className="size-4 animate-spin" /> : <LogIn className="size-4" />}
-              Entrar na Rubeus
-            </Button>
+            {typing && (
+              <>
+                <div>
+                  <p className="text-sm font-medium">{savedAccounts.length ? "Login manual" : "Entrar na Rubeus"}</p>
+                  <p className="text-xs text-muted-foreground">
+                    O e-mail e a senha servem só para este acesso: nada é salvo e tudo é apagado quando você sai desta página.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2" onKeyDown={submitOnEnter}>
+                  <Field>
+                    <FieldLabel htmlFor="rubeusEmail">E-mail da Rubeus</FieldLabel>
+                    <Input
+                      id="rubeusEmail"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      autoComplete="off"
+                      spellCheck={false}
+                      disabled={signingIn}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="rubeusPassword">Senha da Rubeus</FieldLabel>
+                    <PasswordInput id="rubeusPassword" value={password} onChange={setPassword} autoComplete="new-password" disabled={signingIn} />
+                  </Field>
+                </div>
+                <Button type="button" onClick={() => void signIn()} disabled={signingIn || !!disabled} className="w-full md:w-auto">
+                  {signingIn ? <Loader2 className="size-4 animate-spin" /> : <LogIn className="size-4" />}
+                  Entrar na Rubeus
+                </Button>
+              </>
+            )}
           </>
         )}
         {error && (

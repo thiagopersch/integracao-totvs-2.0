@@ -6,7 +6,7 @@ import type { Period } from "@/lib/period"
 import type { ChartSeries } from "@/components/shared/charts/chart-types"
 import { HeatmapCard } from "@/components/shared/charts/heatmap-card"
 import { formatDate, formatNumber, formatPercent } from "@/utils/format"
-import { InsightChart, ChartGrid, KpiCard, KpiGrid, LazySection, SectionTitle, InsightsError } from "./insight-parts"
+import { InsightChart, ChartGrid, KpiCard, KpiGrid, SectionTitle, InsightsError } from "./insight-parts"
 import { InsightTable } from "./insight-table"
 import { useInsights } from "./use-insights"
 import { FAIL_COLOR, OK_COLOR, WARN_COLOR, ms } from "./format"
@@ -19,47 +19,9 @@ const VALUE: ChartSeries[] = [{ key: "value", name: "Chamadas", color: "var(--ch
 const WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"]
 const HOURS = Array.from({ length: 24 }, (_, i) => `${i}h`)
 
-/** Props: which sections the user may see (the server also enforces it on every action). */
-export interface IntegrationsInsightsProps {
-  period: Period | null
-  canSoap: boolean
-  canBackups: boolean
-  /** Organization-wide integration data (API, jobs, e-mail): `integrations:execute`. */
-  canIntegrationsApi: boolean
-}
+/* One section per dashboard subtab; only the open one is mounted and loads its data. */
 
-/** TOTVS (SOAP, backups, jobs, e-mail), Rubeus and the other integrations. Each section loads on its own, as it nears the viewport. */
-export function IntegrationsInsights({ period, canSoap, canBackups, canIntegrationsApi }: IntegrationsInsightsProps) {
-  return (
-    <div className="space-y-4">
-      {canSoap && (
-        <LazySection>
-          <TotvsSection period={period} />
-        </LazySection>
-      )}
-      {canBackups && (
-        <LazySection>
-          <BackupsSection period={period} />
-        </LazySection>
-      )}
-      {canIntegrationsApi && (
-        <>
-          <LazySection>
-            <BackgroundSection period={period} />
-          </LazySection>
-          <LazySection>
-            <RubeusSection period={period} />
-          </LazySection>
-          <LazySection>
-            <OthersSection period={period} />
-          </LazySection>
-        </>
-      )}
-    </div>
-  )
-}
-
-function TotvsSection({ period }: { period: Period | null }) {
+export function TotvsSection({ period }: { period: Period | null }) {
   const { data: totvs, loading, failed } = useInsights(getTotvsSoapInsights, period)
   if (failed) return <InsightsError />
   const windowNote = totvs?.windowLabel ?? (period ? "Período selecionado" : "")
@@ -117,7 +79,7 @@ function TotvsSection({ period }: { period: Period | null }) {
   )
 }
 
-function BackupsSection({ period }: { period: Period | null }) {
+export function BackupsSection({ period }: { period: Period | null }) {
   const { data: backups, loading, failed } = useInsights(getBackupInsights, period)
   if (failed) return <InsightsError />
   return (
@@ -167,7 +129,7 @@ function BackupsSection({ period }: { period: Period | null }) {
   )
 }
 
-function BackgroundSection({ period }: { period: Period | null }) {
+export function BackgroundSection({ period }: { period: Period | null }) {
   const { data: bg, loading, failed } = useInsights(getBackgroundInsights, period)
   if (failed) return <InsightsError />
   return (
@@ -218,7 +180,7 @@ function BackgroundSection({ period }: { period: Period | null }) {
   )
 }
 
-function RubeusSection({ period }: { period: Period | null }) {
+export function RubeusSection({ period }: { period: Period | null }) {
   const { data: rubeus, loading, failed } = useInsights(getRubeusInsights, period)
   if (failed) return <InsightsError />
   return (
@@ -247,7 +209,7 @@ function RubeusSection({ period }: { period: Period | null }) {
   )
 }
 
-function OthersSection({ period }: { period: Period | null }) {
+export function OthersSection({ period }: { period: Period | null }) {
   const { data: others, loading, failed } = useInsights(getOtherIntegrationsInsights, period)
   if (failed) return <InsightsError />
   return (
