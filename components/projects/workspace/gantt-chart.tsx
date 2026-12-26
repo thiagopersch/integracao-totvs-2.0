@@ -466,10 +466,20 @@ export function GanttChart({ projectId, projectCode, tasks, stages, phases, zoom
                         </div>
                       </WithTooltip>
                     ) : bar?.summary ? (
-                      <div className="absolute top-1/2 z-10 h-2 -translate-y-1/2 rounded-sm bg-foreground/70" style={{ left: shown.x, width: shown.width }}>
-                        <span className="absolute -bottom-1 left-0 h-2 w-1 bg-foreground/70" />
-                        <span className="absolute -bottom-1 right-0 h-2 w-1 bg-foreground/70" />
-                      </div>
+                      <WithTooltip
+                        label={
+                          <span>
+                            {task.title}
+                            <br />
+                            {formatDateOnly(addDays(range.start, shown.x / px))} → {formatDateOnly(addDays(range.start, (shown.x + shown.width) / px - 1))} · {task.progress}%
+                          </span>
+                        }
+                      >
+                        <div className="absolute top-1/2 z-10 h-2 -translate-y-1/2 rounded-sm bg-foreground/70" style={{ left: shown.x, width: shown.width }}>
+                          <span className="absolute -bottom-1 left-0 h-2 w-1 bg-foreground/70" />
+                          <span className="absolute -bottom-1 right-0 h-2 w-1 bg-foreground/70" />
+                        </div>
+                      </WithTooltip>
                     ) : (
                       <WithTooltip
                         label={

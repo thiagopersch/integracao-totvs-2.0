@@ -39,17 +39,67 @@ const DEMAND_PRIORITY_COLORS: Record<string, string> = {
 const NO_DEMAND_TYPE_COLOR = "#6b7280";
 
 export const dashboardService = {
+  /**
+   * The SOAP figures of the dashboard (cards, chart per client and latest executions). Kept apart from
+   * `getStats` because they are read live: the calls just made have to be on the chart.
+   */
+  async getSoapOverview(organizationId: string, allowedClientIds: string[], period: { gte: Date; lt: Date } | undefined) {
+    // SOAP logs are instants, so their ranges follow the app's time zone (`period` is the calendar
+    // range used by date-only columns). Without a period: today for the cards, last 7 days for the chart.
+    const soapRange = period ? toInstantRange(period) : lastAppDays(1);
+    const dailyRange = period ? soapRange : lastAppDays(7);
+    const soapScope = await dashboardIntegrationsService.soapScopeWhere(organizationId, allowedClientIds);
+
+    const [soap, recentLogs, dailyStats, dailyByClient] = await Promise.all([
+      // Same rule as the Integrações tab: only calls of the clients the user has access to.
+      dashboardIntegrationsService.getSoapSummary(organizationId, allowedClientIds, soapRange),
+      // Only the columns the "últimas execuções" card shows, never the request/response XML.
+      prisma.soapLog.findMany({
+        take: 10,
+        where: { ...soapScope, ...(period ? { createdAt: soapRange } : {}) },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          dataserver: true,
+          process: true,
+          method: true,
+          status: true,
+          duration: true,
+          error: true,
+          createdAt: true,
+          user: { select: { name: true } },
+        },
+      }),
+      dashboardIntegrationsService.getSoapDaily(organizationId, allowedClientIds, dailyRange),
+      dashboardIntegrationsService.getSoapDailyByClient(organizationId, allowedClientIds, dailyRange),
+    ]);
+
+    const chartClientIds = [...new Set(dailyByClient.map((row) => row.clientId))];
+    const chartClients = chartClientIds.length
+      ? await prisma.client.findMany({ where: { organizationId, id: { in: chartClientIds } }, select: { id: true, name: true, color: true }, orderBy: { name: "asc" } })
+      : [];
+
+    return {
+      stats: {
+        todaySoapCalls: soap.calls,
+        failedToday: soap.failures,
+        successRate: soap.successRate,
+        avgDuration: soap.avgMs,
+        medianDuration: soap.medianMs,
+        unidentifiedSoapCalls: soap.unidentified,
+      },
+      recentLogs,
+      chartData: toClientChart(dailyStats, dailyByClient, chartClients.map((c) => c.id)),
+      chartClients,
+    };
+  },
+
   async getStats(
     organizationId: string,
     allowedClientIds: string[],
     period: { gte: Date; lt: Date } | undefined,
     attentionMonth: { year: number; month: number }
   ) {
-    // SOAP logs are instants, so their ranges follow the app's time zone (`period` is the calendar
-    // range used by date-only columns). Without a period: today for the cards, last 7 days for the chart.
-    const soapRange = period ? toInstantRange(period) : lastAppDays(1);
-    const dailyRange = period ? soapRange : lastAppDays(7);
-    const soapScope = await dashboardIntegrationsService.soapScopeWhere(organizationId, allowedClientIds);
     const demandDateFilter = period ? { date: period } : {};
     const clientScope = { id: { in: allowedClientIds } };
     const clientIdScope = { clientId: { in: allowedClientIds } };
@@ -59,10 +109,7 @@ export const dashboardService = {
       totalClients,
       totalTbcs,
       totalUsers,
-      soap,
-      recentLogs,
       clientCount,
-      dailyStats,
       inactiveTbcs,
       activeFilters,
       inactiveFilters,
@@ -80,28 +127,7 @@ export const dashboardService = {
       prisma.client.count({ where: { deletedAt: null, status: true, organizationId, ...clientScope } }),
       prisma.tbc.count({ where: { deletedAt: null, status: true, organizationId, ...clientIdScope } }),
       prisma.user.count({ where: { deletedAt: null, status: true, organizationId } }),
-      // Same rule as the Integrações tab: only calls of the clients the user has access to.
-      dashboardIntegrationsService.getSoapSummary(organizationId, allowedClientIds, soapRange),
-      // Only the columns the "últimas execuções" card shows — the full request/response XML of
-      // each log was being cached and serialized to the browser.
-      prisma.soapLog.findMany({
-        take: 10,
-        where: { ...soapScope, ...(period ? { createdAt: soapRange } : {}) },
-        orderBy: { createdAt: "desc" },
-        select: {
-          id: true,
-          dataserver: true,
-          process: true,
-          method: true,
-          status: true,
-          duration: true,
-          error: true,
-          createdAt: true,
-          user: { select: { name: true } },
-        },
-      }),
       prisma.client.count({ where: { deletedAt: null, organizationId, ...clientScope } }),
-      dashboardIntegrationsService.getSoapDaily(organizationId, allowedClientIds, dailyRange),
       prisma.tbc.count({ where: { deletedAt: null, status: false, organizationId, ...clientIdScope } }),
       prisma.filter.count({ where: { deletedAt: null, status: true, organizationId, ...clientIdScope } }),
       prisma.filter.count({ where: { deletedAt: null, status: false, organizationId, ...clientIdScope } }),
@@ -190,13 +216,6 @@ export const dashboardService = {
       ),
     ]);
     const contractBranches = Object.assign({}, monthBranches, ...scopeBranches) as typeof monthBranches;
-
-    const dailyByClient = await dashboardIntegrationsService.getSoapDailyByClient(organizationId, allowedClientIds, dailyRange);
-    const chartClientIds = [...new Set(dailyByClient.map((row) => row.clientId))];
-    const chartClients = chartClientIds.length
-      ? await prisma.client.findMany({ where: { organizationId, id: { in: chartClientIds } }, select: { id: true, name: true, color: true }, orderBy: { name: "asc" } })
-      : [];
-    const chartData = toClientChart(dailyStats, dailyByClient, chartClients.map((c) => c.id));
 
     const clientStatusData = [
       { name: "Ativos", value: totalClients },
@@ -330,17 +349,8 @@ export const dashboardService = {
         totalClients,
         totalTbcs,
         totalUsers,
-        todaySoapCalls: soap.calls,
-        failedToday: soap.failures,
-        successRate: soap.successRate,
-        avgDuration: soap.avgMs,
-        medianDuration: soap.medianMs,
-        unidentifiedSoapCalls: soap.unidentified,
         clientCount,
       },
-      recentLogs,
-      chartData,
-      chartClients,
       clientStatusData,
       tbcStatusData,
       filterStatusData,

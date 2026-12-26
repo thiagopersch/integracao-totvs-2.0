@@ -3,7 +3,9 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { PendingRegion } from "@/components/shared/pending-region"
 import { ChartSkeleton } from "@/components/shared/skeletons"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useMediaQuery } from "@/hooks/use-media-query"
+import { formatNumber } from "@/utils/format"
 
 export interface HeatmapCardProps {
   title: string
@@ -47,15 +49,30 @@ export function HeatmapCard({ title, values: rawValues, rowLabels, colLabels: ra
                   <span className="w-8 shrink-0 text-[11px] text-muted-foreground md:w-10 md:text-xs">{rowLabels[r]}</span>
                   <div className="grid min-w-0 flex-1 gap-[2px]" style={{ gridTemplateColumns: `repeat(${colLabels.length}, minmax(0, 1fr))` }}>
                     {row.map((v, c) => (
-                      <div
-                        key={colLabels[c]}
-                        title={`${rowLabels[r]} ${colLabels[c]} — ${v} ${unit}`.trim()}
-                        className="h-7 rounded-[3px] md:h-6"
-                        style={{
-                          backgroundColor: v === 0 ? "var(--muted)" : color,
-                          opacity: v === 0 ? 0.5 : 0.2 + 0.8 * (v / max),
-                        }}
-                      />
+                      <Tooltip key={colLabels[c]} tapToOpen>
+                        <TooltipTrigger
+                          render={
+                            <div
+                              className="h-7 rounded-[3px] md:h-6"
+                              style={{
+                                backgroundColor: v === 0 ? "var(--muted)" : color,
+                                opacity: v === 0 ? 0.5 : 0.2 + 0.8 * (v / max),
+                              }}
+                            />
+                          }
+                        />
+                        {/* Same balloon as the other charts: the category on top, then color and value. */}
+                        <TooltipContent variant="surface" className="!p-0">
+                          <p className="border-b px-3 py-1.5 text-sm font-medium">
+                            {rowLabels[r]} {colLabels[c]}
+                          </p>
+                          <p className="flex items-center gap-2 px-3 py-2 text-sm">
+                            <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ backgroundColor: color }} />
+                            <span className="font-medium tabular-nums">{formatNumber(v)}</span>
+                            <span className="text-muted-foreground">{unit}</span>
+                          </p>
+                        </TooltipContent>
+                      </Tooltip>
                     ))}
                   </div>
                 </div>

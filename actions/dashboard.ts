@@ -17,7 +17,12 @@ export async function getDashboardStats(period?: Period | null) {
   const { organizationId, allowedClientIds } = await getRequestContext();
   // Resolved outside the cache so "current month" (year-only/no period) is part of the cache key.
   const attentionMonth = monthForPeriod(period ?? null);
-  return getCachedDashboardStats(organizationId, allowedClientIds, period ?? null, attentionMonth);
+  const [cached, soap] = await Promise.all([
+    getCachedDashboardStats(organizationId, allowedClientIds, period ?? null, attentionMonth),
+    // Not cached: the SOAP chart must show the calls just made.
+    dashboardService.getSoapOverview(organizationId, allowedClientIds, periodToDateRange(period ?? null)),
+  ]);
+  return { ...cached, ...soap, stats: { ...cached.stats, ...soap.stats } };
 }
 
 async function getCachedDashboardStats(
