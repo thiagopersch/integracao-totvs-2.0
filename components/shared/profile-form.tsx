@@ -1,6 +1,6 @@
 "use client"
 
-import { signOut } from "next-auth/react"
+import { signOut, useSession } from "next-auth/react"
 import { useOptimistic, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { useForm, Controller } from "react-hook-form"
@@ -34,6 +34,7 @@ const profileSchema = z.object({
 
 export function ProfileDataCard({ user, permissions }: { user: AuthUser; /** To list only the pages this user can open as home page. */ permissions: string[] }) {
   const router = useRouter()
+  const { update } = useSession()
   const [profileLoading, setProfileLoading] = useState(false)
 
   const photo = useImageField(user.image, 512)
@@ -55,6 +56,8 @@ export function ProfileDataCard({ user, permissions }: { user: AuthUser; /** To 
       const result = await updateProfileAction(formData)
       if (result.success) {
         toast.success("Perfil atualizado")
+        // Re-reads name and photo into the session cookie, so the header shows them.
+        await update()
         router.refresh()
       } else {
         toast.error(result.error || "Erro ao atualizar perfil")

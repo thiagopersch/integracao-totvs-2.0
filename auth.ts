@@ -136,6 +136,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           // antiga circulando.
           return null
         }
+        // The header reads name and photo from the session: keep them current after a profile change.
+        token.name = refreshed.user.name
+        token.picture = refreshed.user.image
         token.role = refreshed.user.role
         token.organizationId = refreshed.user.organizationId
         token.permissions = refreshed.permissions

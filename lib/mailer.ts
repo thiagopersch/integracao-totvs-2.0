@@ -1,3 +1,4 @@
+import { normalizeSender } from "@/lib/mail-sender"
 import { withSpan } from "@/lib/tracing"
 import { decryptSecret } from "@/lib/secret-box"
 import nodemailer from "nodemailer"
@@ -102,7 +103,7 @@ export async function sendEmail(
   try {
     await withSpan("smtp send", { integration: "SMTP", "email.recipients": toList.length + cc.length }, () =>
       transporter.sendMail({
-        from: settings.from,
+        from: normalizeSender(settings.from),
         to: toList,
         cc: cc.length ? cc : undefined,
         subject,

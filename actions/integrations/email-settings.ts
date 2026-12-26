@@ -4,6 +4,7 @@ import { emailSettingsService } from "@/services/email-settings.service";
 import { requirePermission } from "@/lib/rbac";
 import { auditService } from "@/services/audit.service";
 import { z } from "zod";
+import { normalizeSender } from "@/lib/mail-sender";
 
 export async function getEmailSettings() {
   const { organizationId } = await requirePermission("email_settings", "manage");
@@ -29,7 +30,7 @@ export async function saveEmailSettings(formData: FormData) {
   const port = Number(formData.get("port"));
   const user = (formData.get("user") as string) || "";
   const password = (formData.get("password") as string) || "";
-  const from = (formData.get("from") as string) || "";
+  const from = normalizeSender((formData.get("from") as string) || "");
   const enabled = formData.get("enabled") === "true";
   const contractAlertEmail = ((formData.get("contractAlertEmail") as string) || "").trim() || null;
 
