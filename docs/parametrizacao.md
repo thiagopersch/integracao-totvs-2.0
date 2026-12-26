@@ -81,7 +81,7 @@ Menu **Administração › Gerais** (tela "Configurações"). Cada aba aparece c
 
 ### 6.1 E-mail (SMTP)
 
-1. Aba **E-mail (SMTP) › Servidor de e-mail**: informe servidor, porta, usuário, senha e remetente; envie o teste.
+1. Aba **E-mail (SMTP) › Servidor de e-mail**: informe servidor, porta, usuário, senha e remetente, e salve. Não há botão de teste: confira pelo "Esqueci minha senha".
 2. **Tempo limite**: ajuste só se o seu provedor for lento.
 3. **WhatsApp** (opcional): preencha, envie o teste e ative.
 
@@ -144,7 +144,7 @@ Para o "Esqueci minha senha" funcionar, o SMTP precisa estar configurado.
 
 1. **Administração › Gerais › Segurança › Geral › Serviços**: todos sem erro.
 2. **Tarefas periódicas** (mesma sub-aba): depois de alguns minutos, devem mostrar execução recente.
-3. Envie o e-mail de teste e faça um "Esqueci minha senha" com um usuário de teste.
+3. Faça um "Esqueci minha senha" com um usuário de teste e confira se o e-mail chega.
 4. Entre com um usuário que não é administrador e confira se ele vê apenas os clientes liberados.
 
 ## 8. Esta atualização

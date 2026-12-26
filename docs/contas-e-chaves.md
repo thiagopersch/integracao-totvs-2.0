@@ -41,7 +41,8 @@ Sem ele não saem recuperação de senha, relatórios nem avisos.
 2. No Google Workspace ou Gmail: ative a verificação em duas etapas nessa conta e gere uma **senha de app** em
    [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords). Servidor `smtp.gmail.com`,
    porta `587`. Em outro provedor, use os dados de SMTP dele.
-3. No sistema, aba **E-mail (SMTP) › Servidor de e-mail**: preencha, envie o teste e ative.
+3. No sistema, aba **E-mail (SMTP) › Servidor de e-mail**: preencha, marque **Envio de e-mail ativo** e salve. Para conferir, use **Esqueci minha senha** com um
+   usuário de teste e veja se o e-mail chega.
 
 ## 4. Google Agenda — opcional
 
