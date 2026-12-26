@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { ERROR_KIND_LABELS, type ErrorKind } from "@/lib/error-kind";
 import { WS_NAME_LABELS } from "@/lib/ws-names";
 import { APP_TIME_ZONE } from "@/utils/format";
-import { fillDays, type InstantRange } from "@/lib/app-time";
+import { dayLabel, fillDays, type InstantRange } from "@/lib/app-time";
 import { classifyErrorMessage } from "@/lib/error-kind";
 import { successRate } from "@/lib/rate";
 
@@ -172,7 +172,8 @@ export const dashboardIntegrationsService = {
     const day = local("created_at");
     const rows = await prisma.$queryRaw<{ key: string; cid: string; total: Num }[]>(Prisma.sql`${soapBase(organizationId, allowedClientIds, range)}
         SELECT to_char(${day}, 'YYYY-MM-DD') AS key, cid, COUNT(*) AS total FROM scoped GROUP BY 1, 2`);
-    return rows.map((r) => ({ day: r.key, clientId: r.cid, total: n(r.total) }));
+    // Same label as `getSoapDaily`'s days: the two are matched by it (toClientChart).
+    return rows.map((r) => ({ day: dayLabel(r.key), clientId: r.cid, total: n(r.total) }));
   },
 
   /** The same rule as `soapBase`, as a Prisma filter (latest executions list). */

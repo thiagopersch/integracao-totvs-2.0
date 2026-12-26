@@ -282,6 +282,16 @@ export function DashboardClient({
       ? chartClients.map((c) => ({ key: c.id, name: c.name, color: c.color, fixedColor: true }))
       : [{ key: "calls", name: "Chamadas", color: "var(--chart-1)" }]
 
+  // With one column per client, the balloon lists each one and closes with the day's total.
+  const integrationTotal = byClient
+    ? undefined
+    : (index: number) => (
+        <p className="flex justify-between gap-3 border-t px-3 py-1.5 font-medium">
+          <span>Total</span>
+          <span className="tabular-nums">{formatNumber(Number(shownChartData[index]?.calls ?? 0))}</span>
+        </p>
+      )
+
   return (
     <div className="p-4 md:p-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -574,6 +584,7 @@ export function DashboardClient({
                             nameKey="date"
                             series={integrationSeries}
                             stacked
+                            tooltipDetails={integrationTotal}
                             kind={integrationsKind}
                             onKindChange={setIntegrationsKind}
                             allowedKinds={["line", "bar-v", "bar-h"]}
