@@ -117,8 +117,8 @@ export function GoogleAgendaSetupGuide({ redirectUri }: { redirectUri: string })
             <strong>Segurança › Acesso e controle de dados › Controles de API</strong>.
           </li>
           <li>
-            Em <strong>Gerenciar o acesso de apps de terceiros</strong>, adicione o app pelo <strong>Client ID</strong> e
-            marque como <strong>Confiável</strong>.
+            Em <strong>Gerenciar o acesso de apps de terceiros</strong>, adicione o app pelo <strong>Client ID</strong>{" "}
+            e marque como <strong>Confiável</strong>.
           </li>
           <li>
             Em <strong>Diretório › Configurações do diretório › Configurações de compartilhamento</strong>, ative o
@@ -138,8 +138,8 @@ export function GoogleAgendaSetupGuide({ redirectUri }: { redirectUri: string })
             salve.
           </li>
           <li>
-            Cada pessoa abre <strong>Operação › Agenda</strong>, clica em <strong>Conectar Google Agenda</strong> e marca
-            todas as permissões.
+            Cada pessoa abre <strong>Operação › Agenda</strong>, clica em <strong>Conectar Google Agenda</strong> e
+            marca todas as permissões.
           </li>
           <li>Crie um evento de teste e confira se ele aparece no Google Agenda.</li>
         </Steps>
@@ -161,7 +161,8 @@ export function GoogleAgendaSetupGuide({ redirectUri }: { redirectUri: string })
             <strong>Acesso bloqueado:</strong> falta marcar o app como Confiável no passo 4.
           </li>
           <li>
-            <strong>Marque todas as permissões:</strong> a pessoa desmarcou alguma permissão de agenda na tela do Google.
+            <strong>Marque todas as permissões:</strong> a pessoa desmarcou alguma permissão de agenda na tela do
+            Google.
           </li>
         </ul>
       ),

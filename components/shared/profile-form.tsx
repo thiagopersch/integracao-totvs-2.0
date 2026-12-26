@@ -36,7 +36,7 @@ export function ProfileDataCard({ user, permissions }: { user: AuthUser; /** To 
   const router = useRouter()
   const [profileLoading, setProfileLoading] = useState(false)
 
-  const photo = useImageField(user.image)
+  const photo = useImageField(user.image, 512)
 
   const profileForm = useForm<z.infer<typeof profileSchema>>({
     mode: "onChange",
@@ -51,14 +51,20 @@ export function ProfileDataCard({ user, permissions }: { user: AuthUser; /** To 
     if (photo.file) formData.append("file", photo.file)
     else formData.append("image", photo.removed ? "" : (user.image ?? ""))
 
-    const result = await updateProfileAction(formData)
-    if (result.success) {
-      toast.success("Perfil atualizado")
-      router.refresh()
-    } else {
-      toast.error(result.error || "Erro ao atualizar perfil")
+    try {
+      const result = await updateProfileAction(formData)
+      if (result.success) {
+        toast.success("Perfil atualizado")
+        router.refresh()
+      } else {
+        toast.error(result.error || "Erro ao atualizar perfil")
+      }
+    } catch {
+      // The request itself failed (file too large for the host, connection lost): no result to read.
+      toast.error("Não foi possível enviar. Verifique a conexão ou use uma imagem menor.")
+    } finally {
+      setProfileLoading(false)
     }
-    setProfileLoading(false)
   }
 
   return (

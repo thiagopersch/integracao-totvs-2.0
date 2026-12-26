@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
+import { shrinkImage } from "@/lib/shrink-image"
 
-export function useImageField(existingUrl: string | null | undefined) {
+export function useImageField(existingUrl: string | null | undefined, maxDimension?: number) {
   const [file, setFile] = useState<File | null>(null)
   const [removed, setRemoved] = useState(false)
 
@@ -14,8 +15,8 @@ export function useImageField(existingUrl: string | null | undefined) {
 
   const preview = file ? objectUrl : removed ? null : existingUrl || null
 
-  function select(nextFile: File) {
-    setFile(nextFile)
+  async function select(nextFile: File) {
+    setFile(await shrinkImage(nextFile, maxDimension))
     setRemoved(false)
   }
 

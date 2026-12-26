@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { THEME_COLOR_KEYS, THEME_COLOR_LABELS } from "@/constants/theme-colors"
 import { DEFAULT_BRANDING, type Branding } from "@/lib/branding"
+import { shrinkImage } from "@/lib/shrink-image"
 import { toast } from "@/lib/toast"
 
 const COLORS = THEME_COLOR_KEYS.map((value) => ({ value, label: THEME_COLOR_LABELS[value] }))
@@ -32,6 +33,7 @@ export function BrandingCard({ initial }: { initial: Branding }) {
     if (logo) data.append("logo", logo)
     setSaving(true)
     const result = await saveBranding(data)
+      .catch(() => ({ success: false as const, error: "Não foi possível enviar. Verifique a conexão ou use uma imagem menor." }))
     setSaving(false)
     if (!result.success) return toast.error(result.error)
     setBranding(result.branding)
@@ -76,7 +78,10 @@ export function BrandingCard({ initial }: { initial: Branding }) {
               type="file"
               accept="image/png,image/jpeg,image/webp,image/svg+xml"
               className="text-sm"
-              onChange={(e) => setLogo(e.target.files?.[0] ?? null)}
+              onChange={async (e) => {
+                const file = e.target.files?.[0]
+                setLogo(file ? await shrinkImage(file) : null)
+              }}
             />
             <FieldDescription>PNG, JPG, WebP ou SVG, até 2 MB.</FieldDescription>
             {branding.logoUrl && !removeLogo && (

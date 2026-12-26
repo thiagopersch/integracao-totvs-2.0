@@ -186,18 +186,23 @@ export function ClientTable({ data, meta, pendingContractClientIds = NO_PENDING,
     formData.append("favicon", faviconField.toFormValue(data.favicon))
     formData.append("background", backgroundField.toFormValue(data.background))
 
-    const result = editDialog.entity ? await updateClient(editDialog.entity.id, formData) : await createClient(formData)
+    try {
+      const result = editDialog.entity ? await updateClient(editDialog.entity.id, formData) : await createClient(formData)
 
-    if (result.success) {
-      toast.success(editDialog.entity ? "Cliente atualizado" : "Cliente criado")
-      form.reset()
-      resetImageFields()
-      setEditDialog({ open: false })
-      refresh()
-    } else {
-      toast.error(result.error || "Erro ao salvar")
+      if (result.success) {
+        toast.success(editDialog.entity ? "Cliente atualizado" : "Cliente criado")
+        form.reset()
+        resetImageFields()
+        setEditDialog({ open: false })
+        refresh()
+      } else {
+        toast.error(result.error || "Erro ao salvar")
+      }
+    } catch {
+      toast.error("Não foi possível enviar. Verifique a conexão ou use imagens menores.")
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   function handleCancel() {
