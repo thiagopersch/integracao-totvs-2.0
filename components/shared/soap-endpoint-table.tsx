@@ -12,9 +12,7 @@ import { EntityActionsCell } from "@/components/shared/entity-actions-cell"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { FieldError, Field, FieldLabel } from "@/components/ui/field"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   Dialog,
@@ -49,6 +47,7 @@ import { useHasPermission } from "@/hooks/use-permissions"
 import type { SoapEndpointType, SoapEndpointMethod } from "@/generated/prisma/client"
 import type { PaginationMeta } from "@/types/common"
 import { WithTooltip } from "@/components/shared/with-tooltip"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 type SoapEndpointTypeWithMethods = SoapEndpointType & { methods: SoapEndpointMethod[] }
 
@@ -308,14 +307,7 @@ export function SoapEndpointTable({ data, meta, filterOptions }: SoapEndpointTab
               />
               <FieldError errors={[typeForm.formState.errors.suffix]} />
             </Field>
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="active"
-                checked={typeForm.watch("active")}
-                onCheckedChange={(v) => typeForm.setValue("active", v === true)}
-              />
-              <Label htmlFor="active">Tipo ativo</Label>
-            </div>
+            <StatusSwitch id="active" checked={typeForm.watch("active")} onCheckedChange={(v) => typeForm.setValue("active", v === true)} />
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={loading} onClick={handleTypeCancel}>
@@ -568,14 +560,7 @@ export function SoapEndpointTable({ data, meta, filterOptions }: SoapEndpointTab
                   placeholder="0"
                 />
               </Field>
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="methodActive"
-                  checked={methodForm.watch("active")}
-                  onCheckedChange={(v) => methodForm.setValue("active", v === true)}
-                />
-                <Label htmlFor="methodActive">Método ativo</Label>
-              </div>
+              <StatusSwitch id="methodActive" checked={methodForm.watch("active")} onCheckedChange={(v) => methodForm.setValue("active", v === true)} />
             </DialogBody>
             <DialogFooter>
               <Button

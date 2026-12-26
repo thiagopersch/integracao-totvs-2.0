@@ -1,3 +1,4 @@
+import { membersOf } from "@/lib/membership"
 import { toClientChart } from "@/lib/dashboard-client-chart";
 import { prisma } from "@/lib/prisma";
 import { activeContractWhere } from "@/lib/contract-active";
@@ -126,7 +127,7 @@ export const dashboardService = {
     ] = await Promise.all([
       prisma.client.count({ where: { deletedAt: null, status: true, organizationId, ...clientScope } }),
       prisma.tbc.count({ where: { deletedAt: null, status: true, organizationId, ...clientIdScope } }),
-      prisma.user.count({ where: { deletedAt: null, status: true, organizationId } }),
+      prisma.user.count({ where: membersOf(organizationId) }),
       prisma.client.count({ where: { deletedAt: null, organizationId, ...clientScope } }),
       prisma.tbc.count({ where: { deletedAt: null, status: false, organizationId, ...clientIdScope } }),
       prisma.filter.count({ where: { deletedAt: null, status: true, organizationId, ...clientIdScope } }),

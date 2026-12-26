@@ -15,8 +15,6 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Field, FieldLabel, FieldError } from "@/components/ui/field"
-import { Label } from "@/components/ui/label"
-import { Checkbox } from "@/components/ui/checkbox"
 import {
   Select,
   SelectContent,
@@ -41,6 +39,7 @@ import { useCrudTable } from "@/hooks/use-crud-table"
 import { useHasPermission } from "@/hooks/use-permissions"
 import type { SentenceCategory } from "@/generated/prisma/client"
 import type { PaginationMeta } from "@/types/common"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 interface SentenceCategoryTableProps {
   data: SentenceCategory[]
@@ -159,20 +158,13 @@ export function SentenceCategoryTable({ data, meta }: SentenceCategoryTableProps
         </DialogHeader>
         <form onSubmit={form.handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <DialogBody>
-          <div className="flex items-center gap-2">
-            <Controller
-              control={form.control}
-              name="status"
-              render={({ field }) => (
-                <Checkbox
-                  id="status"
-                  checked={field.value ?? true}
-                  onCheckedChange={(value) => field.onChange(!!value)}
-                />
-              )}
-            />
-            <Label htmlFor="status">Categoria ativa</Label>
-          </div>
+          <Controller
+ control={form.control}
+ name="status"
+ render={({ field }) => (
+ <StatusSwitch id="status" checked={field.value ?? true} onCheckedChange={field.onChange} />
+ )}
+ />
           <Field className="w-[30%]">
             <FieldLabel htmlFor="code">Código</FieldLabel>
             <Input id="code" {...form.register("code")} placeholder="Código único" aria-invalid={!!form.formState.errors.code} />

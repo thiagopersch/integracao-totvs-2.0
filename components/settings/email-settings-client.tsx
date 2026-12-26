@@ -5,13 +5,12 @@ import { Button } from "@/components/ui/button"
 import { ActionBar } from "@/components/shared/action-bar"
 import { Input } from "@/components/ui/input"
 import { PasswordInput } from "@/components/ui/password-input"
-import { Label } from "@/components/ui/label"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldLabel, FieldDescription } from "@/components/ui/field"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Loader2 } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { saveEmailSettings } from "@/actions/integrations/email-settings"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 type EmailSettings = {
   id: string
@@ -142,10 +141,7 @@ export function EmailSettingsClient({ initialSettings }: EmailSettingsClientProp
               </FieldDescription>
             </Field>
 
-            <div className="flex items-center gap-2">
-              <Checkbox id="enabled" checked={form.enabled} onCheckedChange={(v) => update("enabled", v === true)} />
-              <Label htmlFor="enabled">Envio de e-mail ativo</Label>
-            </div>
+            <StatusSwitch id="enabled" checked={form.enabled} onCheckedChange={(v) => update("enabled", v)} label="Envio de e-mail" />
 
             <ActionBar>
               <Button type="submit" disabled={loading}>

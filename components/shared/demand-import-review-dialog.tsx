@@ -9,8 +9,6 @@ import {
   CheckCircle2,
   Info,
   Loader2,
-  Maximize2,
-  Minimize2,
   Search,
 } from "lucide-react"
 import { toast } from "@/lib/toast"
@@ -172,7 +170,6 @@ export function DemandImportReviewDialog({
   const [wasOpen, setWasOpen] = useState(open)
   const [submitting, setSubmitting] = useState(false)
   const [serverRowErrors, setServerRowErrors] = useState<Record<number, string>>({})
-  const [expanded, setExpanded] = useState(false)
   const [search, setSearch] = useState("")
   // Typing stays responsive: filtering thousands of rows runs at lower priority.
   const deferredSearch = useDeferredValue(search)
@@ -190,7 +187,6 @@ export function DemandImportReviewDialog({
       setServerRowErrors({})
       setSearch("")
     } else {
-      setExpanded(false)
       setFillDownRequest(null)
     }
   }
@@ -554,21 +550,8 @@ export function DemandImportReviewDialog({
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
-          size={expanded ? "fullscreen" : "lg"}
+          size="lg"
           className="[&_[data-slot=dialog-close]]:text-red-500 [&_[data-slot=dialog-close]]:hover:text-red-600"
-          headerActions={
-            <WithTooltip label={expanded ? "Tamanho normal" : "Expandir"}>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => setExpanded((v) => !v)}
-                aria-label={expanded ? "Tamanho normal" : "Expandir"}
-              >
-                {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-              </Button>
-            </WithTooltip>
-          }
         >
           <DialogHeader>
             <DialogTitle>Revisar importação — {fileName}</DialogTitle>

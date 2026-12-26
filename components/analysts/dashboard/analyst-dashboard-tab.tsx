@@ -4,6 +4,7 @@ import { ClientBadge, branchTooltip } from "@/components/dashboard/client-toolti
 import { ChartCard } from "@/components/shared/charts/chart-card"
 import type { ChartSeries } from "@/components/shared/charts/chart-types"
 import { ColorBadge } from "@/components/shared/color-badge"
+import { UserAvatar } from "@/components/projects/workspace/task-card-bits"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { cn } from "@/lib/utils"
 import { formatCurrency, formatNumber } from "@/utils/format"
@@ -143,7 +144,10 @@ export function AnalystDashboardTab({ data, periodLabel, pending }: AnalystDashb
           <AccordionItem key={analyst.analystId} value={analyst.analystId}>
             <AccordionTrigger>
               <div className="flex flex-1 flex-wrap items-center justify-between gap-2 pr-2">
-                <ColorBadge label={analyst.analystName} color={analyst.analystColor} solid />
+                <span className="flex items-center gap-2">
+                  <UserAvatar name={analyst.analystName} image={analyst.analystImage} className="h-8 w-8" />
+                  <ColorBadge label={analyst.analystName} color={analyst.analystColor} solid />
+                </span>
                 <span className="text-xs text-muted-foreground">
                   {analyst.contracts.length} contrato(s) · {formatCurrency(analyst.totals.valueTotal)} ({periodLabel})
                 </span>

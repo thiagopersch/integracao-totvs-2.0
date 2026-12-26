@@ -15,11 +15,9 @@ import { TruncatedText } from "@/components/shared/truncated-text"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { MultiSelect } from "@/components/ui/multi-select"
 import { branchItems, pruneBranchIds, type BranchOption } from "@/lib/branches"
 import { Field, FieldLabel, FieldError } from "@/components/ui/field"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
@@ -41,6 +39,7 @@ import { useCrudTable } from "@/hooks/use-crud-table"
 import { useHasPermission } from "@/hooks/use-permissions"
 import type { Analyst } from "@/generated/prisma/client"
 import type { PaginationMeta } from "@/types/common"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 type AnalystRow = Analyst & { contractsCount: number }
 
@@ -248,16 +247,13 @@ export function AnalystTable({ data, meta, clients = [], branches = [], requeste
               <TabsTrigger value="visual" className="flex-1">Identidade visual</TabsTrigger>
             </TabsList>
             <TabsContent value="identificacao" className="mt-4 space-y-4">
-              <div className="flex items-center gap-2">
-                <Controller
-                  control={form.control}
-                  name="status"
-                  render={({ field }) => (
-                    <Checkbox id="status" checked={field.value ?? true} onCheckedChange={(v) => field.onChange(!!v)} />
-                  )}
-                />
-                <Label htmlFor="status">Analista ativo</Label>
-              </div>
+              <Controller
+ control={form.control}
+ name="status"
+ render={({ field }) => (
+ <StatusSwitch id="status" checked={field.value ?? true} onCheckedChange={field.onChange} />
+ )}
+ />
               <Field>
                 <FieldLabel htmlFor="name">Nome</FieldLabel>
                 <Input id="name" {...form.register("name")} placeholder="Nome do analista" aria-invalid={!!form.formState.errors.name} />

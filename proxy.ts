@@ -111,6 +111,11 @@ export default auth(async (request) => {
     return NextResponse.redirect(new URL("/dashboard", request.url))
   }
 
+  // Accounts of more than one organization pick one right after signing in.
+  if (session.user.chooseOrganization && !session.user.changePassword && pathname !== "/select-organization" && !isPublicRoute) {
+    return NextResponse.redirect(new URL("/select-organization", request.url))
+  }
+
   // Server Actions are posted to whatever URL the browser is on at call time,
   // which can briefly still be a public route during a client-side navigation
   // (e.g. right after login, before the URL bar updates to /dashboard). When

@@ -7,11 +7,10 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { PasswordInput } from "@/components/ui/password-input"
-import { Switch } from "@/components/ui/switch"
 import { toast } from "@/lib/toast"
 import type { RubeusAccountRow } from "./shared"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 interface Props {
   open: boolean
@@ -70,10 +69,7 @@ export function RubeusAccountFormDialog({ open, onOpenChange, account, onSaved }
                 : "Fica criptografada no servidor e nunca é exibida de novo. Contas com autenticação de dois fatores não são suportadas."}
             </FieldDescription>
           </Field>
-          <div className="flex items-center gap-2">
-            <Switch id="rc-active" checked={isActive} onCheckedChange={setIsActive} />
-            <Label htmlFor="rc-active">Ativa</Label>
-          </div>
+          <StatusSwitch id="rc-active" checked={isActive} onCheckedChange={setIsActive} />
         </DialogBody>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>

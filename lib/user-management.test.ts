@@ -7,6 +7,7 @@ const prismaMock = vi.hoisted(() => ({
   rolePermission: { findMany: vi.fn() },
 }))
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }))
+vi.mock("@/lib/tenant", () => ({ getRequestContext: async () => ({ userId: "me" }) }))
 
 import {
   denyPeerPasswordReset,
@@ -112,5 +113,14 @@ describe("denyUserManagement (existing hierarchy rule, unchanged)", () => {
   it("still blocks assigning a profile above the caller's", async () => {
     expect((await denyUserManagement("MANAGER", [], "ADMIN"))?.success).toBe(false)
     expect(await denyUserManagement("MANAGER", [], "USER")).toBeNull()
+  })
+})
+
+describe("conta do administrador geral", () => {
+  it("só o próprio a altera, nem um admin da organização", async () => {
+    prismaMock.user.findMany.mockResolvedValue([{ id: "geral" }])
+    expect((await denyUserManagement("SUPER_ADMIN", ["geral"]))?.success).toBe(false)
+    prismaMock.user.findMany.mockResolvedValue([{ id: "me" }])
+    expect(await denyUserManagement("ADMIN", ["me"])).toBeNull()
   })
 })

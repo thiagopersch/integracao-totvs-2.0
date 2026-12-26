@@ -1,3 +1,4 @@
+import { membersOf } from "@/lib/membership"
 import { appDayKey, lastAppDays, startOfAppDay } from "@/lib/app-time"
 import { clientHealth, errorSpike, SPIKE_HISTORY_DAYS, type HealthInput } from "@/lib/client-health"
 import { currentMonth } from "@/lib/contract-usage"
@@ -102,15 +103,13 @@ export const clientHealthService = {
     if (!created.count) return false
 
     const grant = (resource: string, action: string) => ({
-      userRoles: { some: { role: { rolePermissions: { some: { permission: { resource, action } } } } } },
+      userRoles: { some: { role: { organizationId, rolePermissions: { some: { permission: { resource, action } } } } } },
     })
     const [client, users] = await Promise.all([
       prisma.client.findUniqueOrThrow({ where: { id: clientId }, select: { name: true } }),
       prisma.user.findMany({
         where: {
-          organizationId,
-          status: true,
-          deletedAt: null,
+          ...membersOf(organizationId),
           allowedClients: { some: { clientId } },
           AND: [grant("client_dashboard", "view"), grant("ps_log_analysis", "execute")],
         },

@@ -12,6 +12,9 @@ import Tooltip from "@mui/material/Tooltip"
 import Typography from "@mui/material/Typography"
 import { CircleHelp, EllipsisVertical, LogOut, Menu as MenuIcon, Moon, Search, Star, Sun, User } from "lucide-react"
 import { logoutAction } from "@/actions/auth/login"
+import { OrganizationSwitcher } from "@/components/shared/organization-switcher"
+import type { Branding } from "@/lib/branding"
+import type { OrganizationOption } from "@/queries/organizations"
 import { AiAssistantBubble } from "@/components/ai-assistant/ai-assistant-bubble"
 import { CommandPalette } from "@/components/shared/command-palette"
 import { DashboardSidebar } from "@/components/shared/dashboard-sidebar"
@@ -46,6 +49,9 @@ export function DashboardShell({
   aiEnabled,
   user,
   warnings,
+  brand,
+  organizations,
+  organizationId,
 }: {
   children: React.ReactNode
   groups: NavGroup[]
@@ -53,6 +59,9 @@ export function DashboardShell({
   aiEnabled: boolean
   user: ShellUser
   warnings?: Record<string, string>
+  brand: Branding | null
+  organizations: OrganizationOption[]
+  organizationId: string
 }) {
   const pathname = usePathname()
   const router = useRouter()
@@ -128,7 +137,7 @@ export function DashboardShell({
           "& .MuiDrawer-paper": { width, overflowX: "hidden", position: "relative", transition: (theme) => theme.transitions.create("width"), border: 0, borderRight: "1px solid var(--hairline)", borderRadius: 0, zIndex: 2 },
         }}
       >
-        <DashboardSidebar warnings={warnings} groups={groups} collapsed={collapsed} onToggle={toggleCollapsed} activePath={shownPath} onNavigate={navigate} favorites={favorites} />
+        <DashboardSidebar brand={brand} warnings={warnings} groups={groups} collapsed={collapsed} onToggle={toggleCollapsed} activePath={shownPath} onNavigate={navigate} favorites={favorites} />
       </Drawer>
       <Drawer
         variant="temporary"
@@ -137,7 +146,7 @@ export function DashboardShell({
         ModalProps={{ keepMounted: false }}
         sx={{ display: { xs: "block", md: "none" }, "& .MuiDrawer-paper": { width: WIDTH, maxWidth: "85vw" } }}
       >
-        <DashboardSidebar warnings={warnings} groups={groups} collapsed={false} onToggle={() => setMobileOpen(false)} activePath={shownPath} onNavigate={navigate} favorites={favorites} />
+        <DashboardSidebar brand={brand} warnings={warnings} groups={groups} collapsed={false} onToggle={() => setMobileOpen(false)} activePath={shownPath} onNavigate={navigate} favorites={favorites} />
       </Drawer>
 
       <Box sx={{ display: "flex", minWidth: 0, flex: 1, flexDirection: "column", overflow: "hidden" }}>
@@ -228,6 +237,7 @@ export function DashboardShell({
                 </DropdownMenuContent>
               </DropdownMenu>
             </Box>
+            {organizations.length > 1 && <OrganizationSwitcher organizations={organizations} current={organizationId} />}
             <NotificationBell />
             <DropdownMenu>
               <DropdownMenuTrigger aria-label="Conta" className="ml-1 flex cursor-pointer items-center justify-center rounded-full p-1 hover:bg-foreground/5 max-md:min-h-11 max-md:min-w-11">

@@ -73,8 +73,8 @@ function AlertDialogContent({
           "data-size": size,
           "data-state": open ? "open" : "closed",
           className: cn(
-            "grid w-full grid-cols-1 gap-4 p-4 text-sm",
-            size === "sm" ? "max-w-xs" : "max-w-[calc(100vw-2rem)] md:max-w-sm",
+            "grid max-h-[50dvh] w-[50dvw] max-w-[50dvw] grid-cols-1 content-start gap-4 overflow-y-auto p-4 text-sm",
+            "max-md:max-h-[92dvh] max-md:w-[calc(100vw-2rem)] max-md:max-w-[calc(100vw-2rem)]",
             className
           ),
           sx: { m: 2, borderRadius: 4 },

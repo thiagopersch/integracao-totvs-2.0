@@ -27,7 +27,7 @@ import { reexecuteSoapLog } from "@/actions/soap"
 import { getActivitySoapResponse } from "@/actions/admin/activity-log"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/utils/cn"
-import { FileText, Radio, Mail, Plug, Trash2, Maximize2, Minimize2, Eye, RotateCcw, Download, Copy } from "lucide-react"
+import { FileText, Radio, Mail, Plug, Trash2, Eye, RotateCcw, Download, Copy } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { STATUS_SYMBOLS } from "@/lib/activity-status"
 import type { ActivityRow, ActivitySource, ActivityStatus } from "@/services/activity-log.service"
@@ -525,7 +525,6 @@ function ActivityDetailDialog({
   onOpenChange: (open: boolean) => void
   row: ActivityRow | null
 }) {
-  const [expanded, setExpanded] = useState(false)
   // Keeps the last record while the dialog animates out (the parent clears it on close).
   const [row, setRow] = useState(current)
   if (current && current !== row) setRow(current)
@@ -546,24 +545,10 @@ function ActivityDetailDialog({
       dirty={false}
       onOpenChange={(next) => {
         onOpenChange(next)
-        if (!next) setExpanded(false)
       }}
     >
       <DialogContent
-        size={expanded ? "fullscreen" : "lg"}
-        headerActions={
-          <WithTooltip label={expanded ? "Tamanho normal" : "Expandir"}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => setExpanded((v) => !v)}
-              aria-label={expanded ? "Tamanho normal" : "Expandir"}
-            >
-              {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-            </Button>
-          </WithTooltip>
-        }
+        size="lg"
       >
         <DialogHeader>
           <DialogTitle className="flex items-start gap-2 leading-snug" title={row.summary}>

@@ -25,6 +25,8 @@ export type AnalystUsageRow = {
   analystId: string;
   analystName: string;
   analystColor: string;
+  /** Profile photo of the analyst's user, or the one saved on the analyst. */
+  analystImage: string | null;
   hourlyRate: number | null;
   excessHourlyRate: number | null;
   contracts: AnalystContractBreakdown[];
@@ -139,7 +141,7 @@ async function getMonthlyAnalystUsage(organizationId: string, allowedClientIds: 
   const allAnalystIds = [...new Set(contracts.flatMap((c) => c.contractAnalysts.map((ca) => ca.analystId)))];
   const analysts = await prisma.analyst.findMany({
     where: { id: { in: allAnalystIds } },
-    select: { id: true, name: true, color: true, hourlyRate: true, excessHourlyRate: true },
+    select: { id: true, name: true, color: true, hourlyRate: true, excessHourlyRate: true, photo: true, user: { select: { image: true } } },
   });
   const analystById = new Map(analysts.map((a) => [a.id, a]));
 
@@ -192,6 +194,7 @@ async function getMonthlyAnalystUsage(organizationId: string, allowedClientIds: 
           analystId,
           analystName: analyst?.name ?? "Analista",
           analystColor: analyst?.color ?? "#6366f1",
+          analystImage: analyst?.user?.image || analyst?.photo || null,
           hourlyRate: analyst?.hourlyRate ?? null,
           excessHourlyRate: analyst?.excessHourlyRate ?? null,
           contracts: [],

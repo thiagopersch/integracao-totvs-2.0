@@ -14,12 +14,10 @@ import { TruncatedText } from "@/components/shared/truncated-text"
 import { MarkdownEditor } from "@/components/shared/markdown-editor"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   bulkDeleteLegalDocuments,
@@ -34,6 +32,7 @@ import { toast } from "@/lib/toast"
 import { legalDocumentSchema, type LegalDocumentInput } from "@/schemas/legal-document.schema"
 import type { LegalDocument } from "@/generated/prisma/client"
 import type { PaginationMeta } from "@/types/common"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 const SORTABLE_COLUMNS = ["title", "slug", "status", "updatedAt"]
 const STATUS_ITEMS = [
@@ -208,21 +207,13 @@ export function LegalDocumentTable({ data, meta }: { data: LegalDocument[]; meta
           </DialogHeader>
           <form onSubmit={form.handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <DialogBody>
-              <div className="flex items-center gap-2">
-                <Controller
-                  control={form.control}
-                  name="status"
-                  render={({ field }) => (
-                    <Checkbox
-                      id="status"
-                      disabled={pinned}
-                      checked={field.value}
-                      onCheckedChange={(v) => field.onChange(!!v)}
-                    />
-                  )}
-                />
-                <Label htmlFor="status">Texto ativo (visível na página pública)</Label>
-              </div>
+              <Controller
+ control={form.control}
+ name="status"
+ render={({ field }) => (
+ <StatusSwitch id="status" disabled={pinned} checked={field.value} onCheckedChange={field.onChange} label="Visível na página pública" />
+ )}
+ />
               <div className="grid gap-4 md:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor="title">Título</FieldLabel>

@@ -25,6 +25,7 @@ import { Switch } from "@/components/ui/switch"
 import { TimePicker } from "@/components/ui/time-picker"
 import { toast } from "@/lib/toast"
 import { formatDate } from "@/utils/format"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 type HistoryRow = RubeusRoutineData["history"][number]
 type ClientRow = RubeusRoutineData["clients"][number]
@@ -133,10 +134,7 @@ function SettingsCard({ data }: { data: RubeusRoutineData }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <label className="flex items-center gap-2">
-          <Switch checked={enabled} onCheckedChange={setEnabled} disabled={readOnly} />
-          Buscar os erros todos os dias
-        </label>
+        <StatusSwitch id="routine-enabled" checked={enabled} onCheckedChange={setEnabled} disabled={readOnly} label="Buscar os erros todos os dias" />
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <Choice
             label="Conta Rubeus"

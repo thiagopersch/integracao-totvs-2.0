@@ -1,3 +1,4 @@
+import { membersOf } from "@/lib/membership"
 import { prisma } from "@/lib/prisma"
 import { emitToUser } from "@/lib/notification-events"
 import { sendEmail } from "@/lib/mailer"
@@ -225,9 +226,7 @@ export const notificationService = {
   ) {
     const users = await prisma.user.findMany({
       where: {
-        organizationId,
-        status: true,
-        deletedAt: null,
+        ...membersOf(organizationId),
         ...(excludeUserId ? { id: { not: excludeUserId } } : {}),
       },
       select: { id: true },
@@ -261,9 +260,7 @@ export const notificationService = {
     const clientIds = [...(audience.clientIds ?? []), ...(audience.clientId ? [audience.clientId] : [])]
     const users = await prisma.user.findMany({
       where: {
-        organizationId,
-        status: true,
-        deletedAt: null,
+        ...membersOf(organizationId),
         ...(excludeUserId ? { id: { not: excludeUserId } } : {}),
         OR: [
           ...(clientIds.length ? [{ allowedClients: { some: { clientId: { in: clientIds } } } }] : []),
@@ -296,7 +293,7 @@ export const notificationService = {
     payload: { type: string; title: string; body: string; data?: Record<string, unknown> }
   ) {
     const users = await prisma.user.findMany({
-      where: { organizationId, status: true, deletedAt: null, allowedClients: { some: { clientId } } },
+      where: { ...membersOf(organizationId), allowedClients: { some: { clientId } } },
       select: { id: true },
     })
     if (users.length === 0) return
@@ -320,7 +317,7 @@ export const notificationService = {
     payload: { type: string; title: string; body: string; data?: Record<string, unknown> }
   ) {
     const users = await prisma.user.findMany({
-      where: { organizationId, role, status: true, deletedAt: null },
+      where: membersOf(organizationId, role),
       select: { id: true },
     })
     if (users.length === 0) return

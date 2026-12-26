@@ -7,10 +7,8 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { PasswordInput } from "@/components/ui/password-input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Switch } from "@/components/ui/switch"
 import {
   AI_DEFAULT_MODEL,
   AI_MODEL_SUGGESTIONS,
@@ -24,6 +22,7 @@ import {
 } from "@/lib/ai/types"
 import { toast } from "@/lib/toast"
 import type { AiAssistantRow } from "./shared"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 const PROVIDERS = Object.keys(AI_PROVIDER_LABELS) as AiProviderId[]
 const PROVIDER_ITEMS = PROVIDERS.map((p) => ({ value: p, label: AI_PROVIDER_LABELS[p] }))
@@ -177,10 +176,7 @@ export function AiAssistantFormDialog({ open, onOpenChange, assistant, providers
               <FieldDescription>Em caso de sobrecarga, de 1 (não repetir) a {AI_RETRY_MAX}, antes de passar ao próximo.</FieldDescription>
             </Field>
           </div>
-          <div className="flex items-center gap-2">
-            <Switch id="aa-active" checked={isActive} onCheckedChange={setIsActive} />
-            <Label htmlFor="aa-active">Ativo</Label>
-          </div>
+          <StatusSwitch id="aa-active" checked={isActive} onCheckedChange={setIsActive} />
           <div className="space-y-2 rounded-lg border p-3">
             <div className="flex flex-wrap items-center gap-3">
               <Button type="button" variant="outline" size="sm" disabled={test.status === "testing" || !model.trim()} onClick={() => void handleTest()}>

@@ -6,6 +6,7 @@ import { getAiAssistantBubbleEnabled } from "@/actions/ai-assistant"
 import { DashboardShell, SIDEBAR_COOKIE } from "@/components/shared/dashboard-shell"
 import { ShellSkeleton } from "@/components/shared/skeletons/shell-skeleton"
 import { visibleNavGroups } from "@/lib/nav-items"
+import { isPlatformAdmin } from "@/lib/platform-admin"
 import { hasPermission } from "@/lib/permissions"
 import { getRequestContext } from "@/lib/tenant"
 import { listClientIdsMissingContractType } from "@/queries/contracts"
@@ -13,6 +14,7 @@ import { ThemeColorSync } from "@/components/shared/theme-color-sync"
 import { SessionProvider } from "@/providers/session-provider"
 import { PreferencesProvider } from "@/providers/preferences-provider"
 import { preferenceService } from "@/services/preference.service"
+import { organizationsOfSession } from "@/queries/organizations"
 
 /**
  * Dashboard shell rendered on the server: the session, the permission-filtered menu, the sidebar
@@ -45,12 +47,14 @@ async function Shell({ children }: { children: React.ReactNode }) {
   await connection()
   const cookieStore = await cookies()
   const session = await auth()
-  const [aiEnabled, warnings, preferences] = await Promise.all([
+  const [aiEnabled, warnings, preferences, platformAdmin, organizations] = await Promise.all([
     getAiAssistantBubbleEnabled(),
     navWarnings(),
-    session?.user ? preferenceService.getAll(session.user.id) : {},
+    session?.user ? preferenceService.getAll(session.user.id, session.user.organizationId) : {},
+    session?.user ? isPlatformAdmin(session.user.id).catch(() => false) : false,
+    session?.user ? organizationsOfSession(session.user.id, session.user.organizationId) : { options: [], brand: null },
   ])
-  const groups = visibleNavGroups(session?.user?.permissions ?? [])
+  const groups = visibleNavGroups(session?.user?.permissions ?? [], platformAdmin)
   const user = {
     name: session?.user?.name ?? "",
     email: session?.user?.email ?? "",
@@ -66,6 +70,9 @@ async function Shell({ children }: { children: React.ReactNode }) {
         initialCollapsed={cookieStore.get(SIDEBAR_COOKIE)?.value === "1"}
         aiEnabled={aiEnabled}
         user={user}
+        brand={organizations.brand}
+        organizations={organizations.options}
+        organizationId={session?.user?.organizationId ?? ""}
       >
         <Suspense fallback={null}>{children}</Suspense>
       </DashboardShell>

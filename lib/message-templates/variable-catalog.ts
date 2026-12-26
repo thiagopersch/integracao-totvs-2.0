@@ -42,6 +42,25 @@ export const VARIABLE_CATALOG: VariableGroup[] = [
     ],
   },
   {
+    id: "passwordReset",
+    label: "Redefinição de senha",
+    events: ["PASSWORD_RESET"],
+    fields: [
+      { key: "nome", label: "Nome do usuário", example: "Maria Souza" },
+      { key: "link", label: "Link para redefinir", example: "https://sistema.exemplo.com/forgot-password/redefinir#token=exemplo" },
+      { key: "minutos", label: "Validade do link (minutos)", example: "5" },
+    ],
+  },
+  {
+    id: "passwordChanged",
+    label: "Senha alterada",
+    events: ["PASSWORD_CHANGED"],
+    fields: [
+      { key: "nome", label: "Nome do usuário", example: "Maria Souza" },
+      { key: "data", label: "Data e hora da alteração", example: "26/12/2026 14:30" },
+    ],
+  },
+  {
     id: "client",
     label: "Cliente",
     events: ["CONTRACT_USAGE", "BACKUP_FAILED", "SOAP_FAILED", "DEMAND_REPORT", "BACKUP_SUCCEEDED", "INTEGRATION_TEST_FAILED", "SHEET_SYNC_FAILED", "RUBEUS_SYNC_FAILED", "RUBEUS_ERRORS_SPIKE"],

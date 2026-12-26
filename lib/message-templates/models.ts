@@ -198,6 +198,8 @@ const DEFAULT_GROUPS: Partial<Record<MessageTemplateEvent, string>> = {
   TASK_DUE_DIGEST: "Projetos",
   TASK_HOURS_EXCEEDED: "Projetos",
   RISKS_DETECTED: "Projetos",
+  PASSWORD_RESET: "Conta",
+  PASSWORD_CHANGED: "Conta",
   GENERAL: "Notificações do sistema",
 }
 
@@ -299,6 +301,8 @@ export function messageModels(): MessageModel[] {
     systemModel("SOAP_FAILED", "PER_CLIENT", "EMAIL"),
     systemModel("SOAP_FAILED", "PER_CLIENT", "WHATSAPP"),
     ...NOTIFICATION_EVENTS.map((event) => systemModel(event, "PER_CLIENT", "EMAIL")),
+    systemModel("PASSWORD_RESET", "PER_CLIENT", "EMAIL"),
+    systemModel("PASSWORD_CHANGED", "PER_CLIENT", "EMAIL"),
     systemModel("GENERAL", "PER_CLIENT", "EMAIL"),
     ALERT_GENERAL,
     systemModel("GENERAL", "PER_CLIENT", "WHATSAPP"),

@@ -1,6 +1,7 @@
 "use server"
 
 import { z } from "zod"
+import { prisma } from "@/lib/prisma"
 import { requirePermission } from "@/lib/rbac"
 import { auditService } from "@/services/audit.service"
 import { securitySettingsService } from "@/services/security-settings.service"
@@ -8,6 +9,7 @@ import { passwordResetService } from "@/services/password-reset.service"
 import {
   SECURITY_BOOLEAN_FIELDS,
   SECURITY_NUMBER_FIELDS,
+  SECURITY_TEMPLATE_FIELDS,
   SECURITY_TEXT_FIELDS,
   type SecurityPolicy,
 } from "@/lib/security-policy"
@@ -19,15 +21,29 @@ const inputSchema = z.object({
   ...shape(SECURITY_NUMBER_FIELDS, () => z.number().finite()),
   ...shape(SECURITY_BOOLEAN_FIELDS, () => z.boolean()),
   ...shape(SECURITY_TEXT_FIELDS, (key) => z.string().max(SECURITY_TEXT_FIELDS[key].max)),
+  ...shape(SECURITY_TEMPLATE_FIELDS, () => z.string().max(64)),
 })
+
+/** Templates that can be linked to an account e-mail. */
+const accountTemplates = (organizationId: string) => ({ organizationId, channel: "EMAIL" as const, isActive: true, deletedAt: null })
 
 export async function getSecuritySettings() {
   const { organizationId } = await requirePermission("security_settings", "manage")
-  const [settings, deliveryProblems] = await Promise.all([
+  const [stored, deliveryProblems, templates] = await Promise.all([
     securitySettingsService.get(organizationId),
     passwordResetService.deliveryProblems(organizationId),
+    prisma.messageTemplate.findMany({
+      where: { ...accountTemplates(organizationId), event: { in: Object.values(SECURITY_TEMPLATE_FIELDS) } },
+      select: { id: true, name: true, event: true },
+      orderBy: { name: "asc" },
+    }),
   ])
-  return { settings, deliveryProblems }
+  const settings = { ...stored }
+  // A linked template that was since deactivated or removed shows as "none", so saving isn't refused.
+  for (const key of Object.keys(SECURITY_TEMPLATE_FIELDS) as (keyof typeof SECURITY_TEMPLATE_FIELDS)[]) {
+    if (!templates.some((t) => t.id === settings[key])) settings[key] = ""
+  }
+  return { settings, deliveryProblems, templates }
 }
 
 export async function saveSecuritySettings(input: SecurityPolicy) {
@@ -38,6 +54,14 @@ export async function saveSecuritySettings(input: SecurityPolicy) {
   const data = parsed.data as SecurityPolicy
   if (data.resetEmailBody.trim() && !data.resetEmailBody.includes("{{link}}")) {
     return { success: false as const, error: "O texto do e-mail de redefinição precisa conter {{link}}" }
+  }
+
+  for (const key of Object.keys(SECURITY_TEMPLATE_FIELDS) as (keyof typeof SECURITY_TEMPLATE_FIELDS)[]) {
+    if (!data[key]) continue
+    const found = await prisma.messageTemplate.count({
+      where: { id: data[key], event: SECURITY_TEMPLATE_FIELDS[key], ...accountTemplates(organizationId) },
+    })
+    if (!found) return { success: false as const, error: "O modelo de e-mail escolhido não está mais disponível" }
   }
 
   // Requiring the e-mail code without a working e-mail would lock everyone out.

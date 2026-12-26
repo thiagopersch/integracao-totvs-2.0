@@ -15,9 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { formatDate } from "@/utils/format"
-import { Maximize2, Minimize2 } from "lucide-react"
 import type { Backup } from "@/generated/prisma/client"
-import { WithTooltip } from "@/components/shared/with-tooltip"
 
 interface ViewBackupSentenceDialogProps {
   open: boolean
@@ -28,7 +26,6 @@ interface ViewBackupSentenceDialogProps {
 }
 
 export function ViewBackupSentenceDialog({ open, onOpenChange, backup, onRestore }: ViewBackupSentenceDialogProps) {
-  const [fullscreen, setFullscreen] = useState(false)
   // The SQL text isn't part of list rows (it can be large): loaded when the dialog opens.
   const [content, setContent] = useState<{ id: string; text: string | null } | null>(null)
   const backupId = open ? backup?.id : undefined
@@ -52,24 +49,10 @@ export function ViewBackupSentenceDialog({ open, onOpenChange, backup, onRestore
       open={open}
       onOpenChange={(v) => {
         onOpenChange(v)
-        if (!v) setFullscreen(false)
       }}
     >
       <DialogContent
-        size={fullscreen ? "fullscreen" : "lg"}
-        headerActions={
-          <WithTooltip label={fullscreen ? "Tamanho normal" : "Expandir"}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => setFullscreen((v) => !v)}
-              aria-label={fullscreen ? "Tamanho normal" : "Expandir"}
-            >
-              {fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-            </Button>
-          </WithTooltip>
-        }
+        size="lg"
       >
         <DialogHeader>
           <DialogTitle>Visualizando sentença</DialogTitle>
@@ -106,7 +89,7 @@ export function ViewBackupSentenceDialog({ open, onOpenChange, backup, onRestore
               <div className="space-y-1">
                 <p className="text-xs text-muted-foreground">Conteúdo</p>
                 {sentenceText === undefined ? (
-                  <Skeleton className="w-full" style={{ height: fullscreen ? "70vh" : "50vh" }} />
+                  <Skeleton className="h-[30dvh] w-full in-data-[size=fullscreen]:h-[65dvh]" />
                 ) : (
                   <CodeEditor
                     value={sentenceText ?? ""}
@@ -114,7 +97,7 @@ export function ViewBackupSentenceDialog({ open, onOpenChange, backup, onRestore
                     readOnly
                     theme="dark"
                     resetKey={`${backup.id}-${sentenceText === null ? "empty" : "loaded"}`}
-                    minHeight={fullscreen ? "70vh" : "50vh"}
+                    minHeight="30dvh"
                   />
                 )}
               </div>

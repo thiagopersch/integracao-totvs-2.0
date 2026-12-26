@@ -59,7 +59,7 @@ export function PreviewDialog({
 
   return (
     <Dialog open={open} dirty={false} onOpenChange={onOpenChange}>
-      <DialogContent size="fullscreen" style={{ width: `min(${Math.max(960, emailWidth + 160)}px, 95vw)` }}>
+      <DialogContent size="fullscreen">
         <DialogHeader>
           <DialogTitle>Pré-visualização — {channel === "EMAIL" ? "E-mail" : "WhatsApp"}</DialogTitle>
         </DialogHeader>

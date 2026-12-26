@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import DOMPurify from "dompurify"
-import { Eye, Maximize2, Minimize2 } from "lucide-react"
+import { Eye } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -31,7 +31,6 @@ interface TableCellValueProps {
  */
 export function TableCellValue({ value }: TableCellValueProps) {
   const [open, setOpen] = useState(false)
-  const [expanded, setExpanded] = useState(false)
 
   if (!value) return <>-</>
   if (value.length <= TRUNCATE_LENGTH) return <>{value}</>
@@ -55,14 +54,10 @@ export function TableCellValue({ value }: TableCellValueProps) {
         <TooltipContent>Ver valor completo</TooltipContent>
       </Tooltip>
       <DialogContent
-        size={expanded ? "fullscreen" : "lg"}
+        size="lg"
       >
-        <DialogHeader className="flex-row items-center justify-between">
+        <DialogHeader>
           <DialogTitle>Valor completo</DialogTitle>
-          <Button variant="outline" size="sm" onClick={() => setExpanded((e) => !e)}>
-            {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-            {expanded ? "Reduzir" : "Expandir"}
-          </Button>
         </DialogHeader>
         <DialogBody className="overflow-auto">
           {isHtml ? (

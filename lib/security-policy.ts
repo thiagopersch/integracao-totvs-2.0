@@ -67,13 +67,21 @@ export const SECURITY_TEXT_FIELDS = {
   },
 } as const
 
+/** Message template (id) used instead of the text above; empty = the text. */
+export const SECURITY_TEMPLATE_FIELDS = {
+  resetTemplateId: "PASSWORD_RESET",
+  changedTemplateId: "PASSWORD_CHANGED",
+} as const
+
+export type SecurityTemplateKey = keyof typeof SECURITY_TEMPLATE_FIELDS
 export type SecurityNumberKey = keyof typeof SECURITY_NUMBER_FIELDS
 export type SecurityBooleanKey = keyof typeof SECURITY_BOOLEAN_FIELDS
 export type SecurityTextKey = keyof typeof SECURITY_TEXT_FIELDS
 
 export type SecurityPolicy = Record<SecurityNumberKey, number> &
   Record<SecurityBooleanKey, boolean> &
-  Record<SecurityTextKey, string>
+  Record<SecurityTextKey, string> &
+  Record<SecurityTemplateKey, string>
 
 const entries = <T extends object>(value: T) => Object.entries(value) as [keyof T, T[keyof T]][]
 
@@ -81,6 +89,7 @@ export const SECURITY_POLICY_DEFAULTS = Object.fromEntries([
   ...entries(SECURITY_NUMBER_FIELDS).map(([key, spec]) => [key, spec.default]),
   ...entries(SECURITY_BOOLEAN_FIELDS),
   ...entries(SECURITY_TEXT_FIELDS).map(([key, spec]) => [key, spec.default]),
+  ...entries(SECURITY_TEMPLATE_FIELDS).map(([key]) => [key, ""]),
 ]) as SecurityPolicy
 
 /** Effective policy from a stored row (or from form input over `base`): every value in range. */
@@ -106,6 +115,10 @@ export function resolveSecurityPolicy(
     if (value === undefined) continue
     const text = typeof value === "string" ? value.trim().slice(0, spec.max) : ""
     policy[key] = text || spec.default
+  }
+  for (const [key] of entries(SECURITY_TEMPLATE_FIELDS)) {
+    const value = row[key]
+    if (value !== undefined) policy[key] = typeof value === "string" ? value : ""
   }
   return policy
 }

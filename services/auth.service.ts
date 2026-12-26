@@ -7,21 +7,34 @@ import { buildLoginSuspiciousNotification } from "@/lib/notification-types"
 import { passwordPolicyService } from "@/services/password-policy.service"
 import type { AuthUser, LoginInput } from "@/types/auth"
 import type { User } from "@/generated/prisma/client"
+import { sessionColor } from "@/lib/org-brand"
 
 const LOGIN_FAILURE_WINDOW_MS = 15 * 60 * 1000
 const LOGIN_FAILURE_THRESHOLD = 3
 
-function toAuthUser(user: User): AuthUser {
+/** Organizations the account can use now, the home one first. */
+async function loadMemberships(userId: string, homeOrganizationId: string) {
+  const rows = await prisma.userOrganization.findMany({
+    where: { userId, status: true, organization: { deletedAt: null } },
+    select: { organizationId: true, role: true, themeColor: true, organization: { select: { name: true, configs: true } } },
+    orderBy: { organization: { name: "asc" } },
+  })
+  return rows.sort((a, b) => Number(b.organizationId === homeOrganizationId) - Number(a.organizationId === homeOrganizationId))
+}
+type Membership = Awaited<ReturnType<typeof loadMemberships>>[number]
+
+/** Profile, organization and color come from the membership being used. */
+function toAuthUser(user: User, membership?: Membership): AuthUser {
   return {
     id: user.id,
     name: user.name,
     email: user.email,
     image: user.image,
-    role: user.role,
-    organizationId: user.organizationId,
+    role: membership?.role ?? user.role,
+    organizationId: membership?.organizationId ?? user.organizationId,
     status: user.status,
     changePassword: user.changePassword,
-    themeColor: user.themeColor,
+    themeColor: membership ? sessionColor(membership.themeColor, membership.organization.configs) : user.themeColor,
   }
 }
 
@@ -31,9 +44,9 @@ function getDummyHash() {
   return dummyHash
 }
 
-async function loadPermissions(userId: string): Promise<string[]> {
+async function loadPermissions(userId: string, organizationId: string): Promise<string[]> {
   const userRoles = await prisma.userRole.findMany({
-    where: { userId },
+    where: { userId, role: { organizationId } },
     include: { role: { include: { rolePermissions: { include: { permission: true } } } } },
   })
 
@@ -47,8 +60,8 @@ async function loadPermissions(userId: string): Promise<string[]> {
 }
 
 /** No row here means no client access at all — there's no "unrestricted" role, admins included. */
-async function loadAllowedClientIds(userId: string): Promise<string[]> {
-  const userClients = await prisma.userClient.findMany({ where: { userId }, select: { clientId: true } })
+async function loadAllowedClientIds(userId: string, organizationId: string): Promise<string[]> {
+  const userClients = await prisma.userClient.findMany({ where: { userId, client: { organizationId } }, select: { clientId: true } })
   return userClients.map((uc) => uc.clientId)
 }
 
@@ -106,14 +119,26 @@ export const authService = {
         ? await prisma.user.update({ where: { id: user.id }, data: { changePassword: true } })
         : user
 
+    const memberships = await loadMemberships(user.id, user.organizationId)
+    const membership = memberships[0]
+    if (!membership) {
+      logger.warn("Login failed: no active organization", { email: input.email, ip })
+      return null
+    }
+
     await touchLastAccess(current)
 
-    const [permissions, allowedClientIds] = await Promise.all([loadPermissions(user.id), loadAllowedClientIds(user.id)])
+    const [permissions, allowedClientIds] = await Promise.all([
+      loadPermissions(user.id, membership.organizationId),
+      loadAllowedClientIds(user.id, membership.organizationId),
+    ])
 
     logger.info("Login success", { email: input.email, ip })
 
     return {
-      user: toAuthUser(current),
+      user: toAuthUser(current, membership),
+      /** More than one: the person picks which to open. */
+      memberships: memberships.map((m) => ({ organizationId: m.organizationId, role: m.role })),
       permissions,
       allowedClientIds,
       accessStamp: current.updatedAt.getTime(),
@@ -181,7 +206,7 @@ export const authService = {
    * Returns null (session is dropped) when the user was deleted or deactivated, or when their
    * password was changed/reset after `authenticatedAt` (the session's sign-in time).
    */
-  async refreshSession(userId: string, authenticatedAt: number) {
+  async refreshSession(userId: string, authenticatedAt: number, activeOrganizationId?: string) {
     const user = await prisma.user.findUnique({
       where: { id: userId },
       select: {
@@ -199,27 +224,23 @@ export const authService = {
         sessionsRevokedAt: true,
         updatedAt: true,
         lastAccessAt: true,
-        userRoles: {
-          select: {
-            role: {
-              select: { rolePermissions: { select: { permission: { select: { resource: true, action: true } } } } },
-            },
-          },
-        },
-        allowedClients: { select: { clientId: true } },
       },
     })
     if (!user || user.deletedAt || !user.status) return null
     if (user.passwordChangedAt && user.passwordChangedAt.getTime() > authenticatedAt) return null
     if (user.sessionsRevokedAt && user.sessionsRevokedAt.getTime() > authenticatedAt) return null
 
+    // The organization in use, if the account still belongs to it; else the home one.
+    const memberships = await loadMemberships(user.id, user.organizationId)
+    const membership = memberships.find((m) => m.organizationId === activeOrganizationId) ?? memberships[0]
+    if (!membership) return null
+
     await touchLastAccess(user)
 
-    const permissions = new Set<string>()
-    for (const userRole of user.userRoles) {
-      for (const rp of userRole.role.rolePermissions)
-        permissions.add(`${rp.permission.resource}:${rp.permission.action}`)
-    }
+    const [permissions, allowedClientIds] = await Promise.all([
+      loadPermissions(user.id, membership.organizationId),
+      loadAllowedClientIds(user.id, membership.organizationId),
+    ])
 
     return {
       user: {
@@ -227,14 +248,14 @@ export const authService = {
         name: user.name,
         email: user.email,
         image: user.image,
-        role: user.role,
-        organizationId: user.organizationId,
+        role: membership.role,
+        organizationId: membership.organizationId,
         status: user.status,
         changePassword: user.changePassword,
-        themeColor: user.themeColor,
+        themeColor: sessionColor(membership.themeColor, membership.organization.configs),
       } satisfies AuthUser,
-      permissions: Array.from(permissions),
-      allowedClientIds: user.allowedClients.map((uc) => uc.clientId),
+      permissions,
+      allowedClientIds,
       accessStamp: user.updatedAt.getTime(),
     }
   },

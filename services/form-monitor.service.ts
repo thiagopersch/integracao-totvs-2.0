@@ -1,3 +1,4 @@
+import { membersOf } from "@/lib/membership"
 import { prisma } from "@/lib/prisma"
 import { safeHttpGet } from "@/lib/url-safety.server"
 import { notificationService } from "@/services/notification.service"
@@ -45,7 +46,7 @@ export const formMonitorService = {
   },
 
   async notifyAdmins(monitor: Monitor, alert: "down" | "up", error: string | null) {
-    const admins = await prisma.user.findMany({ where: { organizationId: monitor.organizationId, role: "ADMIN", status: true, deletedAt: null }, select: { id: true } })
+    const admins = await prisma.user.findMany({ where: membersOf(monitor.organizationId, "ADMIN"), select: { id: true } })
     for (const admin of admins) {
       await notificationService.create({
         organizationId: monitor.organizationId,

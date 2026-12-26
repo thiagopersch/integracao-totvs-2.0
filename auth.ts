@@ -40,7 +40,7 @@ async function accessChanged(userId: string, knownStamp: number | undefined) {
   }
 }
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
   trustHost: true,
   session: {
     strategy: "jwt",
@@ -76,7 +76,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         const { code, codeByEmail } = credentials as { code?: unknown; codeByEmail?: unknown }
         const second = await twoFactorService.challenge(
-          result.user,
+          { ...result.user, memberships: result.memberships },
           typeof code === "string" ? code.trim() : undefined,
           codeByEmail === "true"
         )
@@ -95,12 +95,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           changePassword: result.user.changePassword,
           themeColor: result.user.themeColor,
           accessStamp: result.accessStamp,
+          chooseOrganization: result.memberships.length > 1,
         }
       },
     }),
   ],
   callbacks: {
-    async jwt({ token, user, trigger }) {
+    async jwt({ token, user, trigger, session }) {
       if (user?.id) {
         token.id = user.id
         token.role = user.role
@@ -110,6 +111,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.changePassword = user.changePassword
         token.themeColor = user.themeColor ?? null
         token.accessStamp = user.accessStamp
+        token.chooseOrganization = user.chooseOrganization
         token.authAt = Date.now()
         token.refreshedAt = Date.now()
         return token
@@ -129,7 +131,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         // Tokens issued before `authAt` existed: fall back to their issue time.
         token.authAt ??= typeof token.iat === "number" ? token.iat * 1000 : Date.now()
-        const refreshed = await authService.refreshSession(token.id, token.authAt)
+        // `update()` may name another organization: refreshSession only takes it if the account belongs to it.
+        const named = trigger === "update" ? (session as { user?: { organizationId?: unknown } } | undefined)?.user?.organizationId : undefined
+        const wanted = typeof named === "string" ? named : undefined
+        if (wanted) token.chooseOrganization = false
+        const refreshed = await authService.refreshSession(token.id, token.authAt, wanted ?? token.organizationId)
         if (!refreshed) {
           // Usuário deletado/desativado, organização inexistente, ou senha trocada/resetada depois
           // deste login — invalida a sessão em vez de manter um `organizationId` órfão ou uma sessão
@@ -158,6 +164,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       session.user.allowedClientIds = token.allowedClientIds ?? []
       session.user.changePassword = token.changePassword
       session.user.themeColor = token.themeColor ?? null
+      session.user.chooseOrganization = token.chooseOrganization ?? false
       return session
     },
   },

@@ -1,3 +1,4 @@
+import { userService } from "@/services/user.service"
 import { anonymousIdentity } from "@/lib/anonymize"
 import { prisma } from "@/lib/prisma"
 
@@ -8,8 +9,8 @@ export const privacyService = {
   async find(organizationId: string, email: string) {
     const [users, requesters, contacts, analysts] = await Promise.all([
       prisma.user.findMany({
-        where: { organizationId, email: byEmail(email) },
-        select: { id: true, name: true, email: true, image: true, status: true, createdAt: true, lastAccessAt: true, deletedAt: true },
+        where: { memberships: { some: { organizationId } }, email: byEmail(email) },
+        select: { id: true, name: true, email: true, image: true, status: true, createdAt: true, lastAccessAt: true, deletedAt: true, memberships: { select: { organizationId: true, status: true } } },
       }),
       prisma.requester.findMany({
         where: { organizationId, email: byEmail(email) },
@@ -33,11 +34,15 @@ export const privacyService = {
    */
   async anonymize(organizationId: string, email: string) {
     const found = await this.find(organizationId, email)
-    if (found.users.some((u) => u.status && !u.deletedAt)) {
+    // An account shared with other organizations isn't this organization's to rewrite: it only loses the link.
+    const shared = found.users.filter((u) => u.memberships.length > 1)
+    const own = found.users.filter((u) => u.memberships.length <= 1)
+    const activeHere = shared.some((u) => u.memberships.some((m) => m.organizationId === organizationId && m.status))
+    if (activeHere || own.some((u) => u.status && !u.deletedAt)) {
       throw new Error("Há um usuário ativo com este e-mail. Desative-o em Usuários antes de anonimizar.")
     }
     await prisma.$transaction([
-      ...found.users.map((u) =>
+      ...own.map((u) =>
         prisma.user.update({ where: { id: u.id }, data: { ...anonymousIdentity(u.id), image: null, status: false, sessionsRevokedAt: new Date() } })
       ),
       ...found.requesters.map((r) => prisma.requester.update({ where: { id: r.id }, data: { ...anonymousIdentity(r.id), phone: null } })),
@@ -48,6 +53,7 @@ export const privacyService = {
         prisma.analyst.update({ where: { id: a.id }, data: { ...anonymousIdentity(a.id), phone: null, photo: null } })
       ),
     ])
+    for (const user of shared) await userService.softDelete(user.id, organizationId)
     const ids = [...found.users, ...found.requesters, ...found.contacts, ...found.analysts].map((r) => r.id)
     return { count: ids.length, ids }
   },

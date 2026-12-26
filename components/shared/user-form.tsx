@@ -18,6 +18,7 @@ import { useState } from "react"
 import type { Client, User } from "@/generated/prisma/client"
 import { ClientAccessPicker } from "./client-access-picker"
 import { BranchAccessPicker } from "./branch-access-picker"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 interface UserFormProps {
   user?: Omit<User, "password"> & {
@@ -111,16 +112,13 @@ export function UserForm({ user, clients, branches, roles, onSuccess, onCancel }
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <DialogBody>
-        <div className="flex items-center gap-2">
-          <Controller
-            control={control}
-            name="status"
-            render={({ field }) => (
-              <Checkbox id="status" checked={field.value} onCheckedChange={(v) => field.onChange(v === true)} />
-            )}
-          />
-          <Label htmlFor="status">Usuário ativo</Label>
-        </div>
+        <Controller
+ control={control}
+ name="status"
+ render={({ field }) => (
+ <StatusSwitch id="status" checked={field.value} onCheckedChange={field.onChange} />
+ )}
+ />
         <div className="flex items-center gap-2">
           <Controller
             control={control}

@@ -16,9 +16,7 @@ import { TruncatedText } from "@/components/shared/truncated-text"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Field, FieldLabel, FieldError } from "@/components/ui/field"
-import { Checkbox } from "@/components/ui/checkbox"
 import {
   Select,
   SelectContent,
@@ -35,7 +33,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Plus, Loader2, Maximize2, Minimize2 } from "lucide-react"
+import { Plus, Loader2, } from "lucide-react"
 import { deleteSentence, restoreSentence, createSentence, updateSentence, bulkDeleteSentences, setSentenceStatus } from "@/actions/admin/sentences"
 import { createSentenceSchema, updateSentenceSchema, type CreateSentenceInput } from "@/schemas/sentence.schema"
 import { toast } from "@/lib/toast"
@@ -47,7 +45,7 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import type { Sentence } from "@/generated/prisma/client"
 import type { SentenceCategory } from "@/generated/prisma/client"
 import type { PaginationMeta } from "@/types/common"
-import { WithTooltip } from "@/components/shared/with-tooltip"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 interface SentenceRow extends Sentence {
   category: { id: string; name: string } | null
@@ -91,7 +89,6 @@ export function SentenceTable({ data, meta, categories }: SentenceTableProps) {
   const [publishing, setPublishing] = useState<SentenceRow | null>(null)
   const [loading, setLoading] = useState(false)
   const [categoryFilter, setCategoryFilter] = useState(searchParams.get("sentenceCategoryId") || "")
-  const [fullscreen, setFullscreen] = useState(false)
 
   const form = useForm<CreateSentenceInput>({
     mode: "onChange",
@@ -126,7 +123,6 @@ export function SentenceTable({ data, meta, categories }: SentenceTableProps) {
   function handleCancel() {
     form.reset()
     setEditDialog({ open: false })
-    setFullscreen(false)
   }
 
   const columns: ColumnDef<SentenceRow>[] = useMemo(() => {
@@ -184,43 +180,23 @@ export function SentenceTable({ data, meta, categories }: SentenceTableProps) {
   }, [canUpdate, canDelete, canPublish, setEditDialog, setDeleteDialog, handleToggleStatus])
 
   const newDialog = (
-    <Dialog open={editDialog.open} onOpenChange={(open) => { setEditDialog({ open, entity: open ? editDialog.entity : undefined }); if (!open) { form.reset(); setFullscreen(false) } }}>
+    <Dialog open={editDialog.open} onOpenChange={(open) => { setEditDialog({ open, entity: open ? editDialog.entity : undefined }); if (!open) { form.reset() } }}>
       <DialogTrigger render={<Button><Plus className="h-4 w-4 mr-2" /> Nova Sentença</Button>} />
       <DialogContent
-        size={fullscreen ? "fullscreen" : "lg"}
-        headerActions={
-          <WithTooltip label={fullscreen ? "Tamanho normal" : "Expandir"}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => setFullscreen((v) => !v)}
-              aria-label={fullscreen ? "Tamanho normal" : "Expandir"}
-            >
-              {fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-            </Button>
-          </WithTooltip>
-        }
+        size="lg"
       >
         <DialogHeader>
           <DialogTitle>{editDialog.entity ? "Editar Sentença" : "Nova Sentença"}</DialogTitle>
         </DialogHeader>
         <form onSubmit={form.handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <DialogBody className="flex flex-col overflow-x-hidden overflow-y-hidden">
-          <div className="flex items-center gap-2">
-            <Controller
-              control={form.control}
-              name="status"
-              render={({ field }) => (
-                <Checkbox
-                  id="status"
-                  checked={field.value ?? true}
-                  onCheckedChange={(value) => field.onChange(!!value)}
-                />
-              )}
-            />
-            <Label htmlFor="status">Sentença ativa</Label>
-          </div>
+          <Controller
+ control={form.control}
+ name="status"
+ render={({ field }) => (
+ <StatusSwitch id="status" checked={field.value ?? true} onCheckedChange={field.onChange} />
+ )}
+ />
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <Field>
               <FieldLabel htmlFor="sentenceCategoryId">Categoria</FieldLabel>

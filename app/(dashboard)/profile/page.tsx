@@ -117,6 +117,6 @@ async function MyCalendarsContent() {
     // Expired grant or Google unavailable: the connection tab explains it.
     return <p className="text-sm text-muted-foreground">Não foi possível ler as agendas. Confira a conexão na aba Google Agenda.</p>
   }
-  const selected = (await userCalendarService.list(userId)).map((c) => c.calendarId)
+  const selected = (await userCalendarService.list(userId, organizationId)).map((c) => c.calendarId)
   return <MyCalendarsCard options={calendars} selected={selected} />
 }

@@ -6,14 +6,13 @@ import { Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ActionBar } from "@/components/shared/action-bar"
 import { Card, CardContent } from "@/components/ui/card"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { PasswordInput } from "@/components/ui/password-input"
 import { toast } from "@/lib/toast"
 import { saveGoogleAgendaSettings } from "@/actions/integrations/google-agenda"
 import { GoogleAgendaSetupGuide } from "@/components/agenda/google-agenda-setup-guide"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 type Settings = { clientId: string; allowedDomains: string[]; enabled: boolean } | null
 
@@ -80,10 +79,7 @@ export function GoogleAgendaSettingsForm({ initial, redirectUri }: { initial: Se
                 Só contas Google desses domínios podem ser conectadas. Separe por vírgula.
               </FieldDescription>
             </Field>
-            <div className="flex items-center gap-2">
-              <Checkbox id="enabled" checked={enabled} onCheckedChange={setEnabled} />
-              <Label htmlFor="enabled">Integração ativa</Label>
-            </div>
+            <StatusSwitch id="enabled" checked={enabled} onCheckedChange={setEnabled} />
             {initial && clientId !== initial.clientId && (
               <p className="text-sm text-destructive">Trocar o client ID desconecta todos os usuários já conectados.</p>
             )}

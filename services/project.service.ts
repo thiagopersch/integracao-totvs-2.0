@@ -1,3 +1,4 @@
+import { membersOf } from "@/lib/membership"
 import { prisma } from "@/lib/prisma";
 import { Prisma, type Project } from "@/generated/prisma/client";
 import { BaseRepository } from "@/repositories/base.repository";
@@ -461,7 +462,7 @@ export const projectService = {
         orderBy: { startDate: "desc" },
       }),
       prisma.user.findMany({
-        where: { organizationId: ctx.organizationId, deletedAt: null, status: true },
+        where: membersOf(ctx.organizationId),
         select: { id: true, name: true, image: true, allowedClients: { select: { clientId: true } } },
         orderBy: { name: "asc" },
       }),
@@ -493,7 +494,7 @@ export const projectService = {
     }
     if (memberIds.length) {
       const users = await prisma.user.findMany({
-        where: { id: { in: memberIds }, organizationId: ctx.organizationId, deletedAt: null, status: true },
+        where: { id: { in: memberIds }, ...membersOf(ctx.organizationId) },
         select: { id: true, name: true, allowedClients: clientId ? { where: { clientId }, select: { clientId: true } } : false },
       });
       if (users.length !== memberIds.length) throw new Error("Gerente ou membro inválido (usuário inativo ou de outra organização)");
@@ -872,7 +873,7 @@ export const projectService = {
   async saveRisk(projectId: string, riskId: string | null, input: ProjectRiskInput, ctx: ProjectCtx) {
     await this.assertAccessible(projectId, ctx);
     if (input.ownerId) {
-      const owner = await prisma.user.findFirst({ where: { id: input.ownerId, organizationId: ctx.organizationId, deletedAt: null } });
+      const owner = await prisma.user.findFirst({ where: { id: input.ownerId, deletedAt: null, memberships: { some: { organizationId: ctx.organizationId } } } });
       if (!owner) throw new Error("Responsável inválido");
     }
     const data = {

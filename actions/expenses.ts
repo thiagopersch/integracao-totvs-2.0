@@ -9,12 +9,20 @@ import { createExpenseSchema, updateExpenseSchema } from "@/schemas/expense.sche
 import { requirePermission } from "@/lib/rbac";
 import { formatBlockingReferences } from "@/lib/entity-relations";
 
+/** Absent (mobile app) keeps the stored value; empty clears it. */
+const optionalText = (formData: FormData, key: string) =>
+  formData.has(key) ? (formData.get(key) as string).trim() || null : undefined;
+
 function parseExpenseForm(formData: FormData) {
   return {
     category: formData.get("category") as string,
     description: formData.get("description") as string,
     amount: formData.get("amount") ? Number(formData.get("amount")) : undefined,
     period: formData.get("period") as string,
+    supplier: optionalText(formData, "supplier"),
+    notes: optionalText(formData, "notes"),
+    dueDate: optionalText(formData, "dueDate"),
+    paidAt: optionalText(formData, "paidAt"),
     // Absent (mobile app) keeps the stored value.
     reimbursable: formData.has("reimbursable") ? formData.get("reimbursable") === "true" : undefined,
     recurring: formData.has("recurring") ? formData.get("recurring") === "true" : undefined,
@@ -100,6 +108,19 @@ export async function setExpenseApproval(id: string, approved: boolean) {
   try {
     await expenseService.setApproval(id, approved, userId!, organizationId, allowedClientIds);
     await auditService.log({ action: "UPDATE", entity: "Expense", entityId: id, newData: { approval: approved ? "APPROVED" : "REJECTED" } });
+    revalidateExpenses();
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: (error as Error).message };
+  }
+}
+
+export async function setExpensePaid(id: string, paidAt: string | null) {
+  const { organizationId, allowedClientIds } = await requirePermission("expenses", "update");
+  if (paidAt !== null && !createExpenseSchema.shape.paidAt.safeParse(paidAt).success) return { success: false, error: "Data inválida" };
+  try {
+    await expenseService.setPaid(id, paidAt, organizationId, allowedClientIds);
+    await auditService.log({ action: "UPDATE", entity: "Expense", entityId: id, newData: { paidAt } });
     revalidateExpenses();
     return { success: true };
   } catch (error) {

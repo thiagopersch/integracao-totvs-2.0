@@ -17,7 +17,9 @@ export type MessageTemplateEvent =
   | "TASK_OVERDUE"
   | "TASK_DUE_DIGEST"
   | "TASK_HOURS_EXCEEDED"
-  | "RISKS_DETECTED";
+  | "RISKS_DETECTED"
+  | "PASSWORD_RESET"
+  | "PASSWORD_CHANGED";
 
 export type MessageTemplateScope = "PER_CLIENT" | "ALL_CLIENTS";
 
@@ -67,6 +69,8 @@ export const MESSAGE_EVENT_LABELS: Record<MessageTemplateEvent, string> = {
   BACKUP_FAILED: "Falha de backup",
   SOAP_FAILED: "Falha na chamada SOAP",
   GENERAL: "Geral / Automação",
+  PASSWORD_RESET: "Link para redefinir a senha",
+  PASSWORD_CHANGED: "Aviso de senha alterada",
   DEMAND_REPORT: "Relatório de demandas do período",
   BACKUP_SUCCEEDED: "Backup concluído",
   LOGIN_SUSPICIOUS: "Tentativas de login suspeitas",
@@ -83,6 +87,9 @@ export const MESSAGE_EVENT_LABELS: Record<MessageTemplateEvent, string> = {
 };
 
 export const MESSAGE_EVENT_DESCRIPTIONS: Record<MessageTemplateEvent, string> = {
+  PASSWORD_RESET:
+    "E-mail de \"Esqueci minha senha\". Só é usado quando vinculado em Gerais > Segurança > Recuperação de conta. Inclua {{link}}.",
+  PASSWORD_CHANGED: "Aviso de que a senha foi alterada pelo link. Só é usado quando vinculado em Gerais > Segurança > Recuperação de conta.",
   CONTRACT_USAGE:
     "Enviado ao cliente quando o consumo do mês atinge as porcentagens definidas no template (uma vez por porcentagem a cada mês). Sem porcentagens, vale o aviso a partir de 80% (a cada nova demanda). Também usado no reenvio manual pela tabela de contratos.",
   BACKUP_FAILED: "E-mail das notificações de falha de backup (para usuários com e-mail ativado no perfil).",
@@ -114,11 +121,17 @@ export const MESSAGE_EVENT_GROUPS: { label: string; events: MessageTemplateEvent
     label: "Projetos",
     events: ["TASK_ASSIGNED", "TASK_DUE_SOON", "TASK_OVERDUE", "TASK_DUE_DIGEST", "TASK_HOURS_EXCEEDED", "RISKS_DETECTED"],
   },
+  { label: "Conta", events: ["PASSWORD_RESET", "PASSWORD_CHANGED"] },
   { label: "Outros", events: ["GENERAL"] },
 ];
 
 export const MESSAGE_CHANNELS: MessageChannel[] = ["EMAIL", "WHATSAPP"];
 export const MESSAGE_EVENTS = MESSAGE_EVENT_GROUPS.flatMap((g) => g.events) as [MessageTemplateEvent, ...MessageTemplateEvent[]];
+
+/** Account e-mails: they carry (or follow) a password link, so only who manages security may write them. */
+export function isAccountEvent(event: MessageTemplateEvent): boolean {
+  return event === "PASSWORD_RESET" || event === "PASSWORD_CHANGED";
+}
 
 /** Notification type (lib/notification-types.ts) → template event used for its email. */
 export function eventForNotificationType(type: string): MessageTemplateEvent {

@@ -1,3 +1,4 @@
+import { membersOf } from "@/lib/membership"
 import { prisma } from "@/lib/prisma"
 import { logger } from "@/lib/logger"
 import { securitySettingsService } from "@/services/security-settings.service"
@@ -17,27 +18,28 @@ export const housekeepingService = {
       const cutoff = before(days, now)
       const idle = await prisma.user.findMany({
         where: {
-          organizationId,
-          status: true,
-          deletedAt: null,
-          role: { not: "ADMIN" },
+          ...membersOf(organizationId, { not: "ADMIN" }),
           // An edit or a reactivation restarts the count.
           updatedAt: { lt: cutoff },
           OR: [{ lastAccessAt: { lt: cutoff } }, { lastAccessAt: null, createdAt: { lt: cutoff } }],
         },
-        select: { id: true, organizationId: true },
+        select: { id: true, _count: { select: { memberships: true } } },
       })
       if (idle.length === 0) continue
 
       const ids = idle.map((u) => u.id)
-      await prisma.user.updateMany({ where: { id: { in: ids } }, data: { status: false } })
-      await googleCalendarService.disconnectMany(ids)
+      // Accounts shared with other organizations lose only this one; the others have their own rules.
+      const own = idle.filter((u) => u._count.memberships <= 1).map((u) => u.id)
+      await prisma.userOrganization.updateMany({ where: { organizationId, userId: { in: ids } }, data: { status: false } })
+      await prisma.user.updateMany({ where: { id: { in: own } }, data: { status: false } })
+      await prisma.user.updateMany({ where: { id: { in: ids.filter((id) => !own.includes(id)) } }, data: { updatedAt: new Date() } })
+      await googleCalendarService.disconnectMany(own)
       for (const user of idle) {
         await auditService.log({
           action: "UPDATE",
           entity: "User",
           entityId: user.id,
-          organizationId: user.organizationId,
+          organizationId,
           newData: { status: false, reason: `Sem acesso há mais de ${days} dias` },
           notify: false,
         })

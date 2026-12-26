@@ -47,16 +47,19 @@ const themeColorSchema = z.enum(THEME_COLOR_KEYS);
 
 /** Saves the primary color picked on the profile; "default" is stored as null. */
 export async function updateThemeColorAction(color: string) {
-  const { userId } = await getRequestContext();
+  const { userId, organizationId } = await getRequestContext();
   const parsed = themeColorSchema.safeParse(color);
   if (!parsed.success) return { success: false, error: "Cor inválida" };
 
   try {
-    await prisma.user.update({
-      where: { id: userId },
-      data: { themeColor: parsed.data === DEFAULT_THEME_COLOR ? null : parsed.data },
-      select: { id: true },
-    });
+    // The color is of this organization; "default" means the organization's own.
+    await prisma.$transaction([
+      prisma.userOrganization.update({
+        where: { userId_organizationId: { userId, organizationId } },
+        data: { themeColor: parsed.data === DEFAULT_THEME_COLOR ? null : parsed.data },
+      }),
+      prisma.user.update({ where: { id: userId }, data: { updatedAt: new Date() }, select: { id: true } }),
+    ]);
     return { success: true };
   } catch (error) {
     return { success: false, error: (error as Error).message };

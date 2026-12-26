@@ -1,3 +1,4 @@
+import { isPlatformAdminEmail } from "@/lib/platform-admin-email"
 import { prisma } from "@/lib/prisma"
 import { hashPassword } from "@/lib/encryption"
 import { BaseRepository } from "@/repositories/base.repository"
@@ -11,10 +12,28 @@ class UserRepository extends BaseRepository<User> {
     super(prisma.user, ["name", "email"], "users", "User")
   }
 
+  /** A list is of the organization's members, and profile and status are those of the membership. */
+  override async buildWhere(input: Parameters<BaseRepository<User>["buildWhere"]>[0], organizationId?: string) {
+    const { role, status, ...filters } = input.filters ?? {}
+    const where = await super.buildWhere({ ...input, filters })
+    if (organizationId) {
+      where.memberships = {
+        some: {
+          organizationId,
+          ...(role ? { role } : {}),
+          ...(status !== undefined && status !== "" ? { status: String(status) === "true" } : {}),
+        },
+      }
+    }
+    return where
+  }
+
   /** The user's own settings and history. They never block deleting/deactivating the account —
    *  only live responsibilities do (analyst link, project manager/member, task or risk owner). */
   protected override ownedModels() {
     return [
+      "UserOrganization",
+      "UserBranch",
       "UserRole",
       "UserClient",
       "Notification",
@@ -44,6 +63,62 @@ class UserRepository extends BaseRepository<User> {
 }
 
 export const userRepository = new UserRepository()
+
+const NOT_FOUND = "Usuário não encontrado"
+const RESERVED = "Este e-mail é reservado ao administrador geral do sistema"
+const SHARED = "Essa conta é usada em mais de uma organização"
+
+/** Every organization of the account, checked to include the one asking. */
+async function membershipsOf(userId: string, organizationId: string) {
+  const rows = await prisma.userOrganization.findMany({ where: { userId }, select: { organizationId: true, role: true } })
+  if (!rows.some((row) => row.organizationId === organizationId)) throw new Error(NOT_FOUND)
+  return rows
+}
+
+/** Profile and status as they are in this organization. */
+async function asMembers<T extends { id: string; role: UserRoleLevel; status: boolean }>(users: T[], organizationId: string) {
+  if (!users.length) return []
+  const rows = await prisma.userOrganization.findMany({
+    where: { userId: { in: users.map((u) => u.id) } },
+    select: { userId: true, organizationId: true, role: true, status: true },
+  })
+  return users.map((user) => {
+    const own = rows.filter((row) => row.userId === user.id)
+    const here = own.find((row) => row.organizationId === organizationId)
+    return {
+      ...user,
+      role: here?.role ?? user.role,
+      status: user.status && (here?.status ?? true),
+      sharedAccount: own.length > 1,
+    }
+  })
+}
+
+/** Takes the account out of one organization; the account and its other organizations stay. */
+async function removeMembership(userId: string, organizationId: string) {
+  const [user, memberships] = await Promise.all([
+    prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { organizationId: true } }),
+    membershipsOf(userId, organizationId),
+  ])
+  const next = memberships.find((m) => m.organizationId !== organizationId)
+  if (!next) throw new Error(NOT_FOUND)
+  await prisma.$transaction([
+    prisma.userRole.deleteMany({ where: { userId, role: { organizationId } } }),
+    prisma.userClient.deleteMany({ where: { userId, client: { organizationId } } }),
+    prisma.userBranch.deleteMany({ where: { userId, branch: { organizationId } } }),
+    prisma.recordAccess.deleteMany({ where: { userId, organizationId } }),
+    prisma.userCalendar.deleteMany({ where: { userId, organizationId } }),
+    prisma.analyst.updateMany({ where: { userId, organizationId }, data: { userId: null } }),
+    prisma.userOrganization.delete({ where: { userId_organizationId: { userId, organizationId } } }),
+    prisma.user.update({
+      where: { id: userId },
+      data: {
+        ...(user.organizationId === organizationId ? { organizationId: next.organizationId, role: next.role } : {}),
+        updatedAt: new Date(),
+      },
+    }),
+  ])
+}
 
 /** The bcrypt hash never leaves this service — these results reach client components and action responses. */
 export type SafeUser = Omit<User, "password">
@@ -104,17 +179,17 @@ async function findClientBranchIds(branchIds: string[], clientIds: string[], org
 }
 
 /** Operations that replace a user's branch restrictions, to run inside a transaction. */
-function replaceBranchAccess(userId: string, branchIds: string[]) {
+function replaceBranchAccess(userId: string, branchIds: string[], organizationId: string) {
   return [
-    prisma.userBranch.deleteMany({ where: { userId } }),
+    prisma.userBranch.deleteMany({ where: { userId, branch: { organizationId } } }),
     prisma.userBranch.createMany({ data: branchIds.map((branchId) => ({ userId, branchId })) }),
   ] as const
 }
 
 /** Operations that replace a user's client access, to run inside a transaction. */
-function replaceClientAccess(userId: string, clientIds: string[]) {
+function replaceClientAccess(userId: string, clientIds: string[], organizationId: string) {
   return [
-    prisma.userClient.deleteMany({ where: { userId } }),
+    prisma.userClient.deleteMany({ where: { userId, client: { organizationId } } }),
     prisma.userClient.createMany({ data: clientIds.map((clientId) => ({ userId, clientId })) }),
   ] as const
 }
@@ -122,14 +197,14 @@ function replaceClientAccess(userId: string, clientIds: string[]) {
 export const userService = {
   async list(params: Parameters<typeof userRepository.findAll>[0], organizationId: string) {
     const result = await userRepository.findAll(params, organizationId)
-    return { ...result, data: result.data.map((u) => omitPassword(u)) }
+    return { ...result, data: await asMembers(result.data.map((u) => omitPassword(u)), organizationId) }
   },
 
   /** Groups the assigned clients per user, for annotating a list of users with their access scope. */
-  async getAllowedClientsForUsers(userIds: string[]) {
+  async getAllowedClientsForUsers(userIds: string[], organizationId: string) {
     if (userIds.length === 0) return {} as Record<string, { id: string; name: string }[]>
     const rows = await prisma.userClient.findMany({
-      where: { userId: { in: userIds } },
+      where: { userId: { in: userIds }, client: { organizationId } },
       include: { client: { select: { id: true, name: true } } },
     })
     const map: Record<string, { id: string; name: string }[]> = {}
@@ -140,11 +215,11 @@ export const userService = {
   },
 
   /** Groups the branch restrictions per user, for the user form (a client with none = every branch). */
-  async getAllowedBranchesForUsers(userIds: string[]) {
+  async getAllowedBranchesForUsers(userIds: string[], organizationId: string) {
     const map: Record<string, { id: string; name: string; clientId: string }[]> = {}
     if (userIds.length === 0) return map
     const rows = await prisma.userBranch.findMany({
-      where: { userId: { in: userIds }, branch: { deletedAt: null } },
+      where: { userId: { in: userIds }, branch: { deletedAt: null, organizationId } },
       select: { userId: true, branch: { select: { id: true, name: true, clientId: true } } },
     })
     for (const row of rows) (map[row.userId] ??= []).push(row.branch)
@@ -167,11 +242,11 @@ export const userService = {
   },
 
   /** Custom roles held by each user, to annotate a list of users (the profile's system role is `User.role`). */
-  async getExtraRolesForUsers(userIds: string[]) {
+  async getExtraRolesForUsers(userIds: string[], organizationId: string) {
     const map: Record<string, { id: string; name: string }[]> = {}
     if (userIds.length === 0) return map
     const rows = await prisma.userRole.findMany({
-      where: { userId: { in: userIds }, role: { isSystem: false } },
+      where: { userId: { in: userIds }, role: { isSystem: false, organizationId } },
       select: { userId: true, role: { select: { id: true, name: true } } },
     })
     for (const row of rows) (map[row.userId] ??= []).push(row.role)
@@ -186,12 +261,11 @@ export const userService = {
   async setAllowedClients(userId: string, clientIds: string[], organizationId: string) {
     // The target user must belong to the caller's organization — otherwise this would wipe/replace
     // another tenant's user's client access.
-    const target = await prisma.user.findFirst({ where: { id: userId, organizationId }, select: { id: true } })
-    if (!target) throw new Error("Usuário não encontrado")
+    await membershipsOf(userId, organizationId)
     const validIds = await findOrganizationClientIds(clientIds, organizationId)
 
     await prisma.$transaction([
-      ...replaceClientAccess(userId, validIds),
+      ...replaceClientAccess(userId, validIds, organizationId),
       // Bumps the access stamp: the user's open sessions reload on their next request.
       prisma.user.update({ where: { id: userId }, data: { updatedAt: new Date() } }),
     ])
@@ -199,12 +273,14 @@ export const userService = {
   },
 
   async getById(id: string, organizationId: string) {
-    return omitPassword(await userRepository.findById(id, organizationId))
+    const user = omitPassword(await userRepository.findById(id, undefined, { memberships: { some: { organizationId } } }))
+    return user ? (await asMembers([user], organizationId))[0] : null
   },
 
   async create(input: CreateUserInput, organizationId: string) {
+    if (isPlatformAdminEmail(input.email)) throw new Error(RESERVED)
     if (await isEmailTaken(input.email)) {
-      throw new Error("E-mail já cadastrado")
+      throw new Error("E-mail já cadastrado. Para a pessoa acessar também esta organização, peça ao administrador geral para vinculá-la em Organizações.")
     }
     const { clientIds = [], branchIds = [], extraRoleIds = [], ...fields } = input
     const [roleId, validClientIds, hashedPassword, validExtraRoleIds] = await Promise.all([
@@ -229,15 +305,27 @@ export const userService = {
   },
 
   async update(id: string, input: UpdateUserInput, organizationId: string) {
-    let emailChanged = false
-    if (input.email) {
-      const current = await prisma.user.findFirst({ where: { id, organizationId }, select: { email: true } })
-      emailChanged = !!current && current.email !== input.email
-      if (current?.email !== input.email && (await isEmailTaken(input.email, id))) {
-        throw new Error("E-mail já cadastrado")
-      }
+    const memberships = await membershipsOf(id, organizationId)
+    const shared = memberships.length > 1
+    const current = await prisma.user.findUniqueOrThrow({
+      where: { id },
+      select: { email: true, name: true, organizationId: true, changePassword: true },
+    })
+    const emailChanged = !!input.email && current.email !== input.email
+    if (emailChanged) {
+      if (isPlatformAdminEmail(input.email!)) throw new Error(RESERVED)
+      if (await isEmailTaken(input.email!, id)) throw new Error("E-mail já cadastrado")
     }
     const { clientIds, branchIds, extraRoleIds, ...fields } = input
+    // Name, e-mail and password belong to the account: no single organization rewrites them for the others.
+    if (
+      shared &&
+      (emailChanged ||
+        (fields.name !== undefined && fields.name !== current.name) ||
+        (fields.changePassword !== undefined && fields.changePassword !== current.changePassword))
+    ) {
+      throw new Error(`${SHARED}: nome, e-mail e senha são alterados só pela própria pessoa. Perfil, status e acessos podem ser mudados aqui.`)
+    }
     const [roleId, validClientIds, validExtraRoleIds] = await Promise.all([
       fields.role ? findSystemRoleId(fields.role, organizationId) : null,
       clientIds ? findOrganizationClientIds(clientIds, organizationId) : null,
@@ -247,13 +335,25 @@ export const userService = {
     const validBranchIds = branchIds
       ? await findClientBranchIds(branchIds, validClientIds ?? (await this.getAllowedClientIds(id)), organizationId)
       : null
-    // The user update goes first: scoped by organization, it aborts the whole transaction otherwise.
-    const [user] = await prisma.$transaction([
-      prisma.user.update({ where: { id, organizationId }, data: { ...fields, updatedAt: new Date() } }),
+    const account = shared
+      ? current.organizationId === organizationId && fields.role
+        ? { role: fields.role }
+        : {}
+      : fields
+    // The membership goes first: it aborts the whole transaction if the account isn't of this organization.
+    const [, user] = await prisma.$transaction([
+      prisma.userOrganization.update({
+        where: { userId_organizationId: { userId: id, organizationId } },
+        data: {
+          ...(fields.role ? { role: fields.role } : {}),
+          ...(fields.status !== undefined ? { status: fields.status } : {}),
+        },
+      }),
+      prisma.user.update({ where: { id }, data: { ...account, updatedAt: new Date() } }),
       // Swaps the profile's system role; custom roles linked to the user are kept.
       ...(roleId
         ? [
-            prisma.userRole.deleteMany({ where: { userId: id, roleId: { not: roleId }, role: { isSystem: true } } }),
+            prisma.userRole.deleteMany({ where: { userId: id, roleId: { not: roleId }, role: { isSystem: true, organizationId } } }),
             prisma.userRole.upsert({
               where: { userId_roleId: { userId: id, roleId } },
               update: {},
@@ -264,30 +364,45 @@ export const userService = {
       // Replaces the custom roles; the profile's system role above is not touched.
       ...(validExtraRoleIds
         ? [
-            prisma.userRole.deleteMany({ where: { userId: id, role: { isSystem: false } } }),
+            prisma.userRole.deleteMany({ where: { userId: id, role: { isSystem: false, organizationId } } }),
             prisma.userRole.createMany({
               data: validExtraRoleIds.map((extraId) => ({ userId: id, roleId: extraId })),
               skipDuplicates: true,
             }),
           ]
         : []),
-      ...(validClientIds ? replaceClientAccess(id, validClientIds) : []),
-      ...(validBranchIds ? replaceBranchAccess(id, validBranchIds) : []),
+      ...(validClientIds ? replaceClientAccess(id, validClientIds, organizationId) : []),
+      ...(validBranchIds ? replaceBranchAccess(id, validBranchIds, organizationId) : []),
     ])
     // A deactivated account, or one whose login address someone else changed, must not keep a
     // path into the person's Google Calendar.
-    if (input.status === false || emailChanged) await googleCalendarService.disconnect(id)
+    if ((!shared && input.status === false) || emailChanged) await googleCalendarService.disconnect(id)
     return omitPassword(user)
   },
 
+  /** For a shared account, "delete" only removes it from this organization. */
   async softDelete(id: string, organizationId: string) {
+    if ((await membershipsOf(id, organizationId)).length > 1) {
+      await removeMembership(id, organizationId)
+      return null
+    }
     const user = await userRepository.softDelete(id, organizationId)
     await googleCalendarService.disconnect(id)
     return omitPassword(user)
   },
 
   async setStatus(id: string, status: boolean, organizationId: string) {
+    const shared = (await membershipsOf(id, organizationId)).length > 1
+    const membership = prisma.userOrganization.update({
+      where: { userId_organizationId: { userId: id, organizationId } },
+      data: { status },
+    })
+    if (shared) {
+      await prisma.$transaction([membership, prisma.user.update({ where: { id }, data: { updatedAt: new Date() } })])
+      return null
+    }
     const user = await userRepository.setStatus(id, status, organizationId)
+    await membership
     if (!status) await googleCalendarService.disconnect(id)
     return omitPassword(user)
   },
@@ -297,9 +412,18 @@ export const userService = {
   },
 
   async bulkSoftDelete(ids: string[], organizationId: string) {
-    const result = await userRepository.bulkSoftDelete(ids, organizationId)
+    const rows = await prisma.userOrganization.findMany({
+      where: { userId: { in: ids } },
+      select: { userId: true, organizationId: true },
+    })
+    const members = ids.filter((id) => rows.some((r) => r.userId === id && r.organizationId === organizationId))
+    const shared = members.filter((id) => rows.filter((r) => r.userId === id).length > 1)
+    for (const id of shared) await removeMembership(id, organizationId)
+    const own = members.filter((id) => !shared.includes(id))
+    const result = await userRepository.bulkSoftDelete(own, organizationId)
     await googleCalendarService.disconnectMany(result.deletedIds)
-    return result
+    const deletedIds = [...shared, ...result.deletedIds]
+    return { ...result, deletedIds, deletedCount: deletedIds.length }
   },
 
   async bulkRestore(ids: string[], organizationId: string) {
@@ -308,6 +432,10 @@ export const userService = {
 
   /** Admin-initiated reset: sets a temporary password and forces the user to pick a new one at next login. */
   async resetPassword(id: string, temporaryPassword: string, organizationId: string) {
+    // The temporary password opens every organization of the account.
+    if ((await membershipsOf(id, organizationId)).length > 1) {
+      throw new Error(`${SHARED}: só a própria pessoa redefine a senha, em “Esqueci minha senha”.`)
+    }
     const hashedPassword = await hashPassword(temporaryPassword, organizationId)
     // passwordChangedAt drops the user's open sessions — they must sign in with the temporary password.
     const user = await userRepository.update(

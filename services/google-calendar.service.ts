@@ -131,13 +131,14 @@ export const googleCalendarService = {
       this.getSettings(organizationId),
       prisma.googleCalendarConnection.findUnique({ where: { userId } }),
     ])
-    const active = connection?.status === "ACTIVE" && connection.organizationId === organizationId
+    const here = connection?.organizationId === organizationId ? connection : null
+    const active = here?.status === "ACTIVE"
     return {
       configured: isFakeGoogle() || !!settings?.enabled,
       connected: !!active,
-      needsReauth: connection?.status === "REAUTH_REQUIRED",
-      email: connection?.googleEmail ?? null,
-      directory: !!connection?.scopes.includes(DIRECTORY_SCOPE),
+      needsReauth: here?.status === "REAUTH_REQUIRED",
+      email: here?.googleEmail ?? null,
+      directory: !!here?.scopes.includes(DIRECTORY_SCOPE),
     }
   },
 
@@ -190,7 +191,7 @@ export const googleCalendarService = {
       throw new GoogleCalendarError("O acesso ao Google expirou. Conecte sua conta novamente.", "REAUTH")
     }
     const directory = connection.scopes.includes(DIRECTORY_SCOPE)
-    const calendarIds = (await userCalendarService.list(userId)).map((c) => c.calendarId)
+    const calendarIds = (await userCalendarService.list(userId, organizationId)).map((c) => c.calendarId)
     if (isFakeGoogle())
       return { gateway: createFakeGateway(connection.googleEmail), email: connection.googleEmail, directory, calendarIds }
 

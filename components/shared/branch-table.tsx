@@ -15,9 +15,7 @@ import { ClientSelect, type ClientSelectOption } from "@/components/shared/clien
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Field, FieldLabel, FieldError } from "@/components/ui/field"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Plus, Loader2 } from "lucide-react"
@@ -30,6 +28,7 @@ import type { BranchWithClient } from "@/services/branch.service"
 import { MultiSelect } from "@/components/ui/multi-select"
 import { randomColor } from "@/lib/colors"
 import type { PaginationMeta } from "@/types/common"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 type Branch = BranchWithClient
 
@@ -166,16 +165,13 @@ export function BranchTable({ data, meta, clients }: BranchTableProps) {
         </DialogHeader>
         <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <DialogBody>
-            <div className="flex items-center gap-2">
-              <Controller
-                control={form.control}
-                name="status"
-                render={({ field }) => (
-                  <Checkbox id="status" checked={field.value ?? true} onCheckedChange={(v) => field.onChange(!!v)} />
-                )}
-              />
-              <Label htmlFor="status">Filial ativa</Label>
-            </div>
+            <Controller
+ control={form.control}
+ name="status"
+ render={({ field }) => (
+ <StatusSwitch id="status" checked={field.value ?? true} onCheckedChange={field.onChange} />
+ )}
+ />
             <Field>
               <FieldLabel htmlFor="clientId">Cliente</FieldLabel>
               <ClientSelect

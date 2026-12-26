@@ -18,7 +18,7 @@ export default function Home() {
 async function HomeRedirect(): Promise<never> {
   await connection()
   const session = await auth()
-  const home = session?.user ? (await preferenceService.getAll(session.user.id)).home : undefined
+  const home = session?.user ? (await preferenceService.getAll(session.user.id, session.user.organizationId)).home : undefined
   // A page the user no longer has access to falls back to the default.
   const item = typeof home === "string" ? findNavItemByPathname(home) : undefined
   redirect(item && canOpenNavItem(item, session!.user.permissions ?? []) ? item.href : HOME_DEFAULT)

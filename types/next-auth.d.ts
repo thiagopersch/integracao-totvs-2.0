@@ -10,6 +10,8 @@ declare module "@auth/core/types" {
       allowedClientIds: string[];
       changePassword: boolean;
       themeColor: string | null;
+      /** Just signed in to an account of several organizations: pick one first. */
+      chooseOrganization: boolean;
     } & DefaultSession["user"];
   }
 
@@ -20,6 +22,7 @@ declare module "@auth/core/types" {
     allowedClientIds: string[];
     changePassword: boolean;
     themeColor?: string | null;
+    chooseOrganization?: boolean;
     /** Sign-in time (ms) — sessions older than the user's last password change are rejected. */
     authAt?: number;
     /** Last time role/permissions were re-read from the DB (ms). */
@@ -38,6 +41,7 @@ declare module "@auth/core/jwt" {
     allowedClientIds: string[];
     changePassword: boolean;
     themeColor?: string | null;
+    chooseOrganization?: boolean;
     /** Sign-in time (ms) — sessions older than the user's last password change are rejected. */
     authAt?: number;
     /** Last time role/permissions were re-read from the DB (ms). */

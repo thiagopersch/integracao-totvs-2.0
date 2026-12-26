@@ -39,6 +39,7 @@ import { useCrudTable } from "@/hooks/use-crud-table"
 import { useHasPermission } from "@/hooks/use-permissions"
 import type { DataSource } from "@/generated/prisma/client"
 import type { PaginationMeta } from "@/types/common"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 type DataSourceRow = DataSource & { category?: { id: string; name: string } | null }
 type CategoryOption = { id: string; name: string }
@@ -288,16 +289,13 @@ export function DataSourceTable({ data, meta, categories }: DataSourceTableProps
         </DialogHeader>
         <form onSubmit={form.handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <DialogBody>
-            <div className="flex items-center gap-2">
-              <Controller
-                control={form.control}
-                name="status"
-                render={({ field }) => (
-                  <Checkbox id="status" checked={field.value ?? true} onCheckedChange={(value) => field.onChange(!!value)} />
-                )}
-              />
-              <Label htmlFor="status">Disponível para o assistente de IA</Label>
-            </div>
+            <Controller
+ control={form.control}
+ name="status"
+ render={({ field }) => (
+ <StatusSwitch id="status" checked={field.value ?? true} onCheckedChange={field.onChange} label="Disponível para o assistente de IA" />
+ )}
+ />
             {!editDialog.entity && (
               <Field>
                 <FieldLabel htmlFor="origin">Tipo</FieldLabel>

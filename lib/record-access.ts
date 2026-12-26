@@ -104,7 +104,7 @@ export async function listRecordUsers(
   }
   const users = userIds.size
     ? await prisma.user.findMany({
-        where: { id: { in: [...userIds] }, organizationId, deletedAt: null },
+        where: { id: { in: [...userIds] }, deletedAt: null, memberships: { some: { organizationId } } },
         select: { id: true, name: true },
       })
     : []

@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Loader2, Maximize2, Minimize2, RefreshCw } from "lucide-react"
+import { Loader2, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Combobox } from "@/components/ui/combobox"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -12,7 +12,6 @@ import { PermissionDeniedAlert } from "@/components/tbc-checklist/permission-den
 import { useDataserverSchema } from "@/components/tbc-checklist/use-dataserver-schema"
 import { isRelatedDataserver, type ChecklistContextForm } from "@/lib/tbc-checklist-dataservers"
 import { fieldKey, toSelection, type ChecklistSelection } from "@/lib/tbc-checklist-selection"
-import { cn } from "@/lib/utils"
 import type { TbcChecklistField } from "@/schemas/tbc-checklist.schema"
 import type { SchemaTable } from "@/utils/soap-schema"
 import type { Dataserver } from "@/generated/prisma/client"
@@ -59,7 +58,6 @@ export function DataserverFieldsDialog({
   const [contextForm, setContextForm] = useState<ChecklistContextForm>(initialContext)
   const [tables, setTables] = useState<SchemaTable[] | null>(null)
   const [selection, setSelection] = useState<ChecklistSelection>(() => (mode.kind === "edit" ? toSelection(mode.fields) : new Set()))
-  const [maximized, setMaximized] = useState(false)
 
   const options = dataservers.filter((d) => isRelatedDataserver(d.code) && !usedCodes.includes(d.code))
   const editCode = mode.kind === "edit" ? mode.code : ""
@@ -90,20 +88,7 @@ export function DataserverFieldsDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
       <DialogContent
-        size={maximized ? "fullscreen" : "lg"}
-        headerActions={
-          <WithTooltip label={maximized ? "Tamanho normal" : "Maximizar"}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => setMaximized((v) => !v)}
-              aria-label={maximized ? "Tamanho normal" : "Maximizar"}
-            >
-              {maximized ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-            </Button>
-          </WithTooltip>
-        }
+        size="lg"
       >
         <DialogHeader>
           <DialogTitle>{mode.kind === "edit" ? `Campos do checklist — ${selected?.name ?? editCode}` : "Adicionar Data Server ao checklist"}</DialogTitle>

@@ -9,12 +9,23 @@ import type { ListParams } from "@/types/common";
 import type { BulkDeleteResult } from "@/repositories/base.repository";
 import { safeOrderBy } from "@/lib/sort";
 import { normalizeUsageThresholds } from "@/lib/contract-usage";
-import { supportsCc, supportsUsageThresholds } from "@/lib/message-templates/events";
+import { isAccountEvent, supportsCc, supportsUsageThresholds } from "@/lib/message-templates/events";
+import { hasPermission } from "@/lib/permissions";
 import { isAdminScope, listRecordUsers, visibleWhere } from "@/lib/record-access";
 import type { RequestContext } from "@/lib/tenant";
 
 /** Who is asking: admins see every template; others the ones they created or were released (lib/record-access.ts). */
-export type MessageTemplateScope = Pick<RequestContext, "organizationId" | "userId" | "role">;
+export type MessageTemplateScope = Pick<RequestContext, "organizationId" | "userId" | "role"> & { permissions?: string[] };
+
+/**
+ * A password e-mail carries the reset link: whoever could rewrite it could send that link elsewhere and
+ * take over any account, so it takes the security permission.
+ */
+function assertMayWrite(scope: MessageTemplateScope, ...events: MessageTemplateEvent[]) {
+  if (events.some(isAccountEvent) && !hasPermission(scope.permissions ?? [], "security_settings", "manage")) {
+    throw new Error("Modelos de e-mail de conta exigem a permissão de Segurança");
+  }
+}
 
 const ownedWhere = async (scope: MessageTemplateScope): Promise<Prisma.MessageTemplateWhereInput> => ({
   organizationId: scope.organizationId,
@@ -139,6 +150,7 @@ export const messageTemplateService = {
   },
 
   async create(input: MessageTemplateInput, scope: MessageTemplateScope) {
+    assertMayWrite(scope, input.event);
     return prisma.messageTemplate.create({
       data: { ...toData(input), organizationId: scope.organizationId, createdByUserId: scope.userId },
     });
@@ -147,18 +159,25 @@ export const messageTemplateService = {
   async update(id: string, input: MessageTemplateInput, scope: MessageTemplateScope) {
     const existing = await this.getOwned(id, scope);
     if (!existing) throw new Error("Template não encontrado");
+    assertMayWrite(scope, existing.event, input.event);
     return prisma.messageTemplate.update({ where: { id }, data: toData(input) });
   },
 
   async setActive(id: string, isActive: boolean, scope: MessageTemplateScope) {
     const existing = await this.getOwned(id, scope);
     if (!existing) throw new Error("Template não encontrado");
+    assertMayWrite(scope, existing.event);
+    if (!isActive && isAccountEvent(existing.event)) {
+      const linked = await prisma.securitySettings.count({ where: { OR: [{ resetTemplateId: id }, { changedTemplateId: id }] } });
+      if (linked) throw new Error("Não é possível desativar: o modelo está vinculado em Segurança > Recuperação de conta.");
+    }
     return prisma.messageTemplate.update({ where: { id }, data: { isActive } });
   },
 
   async duplicate(id: string, scope: MessageTemplateScope) {
     const existing = await this.getOwned(id, scope);
     if (!existing) throw new Error("Template não encontrado");
+    assertMayWrite(scope, existing.event);
     return prisma.messageTemplate.create({
       data: {
         organizationId: scope.organizationId,

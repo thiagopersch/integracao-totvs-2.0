@@ -2,6 +2,7 @@ import "dotenv/config"
 import { prisma } from "../lib/prisma"
 import { PERMISSIONS, DEFAULT_ROLE_PERMISSIONS, RESOURCE_LABELS, SYSTEM_ROLE_NAMES } from "../config/permissions"
 import { presetPermissionKeys, ROLE_PRESETS } from "../lib/permission-catalog"
+import { PLATFORM_ADMIN_EMAIL } from "../lib/platform-admin-email"
 
 /**
  * Safe, idempotent alternative to `prisma/seed.ts` (which wipes the whole database) for
@@ -89,6 +90,12 @@ async function main() {
       console.log(`  [${org.name}] papel "${preset.name}" criado (${permissionIds.length} permissões)`)
     }
   }
+
+  // The general administrator is this one account, in every environment.
+  const admin = { equals: PLATFORM_ADMIN_EMAIL, mode: "insensitive" as const }
+  await prisma.user.updateMany({ where: { isPlatformAdmin: true, NOT: { email: admin } }, data: { isPlatformAdmin: false } })
+  const granted = await prisma.user.updateMany({ where: { email: admin, deletedAt: null }, data: { isPlatformAdmin: true } })
+  if (!granted.count) console.log(`Administrador geral: não há conta ${PLATFORM_ADMIN_EMAIL}. Crie com scripts/platform-admin.ts --create`)
 
   console.log(`Vínculos de permissão adicionados: ${grantsAdded}`)
   console.log(`Papéis modulares criados: ${presetsCreated}`)

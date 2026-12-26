@@ -7,12 +7,11 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { PasswordInput } from "@/components/ui/password-input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Switch } from "@/components/ui/switch"
 import { toast } from "@/lib/toast"
 import type { ChannelRow } from "./channel-types"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 interface Props {
   open: boolean
@@ -100,10 +99,7 @@ export function ChannelFormDialog({ open, onOpenChange, clientId, branches, chan
                 : "Fica criptografado no servidor e nunca é exibido de novo, só mascarado (últimos 4 caracteres)."}
             </FieldDescription>
           </Field>
-          <div className="flex items-center gap-2">
-            <Switch id="ch-active" checked={isActive} onCheckedChange={setIsActive} />
-            <Label htmlFor="ch-active">Ativo</Label>
-          </div>
+          <StatusSwitch id="ch-active" checked={isActive} onCheckedChange={setIsActive} />
         </DialogBody>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>

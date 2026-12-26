@@ -6,6 +6,9 @@ import { createResetToken, fillTemplate, hashResetToken, resetLink, textToEmailH
 import { securitySettingsService } from "@/services/security-settings.service"
 import { passwordPolicyService } from "@/services/password-policy.service"
 import { googleCalendarService } from "@/services/google-calendar.service"
+import { messageRenderService, renderEmailFromContent } from "@/services/message-render.service"
+import { messageTemplateService } from "@/services/message-template.service"
+import type { BlockTree } from "@/lib/message-templates/block-types"
 import { auditService } from "@/services/audit.service"
 
 const HOUR_MS = 60 * 60 * 1000
@@ -28,6 +31,28 @@ async function findValidToken(token: string) {
   })
   if (!row || row.usedAt || row.expiresAt.getTime() <= Date.now()) return null
   return row.user.status && !row.user.deletedAt ? row : null
+}
+
+/**
+ * The linked message template filled with `vars`; null when none is linked or it can't be used, and the
+ * caller sends the plain text. `link`, when given, is in the result even if the template left it out.
+ */
+async function fromTemplate(templateId: string, organizationId: string, vars: Record<string, string>, link?: string) {
+  const template = templateId ? await messageTemplateService.getById(templateId, organizationId) : null
+  if (!template?.isActive || template.channel !== "EMAIL") return null
+  const email = renderEmailFromContent(
+    template.subject,
+    (template.content ?? []) as unknown as BlockTree,
+    { ...(await messageRenderService.baseVars(organizationId)), ...vars },
+    undefined,
+    { emailWidth: template.emailWidth }
+  )
+  if (!link) return email
+  return {
+    subject: email.subject,
+    html: email.html.includes(link) ? email.html : `${email.html}${textToEmailHtml(link, link)}`,
+    text: email.text.includes(link) ? email.text : `${email.text}\n\n${link}`,
+  }
 }
 
 export const passwordResetService = {
@@ -83,9 +108,12 @@ export const passwordResetService = {
       ? policy.resetEmailBody
       : `${policy.resetEmailBody}\n\n{{link}}`
     const text = fillTemplate(template, vars)
-    await sendEmail(user.organizationId, user.email, fillTemplate(policy.resetEmailSubject, vars), text, user.id, {
+    const message = (await fromTemplate(policy.resetTemplateId, user.organizationId, { ...vars, recipientName: user.name, recipientEmail: user.email }, link)) ?? {
+      subject: fillTemplate(policy.resetEmailSubject, vars),
+      text,
       html: textToEmailHtml(text, link),
-    })
+    }
+    await sendEmail(user.organizationId, user.email, message.subject, message.text, user.id, { html: message.html })
   },
 
   async isTokenValid(token: string): Promise<boolean> {
@@ -141,9 +169,12 @@ export const passwordResetService = {
       }).format(new Date()),
     }
     const text = fillTemplate(policy.changedEmailBody, vars)
-    await sendEmail(user.organizationId, user.email, fillTemplate(policy.changedEmailSubject, vars), text, user.id, {
+    const message = (await fromTemplate(policy.changedTemplateId, user.organizationId, { ...vars, recipientName: user.name, recipientEmail: user.email })) ?? {
+      subject: fillTemplate(policy.changedEmailSubject, vars),
+      text,
       html: textToEmailHtml(text),
-    })
+    }
+    await sendEmail(user.organizationId, user.email, message.subject, message.text, user.id, { html: message.html })
   },
 
   /** What would keep the link from arriving, for the security tab. */

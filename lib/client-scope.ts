@@ -50,7 +50,7 @@ export async function restrictRuleClients(
   const ids = [...new Set(userIds.filter((id): id is string => !!id))];
   if (!ids.length) return null;
   const users = await prisma.user.findMany({
-    where: { id: { in: ids }, role: { not: "ADMIN" } },
+    where: { id: { in: ids }, memberships: { none: { organizationId, role: "ADMIN" } } },
     select: { allowedClients: { select: { clientId: true } } },
   });
   if (!users.length) return null;

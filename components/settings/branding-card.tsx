@@ -15,7 +15,7 @@ import { toast } from "@/lib/toast"
 
 const COLORS = THEME_COLOR_KEYS.map((value) => ({ value, label: THEME_COLOR_LABELS[value] }))
 
-export function BrandingCard({ initial }: { initial: Branding }) {
+export function BrandingCard({ initial, isPrimary }: { initial: Branding; isPrimary: boolean }) {
   const [branding, setBranding] = useState(initial)
   const [name, setName] = useState(initial.name)
   const [color, setColor] = useState<string>(initial.color)
@@ -41,14 +41,18 @@ export function BrandingCard({ initial }: { initial: Branding }) {
     setLogo(null)
     setRemoveLogo(false)
     form.reset()
-    toast.success("Tela de login atualizada")
+    toast.success("Identidade visual atualizada")
+    // Menu logo and colors are drawn by the layout.
+    window.location.reload()
   }
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Tela de login</CardTitle>
-        <CardDescription>Nome, logotipo e cor mostrados a quem ainda não entrou.</CardDescription>
+        <CardTitle>Identidade visual</CardTitle>
+        <CardDescription>
+          Nome, logotipo e cor desta organização no painel{isPrimary ? " e na tela de login" : ""}.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
@@ -96,7 +100,7 @@ export function BrandingCard({ initial }: { initial: Branding }) {
           </Field>
           <ActionBar className="sm:col-span-2">
             <Button type="submit" disabled={saving}>
-              Salvar tela de login
+              Salvar identidade visual
             </Button>
           </ActionBar>
         </form>

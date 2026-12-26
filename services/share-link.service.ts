@@ -164,7 +164,7 @@ export const shareLinkService = {
     let users = new Map<string, RecordUser[]>();
     if (isAdminScope(scope)) {
       const holders = await prisma.userClient.findMany({
-        where: { clientId: { in: [...new Set(rows.map((row) => row.clientId))] }, user: { organizationId, deletedAt: null } },
+        where: { clientId: { in: [...new Set(rows.map((row) => row.clientId))] }, user: { deletedAt: null, memberships: { some: { organizationId } } } },
         select: { clientId: true, userId: true },
       });
       users = await listRecordUsers(

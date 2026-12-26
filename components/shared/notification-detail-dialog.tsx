@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { Maximize2, Minimize2 } from "lucide-react"
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -15,7 +14,6 @@ import { usageLevel } from "@/lib/contract-usage"
 import { ContractUsageBar } from "@/components/shared/contract-usage-bar"
 import { cn } from "@/lib/utils"
 import type { Notification } from "@/generated/prisma/client"
-import { WithTooltip } from "@/components/shared/with-tooltip"
 
 type ChangeEntry = { field: string; from?: unknown; to?: unknown }
 
@@ -65,7 +63,6 @@ function formatValue(value: unknown): string {
 }
 
 export function NotificationDetailDialog({ open, onOpenChange, notification: current }: NotificationDetailDialogProps) {
-  const [expanded, setExpanded] = useState(false)
   // Keeps the last record while the dialog animates out (the parent clears it on close).
   const [notification, setNotification] = useState(current)
   if (current && current !== notification) setNotification(current)
@@ -79,22 +76,9 @@ export function NotificationDetailDialog({ open, onOpenChange, notification: cur
   const errorKindLabel = data?.errorKind ? ERROR_KIND_LABELS[data.errorKind] : null
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { onOpenChange(next); if (!next) setExpanded(false) }}>
+    <Dialog open={open} onOpenChange={(next) => { onOpenChange(next) }}>
       <DialogContent
-        size={expanded ? "fullscreen" : "lg"}
-        headerActions={
-          <WithTooltip label={expanded ? "Tamanho normal" : "Expandir"}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => setExpanded((v) => !v)}
-              aria-label={expanded ? "Tamanho normal" : "Expandir"}
-            >
-              {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-            </Button>
-          </WithTooltip>
-        }
+        size="lg"
       >
         <DialogHeader>
           <DialogTitle className="flex flex-wrap items-center gap-2">

@@ -28,7 +28,7 @@ function visibleNav(permissions: string[]) {
 /** Current profile + permissions (the app hides what the user can't open) + linked analyst + menu. */
 export const GET = mobileRoute(async (request) => {
   const session = await requireMobileSession(request)
-  const analystId = await findLinkedAnalystId(session.user.id)
+  const analystId = await findLinkedAnalystId(session.user.id, session.user.organizationId)
   return { user: serializeSession(session), analystId, nav: visibleNav(session.permissions) }
 })
 

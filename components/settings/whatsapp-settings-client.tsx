@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { PasswordInput } from "@/components/ui/password-input"
 import { toast } from "@/lib/toast"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 type Settings = Awaited<ReturnType<typeof getWhatsAppSettings>>
 
@@ -97,10 +98,7 @@ export function WhatsAppSettingsClient({ initialSettings }: { initialSettings: S
             <Checkbox id="waClient" checked={form.sendToClient} onCheckedChange={(v) => update("sendToClient", v === true)} />
             <Label htmlFor="waClient">Enviar também ao telefone do cliente (só a quem autorizou receber)</Label>
           </div>
-          <div className="flex items-center gap-2">
-            <Checkbox id="waEnabled" checked={form.enabled} onCheckedChange={(v) => update("enabled", v === true)} />
-            <Label htmlFor="waEnabled">Envio por WhatsApp ativo</Label>
-          </div>
+          <StatusSwitch id="waEnabled" checked={form.enabled} onCheckedChange={(v) => update("enabled", v)} label="Envio por WhatsApp" />
           <ActionBar>
             <Button type="submit" disabled={saving}>
               {saving && <Loader2 className="mr-2 size-4 animate-spin" />}

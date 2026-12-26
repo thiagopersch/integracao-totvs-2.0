@@ -1,3 +1,4 @@
+import { membersOf } from "@/lib/membership"
 import { prisma } from "@/lib/prisma"
 import { notificationService } from "@/services/notification.service"
 import { securitySettingsService } from "@/services/security-settings.service"
@@ -44,7 +45,7 @@ export const contractExpiryService = {
       })
       if (already) continue
       const admins = await prisma.user.findMany({
-        where: { organizationId: contract.client.organizationId, role: "ADMIN", status: true, deletedAt: null },
+        where: membersOf(contract.client.organizationId, "ADMIN"),
         select: { id: true },
       })
       for (const admin of admins) {

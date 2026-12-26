@@ -40,6 +40,7 @@ import { ReportHistoryDialog } from "./history-dialog"
 import { REPORT_PERIOD_KINDS, REPORT_PERIOD_LABELS, isReportPeriodKind } from "@/lib/report-period"
 import { DEFAULT_REPORT_TIME, REPORT_SCHEDULE_LABELS, REPORT_SCHEDULES } from "@/lib/report-schedule"
 import { APP_TIME_ZONE } from "@/utils/format"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 export interface ScheduleRow {
   id: string
@@ -574,10 +575,7 @@ export function ReportSchedulesClient({ schedules, templates, clients, branches,
                             </FieldDescription>
                           </Field>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <Switch id="rs-active" checked={form.isActive} onCheckedChange={(isActive) => patch({ isActive })} />
-                          <Label htmlFor="rs-active">Regra ativa</Label>
-                        </div>
+                        <StatusSwitch id="rs-active" checked={form.isActive} onCheckedChange={(isActive) => patch({ isActive })} />
                     </div>
                   ),
                 },

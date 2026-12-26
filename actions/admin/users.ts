@@ -1,5 +1,6 @@
 "use server"
 
+import { isPlatformAdmin } from "@/lib/platform-admin"
 import { accessByModule } from "@/lib/permission-summary"
 import { updateTag } from "@/lib/cache-invalidate"
 import { prisma } from "@/lib/prisma"
@@ -118,6 +119,14 @@ export async function createUser(formData: FormData) {
   } catch (error) {
     return { success: false, error: (error as Error).message }
   }
+}
+
+/** The general administrator never receives credentials of organizations other than their own. */
+async function denyForeignSecrets(callerId: string, organizationId: string) {
+  if (!(await isPlatformAdmin(callerId))) return null
+  const self = await prisma.user.findUnique({ where: { id: callerId }, select: { organizationId: true } })
+  if (self?.organizationId === organizationId) return null
+  return { success: false as const, error: "O administrador geral não redefine senhas de outras organizações. A pessoa usa “Esqueci minha senha”." }
 }
 
 export async function updateUser(id: string, formData: FormData) {
@@ -253,7 +262,10 @@ export async function bulkDeleteUsers(ids: string[]) {
 
 export async function resetUserPassword(id: string) {
   const { organizationId, role, userId } = await requirePermission("users", "update")
-  const denied = (await denyUserManagement(role, [id])) ?? (await denyPeerPasswordReset(role, userId, id))
+  const denied =
+    (await denyUserManagement(role, [id])) ??
+    (await denyPeerPasswordReset(role, userId, id)) ??
+    (await denyForeignSecrets(userId, organizationId))
   if (denied) return denied
   try {
     const temporaryPassword = generateTemporaryPassword()
@@ -292,8 +304,9 @@ export async function removeUserTwoFactor(id: string) {
   const denied = (await denyUserManagement(role, [id])) ?? (await denyPeerPasswordReset(role, userId, id))
   if (denied) return denied
   try {
-    const user = await prisma.user.findFirst({ where: { id, organizationId }, select: { id: true } })
-    if (!user) return { success: false, error: "Usuário não encontrado" }
+    const memberships = await prisma.userOrganization.findMany({ where: { userId: id }, select: { organizationId: true } })
+    if (!memberships.some((m) => m.organizationId === organizationId)) return { success: false, error: "Usuário não encontrado" }
+    if (memberships.length > 1) return { success: false, error: "Essa conta é usada em mais de uma organização: só a própria pessoa desativa a verificação em duas etapas" }
     await twoFactorService.remove(id)
     await auditService.log({ action: "UPDATE", entity: "User", entityId: id, organizationId, userId, newData: { twoFactor: null } })
     return { success: true }
@@ -308,10 +321,10 @@ export async function getUserAccess(id: string) {
   const denied = await denyUserManagement(role, [id])
   if (denied) return { success: false as const, error: denied.error }
   const user = await prisma.user.findFirst({
-    where: { id, organizationId, deletedAt: null },
+    where: { id, deletedAt: null, memberships: { some: { organizationId } } },
     select: {
-      userRoles: { select: { role: { select: { name: true, rolePermissions: { select: { permission: true } } } } } },
-      allowedClients: { select: { client: { select: { name: true } } } },
+      userRoles: { where: { role: { organizationId } }, select: { role: { select: { name: true, rolePermissions: { select: { permission: true } } } } } },
+      allowedClients: { where: { client: { organizationId } }, select: { client: { select: { name: true } } } },
     },
   })
   if (!user) return { success: false as const, error: "Usuário não encontrado" }

@@ -14,7 +14,7 @@ interface DefaultTemplate {
 
 const text = (id: string, html: string) => ({ id, name: id, type: "text" as const, props: { html } });
 
-type NoticeEvent = Exclude<MessageTemplateEvent, "CONTRACT_USAGE" | "BACKUP_FAILED" | "SOAP_FAILED" | "DEMAND_REPORT" | "GENERAL">;
+type NoticeEvent = Exclude<MessageTemplateEvent, "CONTRACT_USAGE" | "BACKUP_FAILED" | "SOAP_FAILED" | "DEMAND_REPORT" | "GENERAL" | "PASSWORD_RESET" | "PASSWORD_CHANGED">;
 
 const NOTICE_TONES = {
   info: { bg: "#eff6ff", border: "#bfdbfe", button: "#2563eb" },
@@ -306,6 +306,33 @@ const DEFAULTS: Record<MessageTemplateEvent, DefaultTemplate> = {
       text("text2", '<p style="color:#6b7280;font-size:13px">Este é um envio automático. Em caso de dúvidas, responda este e-mail.</p>'),
     ],
     whatsapp: "*Relatório de demandas*\n{{clientName}} — {{periodLabel}}\n\nDemandas: {{demandsCount}}\nHoras: {{totalHours}}",
+  },
+  PASSWORD_RESET: {
+    subject: "Redefinição de senha",
+    content: [
+      text(
+        "text1",
+        "<h2>Redefinição de senha</h2><p>Olá, <strong>{{nome}}</strong>.</p><p>Recebemos um pedido para redefinir a sua senha. O link vale por {{minutos}} minuto(s) e só pode ser usado uma vez.</p>"
+      ),
+      {
+        id: "button1",
+        name: "button1",
+        type: "button" as const,
+        props: { label: "Redefinir senha", href: "{{link}}", bgColor: "#2563eb", textColor: "#ffffff", radius: 6, paddingY: 10, paddingX: 20, align: "left" as const },
+      },
+      text("text2", '<p style="color:#6b7280;font-size:13px">Se você não fez este pedido, ignore este e-mail: a sua senha continua a mesma.</p>'),
+    ],
+    whatsapp: "Redefina a sua senha: {{link}}",
+  },
+  PASSWORD_CHANGED: {
+    subject: "Sua senha foi alterada",
+    content: [
+      text(
+        "text1",
+        "<h2>Sua senha foi alterada</h2><p>Olá, <strong>{{nome}}</strong>.</p><p>A senha da sua conta foi alterada em {{data}}. Se não foi você, avise o administrador do sistema imediatamente.</p>"
+      ),
+    ],
+    whatsapp: "A sua senha foi alterada em {{data}}.",
   },
   GENERAL: {
     subject: "{{title}}",

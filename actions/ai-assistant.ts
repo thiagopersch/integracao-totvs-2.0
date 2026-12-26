@@ -153,7 +153,7 @@ export async function proposeRecordsWithAi(
 
   try {
     // Resolved even without demands:create — the search tools read demands too.
-    const [analystScope, myAnalystId] = await Promise.all([getDemandAnalystScope(ctx), findLinkedAnalystId(ctx.userId)]);
+    const [analystScope, myAnalystId] = await Promise.all([getDemandAnalystScope(ctx), findLinkedAnalystId(ctx.userId, ctx.organizationId)]);
     const catalogs = await loadCatalogs(ctx, entities, analystScope);
     const result = await aiAssistantService.propose({
       organizationId: ctx.organizationId,

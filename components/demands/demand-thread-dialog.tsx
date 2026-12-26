@@ -20,7 +20,7 @@ export function DemandThreadDialog({ demand, onClose }: { demand: { id: string; 
   const [comment, setComment] = useState("")
   return (
     <Dialog open={!!demand} onOpenChange={(open) => !open && onClose()} dirty={!!comment.trim()}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Comentários e anexos — {demand?.name}</DialogTitle>
         </DialogHeader>

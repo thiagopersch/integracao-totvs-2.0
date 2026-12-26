@@ -16,9 +16,7 @@ import { DateCell } from "@/components/shared/date-cell"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Field, FieldLabel, FieldError } from "@/components/ui/field"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Combobox } from "@/components/ui/combobox"
 import { TimePicker } from "@/components/ui/time-picker"
 import {
@@ -51,6 +49,7 @@ import type { Filter, TotvsSystem, SentenceCategory } from "@/generated/prisma/c
 import type { Client } from "@/generated/prisma/client"
 import type { TbcRow } from "@/services/tbc.service"
 import type { PaginationMeta } from "@/types/common"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 const DEFAULT_FILTER_VALUE = "CODSENTENCA LIKE 'RB%'"
 
@@ -418,20 +417,13 @@ export function FilterTable({ data, meta, clients, tbcs, sistemas, categories, f
         </DialogHeader>
         <form onSubmit={form.handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <DialogBody>
-          <div className="flex items-center gap-2">
-            <Controller
-              control={form.control}
-              name="status"
-              render={({ field }) => (
-                <Checkbox
-                  id="status"
-                  checked={field.value ?? true}
-                  onCheckedChange={(value) => field.onChange(!!value)}
-                />
-              )}
-            />
-            <Label htmlFor="status">Filtro para backup ativo</Label>
-          </div>
+          <Controller
+ control={form.control}
+ name="status"
+ render={({ field }) => (
+ <StatusSwitch id="status" checked={field.value ?? true} onCheckedChange={field.onChange} />
+ )}
+ />
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="clientId">Cliente</FieldLabel>

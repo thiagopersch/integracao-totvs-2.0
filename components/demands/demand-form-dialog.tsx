@@ -4,10 +4,9 @@ import { useEffect, useState } from "react"
 import { useForm, Controller, type Resolver, type FieldErrors } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { toast } from "@/lib/toast"
-import { Loader2, Maximize2, Minimize2 } from "lucide-react"
+import { Loader2, } from "lucide-react"
 import { ClientSelect } from "@/components/shared/client-select"
 import { ColorBadge } from "@/components/shared/color-badge"
-import { WithTooltip } from "@/components/shared/with-tooltip"
 import { MarkdownEditor } from "@/components/shared/markdown-editor"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -239,24 +238,15 @@ interface DemandFormDialogProps {
  */
 export function DemandFormDialog(props: DemandFormDialogProps) {
   const { open, onOpenChange, demand } = props
-  const [expanded, setExpanded] = useState(false)
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
         onOpenChange(next)
-        if (!next) setExpanded(false)
       }}
     >
       <DialogContent
-        size={expanded ? "fullscreen" : "md"}
-        headerActions={
-          <WithTooltip label={expanded ? "Tamanho normal" : "Expandir"}>
-            <Button type="button" variant="ghost" size="icon-sm" onClick={() => setExpanded((v) => !v)} aria-label={expanded ? "Tamanho normal" : "Expandir"}>
-              {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-            </Button>
-          </WithTooltip>
-        }
+        size="md"
       >
         <DialogHeader>
           <DialogTitle>{demand ? "Editar Demanda" : "Nova Demanda"}</DialogTitle>

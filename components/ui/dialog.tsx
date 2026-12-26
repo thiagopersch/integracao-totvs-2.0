@@ -3,7 +3,7 @@
 import * as React from "react"
 import MuiDialog from "@mui/material/Dialog"
 import IconButton from "@mui/material/IconButton"
-import { XIcon } from "lucide-react"
+import { Maximize2Icon, Minimize2Icon, XIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -94,11 +94,13 @@ function DialogOverlay(_props: { className?: string }) {
 
 type DialogSize = "sm" | "md" | "lg" | "fullscreen"
 
+/** Every dialog has the same box; the expand button (or `size="fullscreen"`) takes the large one. */
+const DEFAULT_CLASSES = "h-auto max-h-[50dvh] w-[50dvw] max-w-[50dvw]"
 const SIZE_CLASSES: Record<DialogSize, string> = {
-  sm: "h-auto max-h-[70vh] w-auto min-w-[min(24rem,90vw)] max-w-[70vw]",
-  md: "h-auto max-h-[70vh] w-auto min-w-[min(40rem,90vw)] max-w-[70vw]",
-  lg: "h-auto max-h-[70vh] w-auto min-w-[min(60vw,90vw)] max-w-[70vw]",
-  fullscreen: "h-[95vh] max-h-[95vh] w-[95vw] max-w-[95vw]",
+  sm: DEFAULT_CLASSES,
+  md: DEFAULT_CLASSES,
+  lg: DEFAULT_CLASSES,
+  fullscreen: "h-[90dvh] max-h-[90dvh] w-[90dvw] max-w-[90dvw]",
 }
 
 type DialogContentProps = Omit<React.ComponentProps<"div">, "title"> & {
@@ -107,9 +109,8 @@ type DialogContentProps = Omit<React.ComponentProps<"div">, "title"> & {
   /** Portal target — defaults to document.body. Pass an element scoped to a CSS-scoped subtree (e.g. the mapeador prototipo preview) so descendant-selector styles still apply to the dialog's content. */
   container?: Element | React.RefObject<Element | null> | null
   /**
-   * Width preset. All sizes are capped at 70vw × 70vh with automatic height;
-   * `sm`/`md`/`lg` only change the minimum width. `fullscreen` (95vw × 95vh,
-   * fixed height) is reserved for editors/previews and "maximize" toggles.
+   * `sm`/`md`/`lg` share one box (50dvw, up to 50dvh) that the user can expand to 90dvw × 90dvh;
+   * `fullscreen` opens already expanded (editors and previews).
    */
   size?: DialogSize
   /** Base UI compat. */
@@ -132,9 +133,12 @@ function DialogContent({
   const { open, setOpen, titleId, descriptionId, paperProps: guardProps } = useDialog()
   const resolvedContainer =
     container && typeof container === "object" && "current" in container ? () => container.current as Element : (container as Element | undefined)
-  // Callers usually reset "maximized" on close: keep the size on screen until the dialog is gone.
-  const [shownSize, setShownSize] = React.useState(size)
-  if (open && shownSize !== size) setShownSize(size)
+  const [maximized, setMaximized] = React.useState(false)
+  const requestedSize: DialogSize = maximized ? "fullscreen" : size
+  // Kept while closing, so the box does not shrink in the middle of the exit animation.
+  const [shownSize, setShownSize] = React.useState(requestedSize)
+  if (open && shownSize !== requestedSize) setShownSize(requestedSize)
+  if (!open && maximized) setMaximized(false)
   const paperRef = useDialogSizeTransition(shownSize)
 
   return (
@@ -152,9 +156,10 @@ function DialogContent({
           "data-size": shownSize,
           "data-state": open ? "open" : "closed",
           className: cn(
-            "relative flex flex-col overflow-hidden text-sm",
+            "relative flex flex-col overflow-x-hidden overflow-y-auto text-sm",
             SIZE_CLASSES[shownSize],
-            shownSize !== "fullscreen" && "max-md:max-h-[92dvh]! max-md:w-[calc(100vw-1rem)]! max-md:min-w-0! max-md:max-w-[calc(100vw-1rem)]!",
+            // Half a phone screen is unusable: small screens take almost all of it.
+            shownSize !== "fullscreen" && "max-md:max-h-[92dvh]! max-md:w-[calc(100vw-1rem)]! max-md:max-w-[calc(100vw-1rem)]!",
             className
           ),
           style,
@@ -170,6 +175,18 @@ function DialogContent({
         {(headerActions || showCloseButton) && (
           <div className="absolute top-2 right-2 z-10 flex items-center gap-1">
             {headerActions}
+            {showCloseButton && size !== "fullscreen" && (
+              <IconButton
+                data-slot="dialog-expand"
+                aria-label={maximized ? "Tamanho normal" : "Expandir"}
+                title={maximized ? "Tamanho normal" : "Expandir"}
+                size="small"
+                className="max-md:hidden!"
+                onClick={() => setMaximized((value) => !value)}
+              >
+                {maximized ? <Minimize2Icon className="size-4" /> : <Maximize2Icon className="size-4" />}
+              </IconButton>
+            )}
             {showCloseButton && (
               <IconButton data-slot="dialog-close" aria-label="Fechar" size="small" onClick={() => setOpen(false)}>
                 <XIcon className="size-4" />

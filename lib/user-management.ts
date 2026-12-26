@@ -13,12 +13,27 @@ const deny = (error: string) => ({ success: false as const, error })
  * permissions, so assigning one above the caller's is privilege escalation.
  */
 export async function denyUserManagement(callerRole: string, targetUserIds: string[], nextRole?: UserRoleLevel) {
+  // The general administrator sees every organization: only they change their own account, or their
+  // organization's admins could reset its password and take that access.
+  if (targetUserIds.length) {
+    const platform = await prisma.user.findMany({ where: { id: { in: targetUserIds }, isPlatformAdmin: true }, select: { id: true } })
+    if (platform.length) {
+      // Loaded only here: lib/tenant pulls the whole auth stack.
+      const { getRequestContext } = await import("@/lib/tenant")
+      const { userId } = await getRequestContext()
+      if (platform.some((u) => u.id !== userId)) return deny("Só o próprio administrador geral pode alterar essa conta")
+    }
+  }
   const callerLevel = ROLE_HIERARCHY[callerRole as UserRoleLevel] ?? 0
   if (callerLevel >= ROLE_HIERARCHY.ADMIN) return null
   if (nextRole && ROLE_HIERARCHY[nextRole] > callerLevel) return deny("Você não pode atribuir um perfil acima do seu")
   if (targetUserIds.length) {
-    const targets = await prisma.user.findMany({ where: { id: { in: targetUserIds } }, select: { role: true } })
-    if (targets.some((t) => ROLE_HIERARCHY[t.role] > callerLevel)) {
+    const targets = await prisma.user.findMany({
+      where: { id: { in: targetUserIds } },
+      select: { role: true, memberships: { select: { role: true } } },
+    })
+    // The highest profile the account holds anywhere.
+    if (targets.some((t) => [t, ...(t.memberships ?? [])].some((m) => ROLE_HIERARCHY[m.role] > callerLevel))) {
       return deny("Você não pode alterar um usuário com perfil acima do seu")
     }
   }

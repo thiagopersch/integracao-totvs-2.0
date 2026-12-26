@@ -1,3 +1,4 @@
+import { membersOf } from "@/lib/membership"
 import { prisma } from "@/lib/prisma";
 import { Prisma, type CustomFieldDefinition } from "@/generated/prisma/client";
 import { BaseRepository } from "@/repositories/base.repository";
@@ -233,7 +234,7 @@ export const customFieldService = {
       .filter((d) => d.type === "USER" && typeof values[d.id] === "string")
       .map((d) => values[d.id] as string);
     if (userIds.length) {
-      const found = await prisma.user.count({ where: { id: { in: userIds }, organizationId, deletedAt: null, status: true } });
+      const found = await prisma.user.count({ where: { id: { in: userIds }, ...membersOf(organizationId) } });
       if (found !== new Set(userIds).size) throw new Error("Usuário inválido em campo personalizado");
     }
 

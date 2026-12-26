@@ -27,7 +27,7 @@ import { requirePermission } from "@/lib/rbac"
 import { AI_SECTIONS, RUBEUS_SECTIONS, SETTINGS_TABS, visibleSettingsTabs, type SettingsTab } from "@/lib/settings-tabs"
 import { getRequestContext } from "@/lib/tenant"
 import { countAiInstructionsByUsage, listAiInstructions } from "@/queries/ai-instructions"
-import { getBranding } from "@/queries/branding"
+import { organizationIdentity } from "@/queries/organization-identity"
 import { listLegalDocuments } from "@/queries/legal-documents"
 import { aiInstructionService } from "@/services/ai-instruction.service"
 import { legalDocumentService } from "@/services/legal-document.service"
@@ -111,15 +111,16 @@ function TabBody({ tab, params }: { tab: SettingsTab; params: Params }) {
 }
 
 async function Security() {
-  const { settings, deliveryProblems } = await getSecuritySettings()
+  const { settings, deliveryProblems, templates } = await getSecuritySettings()
   const { organizationId, allowedClientIds } = await getRequestContext()
-  const branding = await getBranding()
+  const { branding, isPrimary } = await organizationIdentity(organizationId)
   return (
     <SecuritySettingsClient
+      templates={templates}
       initialSettings={settings}
       deliveryProblems={deliveryProblems}
       general={[
-        { value: "login", label: "Tela de login", content: <BrandingCard initial={branding} /> },
+        { value: "login", label: "Identidade visual", content: <BrandingCard initial={branding} isPrimary={isPrimary} /> },
         {
           value: "services",
           label: "Serviços",

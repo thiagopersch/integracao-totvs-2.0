@@ -101,10 +101,11 @@ export const securitySettingsService = {
   async save(input: Partial<SecurityPolicy>, updatedByUserId: string, organizationId: string): Promise<SecurityPolicy> {
     policies.clear()
     const next = resolveSecurityPolicy(input, await this.get(organizationId))
+    const data = { ...next, resetTemplateId: next.resetTemplateId || null, changedTemplateId: next.changedTemplateId || null }
     await prisma.securitySettings.upsert({
       where: { organizationId },
-      update: { ...next, updatedByUserId },
-      create: { ...next, updatedByUserId, organizationId },
+      update: { ...data, updatedByUserId },
+      create: { ...data, updatedByUserId, organizationId },
     })
     policies.clear()
     return next

@@ -5,6 +5,7 @@
 
 import { cacheTag } from "next/cache";
 import { expenseService } from "@/services/expense.service";
+import { expenseCategoryService } from "@/services/expense-category.service";
 import type { ListParams } from "@/types/common";
 
 export async function listExpenses(params: ListParams, organizationId: string, allowedClientIds: string[]) {
@@ -16,5 +17,17 @@ export async function listExpenses(params: ListParams, organizationId: string, a
 export async function listExpenseCategories(organizationId: string) {
   "use cache";
   cacheTag("expenses");
-  return expenseService.listCategories(organizationId);
+  return expenseCategoryService.activeNames(organizationId);
+}
+
+export async function listExpenseCategoryRecords(params: ListParams, organizationId: string) {
+  "use cache";
+  cacheTag("expenses");
+  return expenseCategoryService.list(params, organizationId);
+}
+
+export async function listExpenseSuggestions(organizationId: string, allowedClientIds: string[]) {
+  "use cache";
+  cacheTag("expenses");
+  return expenseService.suggestions(organizationId, allowedClientIds);
 }

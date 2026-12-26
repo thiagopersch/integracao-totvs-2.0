@@ -18,6 +18,8 @@ export interface TwoFactorUser {
   email: string
   role: string
   organizationId: string
+  /** Every organization of the account: the strictest rule among them applies, since the login opens all. */
+  memberships?: { organizationId: string; role: string }[]
 }
 
 export type TwoFactorResult = { ok: true } | { ok: false; method: TwoFactorMethod; problem: TwoFactorProblem }
@@ -57,12 +59,18 @@ async function sendEmailCode(user: TwoFactorUser, minutes: number): Promise<bool
 export const twoFactorService = {
   /** Runs after the password was accepted. Passes straight through when the admin left it off. */
   async challenge(user: TwoFactorUser, code: string | undefined, wantEmail = false): Promise<TwoFactorResult> {
-    const policy = await securitySettingsService.getForUser(user.id)
-    if (!policy.twoFactorEnabled || switchedOff()) return { ok: true }
+    const memberships = user.memberships ?? []
+    const policies =
+      memberships.length > 1
+        ? await Promise.all(memberships.map(async (m) => ({ ...(await securitySettingsService.get(m.organizationId)), role: m.role })))
+        : [{ ...(await securitySettingsService.getForUser(user.id)), role: user.role }]
+    const enabled = policies.filter((p) => p.twoFactorEnabled)
+    if (!enabled.length || switchedOff()) return { ok: true }
+    const policy = enabled[0]
 
     const record = await prisma.userTwoFactor.findUnique({ where: { userId: user.id } })
     const enrolled = !!record?.enabledAt && !!record.secret
-    const required = enrolled || policy.twoFactorRequiredAll || (policy.twoFactorRequiredAdmins && user.role !== "USER")
+    const required = enrolled || enabled.some((p) => p.twoFactorRequiredAll || (p.twoFactorRequiredAdmins && p.role !== "USER"))
     if (!required) return { ok: true }
 
     const method: TwoFactorMethod = enrolled && !wantEmail ? "totp" : "email"

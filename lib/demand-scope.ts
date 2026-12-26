@@ -16,12 +16,12 @@ export async function canViewAllAnalysts(ctx: RequestContext): Promise<boolean> 
  */
 export async function getDemandAnalystScope(ctx: RequestContext): Promise<string | undefined> {
   if (await canViewAllAnalysts(ctx)) return undefined
-  return (await findLinkedAnalystId(ctx.userId)) ?? NO_LINKED_ANALYST
+  return (await findLinkedAnalystId(ctx.userId, ctx.organizationId)) ?? NO_LINKED_ANALYST
 }
 
 /** Per-request memo: /demands resolves the scope for the list, the filter options and the periods.
  *  Also the default analyst of a new demand (the logged-in user's own analyst). */
-export const findLinkedAnalystId = cache(async (userId: string) => {
-  const analyst = await prisma.analyst.findUnique({ where: { userId }, select: { id: true } })
+export const findLinkedAnalystId = cache(async (userId: string, organizationId: string) => {
+  const analyst = await prisma.analyst.findFirst({ where: { userId, organizationId }, select: { id: true } })
   return analyst?.id ?? null
 })

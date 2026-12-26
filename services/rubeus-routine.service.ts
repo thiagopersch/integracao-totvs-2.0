@@ -1,3 +1,4 @@
+import { membersOf } from "@/lib/membership"
 import type { Prisma, RubeusSyncRun } from "@/generated/prisma/client"
 import { classifyError, type ErrorKind } from "@/lib/error-kind"
 import { getIntegrationConfig } from "@/lib/integration-config"
@@ -126,11 +127,9 @@ async function notifyRun(run: RubeusSyncRun) {
   if (!run.error && !failed.length) return
   const users = await prisma.user.findMany({
     where: {
-      organizationId: run.organizationId,
-      status: true,
-      deletedAt: null,
+      ...membersOf(run.organizationId),
       userRoles: {
-        some: { role: { rolePermissions: { some: { permission: { resource: "rubeus_routine", action: "read" } } } } },
+        some: { role: { organizationId: run.organizationId, rolePermissions: { some: { permission: { resource: "rubeus_routine", action: "read" } } } } },
       },
     },
     select: { id: true, allowedClients: { select: { clientId: true } } },

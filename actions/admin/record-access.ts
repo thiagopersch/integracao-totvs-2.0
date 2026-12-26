@@ -101,7 +101,7 @@ async function loadRecords(entity: RecordAccessEntity, organizationId: string): 
 
 async function assertTargetUser(userId: string, organizationId: string) {
   const user = await prisma.user.findFirst({
-    where: { id: userId, organizationId, deletedAt: null },
+    where: { id: userId, deletedAt: null, memberships: { some: { organizationId } } },
     select: { id: true, name: true },
   })
   if (!user) throw new Error("Usuário não encontrado")
@@ -118,7 +118,7 @@ export async function getUserRecordAccess(userId: string) {
         where: { userId, organizationId: ctx.organizationId },
         select: { entity: true, recordId: true },
       }),
-      prisma.user.findMany({ where: { organizationId: ctx.organizationId }, select: { id: true, name: true } }),
+      prisma.user.findMany({ where: { memberships: { some: { organizationId: ctx.organizationId } } }, select: { id: true, name: true } }),
       ...ENTITIES.map((entity) => loadRecords(entity, ctx.organizationId)),
     ])
     const granted = new Set(grants.map((g) => `${g.entity}:${g.recordId}`))

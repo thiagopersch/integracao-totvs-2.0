@@ -1,3 +1,4 @@
+import { membersOf } from "@/lib/membership"
 import { prisma } from "@/lib/prisma"
 import { notificationService } from "@/services/notification.service"
 import { securitySettingsService } from "@/services/security-settings.service"
@@ -16,7 +17,7 @@ export function monitorTransition(recent: boolean[]): "down" | "up" | null {
 }
 
 async function notifyAdmins(organizationId: string, title: string, body: string, tbcId: string) {
-  const admins = await prisma.user.findMany({ where: { organizationId, role: "ADMIN", status: true, deletedAt: null }, select: { id: true } })
+  const admins = await prisma.user.findMany({ where: membersOf(organizationId, "ADMIN"), select: { id: true } })
   for (const admin of admins) {
     await notificationService.create({ organizationId, userId: admin.id, type: "TBC_MONITOR", title, body, data: { tbcId } })
   }

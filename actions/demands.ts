@@ -538,7 +538,7 @@ export async function getDemandFormContext() {
   const ctx = await requirePermission("demands", "create");
   const [projects, myAnalystId] = await Promise.all([
     demandService.listLinkableProjects(ctx.organizationId, ctx.allowedClientIds),
-    findLinkedAnalystId(ctx.userId),
+    findLinkedAnalystId(ctx.userId, ctx.organizationId),
   ]);
   return { projects: projects.map((p) => ({ ...p, clientId: p.clientId! })), myAnalystId };
 }

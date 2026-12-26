@@ -20,6 +20,7 @@ import { testGoogleSheetAccess } from "@/actions/integrations/google-settings"
 import { REPORT_PERIOD_LABELS, SHEET_SYNC_PERIODS } from "@/lib/report-period"
 import { DEFAULT_REPORT_TIME, REPORT_SCHEDULES } from "@/lib/report-schedule"
 import { SCHEDULE_LABELS, type ClientOption, type GoogleAccount, type SelectItemOption, type SheetSyncRow } from "./shared"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 interface FormState {
   name: string
@@ -163,10 +164,7 @@ export function SheetSyncFormDialog({ open, onOpenChange, sync, clients, branche
                           cria copiando a do mês anterior. Nenhuma outra aba é alterada.
                         </FieldDescription>
                       </Field>
-                      <div className="flex items-center gap-2">
-                        <Switch id="ss-active" checked={form.isActive} onCheckedChange={(isActive) => patch({ isActive })} />
-                        <Label htmlFor="ss-active">Ativa</Label>
-                      </div>
+                      <StatusSwitch id="ss-active" checked={form.isActive} onCheckedChange={(isActive) => patch({ isActive })} />
                   </div>
                 ),
               },

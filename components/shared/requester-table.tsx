@@ -16,9 +16,7 @@ import { ColorBadge } from "@/components/shared/color-badge"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Field, FieldLabel, FieldError } from "@/components/ui/field"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   Dialog,
@@ -49,6 +47,7 @@ import { BadgeList } from "@/components/shared/badge-list"
 import { randomColor } from "@/lib/colors"
 import { branchItems, pruneBranchIds, type BranchOption } from "@/lib/branches"
 import type { PaginationMeta } from "@/types/common"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 type Requester = RequesterWithClients
 
@@ -237,16 +236,13 @@ export function RequesterTable({ data, meta, clients, branches }: RequesterTable
           className="flex min-h-0 flex-1 flex-col overflow-hidden"
         >
           <DialogBody>
-            <div className="flex items-center gap-2">
-              <Controller
-                control={form.control}
-                name="status"
-                render={({ field }) => (
-                  <Checkbox id="status" checked={field.value ?? true} onCheckedChange={(v) => field.onChange(!!v)} />
-                )}
-              />
-              <Label htmlFor="status">Solicitante ativo</Label>
-            </div>
+            <Controller
+ control={form.control}
+ name="status"
+ render={({ field }) => (
+ <StatusSwitch id="status" checked={field.value ?? true} onCheckedChange={field.onChange} />
+ )}
+ />
             <Field>
               <FieldLabel htmlFor="name">Nome</FieldLabel>
               <Input

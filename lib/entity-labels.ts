@@ -84,6 +84,8 @@ export const ENTITY_LABELS: Record<string, string> = {
   CustomFieldDefinition: "Propriedades",
   ProjectTaskDueAlert: "Alertas de Prazo",
   Expense: "Despesas",
+  UserOrganization: "Vínculo com a organização",
+  SecuritySettings: "Segurança > Recuperação de conta",
 };
 
 export interface BlockingReference {

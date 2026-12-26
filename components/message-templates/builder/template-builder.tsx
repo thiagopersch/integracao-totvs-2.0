@@ -22,7 +22,6 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Switch } from "@/components/ui/switch"
 import {
   Select,
   SelectContent,
@@ -76,6 +75,7 @@ import type { MessageModel } from "@/lib/message-templates/models"
 import { DEFAULT_EMAIL_WIDTH } from "@/lib/message-templates/render-email"
 import { WithTooltip } from "@/components/shared/with-tooltip"
 import { ActionBar } from "@/components/shared/action-bar"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 export interface TemplateBuilderValue {
   name: string
@@ -516,11 +516,8 @@ export function TemplateBuilder({ template, canSave }: TemplateBuilderProps) {
             </SelectContent>
           </Select>
         )}
-        <div className="flex items-center gap-2 px-2">
-          <Switch id="tpl-active" checked={value.isActive} onCheckedChange={(isActive) => patch({ isActive })} />
-          <Label htmlFor="tpl-active" className="text-sm">
-            Ativo
-          </Label>
+        <div className="px-2">
+          <StatusSwitch id="tpl-active" checked={value.isActive} onCheckedChange={(isActive) => patch({ isActive })} />
         </div>
         <ActionBar className="md:ml-auto max-md:w-full">
           {dirty && <span className="text-xs text-muted-foreground max-md:col-span-2">Alterações não salvas</span>}

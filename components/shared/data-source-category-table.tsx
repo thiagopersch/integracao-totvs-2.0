@@ -15,8 +15,6 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Field, FieldLabel, FieldError } from "@/components/ui/field"
-import { Label } from "@/components/ui/label"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Plus, Loader2 } from "lucide-react"
@@ -38,6 +36,7 @@ import { useCrudTable } from "@/hooks/use-crud-table"
 import { useHasPermission } from "@/hooks/use-permissions"
 import type { DataSourceCategory } from "@/generated/prisma/client"
 import type { PaginationMeta } from "@/types/common"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 type CategoryRow = DataSourceCategory & { _count?: { dataSources: number } }
 
@@ -156,16 +155,13 @@ export function DataSourceCategoryTable({ data, meta }: DataSourceCategoryTableP
         </DialogHeader>
         <form onSubmit={form.handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <DialogBody>
-            <div className="flex items-center gap-2">
-              <Controller
-                control={form.control}
-                name="status"
-                render={({ field }) => (
-                  <Checkbox id="status" checked={field.value ?? true} onCheckedChange={(value) => field.onChange(!!value)} />
-                )}
-              />
-              <Label htmlFor="status">Categoria ativa</Label>
-            </div>
+            <Controller
+ control={form.control}
+ name="status"
+ render={({ field }) => (
+ <StatusSwitch id="status" checked={field.value ?? true} onCheckedChange={field.onChange} />
+ )}
+ />
             <Field>
               <FieldLabel htmlFor="name">Nome</FieldLabel>
               <Input id="name" maxLength={100} {...form.register("name")} placeholder="Ex.: TDN, Manual RM, API Rubeus" aria-invalid={!!form.formState.errors.name} />

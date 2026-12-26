@@ -57,6 +57,7 @@ export const PAGE_HELP: Record<string, string> = {
   "/integrations/cielo": "Teste de pagamento na API da Cielo.",
   "/admin/users": "Usuários, papéis e clientes liberados.",
   "/admin/roles": "Papéis e permissões, com comparação entre papéis.",
+  "/admin/organizations": "Todas as organizações e os dados de cada uma, somente leitura. Só o administrador geral vê.",
   "/admin/privacy": "Localize, exporte e anonimize os dados de um titular (LGPD).",
   "/admin/settings": "Segurança, e-mail, aparência e demais configurações.",
   "/notifications": "Seus avisos.",

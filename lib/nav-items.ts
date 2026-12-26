@@ -420,6 +420,8 @@ export const navGroups: NavGroup[] = [
         resource: "roles",
         subgroup: "Acesso",
       },
+      // The general administrator's only: added to the menu by the dashboard layout, the page guards itself.
+      { href: "/admin/organizations", label: "Organizações", icon: "Building2", resource: null, superAdminOnly: true, subgroup: "Acesso" },
       { href: "/admin/privacy", label: "Privacidade (LGPD)", icon: "UserX", resource: "privacy", action: "manage", subgroup: "Acesso" },
       {
         href: "/admin/settings",
@@ -473,6 +475,8 @@ export function findNavItemByPathname(pathname: string): NavLeaf | undefined {
 }
 
 export function canOpenNavItem(item: NavLeaf, permissions: string[]): boolean {
+  // Not a permission: only `visibleNavGroups` with `platformAdmin` lists these.
+  if (item.superAdminOnly) return false
   if (item.anyOf) return item.anyOf.some((p) => hasPermission(permissions, p.resource, p.action))
   return !item.resource || hasPermission(permissions, item.resource, item.action ?? "read")
 }
@@ -485,12 +489,12 @@ export function getFirstAllowedRoute(permissions: string[]): string {
 }
 
 /** Sidebar groups the user may see ("Conta" lives in the avatar menu). Runs on the server layout. */
-export function visibleNavGroups(permissions: string[]): NavGroup[] {
+export function visibleNavGroups(permissions: string[], platformAdmin = false): NavGroup[] {
   return navGroups
     .filter((g) => g.label !== "Conta")
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => !item.hidden && canOpenNavItem(item, permissions)),
+      items: group.items.filter((item) => !item.hidden && (item.superAdminOnly ? platformAdmin : canOpenNavItem(item, permissions))),
     }))
     .filter((group) => group.items.length > 0)
 }

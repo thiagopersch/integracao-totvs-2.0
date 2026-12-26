@@ -7,13 +7,12 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
-import { Label } from "@/components/ui/label"
-import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { saveGoogleSettings } from "@/actions/integrations/google-settings"
 import { useUrlParams } from "@/hooks/use-url-params"
 import type { GoogleAccount } from "./shared"
 import { ActionBar } from "@/components/shared/action-bar"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 function copy(text: string) {
   navigator.clipboard.writeText(text).then(
@@ -92,10 +91,7 @@ export function GoogleSettingsCard({ google, canManage }: { google: GoogleAccoun
                 baixe uma chave do tipo JSON. Ela fica criptografada e nunca é exibida novamente.
               </FieldDescription>
             </Field>
-            <div className="flex items-center gap-2">
-              <Switch id="gs-enabled" checked={enabled} onCheckedChange={setEnabled} />
-              <Label htmlFor="gs-enabled">Integração ativa</Label>
-            </div>
+            <StatusSwitch id="gs-enabled" checked={enabled} onCheckedChange={setEnabled} />
             <ActionBar>
               <Button onClick={handleSave} disabled={saving}>
                 {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

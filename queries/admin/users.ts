@@ -18,9 +18,9 @@ export async function listUsers(
   const result = await userService.list(params, organizationId)
   const ids = result.data.map((u) => u.id)
   const [allowedClientsByUser, allowedBranchesByUser, extraRolesByUser] = await Promise.all([
-    userService.getAllowedClientsForUsers(ids),
-    userService.getAllowedBranchesForUsers(ids),
-    userService.getExtraRolesForUsers(ids),
+    userService.getAllowedClientsForUsers(ids, organizationId),
+    userService.getAllowedBranchesForUsers(ids, organizationId),
+    userService.getExtraRolesForUsers(ids, organizationId),
   ])
   const visible = viewer.role === "ADMIN" ? null : new Set(viewer.allowedClientIds)
   return {

@@ -63,6 +63,7 @@ import { useCrudTable } from "@/hooks/use-crud-table"
 import { useHasPermission } from "@/hooks/use-permissions"
 import { useUrlParams } from "@/hooks/use-url-params"
 import type { PaginationMeta } from "@/types/common"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 export type CustomFieldDefinitionRow = CustomFieldDef & { usageCount: number; createdAt: string | Date }
 
@@ -714,14 +715,7 @@ export function CustomFieldDefinitionTable({ data, meta, orderLists }: CustomFie
                   />
                   <FieldLabel htmlFor="showInList">Coluna na listagem</FieldLabel>
                 </Field>
-                <Field orientation="horizontal">
-                  <Switch
-                    id="status"
-                    checked={!!form.watch("status")}
-                    onCheckedChange={(c) => form.setValue("status", c)}
-                  />
-                  <FieldLabel htmlFor="status">Ativo</FieldLabel>
-                </Field>
+                <StatusSwitch id="status" checked={!!form.watch("status")} onCheckedChange={(c) => form.setValue("status", c, { shouldDirty: true })} />
               </div>
             </div>
             <aside className="mt-4 rounded-xl bg-muted p-4 lg:sticky lg:top-0 lg:mt-0 lg:self-start">

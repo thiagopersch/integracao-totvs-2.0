@@ -8,10 +8,10 @@ export type UserCalendarEntry = { calendarId: string; name: string }
  * shows and writes to these; with none registered it shows the user's primary calendar alone.
  */
 export const userCalendarService = {
-  async list(userId: string): Promise<UserCalendarEntry[]> {
+  async list(userId: string, organizationId: string): Promise<UserCalendarEntry[]> {
     try {
       return await prisma.userCalendar.findMany({
-        where: { userId },
+        where: { userId, organizationId },
         orderBy: { name: "asc" },
         select: { calendarId: true, name: true },
       })
@@ -26,9 +26,10 @@ export const userCalendarService = {
   async replace(userId: string, organizationId: string, entries: UserCalendarEntry[]) {
     const unique = [...new Map(entries.map((e) => [e.calendarId, e])).values()]
     await prisma.$transaction([
-      prisma.userCalendar.deleteMany({ where: { userId } }),
+      prisma.userCalendar.deleteMany({ where: { userId, organizationId } }),
       prisma.userCalendar.createMany({
         data: unique.map((e) => ({ userId, organizationId, calendarId: e.calendarId, name: e.name.slice(0, 200) })),
+        skipDuplicates: true,
       }),
     ])
     return unique

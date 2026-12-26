@@ -14,6 +14,7 @@ import { useLeaveGuard } from "@/hooks/use-leave-guard"
 import { MESSAGE_EVENT_GROUPS, MESSAGE_EVENT_LABELS } from "@/lib/message-templates/events"
 import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 type Props = { configured: boolean; events: string[]; enabled: boolean }
 
@@ -58,10 +59,7 @@ export function WebhookForm(props: Props) {
           placeholder={props.configured ? "Salvo. Preencha só para trocar" : "https://hooks.slack.com/services/..."}
         />
       </div>
-      <div className="flex items-center gap-2">
-        <Checkbox id="webhook-enabled" checked={enabled} onCheckedChange={(v) => setEnabled(v === true)} />
-        <Label htmlFor="webhook-enabled">Enviar avisos para o canal</Label>
-      </div>
+      <StatusSwitch id="webhook-enabled" checked={enabled} onCheckedChange={(v) => setEnabled(v)} label="Enviar avisos para o canal" />
       <SectionTabs
         sections={groups.map((group) => ({
           value: group.label,

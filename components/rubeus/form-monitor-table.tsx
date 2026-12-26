@@ -3,9 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import Chip from "@mui/material/Chip"
-import FormControlLabel from "@mui/material/FormControlLabel"
 import IconButton from "@mui/material/IconButton"
-import Switch from "@mui/material/Switch"
 import TextField from "@mui/material/TextField"
 import { Pause, Pencil, Play, RefreshCw, Trash2 } from "lucide-react"
 import type { ColumnDef } from "@tanstack/react-table"
@@ -18,6 +16,7 @@ import { WithTooltip } from "@/components/shared/with-tooltip"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { toast } from "@/lib/toast"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 type Monitor = {
   id: string
@@ -154,7 +153,7 @@ export function FormMonitorTable({ monitors }: { monitors: Monitor[] }) {
                 value={draft.intervalMinutes}
                 onChange={(e) => field("intervalMinutes", Number(e.target.value))}
               />
-              <FormControlLabel control={<Switch checked={draft.enabled} onChange={(_e, checked) => field("enabled", checked)} />} label="Ativo" />
+              <StatusSwitch id="fm-enabled" checked={draft.enabled} onCheckedChange={(checked) => field("enabled", checked)} />
             </DialogBody>
           )}
           <DialogFooter>

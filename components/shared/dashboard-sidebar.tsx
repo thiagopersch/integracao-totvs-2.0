@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button"
 import { PendingIcon } from "@/components/shared/pending-icon"
 import { NAV_ICONS } from "@/lib/nav-icons"
 import { findNavItemByPathname, type NavGroup, type NavLeaf } from "@/lib/nav-items"
+import type { Branding } from "@/lib/branding"
 
 type NavigateEvent = { preventDefault: () => void }
 
@@ -131,6 +132,7 @@ const iconSx = { minWidth: 0, mr: 1.5, color: "inherit", "& svg": { width: 20, h
  */
 export function DashboardSidebar({
   groups,
+  brand,
   collapsed,
   onToggle,
   warnings = {},
@@ -140,6 +142,7 @@ export function DashboardSidebar({
 }: {
   groups: NavGroup[]
   collapsed: boolean
+  brand?: Branding | null
   onToggle: () => void
   /** Pending registrations by item href — shown as an amber "!" with the text as tooltip. */
   warnings?: Record<string, string>
@@ -272,10 +275,13 @@ export function DashboardSidebar({
   return (
     <Box sx={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <Box sx={{ px: collapsed ? 1 : 3, display: "flex", justifyContent: collapsed ? "center" : "flex-start", minHeight: 64, alignItems: "center" }}>
-        {collapsed ? (
+        {brand?.logoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={brand.logoUrl} alt={brand.name} className={collapsed ? "size-8 object-contain" : "h-10 max-w-56 object-contain"} />
+        ) : collapsed ? (
           <Radio className="size-6 text-primary" />
         ) : (
-          <h2 className="font-(family-name:--font-orbitron) text-lg font-bold tracking-wider text-primary">PerschTech</h2>
+          <h2 className="truncate font-(family-name:--font-orbitron) text-lg font-bold tracking-wider text-primary">{brand?.name ?? "PerschTech"}</h2>
         )}
       </Box>
       {/* Scrollable (wheel, trackpad, keyboard) with the scrollbar hidden (`no-scrollbar`, app/globals.css). */}

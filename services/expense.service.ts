@@ -7,6 +7,9 @@ import type { CreateExpenseInput, UpdateExpenseInput } from "@/schemas/expense.s
 import type { ListParams } from "@/types/common";
 import type { BulkDeleteResult } from "@/repositories/base.repository";
 import { securitySettingsService } from "@/services/security-settings.service";
+import { expenseCategoryService } from "@/services/expense-category.service";
+
+const SORTABLE = ["period", "category", "description", "amount", "supplier", "dueDate"];
 
 type Receipt = { receiptUrl: string; receiptName: string } | null;
 
@@ -61,6 +64,7 @@ export const expenseService = {
       ...scopeWhere(organizationId, allowedClientIds),
       ...(filters.period ? { period: String(filters.period) } : {}),
       ...(filters.category ? { category: String(filters.category) } : {}),
+      ...(filters.payment === "paid" ? { paidAt: { not: null } } : filters.payment === "open" ? { paidAt: null } : {}),
       ...(filters.client === "none" ? { clientId: null } : filters.client ? { clientId: String(filters.client) } : {}),
       ...(params.search
         ? {
@@ -69,36 +73,49 @@ export const expenseService = {
                 OR: [
                   { description: { contains: params.search, mode: "insensitive" as const } },
                   { category: { contains: params.search, mode: "insensitive" as const } },
+                  { supplier: { contains: params.search, mode: "insensitive" as const } },
                 ],
               },
             ],
           }
         : {}),
     };
-    const orderBy = params.sort ? safeOrderBy(params.sort) : { period: "desc" as const };
+    const orderBy = params.sort && SORTABLE.includes(params.sort.field) ? safeOrderBy(params.sort) : { period: "desc" as const };
 
-    const [data, total] = await Promise.all([
+    const [data, total, all, open, reimbursable] = await Promise.all([
       prisma.expense.findMany({ where, orderBy, skip: (page - 1) * pageSize, take: pageSize, include: includeRelations, omit }),
       prisma.expense.count({ where }),
+      // Totals of everything the filters match, not only of the page on screen.
+      prisma.expense.aggregate({ where, _sum: { amount: true } }),
+      prisma.expense.aggregate({ where: { ...where, paidAt: filters.payment === "paid" ? { in: [] } : null }, _sum: { amount: true } }),
+      prisma.expense.aggregate({ where: { ...where, reimbursable: true }, _sum: { amount: true } }),
     ]);
-    return { data, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } };
+    const summary = { total: all._sum.amount ?? 0, open: open._sum.amount ?? 0, reimbursable: reimbursable._sum.amount ?? 0 };
+    return { data, summary, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } };
   },
 
-  /** Distinct categories already used — feeds the category suggestions of the form. */
-  async listCategories(organizationId: string) {
-    const rows = await prisma.expense.findMany({
-      where: { organizationId, deletedAt: null },
-      distinct: ["category"],
-      select: { category: true },
-      orderBy: { category: "asc" },
-    });
-    return rows.map((r) => r.category);
+  /** What was already typed, to complete the form. */
+  async suggestions(organizationId: string, allowedClientIds: string[]) {
+    const where = scopeWhere(organizationId, allowedClientIds);
+    const latest = { createdAt: "desc" as const };
+    const [descriptions, suppliers] = await Promise.all([
+      prisma.expense.findMany({ where, distinct: ["description"], select: { description: true }, orderBy: latest, take: 200 }),
+      prisma.expense.findMany({ where: { ...where, supplier: { not: null } }, distinct: ["supplier"], select: { supplier: true }, orderBy: latest, take: 200 }),
+    ]);
+    return { descriptions: descriptions.map((r) => r.description), suppliers: suppliers.map((r) => r.supplier!) };
+  },
+
+  async setPaid(id: string, paidAt: string | null, organizationId: string, allowedClientIds: string[]) {
+    const existing = await prisma.expense.findFirst({ where: { id, ...scopeWhere(organizationId, allowedClientIds) }, select: { id: true } });
+    if (!existing) throw new Error("Despesa não encontrada");
+    await prisma.expense.update({ where: { id }, data: { paidAt } });
   },
 
   async create(input: CreateExpenseInput, organizationId: string, allowedClientIds: string[], createdById: string | null, receipt: Receipt = null) {
     await assertLinks(input, organizationId, allowedClientIds);
+    const category = await expenseCategoryService.ensure(organizationId, input.category);
     return prisma.expense.create({
-      data: { ...input, ...receipt, ...(await initialApproval(organizationId)), clientId: input.clientId || null, projectId: input.projectId || null, organizationId, createdById },
+      data: { ...input, category, ...receipt, ...(await initialApproval(organizationId)), clientId: input.clientId || null, projectId: input.projectId || null, organizationId, createdById },
       include: includeRelations,
       omit,
     });
@@ -108,10 +125,12 @@ export const expenseService = {
     const existing = await prisma.expense.findFirst({ where: { id, ...scopeWhere(organizationId, allowedClientIds) } });
     if (!existing) throw new Error("Despesa não encontrada");
     await assertLinks(input, organizationId, allowedClientIds);
+    const category = input.category ? await expenseCategoryService.ensure(organizationId, input.category) : undefined;
     return prisma.expense.update({
       where: { id },
       data: {
         ...input,
+        ...(category ? { category } : {}),
         ...receipt,
         // A changed amount or month voids what was approved.
         ...((input.amount !== undefined && input.amount !== existing.amount) || (input.period && input.period !== existing.period)
@@ -144,6 +163,8 @@ export const expenseService = {
         category: e.category,
         description: e.description,
         amount: e.amount,
+        supplier: e.supplier,
+        notes: e.notes,
         clientId: e.clientId,
         projectId: e.projectId,
         reimbursable: e.reimbursable,

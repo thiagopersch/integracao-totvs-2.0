@@ -2,6 +2,7 @@
 
 // The "Erros" tab of the client dashboard. Needs the dashboard grant plus the log analysis one.
 
+import { membersOf } from "@/lib/membership"
 import { z } from "zod"
 import { lastAppDays, toInstantRange } from "@/lib/app-time"
 import { requireClientDashboard } from "@/lib/client-dashboard-guard"
@@ -31,7 +32,7 @@ const statusSchema = z
 
 /** Who can be in charge of an error of this client: administrators and users released for it. */
 function assigneeWhere(organizationId: string, clientId: string) {
-  return { organizationId, status: true, deletedAt: null, OR: [{ role: "ADMIN" as const }, { allowedClients: { some: { clientId } } }] }
+  return { ...membersOf(organizationId), OR: [{ memberships: { some: { organizationId, role: "ADMIN" as const } } }, { allowedClients: { some: { clientId } } }] }
 }
 
 export async function listClientErrorAssignees(clientId: string) {

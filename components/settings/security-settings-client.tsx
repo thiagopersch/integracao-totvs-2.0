@@ -1,6 +1,7 @@
 "use client"
 
-import { useState } from "react"
+import { Fragment, useState } from "react"
+import Link from "next/link"
 import { Loader2, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { SectionTabs, type Section as Tab } from "@/components/shared/section-tabs"
@@ -8,6 +9,7 @@ import { ActionBar } from "@/components/shared/action-bar"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Field, FieldLabel, FieldDescription } from "@/components/ui/field"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -16,7 +18,9 @@ import { toast } from "@/lib/toast"
 import { saveSecuritySettings } from "@/actions/admin/security-settings"
 import {
   SECURITY_NUMBER_FIELDS,
+  SECURITY_TEMPLATE_FIELDS,
   SECURITY_TEXT_FIELDS,
+  type SecurityTemplateKey,
   type SecurityBooleanKey,
   type SecurityNumberKey,
   type SecurityPolicy,
@@ -29,7 +33,16 @@ type Section = {
   description: string
   switches?: { key: SecurityBooleanKey; label: string; help?: string }[]
   numbers: NumberSpec[]
-  texts?: { key: SecurityTextKey; label: string; help?: string; rows?: number }[]
+  texts?: {
+    key: SecurityTextKey
+    label: string
+    help?: string
+    rows?: number
+    /** Placeholders the send fills, offered as buttons under the field. */
+    variables: string[]
+    /** Shown above the field: the message template that can replace this e-mail. */
+    template?: { key: SecurityTemplateKey; label: string }
+  }[]
 }
 
 const SECTIONS: Section[] = [
@@ -58,10 +71,20 @@ const SECTIONS: Section[] = [
       { key: "resetMaxPerIpPerHour", label: "Pedidos por IP, por hora" },
     ],
     texts: [
-      { key: "resetEmailSubject", label: "Assunto do e-mail com o link" },
-      { key: "resetEmailBody", label: "Texto do e-mail com o link", help: "Use {{nome}}, {{minutos}} e {{link}} (obrigatório).", rows: 8 },
-      { key: "changedEmailSubject", label: "Assunto do aviso de senha alterada" },
-      { key: "changedEmailBody", label: "Texto do aviso de senha alterada", help: "Use {{nome}} e {{data}}.", rows: 4 },
+      {
+        key: "resetEmailSubject",
+        label: "Assunto do e-mail com o link",
+        variables: ["nome", "minutos"],
+        template: { key: "resetTemplateId", label: "Modelo de mensagem do e-mail com o link" },
+      },
+      { key: "resetEmailBody", label: "Texto do e-mail com o link", help: "{{link}} é obrigatório.", rows: 8, variables: ["nome", "minutos", "link"] },
+      {
+        key: "changedEmailSubject",
+        label: "Assunto do aviso de senha alterada",
+        variables: ["nome", "data"],
+        template: { key: "changedTemplateId", label: "Modelo de mensagem do aviso de senha alterada" },
+      },
+      { key: "changedEmailBody", label: "Texto do aviso de senha alterada", rows: 4, variables: ["nome", "data"] },
     ],
   },
   {
@@ -146,6 +169,9 @@ const SECTIONS: Section[] = [
   },
 ]
 
+/** Select value of "no template". */
+const NO_TEMPLATE = "none"
+
 type Form = Record<string, string | boolean>
 
 /** A saved text equal to the default is shown as written, so the admin can edit from it. */
@@ -171,11 +197,13 @@ export function SecuritySettingsClient({
   general,
   initialSettings,
   deliveryProblems,
+  templates,
 }: {
   /** Boxes of the "Geral" tab, saved on their own (not part of this form). */
   general: Tab[]
   initialSettings: SecurityPolicy
   deliveryProblems: string[]
+  templates: { id: string; name: string; event: string }[]
 }) {
   const [saved, setSaved] = useState<Form>(() => toForm(initialSettings))
   const [form, setForm] = useState<Form>(saved)
@@ -210,6 +238,51 @@ export function SecuritySettingsClient({
       toast.error("Erro ao salvar")
     }
     setLoading(false)
+  }
+
+  /** Puts `{{name}}` where the cursor is in the field (or at its end). */
+  function insertVariable(key: SecurityTextKey, name: string) {
+    const field = document.getElementById(key) as HTMLInputElement | HTMLTextAreaElement | null
+    const current = String(form[key])
+    const start = field?.selectionStart ?? current.length
+    const token = `{{${name}}}`
+    const next = current.slice(0, start) + token + current.slice(field?.selectionEnd ?? start)
+    if (next.length > SECURITY_TEXT_FIELDS[key].max) return void toast.error("O texto está no tamanho máximo")
+    update(key, next)
+    requestAnimationFrame(() => {
+      field?.focus()
+      field?.setSelectionRange(start + token.length, start + token.length)
+    })
+  }
+
+  function templatePicker(key: SecurityTemplateKey, label: string) {
+    const items = [
+      { value: NO_TEMPLATE, label: "Nenhum: usar o texto abaixo" },
+      ...templates.filter((t) => t.event === SECURITY_TEMPLATE_FIELDS[key]).map((t) => ({ value: t.id, label: t.name })),
+    ]
+    return (
+      <Field>
+        <FieldLabel>{label}</FieldLabel>
+        <Select items={items} value={String(form[key]) || NO_TEMPLATE} onValueChange={(v) => update(key, !v || v === NO_TEMPLATE ? "" : v)}>
+          <SelectTrigger className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {items.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <FieldDescription>
+          Só aparecem modelos de e-mail ativos deste evento.{" "}
+          <Link href="/integrations/message-templates" className="underline">
+            Criar ou editar modelos
+          </Link>
+        </FieldDescription>
+      </Field>
+    )
   }
 
   function box(title: string) {
@@ -259,28 +332,39 @@ export function SecuritySettingsClient({
             )
           })}
         </div>
-        {section.texts?.map(({ key, label, help, rows }) => (
-          <Field key={key}>
-            <FieldLabel htmlFor={key}>{label}</FieldLabel>
-            {rows ? (
-              <Textarea
-                id={key}
-                rows={rows}
-                maxLength={SECURITY_TEXT_FIELDS[key].max}
-                value={String(form[key])}
-                onChange={(e) => update(key, e.target.value)}
-              />
-            ) : (
-              <Input
-                id={key}
-                maxLength={SECURITY_TEXT_FIELDS[key].max}
-                value={String(form[key])}
-                onChange={(e) => update(key, e.target.value)}
-              />
-            )}
-            {help && <FieldDescription>{help} Deixe vazio para usar o texto padrão.</FieldDescription>}
-          </Field>
-        ))}
+        {section.texts?.map(({ key, label, help, rows, variables, template }) => {
+          const replacedBy = key.startsWith("reset") ? "resetTemplateId" : "changedTemplateId"
+          return (
+            <Fragment key={key}>
+              {template && templatePicker(template.key, template.label)}
+              {!form[replacedBy] && (
+                <Field>
+                  <FieldLabel htmlFor={key}>{label}</FieldLabel>
+                  {rows ? (
+                    <Textarea
+                      id={key}
+                      rows={rows}
+                      maxLength={SECURITY_TEXT_FIELDS[key].max}
+                      value={String(form[key])}
+                      onChange={(e) => update(key, e.target.value)}
+                    />
+                  ) : (
+                    <Input id={key} maxLength={SECURITY_TEXT_FIELDS[key].max} value={String(form[key])} onChange={(e) => update(key, e.target.value)} />
+                  )}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs text-muted-foreground">Adicionar variável:</span>
+                    {variables.map((name) => (
+                      <Button key={name} type="button" variant="outline" size="sm" className="font-mono" onClick={() => insertVariable(key, name)}>
+                        {`{{${name}}}`}
+                      </Button>
+                    ))}
+                  </div>
+                  <FieldDescription>{help} Deixe vazio para usar o texto padrão.</FieldDescription>
+                </Field>
+              )}
+            </Fragment>
+          )
+        })}
       </CardContent>
     </Card>
       </div>

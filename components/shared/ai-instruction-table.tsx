@@ -15,12 +15,10 @@ import { TruncatedText } from "@/components/shared/truncated-text"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
@@ -47,6 +45,7 @@ import { toast } from "@/lib/toast"
 import { aiInstructionSchema, type AiInstructionInput } from "@/schemas/ai-instruction.schema"
 import type { AiInstruction } from "@/generated/prisma/client"
 import type { PaginationMeta } from "@/types/common"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 const SORTABLE_COLUMNS = ["title", "usage", "position", "status", "updatedAt"]
 const ALL = { value: "all", label: "Todos" }
@@ -434,21 +433,13 @@ export function AiInstructionTable({
                   </AlertDescription>
                 </Alert>
               )}
-              <div className="flex items-center gap-2">
-                <Controller
-                  control={form.control}
-                  name="status"
-                  render={({ field }) => (
-                    <Checkbox
-                      id="status"
-                      disabled={!!block && !canDeactivate(block)}
-                      checked={field.value}
-                      onCheckedChange={(v) => field.onChange(!!v)}
-                    />
-                  )}
-                />
-                <Label htmlFor="status">Instrução ativa (enviada ao assistente)</Label>
-              </div>
+              <Controller
+ control={form.control}
+ name="status"
+ render={({ field }) => (
+ <StatusSwitch id="status" disabled={!!block && !canDeactivate(block)} checked={field.value} onCheckedChange={field.onChange} label="Enviada ao assistente" />
+ )}
+ />
               <div className="grid gap-4 md:grid-cols-3">
                 <Field className="md:col-span-2">
                   <FieldLabel htmlFor="title">Título</FieldLabel>

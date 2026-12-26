@@ -35,9 +35,7 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { MultiSelect } from "@/components/ui/multi-select"
 import { branchItems, type BranchOption } from "@/lib/branches"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -60,6 +58,7 @@ import { useImageField } from "@/hooks/use-image-field"
 import { PendingIcon } from "@/components/shared/pending-icon"
 import { ChannelsDialog } from "@/components/rubeus-crm/channels-dialog"
 import { useHasPermission } from "@/hooks/use-permissions"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 interface ClientTableProps {
   data: Client[]
@@ -424,20 +423,13 @@ export function ClientTable({ data, meta, pendingContractClientIds = NO_PENDING,
                       )}
                     />
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Controller
-                      control={form.control}
-                      name="status"
-                      render={({ field }) => (
-                        <Checkbox
-                          id="status"
-                          checked={field.value ?? true}
-                          onCheckedChange={(v) => field.onChange(!!v)}
-                        />
-                      )}
-                    />
-                    <Label htmlFor="status">Cliente ativo</Label>
-                  </div>
+                  <Controller
+ control={form.control}
+ name="status"
+ render={({ field }) => (
+ <StatusSwitch id="status" checked={field.value ?? true} onCheckedChange={field.onChange} />
+ )}
+ />
                 </div>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <Field>

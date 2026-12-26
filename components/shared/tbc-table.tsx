@@ -51,6 +51,7 @@ import { KeyRound, ListChecks, Loader2, Plus, ShieldCheck } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react"
 import { Controller, useForm, type Resolver } from "react-hook-form"
 import { toast } from "@/lib/toast"
+import { StatusSwitch } from "@/components/shared/status-switch"
 
 interface TbcTableProps {
   data: TbcRow[]
@@ -374,22 +375,13 @@ export function TbcTable({ data, meta, clients, filterClients }: TbcTableProps) 
         <form onSubmit={form.handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <DialogBody>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="flex items-center gap-2">
-                <Controller
-                  control={form.control}
-                  name="status"
-                  render={({ field }) => (
-                    <>
-                      <Checkbox
-                        id="status"
-                        checked={field.value ?? true}
-                        onCheckedChange={(value) => field.onChange(!!value)}
-                      />
-                      <Label htmlFor="status">{field.value ? "Ativado" : "Desativado"}</Label>
-                    </>
-                  )}
-                />
-              </div>
+              <Controller
+ control={form.control}
+ name="status"
+ render={({ field }) => (
+ <StatusSwitch id="status" checked={field.value ?? true} onCheckedChange={field.onChange} />
+ )}
+ />
               <div className="flex items-center gap-2">
                 <Controller
                   control={form.control}
