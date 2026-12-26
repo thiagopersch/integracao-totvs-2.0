@@ -33,10 +33,8 @@ export const googleSettingsService = {
     const keyData = key
       ? { serviceAccountJson: encryptSecret(input.serviceAccountJson!), serviceAccountEmail: key.client_email }
       : {};
-    return prisma.googleSettings.upsert({
-      where: { organizationId },
-      update: { enabled: input.enabled, ...keyData },
-      create: { organizationId, enabled: input.enabled, ...(keyData as Required<typeof keyData>) },
-    });
+    // Two branches, not an upsert: Prisma validates `create` even on update, and without a new key it is incomplete.
+    if (existing) return prisma.googleSettings.update({ where: { organizationId }, data: { enabled: input.enabled, ...keyData } });
+    return prisma.googleSettings.create({ data: { organizationId, enabled: input.enabled, ...(keyData as Required<typeof keyData>) } });
   },
 };

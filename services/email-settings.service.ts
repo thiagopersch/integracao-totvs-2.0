@@ -24,27 +24,14 @@ export const emailSettingsService = {
       throw new Error("Senha é obrigatória");
     }
 
-    return prisma.emailSettings.upsert({
-      where: { organizationId },
-      update: {
-        host: input.host,
-        port: input.port,
-        user: input.user,
-        from: input.from,
-        enabled: input.enabled,
-        contractAlertEmail: input.contractAlertEmail,
-        ...(input.password ? { password: encryptUserSecret(input.password) } : {}),
-      },
-      create: {
-        organizationId,
-        host: input.host,
-        port: input.port,
-        user: input.user,
-        password: encryptUserSecret(input.password!),
-        from: input.from,
-        enabled: input.enabled,
-        contractAlertEmail: input.contractAlertEmail,
-      },
-    });
+    const { password, ...data } = input;
+    // Two branches, not an upsert: its `create` is built even on update, and there is no password to encrypt then.
+    if (existing) {
+      return prisma.emailSettings.update({
+        where: { organizationId },
+        data: { ...data, ...(password ? { password: encryptUserSecret(password) } : {}) },
+      });
+    }
+    return prisma.emailSettings.create({ data: { ...data, password: encryptUserSecret(password!), organizationId } });
   },
 };
