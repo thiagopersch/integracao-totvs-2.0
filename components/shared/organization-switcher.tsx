@@ -20,6 +20,7 @@ export function OrganizationSwitcher({ organizations, current }: { organizations
       return toast.error(result.error)
     }
     // A full load: menu, data, filters, colors and identity all belong to the organization.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa de propósito: a sessão mudou
     window.location.assign("/")
   }
 

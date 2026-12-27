@@ -1,7 +1,7 @@
 "use client"
 
 import { useUrlParams } from "@/hooks/use-url-params"
-import { useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { format } from "date-fns"
 import type { DateRange } from "@/components/ui/date-range-picker"
 import type { ColumnDef } from "@tanstack/react-table"
@@ -59,7 +59,7 @@ export function BackupsSentencesTable({ filterId, data, meta, onRestoreSingle }:
     ? { field: sortParam.split(":")[0], direction: sortParam.split(":")[1] as "asc" | "desc" }
     : { field: "codeSentence", direction: "asc" as const }
 
-  async function handleView(row: Backup) {
+  const handleView = useCallback(async (row: Backup) => {
     if (!row.codeSentence) {
       setViewDialog({ open: true, backup: row })
       return
@@ -73,7 +73,7 @@ export function BackupsSentencesTable({ filterId, data, meta, onRestoreSingle }:
     } finally {
       setViewingCode(null)
     }
-  }
+  }, [filterId])
 
   const columns: ColumnDef<Backup>[] = useMemo(
     () => [

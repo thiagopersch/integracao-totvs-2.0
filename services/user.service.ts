@@ -126,7 +126,6 @@ function omitPassword(user: User): SafeUser
 function omitPassword(user: User | null): SafeUser | null
 function omitPassword(user: User | null): SafeUser | null {
   if (!user) return null
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { password, ...rest } = user
   return rest
 }

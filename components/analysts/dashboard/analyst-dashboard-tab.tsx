@@ -7,7 +7,7 @@ import { ColorBadge } from "@/components/shared/color-badge"
 import { UserAvatar } from "@/components/projects/workspace/task-card-bits"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { cn } from "@/lib/utils"
-import { formatCurrency, formatNumber } from "@/utils/format"
+import { formatCurrency } from "@/utils/format"
 import type { AnalystUsageRow } from "@/services/analyst-dashboard.service"
 import { formatHours } from "@/lib/contract-usage"
 

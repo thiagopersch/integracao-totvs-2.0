@@ -57,6 +57,7 @@ export default function ResetByLinkPage() {
           <CheckCircle2 className="mx-auto h-8 w-8 text-primary" />
           <p>Senha redefinida. Entre com a nova senha.</p>
           {/* A full navigation: any session left in this browser is no longer valid. */}
+          {/* eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa de propósito: a sessão mudou */}
           <Button className="w-full" onClick={() => window.location.assign("/login")}>
             Ir para o login
           </Button>

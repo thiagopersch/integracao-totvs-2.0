@@ -275,7 +275,7 @@ export const aiSettingsService = {
       retryAttempts: primary.retryAttempts,
       routeTimeoutSeconds: primary.routeTimeoutSeconds,
       timeoutSeconds: Math.min(Math.max(total, AI_TIMEOUT_MIN_SECONDS), AI_TIMEOUT_MAX_SECONDS),
-      fallbacks: fallbacks.map(({ timeoutSeconds: _own, ...route }) => route), // eslint-disable-line @typescript-eslint/no-unused-vars
+      fallbacks: fallbacks.map(({ timeoutSeconds: _own, ...route }) => route),  
     }
   },
 }

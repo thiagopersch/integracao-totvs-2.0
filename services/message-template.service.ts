@@ -86,7 +86,6 @@ export const messageTemplateService = {
     const users = isAdminScope(scope)
       ? await listRecordUsers(scope.organizationId, "MESSAGE_TEMPLATE", data.map((row) => ({ id: row.id, ownerId: row.createdByUserId })))
       : new Map();
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the owner id is dropped from the response
     const rows = data.map(({ createdByUserId: _owner, ...row }) => ({ ...row, users: users.get(row.id) ?? [] }));
     return { data: rows, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } };
   },

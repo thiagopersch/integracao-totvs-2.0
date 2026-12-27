@@ -20,6 +20,7 @@ export function SessionsCard({ logins }: { logins: { id: string; device: string;
       setBusy(false)
       return toast.error(result.error)
     }
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa de propósito: a sessão mudou
     window.location.assign("/login")
   }
 

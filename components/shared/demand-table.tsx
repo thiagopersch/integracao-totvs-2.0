@@ -178,7 +178,6 @@ export function DemandTable({
   registrySignature,
 }: DemandTableProps) {
   const {
-    router,
     searchParams,
     deleteDialog,
     setDeleteDialog,
@@ -425,7 +424,7 @@ export function DemandTable({
   }
     columns.push(actionsColumn)
     return columns
-  }, [branches.length, canCreate, canUpdate, canDelete, router, setEditDialog, setDeleteDialog, templates, setTemplates])
+  }, [branches.length, canCreate, canUpdate, canDelete, refresh, setEditDialog, setDeleteDialog, setDeleteScope, templates, setTemplates])
 
   function startDemand(defaults?: DemandFormDefaults) {
     setNewDefaults(defaults)

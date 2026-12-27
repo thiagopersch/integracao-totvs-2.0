@@ -117,7 +117,6 @@ export class BaseRepository<T extends { id: string; deletedAt: Date | null }> {
   }
 
   /** Extra `where` clauses (OR-ed with the own columns) so the search box also matches names of related rows. */
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   protected relationSearchClauses(_search: string): Record<string, unknown>[] {
     return [];
   }
@@ -133,7 +132,6 @@ export class BaseRepository<T extends { id: string; deletedAt: Date | null }> {
   }
 
   /** Extra "still in use" checks the generic FK scan can't express (e.g. links whose parent row is soft-deleted). */
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   protected async extraBlockingReferences(_id: string): Promise<BlockingReference[]> {
     return [];
   }

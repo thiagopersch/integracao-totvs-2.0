@@ -19,11 +19,13 @@ export function SelectOrganization({ organizations }: { organizations: Organizat
       setChosen(null)
       return toast.error(result.error)
     }
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa de propósito: a sessão mudou
     window.location.assign("/")
   }
 
   async function leave() {
     await logoutAction()
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa de propósito: a sessão mudou
     window.location.assign("/login")
   }
 

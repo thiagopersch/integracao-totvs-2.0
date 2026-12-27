@@ -673,6 +673,7 @@ export function PrototipoPreview({
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div className="p-topbar">
           {logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- URL enviada pelo usuário, usada também na exportação HTML/PDF
             <img loading="lazy" decoding="async" src={logoUrl} alt="Logo" className="h-8" />
           ) : (
             <EditableText
@@ -771,6 +772,7 @@ export function PrototipoPreview({
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div className="p-topbar">
           {logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- URL enviada pelo usuário, usada também na exportação HTML/PDF
             <img loading="lazy" decoding="async" src={logoUrl} alt="Logo" className="h-8" />
           ) : (
             <EditableText
@@ -918,6 +920,7 @@ export function PrototipoPreview({
     <div ref={formRootRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <div className="p-topbar">
         {logoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- URL enviada pelo usuário, usada também na exportação HTML/PDF
           <img loading="lazy" decoding="async" src={logoUrl} alt="Logo" className="h-8" />
         ) : (
           <EditableText

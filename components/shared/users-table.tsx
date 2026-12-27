@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { format } from "date-fns"
 import { useRouter } from "next/navigation"
 import type { ColumnDef } from "@tanstack/react-table"
@@ -143,14 +143,14 @@ export function UsersTable({ data, meta, clients, branches, roles, canReleaseRec
     setTimeout(() => setCopied(false), 2000)
   }
 
-  function openClientsDialog(user: UserRow) {
+  const openClientsDialog = useCallback((user: UserRow) => {
     setClientsDialog({
       open: true,
       userId: user.id,
       userName: user.name,
       selected: user.allowedClients.map((c) => c.id),
     })
-  }
+  }, [])
 
   async function handleSaveClients() {
     if (!clientsDialog.userId) return

@@ -90,6 +90,7 @@ export function PrototipoTab() {
     return () => {
       cancelled = true
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- só a identidade visual; o resto do config consultaria o servidor a cada ajuste
   }, [config.origem, config.clienteId, config.corMarca, config.logoUrl, config.bgImageUrl])
 
   // origem/clienteId gate this instead of resetting clienteIdentidade to null in the effect above

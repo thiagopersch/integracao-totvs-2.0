@@ -164,7 +164,6 @@ export const departmentService = {
   },
 
   async create(input: CreateDepartmentInput, organizationId: string, scope: RegistryScope) {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { clientIds: _clientIds, requesterIds: _ids, branchIds: branches, ...data } = input;
     assertClientIdsInScope(input.clientIds, scope);
     await assertRequestersVisible(input.requesterIds, organizationId, scope);
@@ -183,7 +182,6 @@ export const departmentService = {
   },
 
   async update(id: string, input: UpdateDepartmentInput, organizationId: string, scope: RegistryScope) {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { clientIds: _clientIds, requesterIds: _ids, branchIds: branches, ...data } = input;
     await this.assertVisible(id, organizationId, scope);
     assertClientIdsInScope(input.clientIds, scope);

@@ -60,6 +60,7 @@ export function LoginForm({ branding }: { branding: Branding }) {
       // to know about it without a hard reload; a soft push would leave every permission-gated
       // component (sidebar, DataTable actions) reading the previous session until something else
       // happened to trigger a refetch.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa de propósito: a sessão mudou
       window.location.assign("/")
     } else {
       const second = "twoFactor" in result ? result.twoFactor : undefined

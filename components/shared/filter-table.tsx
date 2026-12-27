@@ -403,6 +403,8 @@ export function FilterTable({ data, meta, clients, tbcs, sistemas, categories, f
     setEditDialog,
     setDeleteDialog,
     handleToggleStatus,
+    isNavigatingBackups,
+    navigatingFilterId,
     router,
     setBackupDialog,
     setRestoreDialog,

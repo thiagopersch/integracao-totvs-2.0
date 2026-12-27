@@ -135,6 +135,7 @@ function TriggerSurface({ disabled, onToggle, ref, className, children, onFocus,
   return (
     <div
       ref={ref}
+      // eslint-disable-next-line jsx-a11y/role-has-required-aria-props -- aria-expanded e aria-controls chegam pelo spread abaixo
       role="combobox"
       tabIndex={disabled ? -1 : 0}
       aria-disabled={disabled || undefined}

@@ -646,7 +646,6 @@ export const demandService = {
 
   async create(input: CreateDemandInput, organizationId: string, allowedClientIds: string[]) {
     assertClientAllowed(input.clientId, allowedClientIds);
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- repeat fields are handled by the action (demand-recurrence.service)
     const { tagIds, analystIds, requesterIds, departmentIds, demandTypeIds, date, startTime, endDate, endTime, projectId, projectTaskId, recurrence, confirmExceed, branchId, ...rest } = input;
     await assertProjectLink(organizationId, allowedClientIds, input.clientId, projectId, projectTaskId);
     await assertDemandBranch(organizationId, input.clientId, branchId || null, { required: true });
@@ -684,7 +683,6 @@ export const demandService = {
     });
     if (!existing) throw new Error("Demanda não encontrada ou fora do seu escopo de acesso");
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- repeat fields are handled by the action (demand-recurrence.service)
     const { tagIds, analystIds, requesterIds, departmentIds, demandTypeIds, date, startTime, endDate, endTime, projectId, projectTaskId, recurrence, confirmExceed, seriesScope, branchId, ...rest } = input;
     const nextProjectId = projectId === undefined ? existing.projectId : projectId || null;
     const nextTaskId = projectTaskId === undefined ? (projectId === "" ? null : existing.projectTaskId) : projectTaskId || null;

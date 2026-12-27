@@ -1,7 +1,7 @@
 "use client"
 
 import { useUrlParams } from "@/hooks/use-url-params"
-import { useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
 import { DataTable } from "@/components/shared/data-table"
 import { PageHeader } from "@/components/shared/page-header"
@@ -35,11 +35,11 @@ export function NotificationTable({ data, meta, unreadCount }: NotificationTable
     ? { field: sortParam.split(":")[0], direction: sortParam.split(":")[1] as "asc" | "desc" }
     : { field: "createdAt", direction: "desc" as const }
 
-  async function handleRead(id: string) {
+  const handleRead = useCallback(async (id: string) => {
     useNotificationStore.getState().markRead(id)
     await markNotificationAsRead(id)
     refresh()
-  }
+  }, [refresh])
 
   async function handleReadAll() {
     const result = await markAllNotificationsAsRead()
@@ -50,10 +50,10 @@ export function NotificationTable({ data, meta, unreadCount }: NotificationTable
     }
   }
 
-  function handleRowClick(notification: Notification) {
+  const handleRowClick = useCallback((notification: Notification) => {
     if (!notification.readAt) handleRead(notification.id)
     setDetail(notification)
-  }
+  }, [handleRead])
 
   const columns: ColumnDef<Notification>[] = useMemo(
     () => [

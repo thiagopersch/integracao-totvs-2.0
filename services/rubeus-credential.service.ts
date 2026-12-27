@@ -106,7 +106,6 @@ export const rubeusCredentialService = {
       ? await listRecordUsers(scope.organizationId, "RUBEUS_CREDENTIAL", rows.map((row) => ({ id: row.id, ownerId: row.userId })))
       : new Map()
     return {
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the owner id is dropped from the response
       data: rows.map(({ userId: _owner, ...row }) => ({ ...withFlag(row), users: users.get(row.id) ?? [] })),
       meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
     }
