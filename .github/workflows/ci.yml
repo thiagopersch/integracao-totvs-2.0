@@ -69,5 +69,63 @@ jobs:
       - run: npm run build
         env:
           DATABASE_URL: postgresql://admin:admin123@localhost:5432/integracao_totvs_test
-          JWT_SECRET: ci-jwt-secret
-          JWT_REFRESH_SECRET: ci-jwt-refresh-secret
+          AUTH_SECRET: ci-only-auth-secret-value
+
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: "npm"
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+
+  # Smoke tests on a seeded, throwaway database (the seed erases everything it finds).
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [lint, typecheck, test]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: integracao_totvs_e2e
+          POSTGRES_USER: admin
+          POSTGRES_PASSWORD: admin123
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://admin:admin123@localhost:5432/integracao_totvs_e2e
+      AUTH_SECRET: ci-only-auth-secret-value
+      AUTH_TRUST_HOST: "true"
+      # Exists only in this job's database.
+      SEED_PASSWORD: Ci-only-Password-9a
+      E2E_EMAIL: admin@totvs.com.br
+      E2E_PASSWORD: Ci-only-Password-9a
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: "npm"
+      - run: npm ci
+      - run: npm run build
+      - run: npm run prisma:seed
+      - name: Skip the first-login password change
+        run: psql "$DATABASE_URL" -c "update users set change_password = false"
+      - name: Start the app and run the smoke tests
+        run: |
+          npm start &
+          curl --retry 60 --retry-delay 1 --retry-connrefused -fsS -o /dev/null http://localhost:3000/login
+          # Two retries: the load-time budgets vary on shared runners.
+          npm run test:e2e -- e2e/smoke.spec.ts --retries=2

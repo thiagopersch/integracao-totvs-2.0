@@ -17,7 +17,9 @@ async function signIn(page: Page) {
   // exact: the eye button ("Mostrar senha") also matches "Senha".
   await page.getByLabel("Senha", { exact: true }).fill(PASSWORD!)
   await page.getByRole("button", { name: "Entrar" }).click()
-  await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 60_000 })
+  // "/" redirects on to the first screen: wait for it, or the next goto is aborted by that redirect.
+  await page.waitForURL((url) => url.pathname !== "/" && !url.pathname.startsWith("/login"), { timeout: 60_000 })
+  await page.waitForLoadState("load")
 }
 
 test("login page renders fast and fits the screen", async ({ page }, testInfo) => {
@@ -55,7 +57,8 @@ test.describe("signed in", () => {
     // One navigation for the whole word, not one per keystroke (300 ms debounce).
     await page.waitForTimeout(1200)
     expect(requests.filter((url) => url.includes("search=")).length).toBeLessThanOrEqual(2)
-    await expect(page.locator("table")).toBeVisible()
+    // Desktop renders a grid, the phone a card list: an empty result says so in both.
+    await expect(page.getByRole("grid").or(page.getByText("Nenhum registro encontrado")).first()).toBeVisible()
     expect(await hasHorizontalOverflow(page)).toBe(false)
   })
 })
