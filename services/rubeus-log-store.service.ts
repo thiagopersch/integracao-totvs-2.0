@@ -231,18 +231,22 @@ export const rubeusLogStoreService = {
 
   async list(organizationId: string, clientId: string, filter: StoredLogFilter, take = 5000): Promise<StoredLog[]> {
     const filtered = where(organizationId, clientId, filter)
-    const [rows, detailed] = await Promise.all([
-      prisma.rubeusLog.findMany({
-        where: filtered,
-        select: { row: true, rubeusLogId: true, syncedAt: true },
-        orderBy: [{ createdAtRubeus: "desc" }, { rubeusLogId: "desc" }],
-        take,
-      }),
-      prisma.rubeusLog.findMany({
-        where: { AND: [filtered, { detail: { not: Prisma.AnyNull } }] },
-        select: { rubeusLogId: true },
-      }),
-    ])
+    const rows = await prisma.rubeusLog.findMany({
+      where: filtered,
+      select: { row: true, rubeusLogId: true, syncedAt: true },
+      orderBy: [{ createdAtRubeus: "desc" }, { rubeusLogId: "desc" }],
+      take,
+    })
+    // Which of the rows on screen have a detail — never every detailed log the filter matches.
+    const detailed = await prisma.rubeusLog.findMany({
+      where: {
+        organizationId,
+        clientId,
+        rubeusLogId: { in: rows.map((r) => r.rubeusLogId) },
+        detail: { not: Prisma.AnyNull },
+      },
+      select: { rubeusLogId: true },
+    })
     const withDetail = new Set(detailed.map((r) => r.rubeusLogId))
     return rows.map((r) => ({
       row: r.row as unknown as RubeusLogRow,
