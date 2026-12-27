@@ -7,6 +7,24 @@ import { addBranchUsage, type BranchUsage, type ClientBranchUsage } from "@/lib/
 
 type Month = { year: number; month: number };
 
+type AnalystPhotoSource = { id: string; email: string | null; photo: string | null; user: { image: string | null } | null };
+
+/**
+ * The profile photo of the analyst's account, else the one saved on the analyst. No screen links an
+ * analyst to a user, so without a link the account is the member of this organization with its e-mail.
+ */
+export async function analystPhotos(organizationId: string, analysts: AnalystPhotoSource[]) {
+  const emails = analysts.flatMap((a) => (!a.user && a.email ? [a.email] : []));
+  const users = emails.length
+    ? await prisma.user.findMany({
+        where: { email: { in: emails, mode: "insensitive" }, image: { not: null }, deletedAt: null, memberships: { some: { organizationId } } },
+        select: { email: true, image: true },
+      })
+    : [];
+  const byEmail = new Map(users.map((u) => [u.email.toLowerCase(), u.image]));
+  return new Map(analysts.map((a) => [a.id, a.user?.image || byEmail.get(a.email?.toLowerCase() ?? "") || a.photo || null]));
+}
+
 export type AnalystContractBreakdown = {
   contractId: string;
   clientId: string;
@@ -141,9 +159,10 @@ async function getMonthlyAnalystUsage(organizationId: string, allowedClientIds: 
   const allAnalystIds = [...new Set(contracts.flatMap((c) => c.contractAnalysts.map((ca) => ca.analystId)))];
   const analysts = await prisma.analyst.findMany({
     where: { id: { in: allAnalystIds } },
-    select: { id: true, name: true, color: true, hourlyRate: true, excessHourlyRate: true, photo: true, user: { select: { image: true } } },
+    select: { id: true, name: true, email: true, color: true, hourlyRate: true, excessHourlyRate: true, photo: true, user: { select: { image: true } } },
   });
   const analystById = new Map(analysts.map((a) => [a.id, a]));
+  const photos = await analystPhotos(organizationId, analysts);
 
   const byAnalyst = new Map<string, AnalystUsageRow>();
 
@@ -194,7 +213,7 @@ async function getMonthlyAnalystUsage(organizationId: string, allowedClientIds: 
           analystId,
           analystName: analyst?.name ?? "Analista",
           analystColor: analyst?.color ?? "#6366f1",
-          analystImage: analyst?.user?.image || analyst?.photo || null,
+          analystImage: photos.get(analystId) ?? null,
           hourlyRate: analyst?.hourlyRate ?? null,
           excessHourlyRate: analyst?.excessHourlyRate ?? null,
           contracts: [],

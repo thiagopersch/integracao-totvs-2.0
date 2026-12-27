@@ -4,18 +4,10 @@ import { CalendarClock, CheckSquare, Clock, Diamond, GitBranch, Link2, MessageSq
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { WithTooltip } from "@/components/shared/with-tooltip"
 import { PRIORITY_COLORS, PRIORITY_LABELS, CLOSED_TASK_STATUSES, formatHours } from "@/lib/projects"
+import { initials } from "@/utils/initials"
 import { formatDateOnly } from "@/utils/format"
 import { cn } from "@/lib/utils"
 import type { ProjectTaskDTO } from "@/components/projects/workspace/types"
-
-export function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase())
-    .join("")
-}
 
 export function UserAvatar({ name, image, className }: { name: string; image?: string | null; className?: string }) {
   return (
