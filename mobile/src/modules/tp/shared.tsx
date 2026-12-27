@@ -1,6 +1,6 @@
 /** Pieces shared by the TPI and TPC screens. The form (password included) lives only in memory. */
 import { CodeField } from "@/components/code-field"
-import { SwitchRow, TextField } from "@/components/ui"
+import { Banner, SwitchRow, TextField } from "@/components/ui"
 import { Collapsible } from "@/modules/tbc/results"
 
 export type Access = {
@@ -36,7 +36,12 @@ export function AccessFields<T extends Access>({ form, onChange }: { form: T; on
       <TextField label="Código Coligada" value={form.codcoligada} keyboardType="number-pad" onChangeText={(codcoligada) => onChange({ codcoligada })} />
       <TextField label="Código Filial" value={form.codfilial} keyboardType="number-pad" onChangeText={(codfilial) => onChange({ codfilial })} />
       <TextField label="IDPS" value={form.idps} keyboardType="number-pad" onChangeText={(idps) => onChange({ idps })} />
-      <SwitchRow label="Usar certificado SSL" value={form.useSsl} onChange={(useSsl) => onChange({ useSsl })} />
+      <SwitchRow label="Validar certificado SSL" value={form.useSsl} onChange={(useSsl) => onChange({ useSsl })} />
+      {/^\s*http:\/\//i.test(form.portalLink) ? (
+        <Banner tone="warning" message="Link sem HTTPS: a senha trafega sem criptografia." />
+      ) : !form.useSsl ? (
+        <Banner tone="warning" message="Certificado não será validado: use só em portais de teste." />
+      ) : null}
     </>
   )
 }

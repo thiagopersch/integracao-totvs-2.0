@@ -1,10 +1,9 @@
 "use client"
 
 import { useState } from "react"
+import { TlsOption } from "@/components/integrations/tls-option"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -57,7 +56,7 @@ const initialForm: TpiFormState = {
 
 export default function TpiIntegrationPage() {
   const [form, setForm] = useState<TpiFormState>(initialForm)
-  const recent = useRecentTests<TpiFormState>("tpi", ["portalLink", "tipoIdentificacao", "codcoligada", "codfilial", "idps", "useSsl", "idBoleto"])
+  const recent = useRecentTests<TpiFormState>("tpi", ["portalLink", "tipoIdentificacao", "codcoligada", "codfilial", "idps", "idBoleto"])
   const [loading, setLoading] = useState(false)
   const [pixLoading, setPixLoading] = useState(false)
   const [result, setResult] = useState<Awaited<ReturnType<typeof testTpiLogin>> | null>(null)
@@ -209,10 +208,7 @@ export default function TpiIntegrationPage() {
               </Field>
             </div>
 
-            <div className="flex items-center gap-2">
-              <Checkbox id="useSsl" checked={form.useSsl} onCheckedChange={(v) => update("useSsl", v === true)} />
-              <Label htmlFor="useSsl">Usar certificado SSL</Label>
-            </div>
+            <TlsOption checked={form.useSsl} onChange={(v) => update("useSsl", v)} portalLink={form.portalLink} />
 
             <Field>
               <FieldLabel>Endpoint de login</FieldLabel>

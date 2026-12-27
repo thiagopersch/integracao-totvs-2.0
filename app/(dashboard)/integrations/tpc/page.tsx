@@ -5,12 +5,11 @@ import { CreditCard, Loader2 } from "lucide-react"
 import { testTpcPayment } from "@/actions/integrations/tpc"
 import { TpcResult } from "@/components/integrations/tpc-result"
 import { CollapsibleCardHeader } from "@/components/shared/collapsible-card-header"
+import { TlsOption } from "@/components/integrations/tls-option"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { PasswordInput } from "@/components/ui/password-input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -91,7 +90,7 @@ type TextKey =
 
 export default function TpcIntegrationPage() {
   const [form, setForm] = useState<TpcInput>(initialForm)
-  const recent = useRecentTests<TpcInput>("tpc", ["portalLink", "tipoIdentificacao", "codcoligada", "codfilial", "idps", "useSsl", "consulta", "idBoleto", "valorCentavos", "parcelas"])
+  const recent = useRecentTests<TpcInput>("tpc", ["portalLink", "tipoIdentificacao", "codcoligada", "codfilial", "idps", "consulta", "idBoleto", "valorCentavos", "parcelas"])
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<TpcResultData | null>(null)
   const [sections, setSections] = useState({ access: true, query: true, buyer: true })
@@ -196,10 +195,7 @@ export default function TpcIntegrationPage() {
               {textField("codfilial", "Código Filial", { type: "number" })}
               {textField("idps", "IDPS", { type: "number" })}
             </div>
-            <div className="flex items-center gap-2">
-              <Checkbox id="useSsl" checked={form.useSsl} onCheckedChange={(v) => update("useSsl", v === true)} />
-              <Label htmlFor="useSsl">Usar certificado SSL</Label>
-            </div>
+            <TlsOption checked={form.useSsl} onChange={(v) => update("useSsl", v)} portalLink={form.portalLink} />
           </CardContent>
         </Card>
 

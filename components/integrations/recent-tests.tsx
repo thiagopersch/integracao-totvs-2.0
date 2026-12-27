@@ -2,13 +2,17 @@
 
 import { RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { addRecentTest, type RecentTest } from "@/lib/recent-tests"
+import { addRecentTest, NEVER_RESTORED, type RecentTest } from "@/lib/recent-tests"
 import { usePreference } from "@/providers/preferences-provider"
 
 /** Last tests of this screen, per user. Passwords, cards and personal data are never kept. */
 export function useRecentTests<T extends object>(screen: "tpi" | "tpc" | "cielo", fields: (keyof T & string)[]) {
   const [saved, save] = usePreference<{ items: RecentTest[] }>(`recent:${screen}`)
-  const items = saved?.items ?? []
+  // Entries saved before a field stopped being restored still carry it.
+  const items = (saved?.items ?? []).map((item) => ({
+    ...item,
+    values: Object.fromEntries(Object.entries(item.values).filter(([field]) => !NEVER_RESTORED.includes(field))),
+  }))
   return {
     items,
     remember: (form: T) => save({ items: addRecentTest(items, form, fields) }),
