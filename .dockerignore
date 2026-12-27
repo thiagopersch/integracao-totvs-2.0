@@ -32,3 +32,5 @@ public/storage
 
 # Mobile app (Expo) — built on its own, never part of the web image.
 mobile
+# Anexos privados do desenvolvimento (lib/private-file.ts).
+.storage

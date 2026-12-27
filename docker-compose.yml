@@ -33,7 +33,7 @@ services:
       - .env
     environment:
       DATABASE_URL: postgresql://${DB_USER:-admin}:${DB_PASS:?Defina DB_PASS no arquivo .env}@postgres:5432/${DB_NAME:-integracao_totvs}
-    command: ["npx", "prisma", "migrate", "deploy", "--schema=prisma/schema.prisma"]
+    command: ["sh", "-c", "npx prisma migrate deploy --schema=prisma/schema.prisma && npm run sync:permissions"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -48,6 +48,10 @@ services:
       context: .
       dockerfile: Dockerfile
       target: ${NODE_ENV:-production}
+      args:
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+        NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-}
+        BLOB_STORE_ID: ${BLOB_STORE_ID:-}
     container_name: integracao-totvs-app
     restart: unless-stopped
     ports:
