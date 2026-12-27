@@ -110,6 +110,21 @@ export function isCronTask(value: string): value is CronTask {
   return Object.prototype.hasOwnProperty.call(CRON_TASKS, value);
 }
 
+/** The single every-minute trigger of vercel.json (`/api/cron/tick`): one invocation instead of one per task. */
+export const TICK = "tick";
+
+export const MINUTE_TASKS = (Object.keys(CRON_TASKS) as CronTask[]).filter((task) => CRON_TASKS[task].cron === "* * * * *");
+
+/** All of them side by side: one failing (already logged and recorded) does not stop the others. */
+export async function runMinuteTasks() {
+  const settled = await Promise.allSettled(MINUTE_TASKS.map((task) => runCronTask(task)));
+  const outcomes = MINUTE_TASKS.map((task, i) => {
+    const outcome = settled[i];
+    return [task, outcome.status === "fulfilled" ? outcome.value : { error: (outcome.reason as Error).message }] as const;
+  });
+  return { result: Object.fromEntries(outcomes), failed: settled.some((outcome) => outcome.status === "rejected") };
+}
+
 /** For Settings > Saúde. A failure to record never fails the task itself. */
 async function recordRun(task: CronTask, started: number, error?: string) {
   const data = { lastRunAt: new Date(), ok: !error, error: error?.slice(0, 500) ?? null, durationMs: Date.now() - started };

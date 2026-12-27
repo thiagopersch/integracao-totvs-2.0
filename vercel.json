@@ -7,13 +7,10 @@
     "app/api/rubeus-integrator/logs/route.ts": { "supportsCancellation": true }
   },
   "crons": [
-    { "path": "/api/cron/backup", "schedule": "* * * * *" },
+    { "path": "/api/cron/tick", "schedule": "* * * * *" },
     { "path": "/api/cron/project-deadline", "schedule": "*/15 * * * *" },
     { "path": "/api/cron/project-risks", "schedule": "0 8 * * *" },
-    { "path": "/api/cron/demand-report", "schedule": "* * * * *" },
-    { "path": "/api/cron/rubeus-routine", "schedule": "* * * * *" },
     { "path": "/api/cron/rubeus-purge", "schedule": "30 7 * * *" },
-    { "path": "/api/cron/sheet-sync", "schedule": "* * * * *" },
     { "path": "/api/cron/housekeeping", "schedule": "40 6 * * *" },
     { "path": "/api/cron/contract-expiry", "schedule": "20 11 * * *" },
     { "path": "/api/cron/tbc-monitor", "schedule": "*/5 * * * *" }
