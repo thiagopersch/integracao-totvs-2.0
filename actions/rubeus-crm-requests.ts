@@ -1,5 +1,6 @@
 "use server"
 
+import { logCrmAuditFailure } from "@/lib/rubeus-crm/server/audit-failure";
 import { z } from "zod"
 import { assertClientAllowed } from "@/lib/client-access"
 import { getIntegrationConfig } from "@/lib/integration-config"
@@ -87,7 +88,7 @@ export async function runCrmRequest(raw: unknown): Promise<RunCrmRequestResult> 
     await recordCrmQuery({ ctx, clientId: client.id, channelId, mode: "REQUEST", criteria: { ...criteriaBase, params: maskParams(params) }, startedAt })
     return { success: true, status: "ok", json: text, truncated, durationMs: Date.now() - startedAt, cached: false, httpStatus }
   } catch (e) {
-    await recordCrmQuery({ ctx, clientId, channelId, mode: "REQUEST", criteria: criteriaBase, startedAt, error: e }).catch(() => undefined)
+    await recordCrmQuery({ ctx, clientId, channelId, mode: "REQUEST", criteria: criteriaBase, startedAt, error: e }).catch(logCrmAuditFailure)
     if (e instanceof CrmError) return { success: false, error: e.message, kind: e.kind, httpStatus: e.status }
     return { success: false, error: (e as Error).message || "Falha na requisição", kind: "invalid" }
   }

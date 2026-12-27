@@ -1,5 +1,6 @@
 "use server"
 
+import { logger } from "@/lib/logger";
 import { z } from "zod"
 import { after } from "next/server"
 import { requirePermission } from "@/lib/rbac"
@@ -69,7 +70,7 @@ export async function saveStoredLogDetail(input: { clientId: string; detail: Rub
     const { organizationId } = await guard(input.clientId)
     if (!Number.isInteger(input.detail?.id)) return { success: false }
     // After the response: a file payload is downloaded here, and actions are serialized on the client.
-    after(() => rubeusLogStoreService.saveDetail(organizationId, input.clientId, input.detail).catch(() => undefined))
+    after(() => rubeusLogStoreService.saveDetail(organizationId, input.clientId, input.detail).catch((error) => logger.warn("Detalhe de log Rubeus não armazenado", { error: (error as Error).message })))
     return { success: true }
   } catch {
     return { success: false }

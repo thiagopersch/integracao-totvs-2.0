@@ -493,7 +493,7 @@ export const rubeusRoutineService = {
           },
         },
       })
-      .catch(() => {})
+      .catch((error) => logger.warn("Registro da execução Rubeus não gravado", { runId, error: (error as Error).message }))
 
     if (abort) await finishRun(runId, abort)
     else await advance(organizationId, runId, deps)

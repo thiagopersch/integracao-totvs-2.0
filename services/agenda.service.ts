@@ -3,6 +3,7 @@
  * that user's grant, so Google decides what they may see or change. Nothing about events is stored:
  * only the event ⇄ client link.
  */
+import { logger } from "@/lib/logger";
 import { ownerWhere } from "@/lib/client-access"
 import { requesterScopeWhere } from "@/lib/registry-scope"
 import { randomUUID } from "node:crypto"
@@ -221,7 +222,9 @@ async function splitSeries(
       { sendUpdates }
     )
   } catch (error) {
-    await gateway.deleteEvent(calendarId, created.id, { sendUpdates }).catch(() => undefined)
+    await gateway
+      .deleteEvent(calendarId, created.id, { sendUpdates })
+      .catch((cleanup) => logger.warn("Série nova ficou órfã na agenda", { calendarId, eventId: created.id, error: (cleanup as Error).message }))
     throw error
   }
 

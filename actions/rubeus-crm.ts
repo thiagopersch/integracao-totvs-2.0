@@ -1,5 +1,6 @@
 "use server"
 
+import { logCrmAuditFailure } from "@/lib/rubeus-crm/server/audit-failure";
 import { z } from "zod"
 import { getIntegrationConfig } from "@/lib/integration-config"
 import { prisma } from "@/lib/prisma"
@@ -72,7 +73,7 @@ export async function searchCrmContacts(input: unknown): Promise<({ success: tru
     await recordCrmQuery({ ctx, clientId: resolved.client.id, channelId, mode: "SEARCH", criteria: maskCriteria(field, parsed.data.term), resultCount: result.total, startedAt })
     return { success: true, ...result }
   } catch (e) {
-    await recordCrmQuery({ ctx, clientId: parsed.data.clientId, channelId, mode: "SEARCH", criteria: maskCriteria(field, parsed.data.term), startedAt, error: e }).catch(() => undefined)
+    await recordCrmQuery({ ctx, clientId: parsed.data.clientId, channelId, mode: "SEARCH", criteria: maskCriteria(field, parsed.data.term), startedAt, error: e }).catch(logCrmAuditFailure)
     return fail(e)
   }
 }
@@ -142,7 +143,7 @@ async function readThrough<T>(
     if (fetched) await recordCrmQuery({ ctx, clientId: info.clientId, channelId: info.channelId, mode: info.mode, criteria: info.criteria, resultCount: info.count(value), startedAt })
     return value
   } catch (e) {
-    await recordCrmQuery({ ctx, clientId: info.clientId, channelId: info.channelId, mode: info.mode, criteria: info.criteria, startedAt, error: e }).catch(() => undefined)
+    await recordCrmQuery({ ctx, clientId: info.clientId, channelId: info.channelId, mode: info.mode, criteria: info.criteria, startedAt, error: e }).catch(logCrmAuditFailure)
     throw e
   }
 }
