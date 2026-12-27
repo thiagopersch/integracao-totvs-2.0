@@ -1,56 +1,36 @@
 "use client"
 
-import type { ColumnDef } from "@tanstack/react-table"
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState } from "react"
 import { usePathname } from "next/navigation"
 import {
-  DataGrid,
-  ColumnsPanelTrigger,
-  FilterPanelTrigger,
-  Toolbar,
-  ToolbarButton,
-  useGridApiRef,
-  gridFilteredSortedRowEntriesSelector,
-  gridVisibleColumnDefinitionsSelector,
-  type GridApi as GridApiCommunity,
-  type GridColDef,
-  type GridPaginationModel,
-  type GridRenderCellParams,
-  type GridRowSelectionModel,
-  type GridSortModel,
-  type GridSortDirection,
+DataGrid,useGridApiRef,type GridColDef,
+type GridPaginationModel,
+type GridRenderCellParams,
+type GridRowSelectionModel,
+type GridSortModel,
+type GridSortDirection
 } from "@mui/x-data-grid"
-import { ptBR } from "@mui/x-data-grid/locales"
-import Badge from "@mui/material/Badge"
-import Tooltip from "@mui/material/Tooltip"
-import { ChevronDown, Columns3, FileDown, FileSpreadsheet, FileText, ListFilter, Trash2, Workflow } from "lucide-react"
+import { Trash2 } from "lucide-react"
 import { toast } from "@/lib/toast"
 import {
-  exportRowsAsCsv,
-  exportRowsAsPdf,
-  exportRowsAsXlsx,
-  type ExportFormat,
-  type ExportTable,
+exportRowsAsCsv,exportRowsAsXlsx,type ExportTable
 } from "@/lib/table-export"
 import { useMediaQuery } from "@/hooks/use-media-query"
-import { DataTableCards, type CardColumn, type CardRow } from "./data-table-cards"
+import { DataTableCards,type CardColumn,type CardRow } from "./data-table-cards"
 import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
 import { FilterPanelCollapse } from "./data-table-filter-panel"
 import { DataTableToolbar } from "./data-table-toolbar"
 import { ConfirmDialog } from "./confirm-dialog"
 import { SavedViewsMenu } from "./saved-views-menu"
 import { usePreference } from "@/providers/preferences-provider"
-import { screenPath, type TablePreference } from "@/lib/preferences"
-import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { screenPath,type TablePreference } from "@/lib/preferences"
+import { ContextMenu,ContextMenuTrigger } from "@/components/ui/context-menu"
+import { PAGE_SIZE_OPTIONS,EXPORT_PAGE_SIZE,EXPORT_ALL_LIMIT,LOCALE_TEXT,INTERACTIVE_SELECTOR,DETAIL_SUFFIX,ACTIONS_CELL_CLASS,COMPACT_CELL_CLASS,RenderExpandedContext,ExpandedContent,type DataTableProps,type GridRow,type AnyColumn,columnId,readPath,defaultRowKey,compareValues,exportFileName,collectExportRows,plainValue,renderColumnCell,normalized } from "@/components/shared/data-table-utils"
+import { type ToolbarSlotProps,ProcessesMenu,DataTableGridToolbar } from "@/components/shared/data-table-grid-toolbar"
+
+export type { BulkDeleteActionResult } from "@/components/shared/data-table-utils"
+export type { BulkDeleteConfig } from "@/components/shared/data-table-utils"
+export type { ExpandableConfig } from "@/components/shared/data-table-utils"
 
 /**
  * Optional per-column layout hints (TanStack `meta`), read by the DataGrid adapter below.
@@ -71,359 +51,6 @@ declare module "@tanstack/react-table" {
     /** Plain value for columns that only render a cell (badges, links): used by CSV/Excel export and client search. */
     exportValue?: (row: TData) => unknown
   }
-}
-
-type SortState = { field: string; direction: "asc" | "desc" }
-
-const PAGE_SIZE_OPTIONS = [10, 25, 50, 100]
-/** Page size and ceiling of "export every row" (the grid accepts 100 per page at most). */
-const EXPORT_PAGE_SIZE = 100
-const EXPORT_ALL_LIMIT = 2000
-const LOCALE_TEXT = ptBR.components.MuiDataGrid.defaultProps.localeText
-/** Clicks on these never trigger `onRowClick` (actions ⋯, checkbox, links, inputs). */
-const INTERACTIVE_SELECTOR =
-  "button, a, input, label, select, textarea, [role=checkbox], [role=menuitem], [role=menu], [data-no-row-click]"
-const DETAIL_SUFFIX = "::detail"
-const ACTIONS_CELL_CLASS = "data-table-actions-cell"
-const COMPACT_CELL_CLASS = "data-table-compact-cell"
-
-/** The expandable row renderer goes through context: it changes every render, and rebuilding the
- *  grid columns for it would throw away the auto-sized widths. */
-const RenderExpandedContext = createContext<((row: unknown) => React.ReactNode) | undefined>(undefined)
-
-function ExpandedContent({ row }: { row: unknown }) {
-  const renderExpanded = useContext(RenderExpandedContext)
-  // Pinned to the visible width, so a table wider than the screen doesn't push the detail out of view.
-  return <div className="sticky left-2.5 w-[calc(100cqw-1.25rem)] py-2">{renderExpanded?.(row)}</div>
-}
-
-export interface BulkDeleteActionResult {
-  success: boolean
-  error?: string
-  deletedCount?: number
-  /** Rows the server refused to delete because another registry still references them, with a human-readable reason. */
-  blocked?: { id: string; reasons: string }[]
-}
-
-export interface BulkDeleteConfig<TData> {
-  getId: (row: TData) => string
-  action: (ids: string[]) => Promise<BulkDeleteActionResult>
-  /** Used to name blocked rows in the error toast; falls back to the row id. */
-  getRowLabel?: (row: TData) => string
-  confirmTitle?: string
-  confirmDescription?: (count: number) => string
-  /** Extra content inside the confirm dialog (e.g. what the selected rows are linked to). */
-  confirmContent?: (rows: TData[]) => React.ReactNode
-  /** Called after the delete call settles (success or partial), e.g. router.refresh(). */
-  onSuccess?: () => void
-}
-
-export interface ExpandableConfig<TData> {
-  isExpanded: (row: TData) => boolean
-  /** Rendered as a full-width row directly below the matching row when `isExpanded` is true. */
-  renderExpanded: (row: TData) => React.ReactNode
-}
-
-interface DataTableProps<TData, TValue> {
-  columns: ColumnDef<TData, TValue>[]
-  data: TData[]
-  page?: number
-  pageSize?: number
-  total?: number
-  pageCount?: number
-  onPageChange?: (page: number) => void
-  onPageSizeChange?: (pageSize: number) => void
-  loading?: boolean
-  /** New data is being fetched for rows already on screen: the grid shows its skeleton overlay. */
-  refreshing?: boolean
-  searchable?: boolean
-  searchPlaceholder?: string
-  searchDefaultValue?: string
-  /** Server search. Without it, the search box drives the grid's own quick filter (client data). */
-  onSearch?: (value: string) => void
-  toolbarActions?: React.ReactNode
-  /** Extra `DropdownMenuItem`s (e.g. imports) shown in the toolbar's "Processos" menu under "Importar". */
-  processActions?: React.ReactNode
-  /** Extra `DropdownMenuItem`s (e.g. a page-specific report) shown in the "Processos" menu after CSV/Excel/PDF. */
-  processExportActions?: React.ReactNode
-  /** Takes over the menu's CSV/Excel/PDF items (e.g. to ask which fields to export); without it the grid exports its visible columns. */
-  onExport?: (format: ExportFormat) => void
-  filterPanel?: React.ReactNode
-  emptyMessage?: string
-  onRowClick?: (row: TData) => void
-  /** Highlights rows (tinted background + left accent), e.g. records already stored elsewhere. */
-  isRowHighlighted?: (row: TData) => boolean
-  /** Right-click menu of a row: returns a `ContextMenuContent`. */
-  rowContextMenu?: (row: TData) => React.ReactNode
-  /** Server-driven sort (backend orderBy). */
-  sort?: SortState
-  onSortChange?: (sort: SortState) => void
-  /** With `onSortChange`: the columns the backend can order by. Ignored for client data (every column sorts). */
-  sortableColumns?: string[]
-  /** Enables the "excluir selecionados" flow: checkbox selection, confirm dialog and blocked-row reporting. */
-  bulkDelete?: BulkDeleteConfig<TData>
-  /** Extra buttons in the selection bar (e.g. bulk edit); `clearSelection` unselects every row. */
-  bulkActions?: (rows: TData[], clearSelection: () => void) => React.ReactNode
-  /** Renders a full-width detail row below a given row (e.g. child records). */
-  expandable?: ExpandableConfig<TData>
-  /** Optional slot rendered below the table (e.g. totals/summary). */
-  footer?: React.ReactNode
-}
-
-/** Internal grid row: the caller's object plus a stable id and its position in `data`. */
-type GridRow<TData> = { __id: string; __index: number; __original: TData; __detail?: boolean }
-
-type AnyColumn<TData> = ColumnDef<TData, unknown> & {
-  accessorKey?: string
-  accessorFn?: (row: TData, index: number) => unknown
-}
-
-function columnId<TData>(col: AnyColumn<TData>): string {
-  return col.id ?? String(col.accessorKey ?? "")
-}
-
-function readPath(obj: unknown, path: string): unknown {
-  let cur = obj
-  for (const key of path.split(".")) {
-    if (cur == null) return undefined
-    cur = (cur as Record<string, unknown>)[key]
-  }
-  return cur
-}
-
-function defaultRowKey(row: unknown, index: number): string {
-  const id = (row as { id?: unknown } | null)?.id
-  return id == null ? `row-${index}` : String(id)
-}
-
-function compareValues(a: unknown, b: unknown): number {
-  if (a == null && b == null) return 0
-  if (a == null) return -1
-  if (b == null) return 1
-  if (typeof a === "number" && typeof b === "number") return a - b
-  if (a instanceof Date && b instanceof Date) return a.getTime() - b.getTime()
-  return String(a).localeCompare(String(b), "pt-BR", { numeric: true, sensitivity: "base" })
-}
-
-/** Toolbar rendered inside the grid: the app's search/filter/actions plus the grid's own tools. */
-type ToolbarSlotProps = {
-  searchable: boolean
-  searchPlaceholder: string
-  searchDefaultValue: string
-  onSearch: (value: string) => void
-  toolbarActions?: React.ReactNode
-  hasFilterPanel: boolean
-  filtersOpen: boolean
-  onToggleFilters: () => void
-  columnFilters: boolean
-  apiRef: React.RefObject<GridApiCommunity | null>
-  processActions?: React.ReactNode
-  processExportActions?: React.ReactNode
-  onExport?: (format: ExportFormat) => void
-  onExportAll?: (format: "csv" | "xlsx") => void
-  /** The page's filter box, shown between the toolbar row and the column headers while open. */
-  filterPanel?: React.ReactNode
-  /** Remounts the box's animation after the table was hidden by a route change. */
-  filterPanelKey: number
-}
-
-function exportFileName() {
-  // e.g. /operations/demands → "operations-demands-2026-11-22"
-  const path = typeof window === "undefined" ? "" : window.location.pathname
-  const base = path
-    .split("/")
-    .filter(Boolean)
-    .join("-")
-    .replace(/[^\w-]+/g, "-")
-  return `${base || "export"}-${new Date().toISOString().slice(0, 10)}`
-}
-
-/** The grid's visible columns and filtered/sorted rows (formatted values), as shown on screen. */
-function collectExportRows(apiRef: React.RefObject<GridApiCommunity | null>) {
-  const api = apiRef.current
-  if (!api) return null
-  const columns = gridVisibleColumnDefinitionsSelector(apiRef as React.RefObject<GridApiCommunity>).filter(
-    (c) => !c.disableExport && c.field !== "__check__"
-  )
-  const entries = gridFilteredSortedRowEntriesSelector(apiRef as React.RefObject<GridApiCommunity>).filter(
-    (e) => !(e.model as { __detail?: boolean }).__detail
-  )
-  const headers = columns.map((c) => c.headerName || c.field)
-  const rows = entries.map((entry) =>
-    columns.map((col) => {
-      const value = api.getRowFormattedValue(entry.model, col)
-      return value instanceof Date ? value : value == null ? "" : typeof value === "object" ? String(value) : value
-    })
-  )
-  return { headers, rows }
-}
-
-function plainValue(value: unknown) {
-  return value instanceof Date || typeof value === "number" ? value : value == null ? "" : String(value)
-}
-
-/** The TanStack column's cell for one row (a minimal `CellContext` shim, shared by grid and cards). */
-function renderColumnCell<TData>(
-  col: AnyColumn<TData>,
-  getters: Map<string, (row: TData, index: number) => unknown>,
-  row: { id: string; index: number; original: TData }
-): React.ReactNode {
-  const id = columnId(col)
-  const getValue = () => getters.get(id)?.(row.original, row.index) ?? col.meta?.exportValue?.(row.original)
-  if (col.cell == null) {
-    const value = getValue()
-    return value == null ? "" : String(value)
-  }
-  if (typeof col.cell !== "function") return col.cell
-  // Callers read `row.original` / `row.getValue(key)`.
-  const ctx = {
-    getValue,
-    renderValue: getValue,
-    row: {
-      id: row.id,
-      index: row.index,
-      original: row.original,
-      getValue: (key: string) => getters.get(key)?.(row.original, row.index),
-    },
-    column: { id },
-    cell: { id: `${row.id}_${id}` },
-    table: {},
-  }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- shim of TanStack's CellContext
-  return (col.cell as (ctx: any) => React.ReactNode)(ctx)
-}
-
-const normalized = (value: unknown) =>
-  String(value ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-
-type ProcessesMenuProps = Pick<ToolbarSlotProps, "processActions" | "processExportActions" | "onExport"> & {
-  /** The rows on screen, as exported by the menu. */
-  collect: () => ExportTable | null
-  /** Server lists with more than the rows on screen: reads every page before exporting. */
-  onExportAll?: (format: "csv" | "xlsx") => void
-}
-
-function ProcessesMenu({ collect, processActions, processExportActions, onExport, onExportAll, serverPaged }: ProcessesMenuProps & { serverPaged?: boolean }) {
-  const run = (write: (data: ExportTable) => unknown, error: string) => {
-    const data = collect()
-    if (data) Promise.resolve(write(data)).catch(() => toast.error(error))
-  }
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={<Button type="button" variant="outline" size="sm" className="h-9 w-full md:w-auto" />}
-      >
-        <Workflow className="mr-2 h-4 w-4" /> Processos <ChevronDown className="ml-1 h-4 w-4" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-52">
-        <DropdownMenuLabel>{serverPaged && !onExport ? "Exportar (linhas desta página)" : "Exportar"}</DropdownMenuLabel>
-        <DropdownMenuItem
-          onClick={() =>
-            onExport ? onExport("csv") : run((data) => exportRowsAsCsv(data, exportFileName()), "Erro ao exportar CSV")
-          }
-        >
-          <FileText /> Exportar CSV
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => {
-            if (onExport) return onExport("xlsx")
-            run((data) => exportRowsAsXlsx(data, exportFileName()), "Erro ao exportar Excel")
-          }}
-        >
-          <FileSpreadsheet /> Exportar Excel
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => {
-            if (onExport) return onExport("pdf")
-            // The page header names the table better than the (app-wide) document title.
-            const title = document.querySelector("main h1, h1")?.textContent?.trim() || "Relatório"
-            run((data) => exportRowsAsPdf(data, exportFileName(), title), "Erro ao exportar PDF")
-          }}
-        >
-          <FileDown /> Exportar PDF
-        </DropdownMenuItem>
-        {onExportAll && !onExport && (
-          <>
-            <DropdownMenuItem onClick={() => onExportAll("csv")}>
-              <FileText /> Todas as linhas em CSV
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onExportAll("xlsx")}>
-              <FileSpreadsheet /> Todas as linhas em Excel
-            </DropdownMenuItem>
-          </>
-        )}
-        {processExportActions}
-        {processActions && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>Importar</DropdownMenuLabel>
-            {processActions}
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-function DataTableGridToolbar(props: Partial<ToolbarSlotProps>) {
-  const p = props as ToolbarSlotProps
-  // Below 768px the icon buttons become labelled, full-width buttons.
-  const gridButtonClass = "w-full gap-2 rounded-lg border border-border text-sm md:w-auto md:rounded-full md:border-0"
-  const gridTools = (
-    <div className="flex w-full flex-col items-stretch gap-2 md:w-auto md:flex-row md:items-center md:gap-1">
-      <Tooltip title="Colunas">
-        <ColumnsPanelTrigger render={<ToolbarButton className={gridButtonClass} />}>
-          <Columns3 className="size-4" />
-          <span className="md:hidden">Colunas</span>
-        </ColumnsPanelTrigger>
-      </Tooltip>
-      {p.columnFilters && (
-        <Tooltip title="Filtros">
-          <FilterPanelTrigger
-            render={(triggerProps, state) => (
-              <ToolbarButton {...triggerProps} color="default" className={cn(triggerProps.className, gridButtonClass)}>
-                <Badge badgeContent={state.filterCount} color="primary" variant="dot">
-                  <ListFilter className="size-4" />
-                </Badge>
-                <span className="md:hidden">Filtros</span>
-              </ToolbarButton>
-            )}
-          />
-        </Tooltip>
-      )}
-      <ProcessesMenu
-        collect={() => collectExportRows(p.apiRef)}
-        serverPaged={!p.columnFilters}
-        processActions={p.processActions}
-        processExportActions={p.processExportActions}
-        onExport={p.onExport}
-        onExportAll={p.onExportAll}
-      />
-    </div>
-  )
-  return (
-    <Toolbar style={{ display: "block", flex: "0 0 auto", minHeight: 0, padding: 8 }}>
-      <DataTableToolbar
-        searchable={p.searchable}
-        searchPlaceholder={p.searchPlaceholder}
-        searchDefaultValue={p.searchDefaultValue}
-        onSearch={p.onSearch}
-        toolbarActions={p.toolbarActions}
-        pageSizeSelect={gridTools}
-        hasFilterPanel={p.hasFilterPanel}
-        filtersOpen={p.filtersOpen}
-        onToggleFilters={p.onToggleFilters}
-      />
-      {p.filterPanel && (
-        <FilterPanelCollapse key={p.filterPanelKey} open={p.filtersOpen} className="pt-2">
-          {p.filterPanel}
-        </FilterPanelCollapse>
-      )}
-    </Toolbar>
-  )
 }
 
 export function DataTable<TData, TValue>({
