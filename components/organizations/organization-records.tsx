@@ -14,7 +14,7 @@ export function FieldList({ values }: { values: Record<string, string> }) {
     <dl className="grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-2">
       {Object.entries(values).map(([name, value]) => (
         <div key={name} className="min-w-0">
-          <dt className="font-mono text-xs text-muted-foreground">{name}</dt>
+          <dt className="text-xs text-muted-foreground">{name}</dt>
           <dd className="max-h-48 overflow-auto text-sm break-words whitespace-pre-wrap">{value}</dd>
         </div>
       ))}

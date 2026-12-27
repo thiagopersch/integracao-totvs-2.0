@@ -2,6 +2,8 @@ import { Suspense } from "react"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { LinkUserButton } from "@/components/organizations/organization-actions"
+import { EditOrganizationButton } from "@/components/organizations/edit-organization"
+import { OrganizationClients } from "@/components/organizations/organization-clients"
 import { FieldList, OrganizationRecords } from "@/components/organizations/organization-records"
 import { PageHeader } from "@/components/shared/page-header"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
@@ -9,6 +11,7 @@ import { requirePlatformAdmin } from "@/lib/platform-admin"
 import { cn } from "@/lib/utils"
 import { auditService } from "@/services/audit.service"
 import { organizationDataService } from "@/services/organization-data.service"
+import { organizationIdentity } from "@/queries/organization-identity"
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string>> }
 
@@ -29,14 +32,18 @@ async function Content({ params, searchParams }: Props) {
   if (!overview) notFound()
 
   const [field, direction] = (query.sort ?? "").split(":")
-  const records = query.model
-    ? await organizationDataService.records(id, query.model, {
-        page: Number(query.page) || 1,
-        pageSize: Number(query.pageSize) || 10,
-        search: query.search,
-        sort: field ? { field, direction: direction as "asc" | "desc" } : undefined,
-      })
-    : null
+  const listParams = {
+    page: Number(query.page) || 1,
+    pageSize: Number(query.pageSize) || 10,
+    search: query.search,
+    sort: field ? { field, direction: direction as "asc" | "desc" } : undefined,
+  }
+  const showClients = query.model === "Client"
+  const [clients, records, { branding }] = await Promise.all([
+    showClients ? organizationDataService.clients(id, listParams) : null,
+    query.model && !showClients ? organizationDataService.records(id, query.model, listParams) : null,
+    organizationIdentity(id),
+  ])
 
   // Who looked at which organization stays on record, once per table opened (not per page or sort).
   if (!query.page && !query.sort && !query.search) {
@@ -50,21 +57,41 @@ async function Content({ params, searchParams }: Props) {
     })
   }
 
-  const filled = overview.tables.filter((t) => t.count > 0)
-  const empty = overview.tables.filter((t) => t.count === 0)
+  // Clients have their own entry, always shown.
+  const others = overview.tables.filter((t) => t.model !== "Client")
+  const filled = others.filter((t) => t.count > 0)
+  const empty = others.filter((t) => t.count === 0)
+  const clientCount = overview.tables.find((t) => t.model === "Client")?.count ?? 0
+  const data = overview.organization
+  const summary = {
+    Nome: data.name,
+    Identificador: data.slug,
+    "CPF/CNPJ": data.document || "—",
+    "Razão social": data.legalName || "—",
+    "E-mail": data.email || "—",
+    Telefone: data.phone || "—",
+    Responsável: data.responsible || "—",
+    Site: data.site || "—",
+    Endereço: data.address || "—",
+    Plano: data.plan,
+    Status: data.status ? "Ativado" : "Desativado",
+    "Criada em": data.createdAt,
+  }
 
   return (
     <>
-      <PageHeader title={overview.name} description="Dados da organização, somente leitura. Senhas, chaves e tokens ficam ocultos.">
+      <PageHeader title={overview.name} description="Cadastro e clientes podem ser editados; o restante é somente leitura. Senhas, chaves e tokens ficam ocultos.">
         <Link href="/admin/organizations" className="text-sm text-primary underline">
           Voltar para a lista
         </Link>
         <LinkUserButton organizationId={id} />
+        <EditOrganizationButton organizationId={id} initial={data} brand={branding} />
       </PageHeader>
 
       <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <nav aria-label="Dados da organização" className="max-h-[70dvh] space-y-0.5 overflow-y-auto rounded-xl border p-2 text-sm">
           <Item href={`/admin/organizations/${id}`} active={!query.model} label="Cadastro" />
+          <Item href={`/admin/organizations/${id}?model=Client`} active={showClients} label="Clientes" count={clientCount} />
           {filled.map((t) => (
             <Item key={t.model} href={`/admin/organizations/${id}?model=${t.model}`} active={query.model === t.model} label={t.label} count={t.count} />
           ))}
@@ -72,7 +99,12 @@ async function Content({ params, searchParams }: Props) {
         </nav>
 
         <section className="min-w-0">
-          {records ? (
+          {clients ? (
+            <>
+              <h2 className="mb-3 font-heading text-lg font-semibold">Clientes</h2>
+              <OrganizationClients organizationId={id} data={clients.data} meta={clients.meta} />
+            </>
+          ) : records ? (
             <>
               <h2 className="mb-3 font-heading text-lg font-semibold">{records.label}</h2>
               <OrganizationRecords
@@ -85,7 +117,7 @@ async function Content({ params, searchParams }: Props) {
               />
             </>
           ) : (
-            <FieldList values={overview.fields} />
+            <FieldList values={summary} />
           )}
         </section>
       </div>

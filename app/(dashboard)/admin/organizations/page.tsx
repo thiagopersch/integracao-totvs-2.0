@@ -28,7 +28,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   })
   return (
     <>
-      <PageHeader title="Organizações" description="Todas as organizações do sistema. Clique em uma para ver os dados dela (somente leitura).">
+      <PageHeader title="Organizações" description="Todas as organizações do sistema. Clique em uma para ver e editar os dados dela.">
         <NewOrganizationButton />
       </PageHeader>
       <OrganizationsTable data={data} meta={meta} />

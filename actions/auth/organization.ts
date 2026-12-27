@@ -9,7 +9,7 @@ export async function switchOrganization(organizationId: string) {
   const session = await auth()
   if (!session?.user || session.user.changePassword) return { success: false as const, error: "Sessão inválida" }
   const membership = await prisma.userOrganization.findFirst({
-    where: { userId: session.user.id, organizationId: String(organizationId), status: true, organization: { deletedAt: null } },
+    where: { userId: session.user.id, organizationId: String(organizationId), status: true, organization: { status: true, deletedAt: null } },
     select: { organizationId: true },
   })
   if (!membership) return { success: false as const, error: "Você não tem acesso a essa organização" }

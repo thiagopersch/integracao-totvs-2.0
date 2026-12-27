@@ -15,7 +15,7 @@ const LOGIN_FAILURE_THRESHOLD = 3
 /** Organizations the account can use now, the home one first. */
 async function loadMemberships(userId: string, homeOrganizationId: string) {
   const rows = await prisma.userOrganization.findMany({
-    where: { userId, status: true, organization: { deletedAt: null } },
+    where: { userId, status: true, organization: { status: true, deletedAt: null } },
     select: { organizationId: true, role: true, themeColor: true, organization: { select: { name: true, configs: true } } },
     orderBy: { organization: { name: "asc" } },
   })

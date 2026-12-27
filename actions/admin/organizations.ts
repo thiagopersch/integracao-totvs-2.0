@@ -1,6 +1,8 @@
 "use server"
 
+import { updateTag } from "next/cache"
 import { z } from "zod"
+import { applyBranding } from "@/lib/organization-branding"
 import { prisma } from "@/lib/prisma"
 import { createOrganizationRoles } from "@/lib/organization-setup"
 import { isPlatformAdmin } from "@/lib/platform-admin"
@@ -8,6 +10,12 @@ import { getRequestContext } from "@/lib/tenant"
 import { nameSchema } from "@/lib/validators"
 import { SYSTEM_ROLE_NAMES } from "@/config/permissions"
 import { auditService } from "@/services/audit.service"
+import {
+  organizationClientSchema,
+  updateOrganizationSchema,
+  type OrganizationClientInput,
+  type UpdateOrganizationInput,
+} from "@/schemas/organization.schema"
 
 const DENIED = { success: false as const, error: "Somente o administrador geral" }
 
@@ -79,5 +87,66 @@ export async function linkUserToOrganization(input: { organizationId: string; em
     prisma.user.update({ where: { id: account.id }, data: { updatedAt: new Date() } }),
   ])
   await auditService.log({ action: "CREATE", entity: "UserOrganization", entityId: account.id, organizationId, userId, newData: { email: account.email, role } })
+  return { success: true as const }
+}
+
+/** Registration and contact data of any organization. Contact goes into `configs.contact`. */
+export async function updateOrganization(organizationId: string, input: UpdateOrganizationInput) {
+  const userId = await platformAdminId()
+  if (!userId) return DENIED
+  const parsed = updateOrganizationSchema.safeParse(input)
+  if (!parsed.success) return { success: false as const, error: parsed.error.issues[0].message }
+  const { name, slug, document, plan, status, ...contact } = parsed.data
+
+  const current = await prisma.organization.findUnique({ where: { id: organizationId } })
+  if (!current) return { success: false as const, error: "Organização não encontrada" }
+  if (!status && organizationId === (await getRequestContext()).organizationId) {
+    return { success: false as const, error: "Troque de organização antes de desativar a que está em uso" }
+  }
+  if (await prisma.organization.findFirst({ where: { slug, id: { not: organizationId } }, select: { id: true } })) {
+    return { success: false as const, error: "Já existe uma organização com esse identificador" }
+  }
+
+  const configs = { ...(current.configs as Record<string, unknown> | null), contact: JSON.parse(JSON.stringify(contact)) }
+  await prisma.organization.update({
+    where: { id: organizationId },
+    data: { name: name.trim(), slug, document: document || null, plan, status, configs },
+  })
+  // Name and status show in members' sessions: they are re-read on the next request.
+  await prisma.user.updateMany({ where: { memberships: { some: { organizationId } } }, data: { updatedAt: new Date() } })
+  await auditService.log({
+    action: "UPDATE",
+    entity: "Organization",
+    entityId: organizationId,
+    organizationId,
+    userId,
+    oldData: { name: current.name, slug: current.slug, status: current.status },
+    newData: { name, slug, status },
+  })
+  return { success: true as const }
+}
+
+export async function saveOrganizationBranding(organizationId: string, formData: FormData) {
+  const userId = await platformAdminId()
+  if (!userId) return DENIED
+  try {
+    await applyBranding(organizationId, userId, formData)
+    return { success: true as const }
+  } catch (error) {
+    return { success: false as const, error: (error as Error).message }
+  }
+}
+
+export async function updateOrganizationClient(organizationId: string, clientId: string, input: OrganizationClientInput) {
+  const userId = await platformAdminId()
+  if (!userId) return DENIED
+  const parsed = organizationClientSchema.safeParse(input)
+  if (!parsed.success) return { success: false as const, error: parsed.error.issues[0].message }
+
+  const { count } = await prisma.client.updateMany({ where: { id: clientId, organizationId, deletedAt: null }, data: parsed.data })
+  if (!count) return { success: false as const, error: "Cliente não encontrado nesta organização" }
+  await auditService.log({ action: "UPDATE", entity: "Client", entityId: clientId, organizationId, userId, newData: { name: parsed.data.name, status: parsed.data.status } })
+  updateTag("clients")
+  updateTag(`client-${clientId}`)
   return { success: true as const }
 }

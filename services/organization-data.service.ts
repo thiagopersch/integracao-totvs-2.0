@@ -3,10 +3,11 @@ import { prisma } from "@/lib/prisma"
 import { ENTITY_LABELS } from "@/lib/entity-labels"
 import { displayValue } from "@/lib/organization-data/redact"
 import { BY_PARENT_ID, organizationScopes, schemaModel } from "@/lib/organization-data/scope"
+import { organizationContact } from "@/schemas/organization.schema"
 import { SCHEMA_MODELS } from "@/generated/prisma-models"
 import type { ListParams } from "@/types/common"
 
-/** Read-only view of everything an organization holds. Only reachable by the general administrator. */
+/** View of everything an organization holds. Only reachable by the general administrator. */
 
 type Delegate = {
   count(args: object): Promise<number>
@@ -31,6 +32,8 @@ const toRow = (model: string, record: Record<string, unknown>, index: number) =>
 })
 
 export type OrganizationRow = ReturnType<typeof toRow>
+
+export type OrganizationClientRow = Awaited<ReturnType<typeof organizationDataService.clients>>["data"][number]
 
 export const organizationDataService = {
   async list(params: ListParams) {
@@ -87,9 +90,54 @@ export const organizationDataService = {
 
     return {
       name: organization.name,
-      fields: toRow("Organization", organization, 0).values,
+      organization: {
+        name: organization.name,
+        slug: organization.slug,
+        document: organization.document ?? "",
+        plan: organization.plan,
+        status: organization.status,
+        createdAt: organization.createdAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }),
+        ...organizationContact(organization.configs),
+      },
       tables,
     }
+  },
+
+  /** Clients of the organization, with their registration data. */
+  async clients(organizationId: string, params: ListParams) {
+    const page = params.page || 1
+    const pageSize = params.pageSize || 10
+    const where = {
+      organizationId,
+      ...(params.search && {
+        OR: ["name", "legalName", "document", "email"].map((field) => ({ [field]: { contains: params.search, mode: "insensitive" as const } })),
+      }),
+    }
+    const sortable = ["name", "legalName", "document", "email", "responsible", "status"]
+    const orderBy = params.sort && sortable.includes(params.sort.field) ? { [params.sort.field]: params.sort.direction === "desc" ? "desc" : "asc" } : { name: "asc" as const }
+    const [rows, total] = await Promise.all([
+      prisma.client.findMany({
+        where,
+        orderBy,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        select: { id: true, name: true, legalName: true, document: true, email: true, phone: true, responsible: true, site: true, status: true, deletedAt: true },
+      }),
+      prisma.client.count({ where }),
+    ])
+    const data = rows.map(({ deletedAt, ...client }) => ({
+      id: client.id,
+      name: client.name,
+      legalName: client.legalName ?? "",
+      document: client.document ?? "",
+      email: client.email ?? "",
+      phone: client.phone ?? "",
+      responsible: client.responsible ?? "",
+      site: client.site ?? "",
+      status: client.status,
+      deleted: Boolean(deletedAt),
+    }))
+    return { data, meta: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } }
   },
 
   async records(organizationId: string, model: string, params: ListParams) {
