@@ -1,6 +1,7 @@
 import jsPDF from "jspdf"
 import autoTable from "jspdf-autotable"
 import type { getDemandExportData } from "@/actions/export"
+import { displayValue } from "@/lib/export-mappers"
 import { APP_TIME_ZONE } from "@/utils/format"
 
 type ExportData = Extract<Awaited<ReturnType<typeof getDemandExportData>>, { success: true }>
@@ -80,7 +81,7 @@ export function demandsPdfBase64(data: ExportData, clientLabel: string, generate
   doc.addPage()
   autoTable(doc, {
     head: [Object.keys(data.rows[0] ?? {})],
-    body: data.rows.map((r) => Object.values(r).map((v) => (v == null ? "" : String(v)))),
+    body: data.rows.map((r) => Object.values(r).map((v) => String(displayValue(v)))),
     styles: { fontSize: 8 },
     margin: { left: MARGIN, right: MARGIN },
   })

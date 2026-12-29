@@ -1,14 +1,22 @@
 import * as XLSX from "xlsx";
 import { usagePercent } from "@/lib/contract-usage";
-import type { ExportRow } from "@/lib/export-mappers";
+import { displayValue, type ExportRow } from "@/lib/export-mappers";
 
 /** Sheet with columns sized to their content. */
 export function autoSizedSheet<T extends object>(rows: T[], header?: string[]) {
   const worksheet = XLSX.utils.json_to_sheet(rows, header ? { header } : undefined);
   const headers = header ?? (rows.length ? Object.keys(rows[0]) : []);
   worksheet["!cols"] = headers.map((h) => ({
-    wch: Math.max(h.length, ...rows.map((r) => String((r as Record<string, unknown>)[h] ?? "").length)) + 2,
+    wch: Math.max(h.length, ...rows.map((r) => String(displayValue((r as Record<string, unknown>)[h])).length)) + 2,
   }));
+  // Hours keep the exact value in the cell and show 2 places, so a SUM over them closes.
+  const hoursColumn = headers.indexOf("Horas executadas");
+  if (hoursColumn >= 0) {
+    rows.forEach((_, index) => {
+      const cell = worksheet[XLSX.utils.encode_cell({ r: index + 1, c: hoursColumn })];
+      if (cell?.t === "n") cell.z = "0.00";
+    });
+  }
   return worksheet;
 }
 

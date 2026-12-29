@@ -6,6 +6,7 @@ import autoTable from "jspdf-autotable"
 import { toPng } from "html-to-image"
 import { MultiTypeChart } from "@/components/shared/charts/multi-type-chart"
 import type { getDemandExportData } from "@/actions/export"
+import { displayValue } from "@/lib/export-mappers"
 
 type ExportData = Extract<Awaited<ReturnType<typeof getDemandExportData>>, { success: true }>
 
@@ -62,7 +63,7 @@ export function DemandExportPdfBuilder({ data, clientLabel, onDone }: Props) {
         doc.addPage();
         autoTable(doc, {
           head: [Object.keys(data.rows[0] ?? {})],
-          body: data.rows.map((r) => Object.values(r)),
+          body: data.rows.map((r) => Object.values(r).map((v) => String(displayValue(v)))),
           styles: { fontSize: 8 },
           margin: { left: margin, right: margin },
         })

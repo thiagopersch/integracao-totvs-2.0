@@ -50,13 +50,18 @@ export function toExportRows(demands: DemandForExport[]): ExportRow[] {
   return demands.map((d) => (withBranch ? { ...toExportRow(d), Filial: d.branch?.name ?? "" } : toExportRow(d)));
 }
 
+/** Numbers as they are read on screen and in the PDF: at most 2 decimal places. */
+export const displayValue = (value: unknown) => (typeof value === "number" ? Math.round(value * 100) / 100 : (value ?? ""));
+
+/** Hours cells carry the exact value (minutes / 60): rounding each row to 2 places makes a month of
+ *  exactly 50h add up to 49,99 in a spreadsheet SUM. Only the display is rounded. */
 /** Column order matches the required export spec exactly — reused by both XLSX and PDF so the two
  *  formats never drift out of sync. */
 export function toExportRow(d: DemandForExport): ExportRow {
   return {
     Data: formatDateOnly(d.date),
     "Nome do analista": joinNames(demandAnalysts(d)),
-    "Horas executadas": Math.round((d.durationMinutes / 60) * 100) / 100,
+    "Horas executadas": d.durationMinutes / 60,
     "Nome da demanda": d.name,
     "Descrição da demanda": decodeExcelEscapedText(d.description),
     Solicitante: joinNames(demandRequesters(d)),

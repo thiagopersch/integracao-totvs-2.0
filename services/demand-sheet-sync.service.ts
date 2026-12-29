@@ -49,7 +49,8 @@ function timesheetRows(d: DemandForExport): (TimesheetRow & { startMinutes: numb
     date: part.date,
     startMinutes: part.startMinutes,
     analyst: row["Nome do analista"],
-    hours: Math.round((part.minutes / 60) * 100) / 100,
+    // Exact value: the tab's number format rounds the display, its SUM must not add rounded rows.
+    hours: part.minutes / 60,
     name: row["Nome da demanda"],
     description: row["Descrição da demanda"],
     requester: row.Solicitante,
