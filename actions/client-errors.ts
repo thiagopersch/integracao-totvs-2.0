@@ -4,7 +4,7 @@
 
 import { membersOf } from "@/lib/membership"
 import { z } from "zod"
-import { lastAppDays, toInstantRange } from "@/lib/app-time"
+import { appDaysRange, lastAppDays, toInstantRange } from "@/lib/app-time"
 import { requireClientDashboard } from "@/lib/client-dashboard-guard"
 import { periodToDateRange, type Period } from "@/lib/period"
 import { prisma } from "@/lib/prisma"
@@ -19,6 +19,11 @@ const GRANT: [string, string] = ["ps_log_analysis", "execute"]
 const periodSchema = z
   .object({ year: z.number().int().min(2000).max(2999), month: z.number().int().min(1).max(12).optional() })
   .nullable()
+
+/** The date filter of the grouped errors: both days included. */
+const daysSchema = z.object({ from: z.iso.date(), to: z.iso.date() }).optional()
+
+export type ErrorDays = NonNullable<z.infer<typeof daysSchema>>
 
 const statusSchema = z
   .object({
@@ -40,20 +45,32 @@ export async function listClientErrorAssignees(clientId: string) {
   return prisma.user.findMany({ where: assigneeWhere(ctx.organizationId, clientId), select: { id: true, name: true }, orderBy: { name: "asc" } })
 }
 
-export async function getClientErrors(clientId: string, periodInput: Period | null) {
+/** `days`, when given, takes the place of the period. */
+export async function getClientErrors(clientId: string, periodInput: Period | null, days?: ErrorDays) {
   const ctx = await requireClientDashboard(clientId, GRANT)
   const period = periodSchema.catch(null).parse(periodInput)
   const calendar = periodToDateRange(period)
-  const range = calendar ? toInstantRange(calendar) : lastAppDays(DEFAULT_WINDOW_DAYS)
+  const custom = daysSchema.parse(days)
+  const range = custom
+    ? appDaysRange(custom.from, custom.to)
+    : calendar
+      ? toInstantRange(calendar)
+      : lastAppDays(DEFAULT_WINDOW_DAYS)
   const data = await rubeusErrorGroupService.dashboard(ctx.organizationId, clientId, range)
   return { ...data, windowLabel: period ? null : `Últimos ${DEFAULT_WINDOW_DAYS} dias` }
 }
 
 export type ClientErrors = Awaited<ReturnType<typeof getClientErrors>>
 
-export async function getClientErrorGroup(clientId: string, groupId: string) {
+export async function getClientErrorGroup(clientId: string, groupId: string, days?: ErrorDays) {
   const ctx = await requireClientDashboard(clientId, GRANT)
-  return rubeusErrorGroupService.detail(ctx.organizationId, clientId, z.string().uuid().parse(groupId))
+  const custom = daysSchema.parse(days)
+  return rubeusErrorGroupService.detail(
+    ctx.organizationId,
+    clientId,
+    z.string().uuid().parse(groupId),
+    custom && appDaysRange(custom.from, custom.to)
+  )
 }
 
 export type ClientErrorGroup = NonNullable<Awaited<ReturnType<typeof getClientErrorGroup>>>

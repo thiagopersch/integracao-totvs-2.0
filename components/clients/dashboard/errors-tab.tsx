@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
+import { format, parseISO } from "date-fns"
 import { ClipboardPlus, Loader2, Sparkles } from "lucide-react"
 import { useRouter } from "next/navigation"
 import {
@@ -14,6 +15,7 @@ import {
   setClientErrorStatus,
   type ClientErrorGroup,
   type ClientErrors,
+  type ErrorDays,
 } from "@/actions/client-errors"
 import { getStoredLogDetails } from "@/actions/rubeus-log-store"
 import { ChartGrid, InsightChart, InsightsError, KpiCard, KpiGrid } from "@/components/dashboard/insights/insight-parts"
@@ -27,6 +29,7 @@ import { DataTableFilterPanel } from "@/components/shared/data-table-filter-pane
 import { StatCardsSkeleton } from "@/components/shared/skeletons"
 import { TruncatedText } from "@/components/shared/truncated-text"
 import { Button } from "@/components/ui/button"
+import { DateRangePicker, type DateRange } from "@/components/ui/date-range-picker"
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -91,6 +94,23 @@ function Choice({
           ))}
         </SelectContent>
       </Select>
+    </Field>
+  )
+}
+
+/** One picked day means that day alone, as in the log analysis screen. */
+const toDays = (range: DateRange | undefined): ErrorDays | undefined =>
+  range?.from
+    ? { from: format(range.from, "yyyy-MM-dd"), to: format(range.to ?? range.from, "yyyy-MM-dd") }
+    : undefined
+const toRange = (days: ErrorDays | undefined): DateRange | undefined =>
+  days && { from: parseISO(days.from), to: parseISO(days.to) }
+
+function PeriodField({ value, onChange }: { value: DateRange | undefined; onChange: (v: DateRange | undefined) => void }) {
+  return (
+    <Field>
+      <FieldLabel>Período</FieldLabel>
+      <DateRangePicker value={value} onValueChange={onChange} placeholder="Escolha um intervalo" className="w-full" />
     </Field>
   )
 }
@@ -220,34 +240,42 @@ function ExplainError({ clientId, groupId }: { clientId: string; groupId: string
 function GroupDialog({
   clientId,
   groupId,
+  initialDays,
   onClose,
   onChanged,
 }: {
   clientId: string
   groupId: string
+  /** The date filter of the list the group was opened from. */
+  initialDays?: ErrorDays
   onClose: () => void
   onChanged: () => void
 }) {
-  const [group, setGroup] = useState<ClientErrorGroup | null>(null)
+  const [loaded, setLoaded] = useState<{ days?: ErrorDays; group: ClientErrorGroup } | null>(null)
+  const [days, setDays] = useState(initialDays)
+  const [draftRange, setDraftRange] = useState(() => toRange(initialDays))
   const [selected, setSelected] = useState<RubeusLogRow | null>(null)
   const router = useRouter()
   const canCreateDemand = useHasPermission("demands", "create")
 
   const load = useCallback(async () => {
-    const result = await getClientErrorGroup(clientId, groupId)
-    if (result) setGroup(result)
+    const result = await getClientErrorGroup(clientId, groupId, days)
+    if (result) setLoaded({ days, group: result })
     else toast.error("Erro não encontrado")
-  }, [clientId, groupId])
+  }, [clientId, groupId, days])
 
   useEffect(() => {
     let alive = true
-    void getClientErrorGroup(clientId, groupId).then((result) => {
-      if (alive && result) setGroup(result)
+    void getClientErrorGroup(clientId, groupId, days).then((result) => {
+      if (alive && result) setLoaded({ days, group: result })
     })
     return () => {
       alive = false
     }
-  }, [clientId, groupId])
+  }, [clientId, groupId, days])
+
+  const group = loaded?.group ?? null
+  const refreshing = !!loaded && loaded.days !== days
 
   const columns = useMemo<ColumnDef<Occurrence>[]>(
     () => [
@@ -298,7 +326,15 @@ function GroupDialog({
           <DialogTitle className="break-words">{group?.title ?? "Carregando..."}</DialogTitle>
           <DialogDescription>
             {group
-              ? `${group.total} ocorrência(s) guardada(s). Clique em uma para ver o que foi enviado e retornado.`
+              ? [
+                  loaded?.days
+                    ? `${group.matched} de ${group.total} ocorrência(s) guardada(s) no período.`
+                    : `${group.total} ocorrência(s) guardada(s).`,
+                  group.matched > group.occurrences.length && `A lista mostra as ${group.occurrences.length} mais recentes.`,
+                  "Clique em uma para ver o que foi enviado e retornado.",
+                ]
+                  .filter(Boolean)
+                  .join(" ")
               : ""}
           </DialogDescription>
         </DialogHeader>
@@ -333,9 +369,21 @@ function GroupDialog({
               <DataTable
                 columns={columns}
                 data={group.occurrences}
+                refreshing={refreshing}
+                filterPanel={
+                  <DataTableFilterPanel
+                    onApply={() => setDays(toDays(draftRange))}
+                    onClear={() => {
+                      setDraftRange(undefined)
+                      setDays(undefined)
+                    }}
+                  >
+                    <PeriodField value={draftRange} onChange={setDraftRange} />
+                  </DataTableFilterPanel>
+                }
                 onRowClick={setSelected}
                 searchPlaceholder="Buscar ocorrência..."
-                emptyMessage="Nenhuma ocorrência guardada."
+                emptyMessage={loaded?.days ? "Nenhuma ocorrência no período." : "Nenhuma ocorrência guardada."}
               />
               <div className="space-y-2">
                 <h3 className="text-sm font-semibold">Histórico da triagem</h3>
@@ -379,15 +427,39 @@ function GroupsTable({
   refreshing: boolean
   onChanged: () => void
 }) {
-  const empty = { status: ALL, category: ALL, portal: ALL }
+  const empty = { status: ALL, category: ALL, portal: ALL, range: undefined as DateRange | undefined }
   const [draft, setDraft] = useState(empty)
   const [filter, setFilter] = useState(empty)
   const [open, setOpen] = useState<string | null>(null)
   const [bulk, setBulk] = useState<{ ids: string[]; clear: () => void } | null>(null)
 
-  const categories = [...new Set(groups.map((g) => g.category))].sort((a, b) => a.localeCompare(b, "pt-BR"))
-  const portals = [...new Set(groups.flatMap((g) => g.portals))].sort((a, b) => a.localeCompare(b, "pt-BR"))
-  const filtered = groups.filter(
+  const days = toDays(filter.range)
+  const [ranged, setRanged] = useState<{ range: DateRange; source: Group[]; groups: Group[] } | null>(null)
+
+  // `groups` changes when the tab reloads (period or triage), so the ranged list follows it.
+  useEffect(() => {
+    const range = filter.range
+    const picked = toDays(range)
+    if (!range || !picked) return
+    let alive = true
+    getClientErrors(clientId, null, picked)
+      .then((data) => alive && setRanged({ range, source: groups, groups: data.groups }))
+      .catch(() => {
+        if (!alive) return
+        toast.error("Não foi possível filtrar por data")
+        setRanged({ range, source: groups, groups: [] })
+      })
+    return () => {
+      alive = false
+    }
+  }, [clientId, filter.range, groups])
+
+  const rows = filter.range ? (ranged?.groups ?? groups) : groups
+  const filtering = !!filter.range && (ranged?.range !== filter.range || ranged.source !== groups)
+
+  const categories = [...new Set(rows.map((g) => g.category))].sort((a, b) => a.localeCompare(b, "pt-BR"))
+  const portals = [...new Set(rows.flatMap((g) => g.portals))].sort((a, b) => a.localeCompare(b, "pt-BR"))
+  const filtered = rows.filter(
     (g) =>
       (filter.status === ALL || g.status === filter.status) &&
       (filter.category === ALL || g.category === filter.category) &&
@@ -422,7 +494,7 @@ function GroupsTable({
       <DataTable
         columns={columns}
         data={filtered}
-        refreshing={refreshing}
+        refreshing={refreshing || filtering}
         onRowClick={(group) => setOpen(group.id)}
         searchPlaceholder="Buscar no texto do erro..."
         emptyMessage="Nenhum erro no período."
@@ -457,10 +529,19 @@ function GroupsTable({
               onChange={(portal) => setDraft((d) => ({ ...d, portal }))}
               options={[{ value: ALL, label: "Todos" }, ...portals.map((p) => ({ value: p, label: p }))]}
             />
+            <PeriodField value={draft.range} onChange={(range) => setDraft((d) => ({ ...d, range }))} />
           </DataTableFilterPanel>
         }
       />
-      {open && <GroupDialog clientId={clientId} groupId={open} onClose={() => setOpen(null)} onChanged={onChanged} />}
+      {open && (
+        <GroupDialog
+          clientId={clientId}
+          groupId={open}
+          initialDays={days}
+          onClose={() => setOpen(null)}
+          onChanged={onChanged}
+        />
+      )}
       {bulk && (
         <Dialog open onOpenChange={(next) => !next && setBulk(null)}>
           <DialogContent size="md">

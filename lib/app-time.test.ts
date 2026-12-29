@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { appDayKey, appDayKeys, fillDays, lastAppDays, toInstantRange } from "./app-time"
+import { appDayKey, appDaysRange, appDayKeys, fillDays, lastAppDays, toInstantRange } from "./app-time"
 
 const november = toInstantRange({ gte: new Date("2026-11-01T00:00:00Z"), lt: new Date("2026-12-01T00:00:00Z") })
 const now = new Date("2026-12-03T15:00:00Z")
@@ -41,5 +41,15 @@ describe("app-time", () => {
       { day: "03/11", ok: 0 },
     ])
     expect(fillDays([], november, { ok: 0 }, now)).toEqual([])
+  })
+})
+
+describe("appDaysRange", () => {
+  it("covers both days in full, in the app's zone", () => {
+    const range = appDaysRange("2026-03-31", "2026-04-01")
+    expect(appDayKey(range.gte)).toBe("2026-03-31")
+    expect(appDayKey(new Date(range.gte.getTime() - 1))).toBe("2026-03-30")
+    expect(appDayKey(new Date(range.lt.getTime() - 1))).toBe("2026-04-01")
+    expect(appDayKey(range.lt)).toBe("2026-04-02")
   })
 })

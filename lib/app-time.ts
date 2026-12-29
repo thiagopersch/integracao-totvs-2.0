@@ -49,6 +49,14 @@ export function toInstantRange(range: { gte: Date; lt: Date }): InstantRange {
   return { gte: startOfAppDay(range.gte), lt: startOfAppDay(range.lt) }
 }
 
+/** Two calendar days (`yyyy-MM-dd`), both included, as instants in the app's zone. */
+export function appDaysRange(from: string, to: string): InstantRange {
+  return toInstantRange({
+    gte: new Date(`${from}T00:00:00.000Z`),
+    lt: new Date(new Date(`${to}T00:00:00.000Z`).getTime() + DAY_MS),
+  })
+}
+
 /** The last `days` calendar days up to and including today, in the app's zone. */
 export function lastAppDays(days: number, now: Date = new Date()): InstantRange {
   const today = new Date(`${appDayKey(now)}T00:00:00.000Z`).getTime()

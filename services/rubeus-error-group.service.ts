@@ -195,24 +195,34 @@ export const rubeusErrorGroupService = {
   },
 
   /** One group with its latest occurrences and its history. `null` when it isn't this client's. */
-  async detail(organizationId: string, clientId: string, groupId: string) {
+  async detail(organizationId: string, clientId: string, groupId: string, range?: InstantRange) {
     const group = await prisma.rubeusErrorGroup.findFirst({
       where: { id: groupId, organizationId, clientId },
       include: { events: { orderBy: { createdAt: "desc" } }, _count: { select: { logs: true } } },
     })
     if (!group) return null
-    const logs = await prisma.rubeusLog.findMany({
-      where: { organizationId, clientId, errorGroupId: groupId },
-      select: { row: true, detail: true },
-      orderBy: [{ createdAtRubeus: "desc" }, { rubeusLogId: "desc" }],
-      take: 200,
-    })
+    const where = {
+      organizationId,
+      clientId,
+      errorGroupId: groupId,
+      ...(range ? { createdAtRubeus: { gte: range.gte, lt: range.lt } } : {}),
+    }
+    const [logs, matched] = await Promise.all([
+      prisma.rubeusLog.findMany({
+        where,
+        select: { row: true, detail: true },
+        orderBy: [{ createdAtRubeus: "desc" }, { rubeusLogId: "desc" }],
+        take: 200,
+      }),
+      range ? prisma.rubeusLog.count({ where }) : group._count.logs,
+    ])
     return {
       id: group.id,
       title: group.title,
       status: group.status,
       assigneeId: group.assigneeId,
       total: group._count.logs,
+      matched,
       occurrences: logs.map((log) => ({ ...(log.row as unknown as RubeusLogRow), hasDetail: log.detail !== null })),
       events: group.events.map((event) => ({
         id: event.id,
