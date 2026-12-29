@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { periodKey, round2, isClosedScope, monthOf, scopeBalanceBefore } from "@/lib/contract-usage";
-import { periodToDateRange } from "@/lib/period";
+import { periodToDateRange, type Period } from "@/lib/period";
+import { isWholeYear, mergeAnalystMonths, usageMonths } from "@/lib/dashboard-year-usage";
+import { mapWithConcurrency } from "@/lib/concurrency";
 import { demandMinutesByAnalyst } from "@/services/demand-analyst-hours.service";
 import { splitContractHours } from "@/lib/contract-excess";
 import { addBranchUsage, type BranchUsage, type ClientBranchUsage } from "@/lib/client-branch-split";
@@ -233,4 +235,10 @@ async function getMonthlyAnalystUsage(organizationId: string, allowedClientIds: 
   return [...byAnalyst.values()].sort((a, b) => a.analystName.localeCompare(b.analystName, "pt-BR"));
 }
 
-export const analystDashboardService = { getMonthlyAnalystUsage };
+/** Analyst figures of the selected (or current) month, or summed over the selected year. */
+async function getAnalystUsage(organizationId: string, allowedClientIds: string[], period: Period | null): Promise<AnalystUsageRow[]> {
+  const perMonth = await mapWithConcurrency(usageMonths(period), 3, (month) => getMonthlyAnalystUsage(organizationId, allowedClientIds, month));
+  return isWholeYear(period) ? mergeAnalystMonths(perMonth) : perMonth[0];
+}
+
+export const analystDashboardService = { getAnalystUsage };

@@ -1,6 +1,6 @@
 import { Suspense } from "react"
 import { cookies } from "next/headers"
-import { getDashboardStats } from "@/actions/dashboard"
+import { getDashboardGeneral } from "@/actions/dashboard"
 import { getDemandPeriodOptions } from "@/actions/demands"
 import { DashboardClient } from "./dashboard-client"
 import { DashboardSkeleton } from "./dashboard-skeleton"
@@ -9,7 +9,6 @@ import { getProjectPortfolio } from "@/queries/projects"
 import { getRequestContext } from "@/lib/tenant"
 import { hasPermission } from "@/lib/permissions"
 import { getTodayDateOnly } from "@/lib/export-period"
-import { dashboardAttentionService } from "@/services/dashboard-attention.service"
 
 export default function DashboardPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   return (
@@ -23,8 +22,7 @@ async function DashboardData({ searchParams }: { searchParams: Promise<Record<st
   const params = await searchParams
   const cookieStore = await cookies()
   const period = resolvePeriod(params, cookieStore.get(PERIOD_COOKIE_NAME)?.value)
-  const ctx = await getRequestContext()
-  const { organizationId, userId, allowedClientIds, permissions } = ctx
+  const { organizationId, userId, allowedClientIds, permissions } = await getRequestContext()
   // Projects/tasks block only for who can see the Gestão de Projetos module.
   const canSeeProjects = hasPermission(permissions, "projects", "read")
   // Analysts' hours/billing breakdown only for who can see the Analistas module.
@@ -32,61 +30,16 @@ async function DashboardData({ searchParams }: { searchParams: Promise<Record<st
   // Money view (revenue, cost, expenses, ROI) only for who can read analysts, contracts and expenses.
   const canSeeFinance = canSeeAnalystsDashboard && hasPermission(permissions, "contracts", "read") && hasPermission(permissions, "expenses", "read")
 
-  const [
-    {
-      stats,
-      recentLogs,
-      chartData,
-      chartClients,
-      clientStatusData,
-      tbcStatusData,
-      filterStatusData,
-      sentencesByCategory,
-      demandsByStatus,
-      demandsByPriority,
-      demandsByType,
-      demandsByTag,
-      demandsByAnalyst,
-      demandsByClient,
-      clientHoursRanking,
-      contractsUsage,
-      contractsUsageMonthLabel,
-      analystsUsage,
-      clientBranchUsage,
-    },
-    periodOptions,
-    projectPortfolio,
-    attention,
-    previousSoap,
-  ] = await Promise.all([
-    getDashboardStats(period),
+  // Only the tab that opens first: the others are loaded by the browser when visited.
+  const [general, periodOptions, projectPortfolio] = await Promise.all([
+    getDashboardGeneral(period),
     getDemandPeriodOptions(),
     canSeeProjects ? getProjectPortfolio({ organizationId, userId, allowedClientIds }) : null,
-    dashboardAttentionService.getItems(ctx),
-    dashboardAttentionService.getPreviousSoap(ctx, period),
   ])
 
   return (
     <DashboardClient
-      stats={stats}
-      recentLogs={recentLogs}
-      chartData={chartData}
-      chartClients={chartClients}
-      clientStatusData={clientStatusData}
-      tbcStatusData={tbcStatusData}
-      filterStatusData={filterStatusData}
-      sentencesByCategory={sentencesByCategory}
-      demandsByStatus={demandsByStatus}
-      demandsByPriority={demandsByPriority}
-      demandsByType={demandsByType}
-      demandsByTag={demandsByTag}
-      demandsByAnalyst={demandsByAnalyst}
-      demandsByClient={demandsByClient}
-      clientHoursRanking={clientHoursRanking}
-      contractsUsage={contractsUsage}
-      clientBranchUsage={clientBranchUsage}
-      contractsUsageMonthLabel={contractsUsageMonthLabel}
-      analystsUsage={canSeeAnalystsDashboard ? analystsUsage : []}
+      general={general}
       canSeeAnalystsDashboard={canSeeAnalystsDashboard}
       canSeeFinance={canSeeFinance}
       canSeeSoapInsights={hasPermission(permissions, "soap", "history")}
@@ -96,8 +49,6 @@ async function DashboardData({ searchParams }: { searchParams: Promise<Record<st
       years={periodOptions.years}
       monthsByYear={periodOptions.monthsByYear}
       projectPortfolio={projectPortfolio}
-      attention={attention}
-      previousSoap={{ calls: previousSoap.calls, failures: previousSoap.failures, avgMs: previousSoap.avgMs }}
       today={getTodayDateOnly().toISOString().slice(0, 10)}
     />
   )

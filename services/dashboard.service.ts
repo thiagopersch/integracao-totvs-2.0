@@ -4,6 +4,10 @@ import { prisma } from "@/lib/prisma";
 import { activeContractWhere } from "@/lib/contract-active";
 import { contractUsageService } from "@/services/contract-usage.service";
 import { formatMonthLabel } from "@/lib/contract-usage";
+import { isWholeYear, mergeClientMonths, usageMonths } from "@/lib/dashboard-year-usage";
+import { mapWithConcurrency } from "@/lib/concurrency";
+import type { Period } from "@/lib/period";
+import type { Prisma } from "@/generated/prisma/client";
 import { periodToDateRange } from "@/lib/period";
 import { getDemandBranchUsage } from "@/services/client-branch-usage.service";
 import { lastAppDays, toInstantRange } from "@/lib/app-time";
@@ -95,43 +99,155 @@ export const dashboardService = {
     };
   },
 
-  async getStats(
-    organizationId: string,
-    allowedClientIds: string[],
-    period: { gte: Date; lt: Date } | undefined,
-    attentionMonth: { year: number; month: number }
-  ) {
-    const demandDateFilter = period ? { date: period } : {};
+  /** The counters of the cards and the status charts: current state, not tied to the period. */
+  async getCounts(organizationId: string, allowedClientIds: string[]) {
     const clientScope = { id: { in: allowedClientIds } };
     const clientIdScope = { clientId: { in: allowedClientIds } };
-    const demandWhere = { deletedAt: null, organizationId, ...clientIdScope, ...demandDateFilter };
-
-    const [
-      totalClients,
-      totalTbcs,
-      totalUsers,
-      clientCount,
-      inactiveTbcs,
-      activeFilters,
-      inactiveFilters,
-      sentencesByCategoryRaw,
-      demandsByStatusRaw,
-      demandsByAnalystRaw,
-      demandsByClientRaw,
-      contractsByClient,
-      demandMinutesByClient,
-      monthlyUsage,
-      demandsByTypeRaw,
-      demandsByPriorityRaw,
-      demandsByTagRaw,
-    ] = await Promise.all([
+    const [totalClients, totalTbcs, totalUsers, clientCount] = await Promise.all([
       prisma.client.count({ where: { deletedAt: null, status: true, organizationId, ...clientScope } }),
       prisma.tbc.count({ where: { deletedAt: null, status: true, organizationId, ...clientIdScope } }),
       prisma.user.count({ where: membersOf(organizationId) }),
       prisma.client.count({ where: { deletedAt: null, organizationId, ...clientScope } }),
+    ]);
+    return { totalClients, totalTbcs, totalUsers, clientCount };
+  },
+
+  async getStatusCharts(organizationId: string, allowedClientIds: string[]) {
+    const clientIdScope = { clientId: { in: allowedClientIds } };
+    const [counts, inactiveTbcs, activeFilters, inactiveFilters] = await Promise.all([
+      dashboardService.getCounts(organizationId, allowedClientIds),
       prisma.tbc.count({ where: { deletedAt: null, status: false, organizationId, ...clientIdScope } }),
       prisma.filter.count({ where: { deletedAt: null, status: true, organizationId, ...clientIdScope } }),
       prisma.filter.count({ where: { deletedAt: null, status: false, organizationId, ...clientIdScope } }),
+    ]);
+    return {
+      clientStatusData: [
+        { name: "Ativos", value: counts.totalClients },
+        { name: "Inativos", value: Math.max(counts.clientCount - counts.totalClients, 0) },
+      ],
+      tbcStatusData: [
+        { name: "Ativos", value: counts.totalTbcs },
+        { name: "Inativos", value: inactiveTbcs },
+      ],
+      filterStatusData: [
+        { name: "Ativos", value: activeFilters },
+        { name: "Inativos", value: inactiveFilters },
+      ],
+    };
+  },
+
+  /**
+   * Every contract in force for the clients released to the user, highest consumption first: of the
+   * selected (or current) month, or summed over the selected year.
+   */
+  async getContractsUsage(organizationId: string, allowedClientIds: string[], period: Period | null) {
+    const months = usageMonths(period);
+    const usage = await clientUsage(organizationId, allowedClientIds, period);
+    const contractsUsage = [...usage]
+      .sort((a, b) => b.percent - a.percent)
+      .map(({ clientId, clientName, clientColor, usedHours, contractedHours, baseHours, extraHours, percent, level }) => ({
+        clientId,
+        clientName,
+        clientColor,
+        usedHours,
+        contractedHours,
+        baseHours,
+        extraHours,
+        percent,
+        level,
+      }));
+
+    // Branch split of the same demands each card sums: the months above, or, for a closed scope,
+    // everything since it started.
+    const gte = periodToDateRange(months[0])!.gte;
+    const lt = periodToDateRange(months[months.length - 1])!.lt;
+    const closedScopes = usage.filter((u) => u.closedScope && u.since);
+    const clientIds = usage.filter((u) => !closedScopes.includes(u)).map((u) => u.clientId);
+    const [rangeBranches, ...scopeBranches] = await Promise.all([
+      getDemandBranchUsage({ deletedAt: null, organizationId, clientId: { in: clientIds }, date: { gte, lt } }),
+      ...closedScopes.map((u) => getDemandBranchUsage({ deletedAt: null, organizationId, clientId: u.clientId, date: { gte: u.since!, lt } })),
+    ]);
+
+    return {
+      contractsUsage,
+      contractsUsageMonthLabel: isWholeYear(period) ? String(period!.year) : formatMonthLabel(months[0]),
+      contractBranches: Object.assign({}, rangeBranches, ...scopeBranches) as typeof rangeBranches,
+    };
+  },
+
+  /** Hours spent x contracted per client in the period. */
+  async getHoursRanking(organizationId: string, allowedClientIds: string[], period: Period | null) {
+    const range = periodToDateRange(period);
+    const clientIdScope = { clientId: { in: allowedClientIds } };
+    const demandWhere = demandScope(organizationId, allowedClientIds, range);
+    const reference = range ?? periodToDateRange(usageMonths(null)[0])!;
+    const [contractsByClient, demandMinutesByClient, extraHoursByClientId, scopeBalances, demandBranches] = await Promise.all([
+      // Contracted hours reflect currently-active contracts, not a time-bucketed measure —
+      // intentionally NOT period-filtered (a past month shouldn't hide the contract's current total).
+      prisma.clientContract.groupBy({
+        by: ["clientId"],
+        where: { client: { organizationId }, ...clientIdScope, AND: [activeContractWhere(), { OR: [{ type: null }, { type: "COMMIT" }] }] },
+        _sum: { contractedHours: true },
+      }),
+      prisma.demand.groupBy({ by: ["clientId"], where: demandWhere, _sum: { durationMinutes: true } }),
+      // Allowance + the extra hours launched for the selected period's months (current month without one).
+      contractUsageService.getExtraHoursByClient(organizationId, allowedClientIds, reference),
+      contractUsageService.getClosedScopeBalances(organizationId, allowedClientIds, reference.gte),
+      getDemandBranchUsage(demandWhere),
+    ]);
+    const contractedHoursByClientId = new Map(contractsByClient.map((c) => [c.clientId, c._sum.contractedHours || 0]));
+    // A whole year adds the monthly allowances (and their extra hours) of each month, like the
+    // contract consumption cards; a closed scope keeps its balance at the start of the year.
+    const yearly = isWholeYear(period) ? await clientUsage(organizationId, allowedClientIds, period) : [];
+    const summed = yearly.filter((u) => !u.closedScope);
+    if (isWholeYear(period)) {
+      contractedHoursByClientId.clear();
+      for (const u of summed) contractedHoursByClientId.set(u.clientId, u.contractedHours);
+      // Their extra hours are already inside the sum.
+      for (const u of summed) extraHoursByClientId.delete(u.clientId);
+    }
+    for (const [clientId, balance] of scopeBalances) {
+      contractedHoursByClientId.set(clientId, (contractedHoursByClientId.get(clientId) || 0) + balance);
+    }
+    for (const [clientId, extra] of extraHoursByClientId) {
+      contractedHoursByClientId.set(clientId, (contractedHoursByClientId.get(clientId) || 0) + extra);
+    }
+    const spentMinutesByClientId = new Map(demandMinutesByClient.map((d) => [d.clientId, d._sum.durationMinutes || 0]));
+    const rankingClientIds = Array.from(new Set([...contractedHoursByClientId.keys(), ...spentMinutesByClientId.keys()]));
+
+    const rankingClients = rankingClientIds.length
+      ? await prisma.client.findMany({ where: { id: { in: rankingClientIds } }, select: { id: true, name: true, color: true } })
+      : [];
+    const rankingClientNameById = new Map(rankingClients.map((c) => [c.id, c.name]));
+    const rankingClientColorById = new Map(rankingClients.map((c) => [c.id, c.color]));
+    const clientHoursRanking = rankingClientIds
+      .map((clientId) => ({
+        clientId,
+        name: rankingClientNameById.get(clientId) || "Desconhecido",
+        contratadas: Math.round((contractedHoursByClientId.get(clientId) || 0) * 100) / 100,
+        gastas: Math.round(((spentMinutesByClientId.get(clientId) || 0) / 60) * 100) / 100,
+        color: rankingClientColorById.get(clientId) || "#22c55e",
+      }))
+      .filter((c) => c.contratadas > 0 || c.gastas > 0)
+      .sort((a, b) => b.contratadas - a.contratadas || b.gastas - a.gastas)
+      .slice(0, 8);
+
+    return { clientHoursRanking, demandBranches };
+  },
+
+  /** The demand distribution charts of the period, plus the sentences per category. */
+  async getDistribution(organizationId: string, allowedClientIds: string[], period: Period | null) {
+    const demandWhere = demandScope(organizationId, allowedClientIds, periodToDateRange(period));
+    const [
+      sentencesByCategoryRaw,
+      demandsByStatusRaw,
+      demandsByAnalystRaw,
+      demandsByClientRaw,
+      demandsByTypeRaw,
+      demandsByPriorityRaw,
+      demandsByTagRaw,
+      demandBranches,
+    ] = await Promise.all([
       prisma.sentenceCategory.findMany({
         where: { deletedAt: null, organizationId },
         select: { name: true, _count: { select: { sentences: true } } },
@@ -157,19 +273,6 @@ export const dashboardService = {
         orderBy: { _count: { id: "desc" } },
         take: 8,
       }),
-      // Contracted hours reflect currently-active contracts, not a time-bucketed measure —
-      // intentionally NOT period-filtered (a past month shouldn't hide the contract's current total).
-      prisma.clientContract.groupBy({
-        by: ["clientId"],
-        where: { client: { organizationId }, ...clientIdScope, AND: [activeContractWhere(), { OR: [{ type: null }, { type: "COMMIT" }] }] },
-        _sum: { contractedHours: true },
-      }),
-      prisma.demand.groupBy({
-        by: ["clientId"],
-        where: demandWhere,
-        _sum: { durationMinutes: true },
-      }),
-      contractUsageService.getMonthlyUsage(organizationId, attentionMonth, allowedClientIds, { activeContractsOnly: true }),
       // A demand with several types counts once under each of them.
       prisma.demandDemandType.groupBy({
         by: ["demandTypeId"],
@@ -187,51 +290,8 @@ export const dashboardService = {
         orderBy: { _count: { demandId: "desc" } },
         take: 8,
       }),
-    ]);
-
-    // Every contract in force for the clients released to the user, highest consumption first.
-    const contractsUsage = monthlyUsage
-      .sort((a, b) => b.percent - a.percent)
-      .map(({ clientId, clientName, clientColor, usedHours, contractedHours, baseHours, extraHours, percent, level }) => ({
-        clientId,
-        clientName,
-        clientColor,
-        usedHours,
-        contractedHours,
-        baseHours,
-        extraHours,
-        percent,
-        level,
-      }));
-
-    // Branch split of the same demands each widget sums: the contracts' month (or, for a closed
-    // scope, everything since it started) and the selected period's.
-    const month = periodToDateRange(attentionMonth)!;
-    const closedScopes = monthlyUsage.filter((u) => u.closedScope && u.since);
-    const monthClientIds = monthlyUsage.filter((u) => !closedScopes.includes(u)).map((u) => u.clientId);
-    const [demandBranches, monthBranches, ...scopeBranches] = await Promise.all([
       getDemandBranchUsage(demandWhere),
-      getDemandBranchUsage({ deletedAt: null, organizationId, clientId: { in: monthClientIds }, date: month }),
-      ...closedScopes.map((u) =>
-        getDemandBranchUsage({ deletedAt: null, organizationId, clientId: u.clientId, date: { gte: u.since!, lt: month.lt } })
-      ),
     ]);
-    const contractBranches = Object.assign({}, monthBranches, ...scopeBranches) as typeof monthBranches;
-
-    const clientStatusData = [
-      { name: "Ativos", value: totalClients },
-      { name: "Inativos", value: Math.max(clientCount - totalClients, 0) },
-    ];
-
-    const tbcStatusData = [
-      { name: "Ativos", value: totalTbcs },
-      { name: "Inativos", value: inactiveTbcs },
-    ];
-
-    const filterStatusData = [
-      { name: "Ativos", value: activeFilters },
-      { name: "Inativos", value: inactiveFilters },
-    ];
 
     const sentencesByCategory = sentencesByCategoryRaw
       .map((c) => ({ name: c.name, value: c._count.sentences }))
@@ -263,29 +323,7 @@ export const dashboardService = {
     const tagIds = demandsByTagRaw.map((d) => d.tagId);
     const analystIds = demandsByAnalystRaw.map((d) => d.analystId);
     const clientIdsForDemands = demandsByClientRaw.map((d) => d.clientId);
-    // Allowance + the extra hours launched for the selected period's months (current month without one).
-    const extraHoursByClientId = await contractUsageService.getExtraHoursByClient(
-      organizationId,
-      allowedClientIds,
-      period ?? periodToDateRange(attentionMonth)
-    );
-    const contractedHoursByClientId = new Map(contractsByClient.map((c) => [c.clientId, c._sum.contractedHours || 0]));
-    const scopeBalances = await contractUsageService.getClosedScopeBalances(
-      organizationId,
-      allowedClientIds,
-      (period ?? periodToDateRange(attentionMonth)!).gte
-    );
-    for (const [clientId, balance] of scopeBalances) {
-      contractedHoursByClientId.set(clientId, (contractedHoursByClientId.get(clientId) || 0) + balance);
-    }
-    for (const [clientId, extra] of extraHoursByClientId) {
-      contractedHoursByClientId.set(clientId, (contractedHoursByClientId.get(clientId) || 0) + extra);
-    }
-    const spentMinutesByClientId = new Map(demandMinutesByClient.map((d) => [d.clientId, d._sum.durationMinutes || 0]));
-    const rankingClientIds = Array.from(new Set([...contractedHoursByClientId.keys(), ...spentMinutesByClientId.keys()]));
-
-    // Name/color lookups for the grouped ids — independent, so fetched together instead of one after another.
-    const [demandTypes, tags, analysts, clientsForDemands, rankingClients, untypedCount] = await Promise.all([
+    const [demandTypes, tags, analysts, clientsForDemands, untypedCount] = await Promise.all([
       demandTypeIds.length
         ? prisma.demandType.findMany({ where: { id: { in: demandTypeIds } }, select: { id: true, name: true, color: true } })
         : [],
@@ -293,9 +331,6 @@ export const dashboardService = {
       analystIds.length ? prisma.analyst.findMany({ where: { id: { in: analystIds } }, select: { id: true, name: true } }) : [],
       clientIdsForDemands.length
         ? prisma.client.findMany({ where: { id: { in: clientIdsForDemands } }, select: { id: true, name: true, color: true } })
-        : [],
-      rankingClientIds.length
-        ? prisma.client.findMany({ where: { id: { in: rankingClientIds } }, select: { id: true, name: true, color: true } })
         : [],
       // Demands launched before types were required have none.
       prisma.demand.count({ where: { ...demandWhere, demandDemandTypes: { none: {} } } }),
@@ -331,41 +366,39 @@ export const dashboardService = {
       color: clientColorById.get(d.clientId) || "#22c55e",
     }));
 
-    const rankingClientNameById = new Map(rankingClients.map((c) => [c.id, c.name]));
-    const rankingClientColorById = new Map(rankingClients.map((c) => [c.id, c.color]));
-    const clientHoursRanking = rankingClientIds
-      .map((clientId) => ({
-        clientId,
-        name: rankingClientNameById.get(clientId) || "Desconhecido",
-        contratadas: Math.round((contractedHoursByClientId.get(clientId) || 0) * 100) / 100,
-        gastas: Math.round(((spentMinutesByClientId.get(clientId) || 0) / 60) * 100) / 100,
-        color: rankingClientColorById.get(clientId) || "#22c55e",
-      }))
-      .filter((c) => c.contratadas > 0 || c.gastas > 0)
-      .sort((a, b) => b.contratadas - a.contratadas || b.gastas - a.gastas)
-      .slice(0, 8);
+    return { sentencesByCategory, demandsByStatus, demandsByPriority, demandsByType, demandsByTag, demandsByAnalyst, demandsByClient, demandBranches };
+  },
 
+  /** Everything at once, for the mobile app. The web dashboard asks tab by tab. */
+  async getStats(organizationId: string, allowedClientIds: string[], period: Period | null) {
+    const [counts, status, contracts, ranking, distribution] = await Promise.all([
+      dashboardService.getCounts(organizationId, allowedClientIds),
+      dashboardService.getStatusCharts(organizationId, allowedClientIds),
+      dashboardService.getContractsUsage(organizationId, allowedClientIds, period),
+      dashboardService.getHoursRanking(organizationId, allowedClientIds, period),
+      dashboardService.getDistribution(organizationId, allowedClientIds, period),
+    ]);
+    const { contractBranches, ...contractFigures } = contracts;
+    const { demandBranches, ...distributionCharts } = distribution;
     return {
-      stats: {
-        totalClients,
-        totalTbcs,
-        totalUsers,
-        clientCount,
-      },
-      clientStatusData,
-      tbcStatusData,
-      filterStatusData,
-      sentencesByCategory,
-      demandsByStatus,
-      demandsByPriority,
-      demandsByType,
-      demandsByTag,
-      demandsByAnalyst,
-      demandsByClient,
-      clientHoursRanking,
-      contractsUsage,
-      contractsUsageMonthLabel: formatMonthLabel(attentionMonth),
+      stats: counts,
+      ...status,
+      ...contractFigures,
+      clientHoursRanking: ranking.clientHoursRanking,
+      ...distributionCharts,
       clientBranchUsage: { demands: demandBranches, contracts: contractBranches },
     };
   },
 };
+
+/** Consumption per client of the selected (or current) month, or added up over the selected year. */
+async function clientUsage(organizationId: string, allowedClientIds: string[], period: Period | null) {
+  const perMonth = await mapWithConcurrency(usageMonths(period), 3, (month) =>
+    contractUsageService.getMonthlyUsage(organizationId, month, allowedClientIds, { activeContractsOnly: true })
+  );
+  return isWholeYear(period) ? mergeClientMonths(perMonth) : perMonth[0];
+}
+
+function demandScope(organizationId: string, allowedClientIds: string[], range: { gte: Date; lt: Date } | undefined): Prisma.DemandWhereInput {
+  return { deletedAt: null, organizationId, clientId: { in: allowedClientIds }, ...(range ? { date: range } : {}) };
+}

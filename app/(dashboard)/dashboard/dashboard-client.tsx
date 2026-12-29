@@ -1,11 +1,23 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import {
+  getClientIntegrations,
+  getDashboardAnalysts,
+  getDashboardContracts,
+  getDashboardDistribution,
+  getDashboardGeneral,
+  getDashboardHours,
+  getDashboardSoap,
+  getDashboardStatus,
+} from "@/actions/dashboard"
+import { DashboardDataProvider, TabData, useTabData } from "@/components/dashboard/insights/use-insights"
 import { DashboardCustomize } from "@/components/dashboard/dashboard-customize"
 import { orderedIds, trend, type DashboardLayoutPreference } from "@/lib/dashboard-layout"
 import { usePreference } from "@/providers/preferences-provider"
+import { currentMonth, formatMonthLabel } from "@/lib/contract-usage"
 import type { AttentionItem } from "@/services/dashboard-attention.service"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -17,7 +29,7 @@ import { formatDate, formatDuration, formatNumber, formatPercent, soapPath } fro
 import { ChartCard } from "@/components/shared/charts/chart-card"
 import type { ChartKind, ChartSeries } from "@/components/shared/charts/chart-types"
 import { PeriodSelect } from "@/components/shared/period-select"
-import { usePeriodFilter } from "@/hooks/use-period-filter"
+import { useClientPeriod } from "@/hooks/use-period-filter"
 import type { Period } from "@/lib/period"
 import { ColorBadge } from "@/components/shared/color-badge"
 import { ContractUsageBar } from "@/components/shared/contract-usage-bar"
@@ -27,7 +39,6 @@ import {
   USAGE_TONE_CLASSES,
   usagePercent,
   usageTone,
-  type UsageLevel,
 } from "@/lib/contract-usage"
 import { cn } from "@/lib/utils"
 import { PendingRegion } from "@/components/shared/pending-region"
@@ -36,12 +47,9 @@ import type { ProjectPortfolio } from "@/services/project-portfolio.service"
 import { AnalystDashboardTab } from "@/components/analysts/dashboard/analyst-dashboard-tab"
 import { ContractUsageYearChart } from "@/components/dashboard/contract-usage-year-chart"
 import { loadOptions as loadDashboardOptions } from "@/components/dashboard/dashboard-options"
-import { getClientIntegrations } from "@/actions/dashboard"
 import { ClientSelect, type ClientSelectOption } from "@/components/shared/client-select"
-import type { AnalystUsageRow } from "@/services/analyst-dashboard.service"
 import dynamic from "next/dynamic"
 import { ClientHover, branchDemands, branchHours, branchTooltip } from "@/components/dashboard/client-tooltip"
-import type { ClientBranchUsage } from "@/lib/client-branch-split"
 import { formatHours } from "@/lib/contract-usage"
 import { Skeleton } from "@/components/ui/skeleton"
 
@@ -56,64 +64,10 @@ const ClientsInsights = dynamic(() => import("@/components/dashboard/insights/cl
 const DemandsInsights = dynamic(() => import("@/components/dashboard/insights/demands-insights").then((m) => m.DemandsInsights), { ssr: false, loading: tabFallback })
 const FinanceTab = dynamic(() => import("@/components/dashboard/insights/finance-tab").then((m) => m.FinanceTab), { ssr: false, loading: tabFallback })
 
-type NamedValue = {
-  name: string
-  value: number
-}
-
 interface DashboardClientProps {
-  stats: {
-    totalClients: number
-    totalTbcs: number
-    totalUsers: number
-    todaySoapCalls: number
-    failedToday: number
-    successRate: number
-    avgDuration: number
-    medianDuration: number
-    unidentifiedSoapCalls: number
-    clientCount: number
-  }
-  recentLogs: Array<{
-    id: string
-    dataserver: string | null
-    process: string | null
-    method: string | null
-    status: number | null
-    duration: number | null
-    error: string | null
-    createdAt: Date
-    user?: { name: string } | null
-  }>
-  chartData: Array<{ date: string; calls: number; [clientId: string]: string | number }>
-  chartClients: { id: string; name: string; color: string }[]
-  clientStatusData: NamedValue[]
-  tbcStatusData: NamedValue[]
-  filterStatusData: NamedValue[]
-  sentencesByCategory: NamedValue[]
-  demandsByStatus: Array<NamedValue & { color: string }>
-  demandsByPriority: Array<NamedValue & { color: string }>
-  demandsByType: Array<NamedValue & { color: string }>
-  demandsByTag: Array<NamedValue & { color: string }>
-  demandsByAnalyst: NamedValue[]
-  demandsByClient: Array<NamedValue & { color: string; clientId: string }>
-  clientHoursRanking: Array<{ clientId: string; name: string; contratadas: number; gastas: number; color: string }>
-  contractsUsage: Array<{
-    clientId: string
-    clientName: string
-    clientColor: string
-    usedHours: number
-    contractedHours: number
-    baseHours: number
-    extraHours: number
-    percent: number
-    level: UsageLevel
-  }>
-  contractsUsageMonthLabel: string
-  /** Demand figures per client and branch: of the selected period and of the contracts' month. */
-  clientBranchUsage: { demands: ClientBranchUsage; contracts: ClientBranchUsage }
-  analystsUsage: AnalystUsageRow[]
-  /** False (and `analystsUsage` empty) when the user can't see the Analistas module. */
+  /** Visão Geral › Geral of `period`, rendered with the page. */
+  general: Awaited<ReturnType<typeof getDashboardGeneral>>
+  /** False when the user can't see the Analistas module. */
   canSeeAnalystsDashboard: boolean
   /** Revenue/cost/expenses/ROI tab: needs analysts, contracts and expenses read. */
   canSeeFinance: boolean
@@ -127,9 +81,6 @@ interface DashboardClientProps {
   /** Null when the user can't see Gestão de Projetos. */
   projectPortfolio: ProjectPortfolio | null
   today: string
-  attention: AttentionItem[]
-  /** SOAP figures of the period before the one shown. */
-  previousSoap: { calls: number; failures: number; avgMs: number }
 }
 
 const KPI_BLOCKS = [
@@ -143,32 +94,53 @@ const KPI_BLOCKS = [
   { id: "kpi-daily", label: "Média diária" },
 ]
 
+const EMPTY_STATS = {
+  totalClients: 0,
+  totalTbcs: 0,
+  totalUsers: 0,
+  clientCount: 0,
+  todaySoapCalls: 0,
+  failedToday: 0,
+  successRate: 0,
+  avgDuration: 0,
+  medianDuration: 0,
+  unidentifiedSoapCalls: 0,
+}
+
+type SoapData = Omit<Awaited<ReturnType<typeof getDashboardSoap>>, "chartClients" | "chartData"> & {
+  chartClients?: { id: string; name: string; color: string }[]
+  chartData: Record<string, string | number>[]
+}
+
+/** SOAP figures of one client's TBCs; mounted only while a client is picked. */
+function ClientSoapData({
+  clientId,
+  period,
+  children,
+}: {
+  clientId: string
+  period: Period | null
+  children: (data: SoapData | undefined, loading: boolean) => ReactNode
+}) {
+  const { data, loading } = useTabData(getClientIntegrations, { clientId, period })
+  return children(data, loading)
+}
+
 const VALUE_SERIES: ChartSeries[] = [{ key: "value", name: "Quantidade" }]
 const RANKING_SERIES: ChartSeries[] = [
   { key: "contratadas", name: "Horas contratadas", color: "var(--chart-1)" },
   { key: "gastas", name: "Horas gastas", color: "var(--chart-2)" },
 ]
 
-export function DashboardClient({
-  stats,
-  recentLogs,
-  chartData,
-  chartClients,
-  clientStatusData,
-  tbcStatusData,
-  filterStatusData,
-  sentencesByCategory,
-  demandsByStatus,
-  demandsByPriority,
-  demandsByType,
-  demandsByTag,
-  demandsByAnalyst,
-  demandsByClient,
-  clientHoursRanking,
-  contractsUsage,
-  contractsUsageMonthLabel,
-  clientBranchUsage,
-  analystsUsage,
+export function DashboardClient(props: DashboardClientProps) {
+  return (
+    <DashboardDataProvider seed={[[getDashboardGeneral, props.period, props.general] as never]} version={props.general}>
+      <DashboardContent {...props} />
+    </DashboardDataProvider>
+  )
+}
+
+function DashboardContent({
   canSeeAnalystsDashboard,
   canSeeFinance,
   canSeeSoapInsights,
@@ -179,11 +151,11 @@ export function DashboardClient({
   monthsByYear,
   projectPortfolio,
   today,
-  attention,
-  previousSoap,
 }: DashboardClientProps) {
-  const { period, setPeriod, isPending } = usePeriodFilter(initialPeriod)
+  const { period, setPeriod } = useClientPeriod(initialPeriod)
   const router = useRouter()
+  /** What the contract and analyst figures add up: a month, or the whole selected year. */
+  const usageLabel = period && !period.month ? String(period.year) : formatMonthLabel(period?.month ? { year: period.year, month: period.month } : currentMonth())
 
   // Overview blocks: each user hides and reorders them ("Personalizar").
   const [layout, setLayout] = usePreference<DashboardLayoutPreference>("dashboard")
@@ -204,14 +176,6 @@ export function DashboardClient({
     return change ? ` · ${change} vs. ${period ? "período anterior" : "ontem"}` : ""
   }
 
-  const nearLimit = contractsUsage.filter((c) => c.percent >= 80).length
-  const overdueTasks = projectPortfolio?.kpis.overdueTasks ?? 0
-  const attentionItems: AttentionItem[] = [
-    ...attention,
-    ...(nearLimit ? [{ id: "usage", tone: "warning" as const, href: "/operations/contracts", label: `${nearLimit} contrato(s) com 80% ou mais de consumo` }] : []),
-    ...(overdueTasks ? [{ id: "tasks", tone: "critical" as const, href: "/operations/projects", label: `${overdueTasks} tarefa(s) de projeto vencida(s)` }] : []),
-  ]
-
   /** The demands list, filtered to what a demand chart's bar or slice counts. */
   const openDemands = (param: string, rows: object[]) => (index: number) => {
     const row = rows[index] as { key?: string; clientId?: string } | undefined
@@ -228,11 +192,6 @@ export function DashboardClient({
   // Integrações: "Todos" uses the org-wide stats; a client shows only its TBCs' SOAP calls.
   const [integrationClient, setIntegrationClient] = useState("all")
   const [integrationClients, setIntegrationClients] = useState<ClientSelectOption[]>([])
-  const [clientIntegrations, setClientIntegrations] = useState<{ key: string; chartData: typeof chartData; recentLogs: typeof recentLogs } | null>(null)
-  // Primitives: `period` is a new object on every render when it comes from the URL.
-  const periodYear = period?.year
-  const periodMonth = period?.month
-  const integrationKey = `${integrationClient}|${periodYear ?? ""}-${periodMonth ?? ""}`
   useEffect(() => {
     let alive = true
     loadDashboardOptions()
@@ -242,21 +201,7 @@ export function DashboardClient({
       alive = false
     }
   }, [])
-  useEffect(() => {
-    if (integrationClient === "all") return
-    let alive = true
-    const key = `${integrationClient}|${periodYear ?? ""}-${periodMonth ?? ""}`
-    getClientIntegrations({ clientId: integrationClient, period: periodYear ? { year: periodYear, month: periodMonth } : null })
-      .then((data) => alive && setClientIntegrations({ key, ...data }))
-      .catch(() => alive && setClientIntegrations({ key, chartData: [], recentLogs: [] }))
-    return () => {
-      alive = false
-    }
-  }, [integrationClient, periodYear, periodMonth])
   const byClient = integrationClient !== "all"
-  const integrationsLoading = isPending || (byClient && clientIntegrations?.key !== integrationKey)
-  const shownChartData: Record<string, string | number>[] = byClient ? (clientIntegrations?.key === integrationKey ? clientIntegrations.chartData : []) : chartData
-  const shownRecentLogs = byClient ? (clientIntegrations?.key === integrationKey ? clientIntegrations.recentLogs : []) : recentLogs
   const [clientStatusKind, setClientStatusKind] = useState<ChartKind>("pie")
   const [tbcStatusKind, setTbcStatusKind] = useState<ChartKind>("pie")
   const [filterStatusKind, setFilterStatusKind] = useState<ChartKind>("pie")
@@ -270,27 +215,18 @@ export function DashboardClient({
   const [rankingKind, setRankingKind] = useState<ChartKind>("bar-h")
   const [rankingMeasure, setRankingMeasure] = useState<string>("gastas")
 
-  // The chart has one entry per calendar day of the window, days without calls included.
-  const dailyAverage = chartData.length > 0 ? chartData.reduce((a, b) => a + b.calls, 0) / chartData.length : 0
-
   const analystSeries: ChartSeries[] = [{ key: "value", name: "Quantidade", color: "var(--chart-1)" }]
   const clientSeries: ChartSeries[] = [{ key: "value", name: "Quantidade", color: "var(--chart-2)" }]
 
-  // Stacked by client, to show who made the requests; a single series when one client is picked.
-  const integrationSeries: ChartSeries[] =
-    !byClient && chartClients.length > 0
-      ? chartClients.map((c) => ({ key: c.id, name: c.name, color: c.color, fixedColor: true }))
-      : [{ key: "calls", name: "Chamadas", color: "var(--chart-1)" }]
-
-  // With one column per client, the balloon lists each one and closes with the day's total.
-  const integrationTotal = byClient
-    ? undefined
-    : (index: number) => (
-        <p className="flex justify-between gap-3 border-t px-3 py-1.5 font-medium">
-          <span>Total</span>
-          <span className="tabular-nums">{formatNumber(Number(shownChartData[index]?.calls ?? 0))}</span>
-        </p>
-      )
+  /** Chart and latest executions of the SOAP tabs: everyone's, or the picked client's. */
+  const soapData = (render: (data: SoapData | undefined, loading: boolean) => ReactNode) =>
+    byClient ? (
+      <ClientSoapData clientId={integrationClient} period={period}>{render}</ClientSoapData>
+    ) : (
+      <TabData fetcher={getDashboardSoap} period={period}>
+        {({ data, loading }) => render(data, loading)}
+      </TabData>
+    )
 
   return (
     <div className="p-4 md:p-6 space-y-6">
@@ -324,6 +260,21 @@ export function DashboardClient({
                   value: "general",
                   label: "Geral",
                   content: (
+                    <TabData fetcher={getDashboardGeneral} period={period}>
+                      {({ data, loading }) => {
+                        const stats = data?.stats ?? EMPTY_STATS
+                        const previousSoap = data?.previousSoap ?? { calls: 0, failures: 0, avgMs: 0 }
+                        const callDays = data?.callDays ?? 0
+                        // The chart has one entry per calendar day of the window, days without calls included.
+                        const dailyAverage = callDays > 0 ? (data?.calls ?? 0) / callDays : 0
+                        const nearLimit = data?.nearLimit ?? 0
+                        const overdueTasks = projectPortfolio?.kpis.overdueTasks ?? 0
+                        const attentionItems: AttentionItem[] = [
+                          ...(data?.attention ?? []),
+                          ...(nearLimit ? [{ id: "usage", tone: "warning" as const, href: "/operations/contracts", label: `${nearLimit} contrato(s) com 80% ou mais de consumo` }] : []),
+                          ...(overdueTasks ? [{ id: "tasks", tone: "critical" as const, href: "/operations/projects", label: `${overdueTasks} tarefa(s) de projeto vencida(s)` }] : []),
+                        ]
+                        return (
                     <div className="flex flex-col gap-4">
                     <div {...block("attention")}>
                       {attentionItems.length > 0 && (
@@ -345,7 +296,8 @@ export function DashboardClient({
                     <div {...block("kpis")}>
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
                       <div {...block("kpi-clients")}>
-                      <Card>
+                      <PendingRegion pending={loading && !data}>
+                      <Card className="h-full">
                         <CardHeader className="flex flex-row items-center justify-between pb-2">
                           <CardTitle className="text-sm font-medium">Clientes Ativos</CardTitle>
                           <Building2 className="h-4 w-4 text-muted-foreground" />
@@ -355,9 +307,11 @@ export function DashboardClient({
                           <p className="text-xs text-muted-foreground">Total: {stats.clientCount}</p>
                         </CardContent>
                       </Card>
+                      </PendingRegion>
                       </div>
                       <div {...block("kpi-tbcs")}>
-                      <Card>
+                      <PendingRegion pending={loading && !data}>
+                      <Card className="h-full">
                         <CardHeader className="flex flex-row items-center justify-between pb-2">
                           <CardTitle className="text-sm font-medium">TBCs Ativos</CardTitle>
                           <Server className="h-4 w-4 text-muted-foreground" />
@@ -367,9 +321,11 @@ export function DashboardClient({
                           <p className="text-xs text-muted-foreground">Conexões configuradas</p>
                         </CardContent>
                       </Card>
+                      </PendingRegion>
                       </div>
                       <div {...block("kpi-users")}>
-                      <Card>
+                      <PendingRegion pending={loading && !data}>
+                      <Card className="h-full">
                         <CardHeader className="flex flex-row items-center justify-between pb-2">
                           <CardTitle className="text-sm font-medium">Usuários Ativos</CardTitle>
                           <Users className="h-4 w-4 text-muted-foreground" />
@@ -379,9 +335,10 @@ export function DashboardClient({
                           <p className="text-xs text-muted-foreground">Cadastrados no sistema</p>
                         </CardContent>
                       </Card>
+                      </PendingRegion>
                       </div>
                       <div {...block("kpi-calls")}>
-                      <PendingRegion pending={isPending}>
+                      <PendingRegion pending={loading}>
                         <Card className="h-full">
                           <CardHeader className="flex flex-row items-center justify-between pb-2">
                             <CardTitle className="text-sm font-medium">Integrações {period ? "no Período" : "Hoje"}</CardTitle>
@@ -395,7 +352,7 @@ export function DashboardClient({
                       </PendingRegion>
                       </div>
                       <div {...block("kpi-success")}>
-                      <PendingRegion pending={isPending}>
+                      <PendingRegion pending={loading}>
                         <Card className="h-full">
                           <CardHeader className="flex flex-row items-center justify-between pb-2">
                             <CardTitle className="text-sm font-medium">Taxa de Sucesso</CardTitle>
@@ -411,7 +368,7 @@ export function DashboardClient({
                       </PendingRegion>
                       </div>
                       <div {...block("kpi-failures")}>
-                      <PendingRegion pending={isPending}>
+                      <PendingRegion pending={loading}>
                         <Card className="h-full">
                           <CardHeader className="flex flex-row items-center justify-between pb-2">
                             <CardTitle className="text-sm font-medium">Falhas {period ? "no Período" : "Hoje"}</CardTitle>
@@ -430,7 +387,7 @@ export function DashboardClient({
                       </PendingRegion>
                       </div>
                       <div {...block("kpi-time")}>
-                      <PendingRegion pending={isPending}>
+                      <PendingRegion pending={loading}>
                         <Card className="h-full">
                           <CardHeader className="flex flex-row items-center justify-between pb-2">
                             <CardTitle className="text-sm font-medium">Tempo Médio</CardTitle>
@@ -444,7 +401,7 @@ export function DashboardClient({
                       </PendingRegion>
                       </div>
                       <div {...block("kpi-daily")}>
-                      <PendingRegion pending={isPending}>
+                      <PendingRegion pending={loading}>
                         <Card className="h-full">
                           <CardHeader className="flex flex-row items-center justify-between pb-2">
                             <CardTitle className="text-sm font-medium">Média diária</CardTitle>
@@ -455,8 +412,8 @@ export function DashboardClient({
                               {formatNumber(dailyAverage)}/dia
                             </div>
                             <p className="text-xs text-muted-foreground">
-                              {chartData.length > 0
-                                ? `Chamadas ÷ ${chartData.length} dias ${period ? "do período" : "(últimos 7)"}, com os dias sem chamada`
+                              {callDays > 0
+                                ? `Chamadas ÷ ${callDays} dias ${period ? "do período" : "(últimos 7)"}, com os dias sem chamada`
                                 : "Sem chamadas no período"}
                             </p>
                           </CardContent>
@@ -478,19 +435,26 @@ export function DashboardClient({
                       </div>
                     )}
                     </div>
+                        )
+                      }}
+                    </TabData>
                   ),
                 },
                 {
                   value: "contracts",
                   label: "Consumo de contratos",
                   content: (
+                    <TabData fetcher={getDashboardContracts} period={period}>
+                      {({ data, loading }) => {
+                        const contractsUsage = data?.contractsUsage ?? []
+                        return (
                     <div {...block("contracts")}>
-                              <PendingRegion pending={isPending}>
+                              <PendingRegion pending={loading}>
                                 <Card>
                                   <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
                                     <div>
                                       <CardTitle className="text-sm font-medium">
-                                        Consumo dos Contratos — {contractsUsageMonthLabel}
+                                        Consumo dos Contratos — {usageLabel}
                                       </CardTitle>
                                       <p className="text-xs text-muted-foreground">
                                         Contratos vinculados a você, do maior para o menor consumo
@@ -518,7 +482,7 @@ export function DashboardClient({
                                               ["Consumo", formatPercent(c.percent)],
                                               ...(c.extraHours ? ([["Franquia", formatHours(c.baseHours)], ["Extras", formatHours(c.extraHours)]] as [string, string][]) : []),
                                             ]}
-                                            usage={clientBranchUsage.contracts[c.clientId] ?? []}
+                                            usage={data?.contractBranches[c.clientId] ?? []}
                                             format={(slice) =>
                                               c.contractedHours > 0 ? `${branchHours(slice)} · ${formatPercent(usagePercent(slice.minutes / 60, c.contractedHours))}` : branchHours(slice)
                                             }
@@ -549,6 +513,9 @@ export function DashboardClient({
                                 </Card>
                               </PendingRegion>
                               </div>
+                        )
+                      }}
+                    </TabData>
                   ),
                 },
               ]}
@@ -577,14 +544,28 @@ export function DashboardClient({
                               emptyLabel="Todos os clientes"
                             />
                           </div>
+                          {soapData((data, loading) => (
                           <ChartCard
-                            pending={integrationsLoading}
+                            pending={loading}
                             title={`Integrações - ${period ? "Período Selecionado" : "Últimos 7 Dias"}`}
-                            data={shownChartData}
+                            data={data?.chartData ?? []}
                             nameKey="date"
-                            series={integrationSeries}
+                            series={
+                              !byClient && data?.chartClients?.length
+                                ? data.chartClients.map((c) => ({ key: c.id, name: c.name, color: c.color, fixedColor: true }))
+                                : [{ key: "calls", name: "Chamadas", color: "var(--chart-1)" }]
+                            }
                             stacked
-                            tooltipDetails={integrationTotal}
+                            tooltipDetails={
+                              byClient
+                                ? undefined
+                                : (index: number) => (
+                                    <p className="flex justify-between gap-3 border-t px-3 py-1.5 font-medium">
+                                      <span>Total</span>
+                                      <span className="tabular-nums">{formatNumber(Number(data?.chartData[index]?.calls ?? 0))}</span>
+                                    </p>
+                                  )
+                            }
                             kind={integrationsKind}
                             onKindChange={setIntegrationsKind}
                             allowedKinds={["line", "bar-v", "bar-h"]}
@@ -592,6 +573,8 @@ export function DashboardClient({
                             height={300}
                             valueFormatter={formatNumber}
                           />
+                          ))}
+
                         </div>
                       ),
                     },
@@ -609,18 +592,19 @@ export function DashboardClient({
                               emptyLabel="Todos os clientes"
                             />
                           </div>
-                          <PendingRegion pending={integrationsLoading}>
+                          {soapData((data, loading) => (
+                          <PendingRegion pending={loading}>
                             <Card className="h-full">
                               <CardHeader>
                                 <CardTitle className="text-sm">Últimas Execuções SOAP</CardTitle>
                               </CardHeader>
                               <CardContent>
                                 <ScrollArea className="h-[300px]">
-                                  {shownRecentLogs.length === 0 ? (
+                                  {!data?.recentLogs.length ? (
                                     <p className="text-sm text-muted-foreground text-center py-8">Nenhuma execução recente</p>
                                   ) : (
                                     <div className="space-y-3">
-                                      {shownRecentLogs.map((log) => (
+                                      {data.recentLogs.map((log) => (
                                         <div key={log.id} className="flex items-center justify-between border-b pb-2 last:border-0">
                                           <div className="flex-1 min-w-0">
                                             <p className="text-sm truncate" title={soapPath(log.dataserver, log.process)}>
@@ -650,6 +634,7 @@ export function DashboardClient({
                               </CardContent>
                             </Card>
                           </PendingRegion>
+                          ))}
                         </div>
                       ),
                     },
@@ -722,10 +707,13 @@ export function DashboardClient({
                   value: "status",
                   label: "Situação atual",
                   content: (
+                    <TabData fetcher={getDashboardStatus} period={null}>
+                      {({ data, loading }) => (
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                       <ChartCard
+                        pending={loading}
                         title="Clientes por Status"
-                        data={clientStatusData}
+                        data={data?.clientStatusData ?? []}
                         nameKey="name"
                         series={VALUE_SERIES}
                         kind={clientStatusKind}
@@ -735,8 +723,9 @@ export function DashboardClient({
                         valueFormatter={formatNumber}
                       />
                       <ChartCard
+                        pending={loading}
                         title="TBCs por Status"
-                        data={tbcStatusData}
+                        data={data?.tbcStatusData ?? []}
                         nameKey="name"
                         series={VALUE_SERIES}
                         kind={tbcStatusKind}
@@ -746,8 +735,9 @@ export function DashboardClient({
                         valueFormatter={formatNumber}
                       />
                       <ChartCard
+                        pending={loading}
                         title="Filtros para backup por Status"
-                        data={filterStatusData}
+                        data={data?.filterStatusData ?? []}
                         nameKey="name"
                         series={VALUE_SERIES}
                         kind={filterStatusKind}
@@ -757,6 +747,8 @@ export function DashboardClient({
                         valueFormatter={formatNumber}
                       />
                     </div>
+                      )}
+                    </TabData>
                   ),
                 },
                 {
@@ -779,11 +771,13 @@ export function DashboardClient({
                   label: "Horas e contratos",
                   content: (
                     <div className="space-y-4">
+                      <TabData fetcher={getDashboardHours} period={period}>
+                        {({ data, loading }) => (
                       <ChartCard
-                        pending={isPending}
+                        pending={loading}
                         title="Ranking de Clientes — Horas Gastas x Horas Contratadas"
-                        data={clientHoursRanking}
-                        tooltipDetails={branchTooltip(clientHoursRanking, (r) => clientBranchUsage.demands[r.clientId] ?? [])}
+                        data={data?.clientHoursRanking ?? []}
+                        tooltipDetails={branchTooltip(data?.clientHoursRanking ?? [], (r) => data?.demandBranches[r.clientId] ?? [])}
                         nameKey="name"
                         series={RANKING_SERIES}
                         kind={rankingKind}
@@ -795,6 +789,8 @@ export function DashboardClient({
                         height={300}
                         valueFormatter={formatHours}
                       />
+                        )}
+                      </TabData>
 
                       {/* Whole year, all clients or one (the period's month is ignored). */}
                       <ContractUsageYearChart year={period?.year ?? new Date().getFullYear()} />
@@ -805,12 +801,14 @@ export function DashboardClient({
                   value: "distribution",
                   label: "Distribuição",
                   content: (
+                    <TabData fetcher={getDashboardDistribution} period={period}>
+                      {({ data, loading }) => (
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                       <ChartCard
-                        pending={isPending}
+                        pending={loading}
                         title="Demandas por Status"
-                        data={demandsByStatus}
-                        onSelect={openDemands("status", demandsByStatus)}
+                        data={data?.demandsByStatus ?? []}
+                        onSelect={openDemands("status", data?.demandsByStatus ?? [])}
                         nameKey="name"
                         series={VALUE_SERIES}
                         kind={demandsStatusKind}
@@ -820,10 +818,10 @@ export function DashboardClient({
                         valueFormatter={formatNumber}
                       />
                       <ChartCard
-                        pending={isPending}
+                        pending={loading}
                         title="Demandas por Prioridade"
-                        data={demandsByPriority}
-                        onSelect={openDemands("priority", demandsByPriority)}
+                        data={data?.demandsByPriority ?? []}
+                        onSelect={openDemands("priority", data?.demandsByPriority ?? [])}
                         nameKey="name"
                         series={VALUE_SERIES}
                         kind={demandsPriorityKind}
@@ -833,10 +831,10 @@ export function DashboardClient({
                         valueFormatter={formatNumber}
                       />
                       <ChartCard
-                        pending={isPending}
+                        pending={loading}
                         title="Demandas por Tipo"
-                        data={demandsByType}
-                        onSelect={openDemands("demandTypeId", demandsByType)}
+                        data={data?.demandsByType ?? []}
+                        onSelect={openDemands("demandTypeId", data?.demandsByType ?? [])}
                         nameKey="name"
                         series={VALUE_SERIES}
                         kind={demandsTypeKind}
@@ -846,10 +844,10 @@ export function DashboardClient({
                         valueFormatter={formatNumber}
                       />
                       <ChartCard
-                        pending={isPending}
+                        pending={loading}
                         title="Demandas por Tag"
-                        data={demandsByTag}
-                        onSelect={openDemands("tagId", demandsByTag)}
+                        data={data?.demandsByTag ?? []}
+                        onSelect={openDemands("tagId", data?.demandsByTag ?? [])}
                         nameKey="name"
                         series={VALUE_SERIES}
                         kind={demandsTagKind}
@@ -859,10 +857,10 @@ export function DashboardClient({
                         valueFormatter={formatNumber}
                       />
                       <ChartCard
-                        pending={isPending}
+                        pending={loading}
                         title="Demandas por Analista"
-                        data={demandsByAnalyst}
-                        onSelect={openDemands("analystId", demandsByAnalyst)}
+                        data={data?.demandsByAnalyst ?? []}
+                        onSelect={openDemands("analystId", data?.demandsByAnalyst ?? [])}
                         nameKey="name"
                         series={analystSeries}
                         kind={demandsAnalystKind}
@@ -871,11 +869,11 @@ export function DashboardClient({
                         valueFormatter={formatNumber}
                       />
                       <ChartCard
-                        pending={isPending}
+                        pending={loading}
                         title="Demandas por Cliente"
-                        data={demandsByClient}
-                        onSelect={openDemands("clientId", demandsByClient)}
-                        tooltipDetails={branchTooltip(demandsByClient, (r) => clientBranchUsage.demands[r.clientId] ?? [], branchDemands)}
+                        data={data?.demandsByClient ?? []}
+                        onSelect={openDemands("clientId", data?.demandsByClient ?? [])}
+                        tooltipDetails={branchTooltip(data?.demandsByClient ?? [], (r) => data?.demandBranches[r.clientId] ?? [], branchDemands)}
                         nameKey="name"
                         series={clientSeries}
                         kind={demandsClientKind}
@@ -885,8 +883,9 @@ export function DashboardClient({
                         valueFormatter={formatNumber}
                       />
                       <ChartCard
+                        pending={loading}
                         title="Sentenças Padrões por Categoria"
-                        data={sentencesByCategory}
+                        data={data?.sentencesByCategory ?? []}
                         nameKey="name"
                         series={VALUE_SERIES}
                         kind={sentencesKind}
@@ -896,13 +895,17 @@ export function DashboardClient({
                         valueFormatter={formatNumber}
                       />
                     </div>
+                      )}
+                    </TabData>
                   ),
                 },
                 {
                   value: "volume",
                   label: "Volume e backlog",
                   content: (
-                    <DemandsInsights period={period} contractLevels={contractsUsage.map((c) => c.level)} />
+                    <TabData fetcher={getDashboardContracts} period={period}>
+                      {({ data }) => <DemandsInsights period={period} contractLevels={data?.contractsUsage.map((c) => c.level) ?? []} />}
+                    </TabData>
                   ),
                 },
               ]}
@@ -931,7 +934,9 @@ export function DashboardClient({
                   value: "team",
                   label: "Analistas",
                   content: (
-                    <AnalystDashboardTab data={analystsUsage} periodLabel={contractsUsageMonthLabel} pending={isPending} />
+                    <TabData fetcher={getDashboardAnalysts} period={period}>
+                      {({ data, loading }) => <AnalystDashboardTab data={data ?? []} periodLabel={usageLabel} pending={loading} />}
+                    </TabData>
                   ),
                 },
               ]}
@@ -941,7 +946,7 @@ export function DashboardClient({
 
         {canSeeFinance && (
           <TabsContent value="finance" className="pt-4">
-            <FinanceTab period={period} periodLabel={period ? (period.month ? `Mês selecionado` : `Ano ${period.year}`) : `Mês atual (${contractsUsageMonthLabel})`} />
+            <FinanceTab period={period} periodLabel={period ? (period.month ? `Mês selecionado` : `Ano ${period.year}`) : `Mês atual (${usageLabel})`} />
           </TabsContent>
         )}
       </Tabs>

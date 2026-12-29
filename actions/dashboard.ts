@@ -7,41 +7,157 @@ import { analystDashboardService } from "@/services/analyst-dashboard.service";
 import { getRequestContext } from "@/lib/tenant";
 import { periodToDateRange, type Period } from "@/lib/period";
 import { lastAppDays, toInstantRange } from "@/lib/app-time";
-import { monthForPeriod } from "@/lib/contract-usage";
+import { CONTRACT_ATTENTION_PERCENT } from "@/lib/contract-usage";
+import { usageMonths } from "@/lib/dashboard-year-usage";
+import { dashboardAttentionService } from "@/services/dashboard-attention.service";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { requirePermission } from "@/lib/rbac";
 import { dashboardClientUsageService } from "@/services/dashboard-client-usage.service";
 
+/** Everything at once, for the mobile app. */
 export async function getDashboardStats(period?: Period | null) {
   const { organizationId, allowedClientIds } = await getRequestContext();
-  // Resolved outside the cache so "current month" (year-only/no period) is part of the cache key.
-  const attentionMonth = monthForPeriod(period ?? null);
-  const [cached, soap] = await Promise.all([
-    getCachedDashboardStats(organizationId, allowedClientIds, period ?? null, attentionMonth),
+  const selected = period ?? null;
+  const months = usageMonths(selected);
+  const [{ stats, ...charts }, analystsUsage, soap] = await Promise.all([
+    cachedStats(organizationId, allowedClientIds, selected, months),
+    cachedAnalysts(organizationId, allowedClientIds, selected, months),
     // Not cached: the SOAP chart must show the calls just made.
-    dashboardService.getSoapOverview(organizationId, allowedClientIds, periodToDateRange(period ?? null)),
+    dashboardService.getSoapOverview(organizationId, allowedClientIds, periodToDateRange(selected)),
   ]);
-  return { ...cached, ...soap, stats: { ...cached.stats, ...soap.stats } };
+  return { ...charts, analystsUsage, ...soap, stats: { ...stats, ...soap.stats } };
 }
 
-async function getCachedDashboardStats(
-  organizationId: string,
-  allowedClientIds: string[],
-  period: Period | null,
-  attentionMonth: { year: number; month: number }
-) {
+// ── One action per tab of the web dashboard, so changing the period only loads what is on screen ──
+
+/** Visão Geral › Geral: the cards and "precisa de atenção". */
+export async function getDashboardGeneral(periodInput: Period | null) {
+  const ctx = await requirePermission("dashboard", "view");
+  const { organizationId, allowedClientIds } = ctx;
+  const period = sanitizePeriod(periodInput);
+  const months = usageMonths(period);
+  const [counts, soap, contracts, attention, previous] = await Promise.all([
+    cachedCounts(organizationId, allowedClientIds),
+    dashboardService.getSoapOverview(organizationId, allowedClientIds, periodToDateRange(period)),
+    cachedContracts(organizationId, allowedClientIds, period, months),
+    dashboardAttentionService.getItems(ctx),
+    dashboardAttentionService.getPreviousSoap(ctx, period),
+  ]);
+  return {
+    stats: { ...counts, ...soap.stats },
+    callDays: soap.chartData.length,
+    calls: soap.chartData.reduce((sum, day) => sum + day.calls, 0),
+    nearLimit: contracts.contractsUsage.filter((c) => c.percent >= CONTRACT_ATTENTION_PERCENT).length,
+    attention,
+    previousSoap: { calls: previous.calls, failures: previous.failures, avgMs: previous.avgMs },
+  };
+}
+
+export async function getDashboardContracts(periodInput: Period | null) {
+  const { organizationId, allowedClientIds } = await requirePermission("dashboard", "view");
+  const period = sanitizePeriod(periodInput);
+  return cachedContracts(organizationId, allowedClientIds, period, usageMonths(period));
+}
+
+export async function getDashboardSoap(periodInput: Period | null) {
+  const { organizationId, allowedClientIds } = await requirePermission("dashboard", "view");
+  const { chartData, chartClients, recentLogs } = await dashboardService.getSoapOverview(
+    organizationId,
+    allowedClientIds,
+    periodToDateRange(sanitizePeriod(periodInput))
+  );
+  return { chartData, chartClients, recentLogs };
+}
+
+export async function getDashboardStatus() {
+  const { organizationId, allowedClientIds } = await requirePermission("dashboard", "view");
+  return cachedStatus(organizationId, allowedClientIds);
+}
+
+export async function getDashboardHours(periodInput: Period | null) {
+  const { organizationId, allowedClientIds } = await requirePermission("dashboard", "view");
+  const period = sanitizePeriod(periodInput);
+  return cachedHours(organizationId, allowedClientIds, period, usageMonths(period));
+}
+
+export async function getDashboardDistribution(periodInput: Period | null) {
+  const { organizationId, allowedClientIds } = await requirePermission("dashboard", "view");
+  return cachedDistribution(organizationId, allowedClientIds, sanitizePeriod(periodInput));
+}
+
+export async function getDashboardAnalysts(periodInput: Period | null) {
+  const { organizationId, allowedClientIds } = await requirePermission("dashboard", "view");
+  await requirePermission("analysts", "read");
+  const period = sanitizePeriod(periodInput);
+  return cachedAnalysts(organizationId, allowedClientIds, period, usageMonths(period));
+}
+
+function sanitizePeriod(period: Period | null | undefined): Period | null {
+  if (!period || !Number.isInteger(period.year) || period.year < 2000 || period.year > 2999) return null;
+  const month = period.month && Number.isInteger(period.month) && period.month >= 1 && period.month <= 12 ? period.month : undefined;
+  return { year: period.year, month };
+}
+
+// `months` is not read by the services: it is resolved outside the cache so that "current month"
+// (and how far the running year goes) is part of the cache key.
+
+async function cachedStats(organizationId: string, allowedClientIds: string[], period: Period | null, months: Months) {
   "use cache: remote";
   cacheTag("dashboard");
   cacheLife("aggregates");
-  const [stats, analystsUsage] = await Promise.all([
-    dashboardService.getStats(organizationId, allowedClientIds, periodToDateRange(period), attentionMonth),
-    analystDashboardService.getMonthlyAnalystUsage(organizationId, allowedClientIds, attentionMonth),
-  ]);
-  return { ...stats, analystsUsage };
+  void months;
+  return dashboardService.getStats(organizationId, allowedClientIds, period);
+}
+
+async function cachedCounts(organizationId: string, allowedClientIds: string[]) {
+  "use cache: remote";
+  cacheTag("dashboard");
+  cacheLife("aggregates");
+  return dashboardService.getCounts(organizationId, allowedClientIds);
+}
+
+async function cachedStatus(organizationId: string, allowedClientIds: string[]) {
+  "use cache: remote";
+  cacheTag("dashboard");
+  cacheLife("aggregates");
+  return dashboardService.getStatusCharts(organizationId, allowedClientIds);
+}
+
+async function cachedContracts(organizationId: string, allowedClientIds: string[], period: Period | null, months: Months) {
+  "use cache: remote";
+  cacheTag("dashboard");
+  cacheLife("aggregates");
+  void months;
+  return dashboardService.getContractsUsage(organizationId, allowedClientIds, period);
+}
+
+async function cachedHours(organizationId: string, allowedClientIds: string[], period: Period | null, months: Months) {
+  "use cache: remote";
+  cacheTag("dashboard");
+  cacheLife("aggregates");
+  void months;
+  return dashboardService.getHoursRanking(organizationId, allowedClientIds, period);
+}
+
+async function cachedDistribution(organizationId: string, allowedClientIds: string[], period: Period | null) {
+  "use cache: remote";
+  cacheTag("dashboard");
+  cacheLife("aggregates");
+  return dashboardService.getDistribution(organizationId, allowedClientIds, period);
+}
+
+async function cachedAnalysts(organizationId: string, allowedClientIds: string[], period: Period | null, months: Months) {
+  "use cache: remote";
+  cacheTag("dashboard");
+  cacheLife("aggregates");
+  void months;
+  return analystDashboardService.getAnalystUsage(organizationId, allowedClientIds, period);
 }
 
 // ── Per-client charts (Demandas / Analistas / Integrações tabs) ─────────────────────────────────
+
+type Months = ReturnType<typeof usageMonths>
 
 export type DashboardUsageOptions = {
   clients: { id: string; name: string; color: string }[]

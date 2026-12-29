@@ -8,13 +8,14 @@ import ToggleButtonGroup from "@mui/material/ToggleButtonGroup"
 import { branchesOfClient } from "@/lib/branches"
 import { getClientYearlyUsage, type DashboardUsageOptions } from "@/actions/dashboard"
 import { loadOptions } from "@/components/dashboard/dashboard-options"
+import { useTabData } from "@/components/dashboard/insights/use-insights"
 import { ChartCard } from "@/components/shared/charts/chart-card"
 import type { ChartKind, ChartSeries } from "@/components/shared/charts/chart-types"
 import { ClientSelect } from "@/components/shared/client-select"
 import { Combobox } from "@/components/ui/combobox"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { formatHours, usagePercent } from "@/lib/contract-usage"
-import type { ClientMonthUsage, YearlyUsageRow } from "@/services/dashboard-client-usage.service"
+import type { ClientMonthUsage } from "@/services/dashboard-client-usage.service"
 
 const PERCENT_SERIES: ChartSeries[] = [{ key: "percentual", name: "% do contrato consumido", color: "var(--chart-2)" }]
 const HOURS_SERIES: ChartSeries[] = [
@@ -71,8 +72,6 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
   // Filial of the chosen client ("" = all); it is dropped whenever the client changes.
   const [branchId, setBranchId] = useState("")
   const branches = clientId === ALL ? [] : branchesOfClient(options?.branches ?? [], clientId)
-  const [rows, setRows] = useState<YearlyUsageRow[] | null>(null)
-  const [loadedKey, setLoadedKey] = useState("")
   const [kind, setKind] = useState<ChartKind>("bar-v")
   const [measure, setMeasure] = useState<"percent" | "hours">("percent")
 
@@ -86,20 +85,12 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
     }
   }, [])
 
-  const key = `${clientId}|${year}|${withAnalyst ? analystId : ""}|${branchId}`
-  useEffect(() => {
-    let alive = true
-    getClientYearlyUsage({ clientId, year, analystId: withAnalyst && analystId !== ALL ? analystId : null, branchId: branchId || null })
-      .then((data) => {
-        if (!alive) return
-        setRows(data)
-        setLoadedKey(`${clientId}|${year}|${withAnalyst ? analystId : ""}|${branchId}`)
-      })
-      .catch(() => alive && setRows([]))
-    return () => {
-      alive = false
-    }
-  }, [clientId, analystId, year, withAnalyst, branchId])
+  const { data: rows, loading, failed } = useTabData(getClientYearlyUsage, {
+    clientId,
+    year,
+    analystId: withAnalyst && analystId !== ALL ? analystId : null,
+    branchId: branchId || null,
+  })
 
   const totals = useMemo(() => {
     const horas = (rows ?? []).reduce((s, r) => s + r.horas, 0)
@@ -154,9 +145,9 @@ export function ContractUsageYearChart({ year, withAnalyst = false }: { year: nu
         </ToggleButtonGroup>
       </div>
       <ChartCard
-        pending={!rows || loadedKey !== key}
+        pending={loading}
         title={title}
-        data={chartRows}
+        data={failed ? [] : chartRows}
         tooltipDetails={(index) => <MonthBreakdown clients={rows?.[index]?.breakdown ?? []} />}
         nameKey="month"
         series={measure === "percent" ? PERCENT_SERIES : HOURS_SERIES}

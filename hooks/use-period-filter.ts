@@ -1,6 +1,6 @@
 "use client";
 
-import { useOptimistic } from "react";
+import { useOptimistic, useState } from "react";
 import { PERIOD_COOKIE_NAME, type Period } from "@/lib/period";
 import { useUrlParams } from "@/hooks/use-url-params";
 
@@ -60,4 +60,31 @@ export function usePeriodFilter(initialPeriod: Period | null) {
   }
 
   return { period, setPeriod, isPending };
+}
+
+/**
+ * For screens that load their data in the browser (the Dashboard): the period is local state, and
+ * the URL and cookie are only kept in step, so choosing one doesn't navigate or re-render the page.
+ */
+export function useClientPeriod(initialPeriod: Period | null) {
+  const serverKey = `${initialPeriod?.year ?? ""}-${initialPeriod?.month ?? ""}`;
+  const [state, setState] = useState({ serverKey, period: initialPeriod });
+  // The server resolved another period (navigation or refresh): follow it.
+  if (state.serverKey !== serverKey) setState({ serverKey, period: initialPeriod });
+
+  function setPeriod(next: Period | null) {
+    const params = new URLSearchParams(window.location.search);
+    params.delete("year");
+    params.delete("month");
+    if (next) {
+      params.set("year", String(next.year));
+      if (next.month) params.set("month", String(next.month));
+    }
+    writePeriodCookie(next);
+    const query = params.toString();
+    window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
+    setState({ serverKey, period: next });
+  }
+
+  return { period: state.period, setPeriod };
 }
