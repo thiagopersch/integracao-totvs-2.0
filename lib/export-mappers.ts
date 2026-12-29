@@ -44,19 +44,44 @@ export function decodeExcelEscapedText(value: string): string {
     .trim();
 }
 
-/** Rows of an export; the "Filial" column (last) only shows up when some demand has a branch. */
+/**
+ * Entries of the same day with the same texts become one, with their minutes added up, in the place
+ * of the first one. `fieldsOf` lists what has to match, day included.
+ */
+export function mergeSameActivity<T extends { minutes: number }>(entries: T[], fieldsOf: (entry: T) => string[]): T[] {
+  const merged = new Map<string, T>();
+  for (const entry of entries) {
+    const key = JSON.stringify(fieldsOf(entry).map((field) => field.trim()));
+    const first = merged.get(key);
+    merged.set(key, first ? { ...first, minutes: first.minutes + entry.minutes } : entry);
+  }
+  return [...merged.values()];
+}
+
+/**
+ * Rows of an export, one per activity of a day (see mergeSameActivity); the "Filial" column (last)
+ * only shows up when some demand has a branch.
+ */
 export function toExportRows(demands: DemandForExport[]): ExportRow[] {
   const withBranch = demands.some((d) => d.branch);
-  return demands.map((d) => (withBranch ? { ...toExportRow(d), Filial: d.branch?.name ?? "" } : toExportRow(d)));
+  const entries = demands.map((d) => ({
+    minutes: d.durationMinutes,
+    row: withBranch ? { ...toExportRow(d), Filial: d.branch?.name ?? "" } : toExportRow(d),
+  }));
+  return mergeSameActivity(entries, ({ row }) =>
+    Object.entries(row)
+      .filter(([column]) => column !== "Horas executadas")
+      .map(([, value]) => String(value)),
+  ).map(({ row, minutes }) => ({ ...row, "Horas executadas": minutes / 60 }));
 }
 
 /** Numbers as they are read on screen and in the PDF: at most 2 decimal places. */
 export const displayValue = (value: unknown) => (typeof value === "number" ? Math.round(value * 100) / 100 : (value ?? ""));
 
-/** Hours cells carry the exact value (minutes / 60): rounding each row to 2 places makes a month of
- *  exactly 50h add up to 49,99 in a spreadsheet SUM. Only the display is rounded. */
 /** Column order matches the required export spec exactly — reused by both XLSX and PDF so the two
- *  formats never drift out of sync. */
+ *  formats never drift out of sync.
+ *  Hours carry the exact value (minutes / 60): rounding each row to 2 places makes a month of exactly
+ *  50h add up to 49,99 in a spreadsheet SUM. Only the display is rounded. */
 export function toExportRow(d: DemandForExport): ExportRow {
   return {
     Data: formatDateOnly(d.date),

@@ -5,7 +5,7 @@ import { logger } from "@/lib/logger"
 import { demandBranchWhere } from "@/lib/branches"
 import { restrictRuleClients, ruleClientScopeWhere } from "@/lib/client-scope"
 import { keptBranchIds } from "@/services/branch.service"
-import { toExportRow, type DemandForExport } from "@/lib/export-mappers"
+import { mergeSameActivity, toExportRow, type DemandForExport } from "@/lib/export-mappers"
 import { GoogleSheetsError, parseSpreadsheetId } from "@/lib/google-sheets"
 import type { TimesheetRow, YearMonth } from "@/lib/sheet-timesheet"
 import { buildSheetSyncFailedNotification } from "@/lib/notification-types"
@@ -43,14 +43,13 @@ export interface SheetSyncResult {
  * The rows of a demand: one per day it covers, so one that goes past midnight (12/12 20:00 → 13/12 00:30)
  * fills 12/12 with 4h and 13/12 with 0,5h. Each row carries its start minute for the date ordering.
  */
-function timesheetRows(d: DemandForExport): (TimesheetRow & { startMinutes: number })[] {
+function timesheetRows(d: DemandForExport): (Omit<TimesheetRow, "hours"> & { minutes: number; startMinutes: number })[] {
   const row = toExportRow(d)
   return splitByDay(d).map((part) => ({
     date: part.date,
     startMinutes: part.startMinutes,
     analyst: row["Nome do analista"],
-    // Exact value: the tab's number format rounds the display, its SUM must not add rounded rows.
-    hours: part.minutes / 60,
+    minutes: part.minutes,
     name: row["Nome da demanda"],
     description: row["Descrição da demanda"],
     requester: row.Solicitante,
@@ -234,11 +233,15 @@ export const demandSheetSyncService = {
       sheet: {
         month: { year: period.gte.getUTCFullYear(), month: period.gte.getUTCMonth() + 1 },
         periodLabel: `${period.startLabel} a ${period.endLabel}`,
-        rows: demands
-          .flatMap(timesheetRows)
-          // Stable: rows of the same date and start keep the query order.
-          .sort((a, b) => a.date.getTime() - b.date.getTime() || a.startMinutes - b.startMinutes)
-          .map(({ startMinutes, ...row }) => (void startMinutes, row)),
+        rows: mergeSameActivity(
+          demands
+            .flatMap(timesheetRows)
+            // Stable: rows of the same date and start keep the query order.
+            .sort((a, b) => a.date.getTime() - b.date.getTime() || a.startMinutes - b.startMinutes),
+          (r) => [String(r.date.getTime()), r.analyst, r.name, r.description, r.requester, r.department, r.client]
+        )
+          // Exact value: the tab's number format rounds the display, its SUM must not add rounded rows.
+          .map(({ startMinutes, minutes, ...row }) => (void startMinutes, { ...row, hours: minutes / 60 })),
       },
       demandCount: demands.length,
     }
