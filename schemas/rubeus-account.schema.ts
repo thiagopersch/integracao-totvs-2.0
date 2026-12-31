@@ -9,6 +9,8 @@ export const rubeusLoginSchema = z.object({
 export const rubeusAccessSchema = z.object({
   ticket: z.string().min(1, "Entre na Rubeus novamente").max(20_000),
   clientId: z.string().uuid("Selecione o cliente"),
+  /** CRM of a branch, for clients with branches. */
+  crmId: z.string().uuid().optional(),
   /** Which app of the CRM "Acessar" opens. */
   app: z.enum(["enrollment", "integrator"]).default("enrollment"),
 })

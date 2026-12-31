@@ -14,13 +14,16 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatDocument, formatPhone } from "@/lib/masks"
 import type { CrmSearchField } from "@/lib/rubeus-crm/mask"
-import { TargetLabel } from "./target-label"
+import { CrmTargetFields, useCrmTarget } from "./crm-target-fields"
+import type { RubeusClientOption } from "@/actions/rubeus-history"
 import type { CrmContact } from "@/lib/rubeus-crm/types"
 import { toast } from "@/lib/toast"
 
 export interface CrmTarget {
   channelId: string
   clientId: string
+  branchId: string | null
+  crmId: string | null
   clientName: string
   clientColor: string
   channelName: string
@@ -38,17 +41,15 @@ const FIELDS: { value: CrmSearchField; label: string; hint: string; placeholder:
 
 type SortKey = "nome" | "nomeSocial" | "cpf" | "email" | "telefone" | "origem"
 
-export function CrmSearch({ targets }: { targets: CrmTarget[] }) {
-  const [channelId, setChannelId] = useState(targets[0]?.channelId ?? "")
+export function CrmSearch({ targets, clients }: { targets: CrmTarget[]; clients: RubeusClientOption[] }) {
+  const { target, ...targetPicker } = useCrmTarget(clients, targets)
   const [field, setField] = useState<CrmSearchField>("nome")
   const [term, setTerm] = useState("")
   const [pending, startTransition] = useTransition()
   const [result, setResult] = useState<{ contacts: CrmContact[]; total: number; truncated: boolean; localNarrowing: boolean; term: string } | null>(null)
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "nome", dir: "asc" })
 
-  const target = targets.find((t) => t.channelId === channelId)
   const fieldInfo = FIELDS.find((f) => f.value === field)!
-  const targetItems = targets.map((t) => ({ value: t.channelId, label: <TargetLabel clientName={t.clientName} color={t.clientColor} detail={`${t.channelName} (origem ${t.origem})`} /> }))
   const fieldItems = FIELDS.map((f) => ({ value: f.value, label: f.label }))
 
   function submit() {
@@ -88,27 +89,15 @@ export function CrmSearch({ targets }: { targets: CrmTarget[] }) {
         <p className="rounded-md border p-4 text-sm text-muted-foreground">Nenhum canal/API Rubeus ativo. Cadastre um em Clientes → ações → Canais/API Rubeus.</p>
       ) : (
         <form
-          className="mb-6 grid gap-4 md:grid-cols-[2fr_1fr_2fr_auto] md:items-end"
+          className="mb-6 grid gap-4 md:grid-cols-[1fr_2fr_auto] md:items-end"
           onSubmit={(e) => {
             e.preventDefault()
             submit()
           }}
         >
-          <Field>
-            <FieldLabel>Cliente / canal</FieldLabel>
-            <Select items={targetItems} value={channelId} onValueChange={(v) => v && setChannelId(v)}>
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {targetItems.map((i) => (
-                  <SelectItem key={i.value} value={i.value}>
-                    {i.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
+          <div className="md:col-span-3">
+            <CrmTargetFields {...targetPicker} />
+          </div>
           <Field>
             <FieldLabel>Buscar por</FieldLabel>
             <Select items={fieldItems} value={field} onValueChange={(v) => v && setField(v as CrmSearchField)}>
@@ -128,11 +117,11 @@ export function CrmSearch({ targets }: { targets: CrmTarget[] }) {
             <FieldLabel htmlFor="crm-term">Valor</FieldLabel>
             <Input id="crm-term" value={term} maxLength={200} placeholder={fieldInfo.placeholder} onChange={(e) => setTerm(e.target.value)} autoComplete="off" />
           </Field>
-          <Button type="submit" disabled={pending || !term.trim()}>
+          <Button type="submit" disabled={pending || !term.trim() || !target}>
             {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
             Buscar
           </Button>
-          <p className="text-xs text-muted-foreground md:col-span-4">{fieldInfo.hint}</p>
+          <p className="text-xs text-muted-foreground md:col-span-3">{fieldInfo.hint}</p>
         </form>
       )}
 

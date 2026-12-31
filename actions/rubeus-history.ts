@@ -1,5 +1,7 @@
 "use server"
 
+import type { ClientCrmLinks } from "@/lib/rubeus-crm/link"
+import { withCrmBranches } from "@/lib/rubeus-crm/server/client-links"
 import { updateTag } from "@/lib/cache-invalidate"
 import { z } from "zod"
 import type { Prisma } from "@/generated/prisma/client"
@@ -26,14 +28,15 @@ function stripSecrets(value: unknown): unknown {
   return value
 }
 
-export type RubeusClientOption = { id: string; name: string; color: string; linkCrm: string | null }
+export type RubeusClientOption = { id: string; name: string; color: string } & ClientCrmLinks
 
 /** Active clients the user can see — feeds the mandatory "Cliente" field of the Rubeus tools. */
 export async function listRubeusClients(): Promise<RubeusClientOption[]> {
-  const { organizationId, allowedClientIds } = await getRequestContext()
-  return (await listScopedClients(organizationId, allowedClientIds))
+  const ctx = await getRequestContext()
+  const clients = (await listScopedClients(ctx.organizationId, ctx.allowedClientIds))
     .filter((c) => c.status && !c.deletedAt)
     .map((c) => ({ id: c.id, name: c.name, color: c.color, linkCrm: c.linkCrm ?? null }))
+  return withCrmBranches(clients, ctx)
 }
 
 const saveSchema = z.object({

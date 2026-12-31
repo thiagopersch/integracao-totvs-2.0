@@ -1,5 +1,6 @@
 import { listRubeusClients } from "@/actions/rubeus-history"
 import { hasPermission } from "@/lib/permissions"
+import { NO_CRM_LINK, resolveCrmLink } from "@/lib/rubeus-crm/link"
 import { listEnvironments, openEnrollmentPortal, openIntegrator } from "@/lib/rubeus-account/server/account"
 import { INTEGRATOR_ORIGIN } from "@/lib/rubeus-account/server/http"
 import { findEnvironment } from "@/lib/rubeus-account/server/match"
@@ -19,7 +20,7 @@ import { rubeusAccessSchema } from "@/schemas/rubeus-account.schema"
 
 /**
  * "Acessar": opens "Inscrições e matrículas" of one client and returns the portal admin cookie, or
- * "Integração TOTVS" and returns its session, encrypted. The environment is looked up here from the client's registered CRM link — no URL from the browser.
+ * "Integração TOTVS" and returns its session, encrypted. The environment is looked up here from the CRM link registered for the client or its branch — no URL from the browser.
  */
 export async function POST(request: Request) {
   const ctx = await authorizeRubeus()
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
 
   const parsed = rubeusAccessSchema.safeParse(await request.json().catch(() => undefined))
   if (!parsed.success) return failure("invalid_input", parsed.error.issues[0]?.message ?? "Dados inválidos")
-  const { ticket, clientId, app } = parsed.data
+  const { ticket, clientId, crmId, app } = parsed.data
   if (app === "integrator" && !hasPermission(ctx.permissions, "integrator_logs", "read")) return unauthorized()
 
   try {
@@ -35,9 +36,12 @@ export async function POST(request: Request) {
     const client = (await listRubeusClients()).find((c) => c.id === clientId)
     if (!client) return failure("forbidden", "Cliente não permitido")
 
+    const link = resolveCrmLink(client, crmId)
+    if (!link) return failure("forbidden", NO_CRM_LINK)
+
     const { cookies, expiresAt } = openTicket(ticket, ctx.userId)
     const http = await rubeusHttpFor(ctx.organizationId, cookies)
-    const environment = findEnvironment(client.linkCrm, await listEnvironments(http))
+    const environment = findEnvironment(link, await listEnvironments(http))
     if (!environment) return failure("forbidden", "A sua conta Rubeus não tem acesso ao CRM cadastrado neste cliente")
     if (environment.blocked) return failure("forbidden", "A Rubeus está com o acesso a este ambiente desabilitado")
 

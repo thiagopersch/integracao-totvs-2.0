@@ -153,11 +153,11 @@ async function samples({ organizationId, clientId, instants }: Context, figures:
         createdAtRubeus: instants,
         payload: { resultEnc: { not: null } },
       },
-      select: { rubeusLogId: true, row: true },
+      select: { rubeusLogId: true, crmKey: true, row: true },
       orderBy: { createdAtRubeus: "desc" },
     })
     if (!log) continue
-    const detail = await rubeusLogStoreService.getDetail(organizationId, clientId, log.rubeusLogId)
+    const detail = await rubeusLogStoreService.getDetail(organizationId, clientId, log.rubeusLogId, log.crmKey)
     if (!detail?.result || isBinary(detail.result)) continue
     const person = detail.person_name ?? (log.row as unknown as RubeusLogRow).person_name
     const { code, lang } = maskPayload(detail.result, person)

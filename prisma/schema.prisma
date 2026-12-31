@@ -1611,10 +1611,29 @@ model Branch {
   requesterBranches  RequesterBranch[]
   userBranches       UserBranch[]
   rubeusCrmChannels  RubeusCrmChannel[]
+  crms               BranchCrm[]
 
   @@index([organizationId, deletedAt])
   @@index([clientId])
   @@map("branches")
+}
+
+/// One Rubeus CRM of a branch (a branch may have several: production, homologation...).
+model BranchCrm {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  branchId       String   @map("branch_id")
+  name           String
+  link           String
+  status         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
+
+  branch   Branch             @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  channels RubeusCrmChannel[]
+
+  @@index([branchId])
+  @@map("branch_crms")
 }
 
 model RequesterBranch {
@@ -2925,6 +2944,8 @@ model RubeusLog {
   organizationId     String    @map("organization_id")
   clientId           String    @map("client_id")
   rubeusLogId        Int       @map("rubeus_log_id")
+  /// Host of the CRM the log came from; "" = the CRM link of the client registry. Ids repeat between CRMs.
+  crmKey             String    @default("") @map("crm_key")
   portalId           Int?      @map("portal_id")
   portalTitle        String?   @map("portal_title")
   selectiveProcessId Int?      @map("selective_process_id")
@@ -2949,7 +2970,7 @@ model RubeusLog {
   payload      RubeusLogPayload?
   errorGroup   RubeusErrorGroup? @relation(fields: [errorGroupId], references: [id], onDelete: SetNull)
 
-  @@unique([clientId, rubeusLogId])
+  @@unique([clientId, crmKey, rubeusLogId])
   @@index([clientId, createdAtRubeus])
   @@index([organizationId, clientId, createdAtRubeus])
   @@index([organizationId])
@@ -3359,6 +3380,8 @@ model RubeusCrmChannel {
   clientId       String    @map("client_id")
   /// Filial a que o token/origem pertence (só quando o cliente tem filiais; null = canal do cliente todo).
   branchId       String?   @map("branch_id")
+  /// CRM of the branch the token belongs to; null = the branch has a single CRM (or the client none).
+  crmId          String?   @map("crm_id")
   name           String
   origem         Int
   /// Encrypted (`enc:v1:…`).
@@ -3377,6 +3400,7 @@ model RubeusCrmChannel {
   organization Organization              @relation(fields: [organizationId], references: [id])
   client       Client                    @relation(fields: [clientId], references: [id])
   branch       Branch?                   @relation(fields: [branchId], references: [id])
+  crm          BranchCrm?                @relation(fields: [crmId], references: [id])
   accesses     RubeusCrmChannelAccess[]
   searches     RubeusCrmSearch[]
 

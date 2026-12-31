@@ -16,6 +16,15 @@ export async function listAllBranches(opts?: { fresh?: boolean }) {
   return listScopedBranches(ctx.organizationId, registryScopeOf(ctx), opts?.fresh === true);
 }
 
+function readCrms(value: FormDataEntryValue | null) {
+  if (typeof value !== "string") return undefined;
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return value;
+  }
+}
+
 function readForm(formData: FormData) {
   return {
     clientId: (formData.get("clientId") as string) || "",
@@ -23,6 +32,7 @@ function readForm(formData: FormData) {
     code: (formData.get("code") as string) || undefined,
     color: (formData.get("color") as string) || "#6366f1",
     status: formData.get("status") === "true",
+    crms: readCrms(formData.get("crms")),
   };
 }
 
@@ -31,7 +41,7 @@ export async function createBranch(formData: FormData) {
   const { organizationId } = ctx;
   const parsed = createBranchSchema.safeParse(readForm(formData));
   if (!parsed.success) {
-    return { success: false, error: "Dados inválidos", errors: parsed.error.flatten().fieldErrors };
+    return { success: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos", errors: parsed.error.flatten().fieldErrors };
   }
   try {
     const entity = await branchService.create(parsed.data, organizationId, registryScopeOf(ctx));
@@ -48,7 +58,7 @@ export async function updateBranch(id: string, formData: FormData) {
   const { organizationId } = ctx;
   const parsed = updateBranchSchema.safeParse(readForm(formData));
   if (!parsed.success) {
-    return { success: false, error: "Dados inválidos", errors: parsed.error.flatten().fieldErrors };
+    return { success: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos", errors: parsed.error.flatten().fieldErrors };
   }
   try {
     const entity = await branchService.update(id, parsed.data, organizationId, registryScopeOf(ctx));

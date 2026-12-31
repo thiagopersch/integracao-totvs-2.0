@@ -190,11 +190,12 @@ export async function openCrmSession(opts: {
   timeoutMs: number
   send?: Send
 }): Promise<CrmSession> {
-  const key = `${opts.userId}:${opts.clientId}`
+  const baseUrl = crmBaseUrl(opts.linkCrm)
+  // One session per CRM: a client's branches may have several.
+  const key = `${opts.userId}:${opts.clientId}:${baseUrl}`
   const hit = sessions.get(key)
   if (hit && hit.expiresAt > Date.now()) return hit
   sessions.delete(key)
-  const baseUrl = crmBaseUrl(opts.linkCrm)
   try {
     const http = createRubeusHttp(new CookieJar([]), { timeoutMs: opts.timeoutMs, send: opts.send })
     await login(http, opts.credential)
@@ -212,7 +213,7 @@ export async function openCrmSession(opts: {
 }
 
 export function closeCrmSession(userId: string, clientId: string) {
-  sessions.delete(`${userId}:${clientId}`)
+  for (const key of sessions.keys()) if (key.startsWith(`${userId}:${clientId}:`)) sessions.delete(key)
 }
 
 /** POST form-encoded to one of the CRM's own endpoints, as the browser does. */

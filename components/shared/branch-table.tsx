@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react"
 import type { ColumnDef } from "@tanstack/react-table"
-import { useForm, Controller, type Resolver } from "react-hook-form"
+import { useForm, useFieldArray, Controller, type Resolver } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { DataTable } from "@/components/shared/data-table"
 import { DataTableFilterPanel } from "@/components/shared/data-table-filter-panel"
@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input"
 import { Field, FieldLabel, FieldError } from "@/components/ui/field"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { Plus, Loader2 } from "lucide-react"
+import { Plus, Loader2, Trash2 } from "lucide-react"
 import { bulkDeleteBranches, createBranch, deleteBranch, setBranchStatus, updateBranch } from "@/actions/branches"
 import { createBranchSchema, type CreateBranchInput } from "@/schemas/branch.schema"
 import { toast } from "@/lib/toast"
@@ -79,15 +79,17 @@ export function BranchTable({ data, meta, clients }: BranchTableProps) {
           code: editDialog.entity.code || "",
           color: editDialog.entity.color,
           status: editDialog.entity.status,
+          crms: editDialog.entity.crms.map(({ id, ...crm }) => ({ crmId: id, ...crm })),
         }
-      : { clientId: clientFilter.length === 1 ? clientFilter[0] : "", name: "", code: "", color: newColor, status: true },
+      : { clientId: clientFilter.length === 1 ? clientFilter[0] : "", name: "", code: "", color: newColor, status: true, crms: [] },
   })
+  const crms = useFieldArray({ control: form.control, name: "crms" })
 
   async function onSubmit(data: CreateBranchInput) {
     setLoading(true)
     const formData = new FormData()
     Object.entries(data).forEach(([key, value]) => {
-      if (value !== undefined) formData.append(key, String(value))
+      if (value !== undefined) formData.append(key, key === "crms" ? JSON.stringify(value) : String(value))
     })
 
     const result = editDialog.entity ? await updateBranch(editDialog.entity.id, formData) : await createBranch(formData)
@@ -126,6 +128,23 @@ export function BranchTable({ data, meta, clients }: BranchTableProps) {
         cell: ({ row }) => <ColorBadge label={row.original.client.name} color={row.original.client.color} />,
       },
       { accessorKey: "code", header: "Código", cell: ({ row }) => row.original.code || "-" },
+      {
+        id: "crms",
+        header: "CRM Rubeus",
+        cell: ({ row }) => {
+          const active = row.original.crms.filter((c) => c.status)
+          if (!active.length) return <span className="text-muted-foreground">Sem link</span>
+          return (
+            <div className="flex flex-wrap gap-1">
+              {active.map((c) => (
+                <Badge key={c.id} variant="outline" title={c.link}>
+                  {c.name}
+                </Badge>
+              ))}
+            </div>
+          )
+        },
+      },
     ]
 
     const actionsColumn: ColumnDef<Branch> = {
@@ -200,6 +219,43 @@ export function BranchTable({ data, meta, clients }: BranchTableProps) {
               <Input id="color" type="color" className="h-10 p-1" style={{ width: "30%" }} {...form.register("color")} />
               <FieldError errors={[form.formState.errors.color]} />
             </Field>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-medium">CRMs Rubeus</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => crms.append({ name: "", link: "", status: true })}>
+                  <Plus className="h-4 w-4 mr-2" /> Adicionar CRM
+                </Button>
+              </div>
+              {crms.fields.length === 0 && <p className="text-sm text-muted-foreground">Nenhum link de CRM Rubeus parametrizado.</p>}
+              {crms.fields.map((item, index) => {
+                const errors = form.formState.errors.crms?.[index]
+                return (
+                  <div key={item.id} className="space-y-3 rounded-md border p-3">
+                    <Field>
+                      <FieldLabel htmlFor={`crm-name-${index}`}>Nome do CRM</FieldLabel>
+                      <Input id={`crm-name-${index}`} {...form.register(`crms.${index}.name`)} placeholder="Ex.: Produção" aria-invalid={!!errors?.name} />
+                      <FieldError errors={[errors?.name]} />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor={`crm-link-${index}`}>Link do CRM</FieldLabel>
+                      <Input id={`crm-link-${index}`} {...form.register(`crms.${index}.link`)} placeholder="https://cliente.apprubeus.com.br" aria-invalid={!!errors?.link} />
+                      <FieldError errors={[errors?.link]} />
+                    </Field>
+                    <div className="flex items-center justify-between gap-2">
+                      <Controller
+                        control={form.control}
+                        name={`crms.${index}.status`}
+                        render={({ field }) => <StatusSwitch id={`crm-status-${index}`} checked={field.value ?? true} onCheckedChange={field.onChange} />}
+                      />
+                      <Button type="button" variant="ghost" size="icon-sm" aria-label="Remover CRM" onClick={() => crms.remove(index)}>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                )
+              })}
+              <FieldError errors={[form.formState.errors.crms?.root ?? (form.formState.errors.crms as { message?: string } | undefined)]} />
+            </div>
           </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={handleCancel} disabled={loading}>

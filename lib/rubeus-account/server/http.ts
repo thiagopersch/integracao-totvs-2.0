@@ -1,4 +1,5 @@
 import axios from "axios"
+import { isAllowedRubeusUrl } from "@/lib/rubeus-account/url"
 import type { CookieJar } from "@/lib/rubeus-account/server/cookie-jar"
 import { RubeusAccountError } from "@/lib/rubeus-account/server/errors"
 import { withSpan } from "@/lib/tracing"
@@ -14,19 +15,7 @@ export const LOGIN_ORIGIN = "https://login.rubeus.com.br"
 export const INTEGRATOR_ORIGIN = "https://apptotvscrm.rubeus.com.br"
 const MAX_REDIRECTS = 5
 
-export function isAllowedRubeusUrl(url: string): boolean {
-  let parsed: URL
-  try {
-    parsed = new URL(url)
-  } catch {
-    return false
-  }
-  if (parsed.protocol !== "https:" || parsed.port || parsed.username || parsed.password) return false
-  const host = parsed.hostname
-  // Anything under Rubeus' own domains (e.g. crmunasp.rubeus.com.br). Never "contains rubeus":
-  // anyone can register such a name, and tokens and sessions are sent to these hosts.
-  return host === "admin.portal.apprbs.com.br" || /^([a-z0-9-]+\.)*(apprubeus|rubeus)\.com\.br$/.test(host)
-}
+export { isAllowedRubeusUrl }
 
 export interface HttpRequest {
   method: "GET" | "POST"

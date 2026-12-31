@@ -9,6 +9,7 @@ import type { SortParams } from "@/types/common";
 
 const listInclude = {
   client: { select: { id: true, name: true, color: true } },
+  crms: { select: { id: true, name: true, link: true, status: true }, orderBy: [{ status: "desc" }, { name: "asc" }] },
 } satisfies Prisma.BranchInclude;
 
 export type BranchWithClient = Prisma.BranchGetPayload<{ include: typeof listInclude }>;
@@ -70,6 +71,24 @@ export async function branchIdsOfClients(clientIds: string[]) {
   return rows.map((r) => r.id);
 }
 
+/** Updates, creates and removes the branch's CRMs; one still used by a channel can't be removed. */
+async function saveCrms(tx: Prisma.TransactionClient, branchId: string, organizationId: string, crms: NonNullable<UpdateBranchInput["crms"]>) {
+  const saved = await tx.branchCrm.findMany({
+    where: { branchId },
+    select: { id: true, name: true, _count: { select: { channels: { where: { deletedAt: null } } } } },
+  });
+  const kept = new Set(crms.map((c) => c.crmId).filter(Boolean));
+  const removed = saved.filter((c) => !kept.has(c.id));
+  const used = removed.find((c) => c._count.channels > 0);
+  if (used) throw new Error(`Não é possível excluir o CRM "${used.name}": há canal/API Rubeus vinculado a ele`);
+  if (removed.length) await tx.branchCrm.deleteMany({ where: { id: { in: removed.map((c) => c.id) } } });
+  const own = new Set(saved.map((c) => c.id));
+  for (const { crmId, name, link, status } of crms) {
+    if (crmId && own.has(crmId)) await tx.branchCrm.update({ where: { id: crmId }, data: { name, link, status } });
+    else await tx.branchCrm.create({ data: { branchId, organizationId, name, link, status } });
+  }
+}
+
 export const branchService = {
   async list(
     params: Parameters<typeof branchRepository.findAll>[0],
@@ -103,15 +122,26 @@ export const branchService = {
     const client = await prisma.client.findFirst({ where: { id: input.clientId, organizationId, deletedAt: null }, select: { id: true } });
     if (!client) throw new Error("Cliente não encontrado");
     await assertUniqueName(input.clientId, input.name);
-    return prisma.branch.create({ data: { ...input, code: input.code || null, organizationId } });
+    const { crms, ...data } = input;
+    return prisma.branch.create({
+      data: {
+        ...data,
+        code: data.code || null,
+        organizationId,
+        crms: { create: (crms ?? []).map(({ name, link, status }) => ({ organizationId, name, link, status })) },
+      },
+    });
   },
 
   async update(id: string, input: UpdateBranchInput, organizationId: string, scope: RegistryScope) {
     const current = await findAllowed(id, organizationId, scope);
     await assertUniqueName(current.clientId, input.name, id);
-    return prisma.branch.update({
-      where: { id, organizationId },
-      data: { name: input.name, code: input.code || null, color: input.color, status: input.status },
+    return prisma.$transaction(async (tx) => {
+      if (input.crms) await saveCrms(tx, id, organizationId, input.crms);
+      return tx.branch.update({
+        where: { id, organizationId },
+        data: { name: input.name, code: input.code || null, color: input.color, status: input.status },
+      });
     });
   },
 

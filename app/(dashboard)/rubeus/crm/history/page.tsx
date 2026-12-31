@@ -60,7 +60,7 @@ async function CrmHistoryContent({ searchParams }: { searchParams: Promise<Recor
     createdAt: r.createdAt.toISOString(),
     clientId: r.client.id,
     clientName: r.client.name,
-    linkCrm: r.client.linkCrm,
+    linkCrm: r.channel?.crm?.link ?? r.client.linkCrm,
   }))
   return <CrmHistoryTable data={rows} meta={result.meta} clients={clients} />
 }

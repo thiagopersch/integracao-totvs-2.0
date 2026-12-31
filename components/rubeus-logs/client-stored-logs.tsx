@@ -86,7 +86,7 @@ export function ClientStoredLogs({ client, canClear }: { client: { id: string; n
 
   // The saved content is encrypted: loaded only for the log being opened.
   async function loadDetail(row: RubeusLogRow) {
-    const res = await getStoredLogDetails({ clientId: client.id, ids: [row.id] })
+    const res = await getStoredLogDetails({ clientId: client.id, crmKey: logs?.find((l) => l.row === row)?.crmKey, ids: [row.id] })
     if (!res.success) throw new Error(res.error)
     return res.details[0] ?? null
   }

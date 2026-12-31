@@ -51,10 +51,10 @@ describe("client matching", () => {
 
   it("returns only clients the account can access", () => {
     const clients = [
-      { id: "1", linkCrm: "https://crma.apprubeus.com.br" },
-      { id: "2", linkCrm: "crmb.apprubeus.com.br/" },
-      { id: "3", linkCrm: "https://crmc.apprubeus.com.br/" },
-      { id: "4", linkCrm: null },
+      { id: "1", linkCrm: "https://crma.apprubeus.com.br", hasBranches: false, branches: [] },
+      { id: "2", linkCrm: "crmb.apprubeus.com.br/", hasBranches: false, branches: [] },
+      { id: "3", linkCrm: "https://crmc.apprubeus.com.br/", hasBranches: false, branches: [] },
+      { id: "4", linkCrm: null, hasBranches: false, branches: [] },
     ]
     expect(matchClients(clients, environments)).toEqual([
       { clientId: "1", blocked: false },

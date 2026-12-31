@@ -26,7 +26,7 @@ import { ChannelRevealDialog } from "./channel-reveal-dialog"
 import { ACCESS_ACTION_LABELS, type ChannelRow } from "./channel-types"
 
 type SortField = "name" | "origem" | "isActive" | "createdAt" | "updatedAt" | "branchId"
-type BranchOption = { id: string; name: string; code: string | null }
+type BranchOption = { id: string; name: string; code: string | null; crms: { id: string; name: string }[] }
 type Access = { id: string; userName: string; action: string; ip: string | null; createdAt: Date }
 
 interface Props {
@@ -194,7 +194,7 @@ export function ChannelsDialog({ open, onOpenChange, clientId, clientName }: Pro
                         {rows.map((c) => (
                           <TableRow key={c.id}>
                             <TableCell className="font-medium">{c.name}</TableCell>
-                            {branches.length > 0 && <TableCell>{c.branchName ?? "—"}</TableCell>}
+                            {branches.length > 0 && <TableCell>{[c.branchName, c.crmName].filter(Boolean).join(" · ") || "—"}</TableCell>}
                             <TableCell>{c.origem}</TableCell>
                             <TableCell className="font-mono text-xs">{c.tokenMask}</TableCell>
                             <TableCell>

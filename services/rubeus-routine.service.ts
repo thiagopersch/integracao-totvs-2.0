@@ -222,7 +222,7 @@ async function collect(params: {
   const newLogs = Object.values(stored).filter((s) => s === "new").length
 
   const done = await prisma.rubeusLog.findMany({
-    where: { clientId, organizationId, rubeusLogId: { in: logs.map((l) => l.id) }, payload: { isNot: null } },
+    where: { clientId, organizationId, crmKey: "", rubeusLogId: { in: logs.map((l) => l.id) }, payload: { isNot: null } },
     select: { rubeusLogId: true },
   })
   const { selected, pending } = pickDetails(logs, new Set(done.map((d) => d.rubeusLogId)), maxDetails)

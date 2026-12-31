@@ -7,6 +7,7 @@ import { CredentialsFields } from "@/components/ps-docs/credentials-fields"
 import { RubeusClientField } from "@/components/rubeus-history/rubeus-client-field"
 import { LoadError } from "@/components/shared/load-error"
 import type { RubeusHistoryField } from "@/components/rubeus-history/use-rubeus-history"
+import { crmLinks, NO_CRM_LINK } from "@/lib/rubeus-crm/link"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -50,7 +51,7 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [session, setSession] = useState<RubeusLoginResponse | null>(null)
-  /** Cookies obtained on this visit, per client — switching back doesn't ask Rubeus again. */
+  /** Cookies obtained on this visit, per client and CRM — switching back doesn't ask Rubeus again. */
   const [cookies, setCookies] = useState<Record<string, string>>({})
   const [signingIn, setSigningIn] = useState(false)
   const [accessing, setAccessing] = useState(false)
@@ -71,7 +72,9 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
   // Bumped on leave/sign-out, so a request still in flight can't bring the data back.
   const generation = useRef(0)
 
-  const { clientId, clients } = history
+  const { clientId, clients, crmId, link } = history
+  // A cookie belongs to one CRM of one client.
+  const target = clientId ? `${clientId}|${link ?? ""}` : ""
   const allowed = new Map(session?.clients.map((c) => [c.clientId, c]))
 
   function destroy() {
@@ -104,24 +107,25 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
   }, [canUseSaved, savedAttempt])
 
   // A cookie belongs to one client: it never follows the user to another one.
-  const previousClient = useRef(clientId)
+  const previousTarget = useRef(target)
   const syncClient = useEffectEvent((next: string) => {
-    const previous = previousClient.current
+    const previous = previousTarget.current
     if (previous === next) return
-    previousClient.current = next
-    if (previous) {
+    previousTarget.current = next
+    // The same client only getting its link (list just loaded, branch just picked) is not a switch.
+    if (previous && previous !== `${clientId}|`) {
       onCookieChange(cookies[next] ?? "")
       onClientSwitch?.()
     } else if (cookies[next]) onCookieChange(cookies[next])
-    // No cookie for this client yet: open its session now instead of waiting for the "Acessar" click.
-    if (autoAccess && next && !cookies[next] && session && !manual) {
-      const target = allowed.get(next)
-      if (target && !target.blocked) void access(next)
+    // No cookie for this CRM yet: open its session now instead of waiting for the "Acessar" click.
+    if (autoAccess && link && !cookies[next] && session && !manual) {
+      const found = allowed.get(clientId)
+      if (found && !found.blocked) void access()
     }
   })
   useEffect(() => {
-    syncClient(clientId)
-  }, [clientId])
+    syncClient(target)
+  }, [target])
 
   async function signIn() {
     if (signingIn) return
@@ -161,12 +165,13 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
     setManual(false)
   }
 
-  async function access(target = clientId) {
-    if (!session || !target) return
+  async function access() {
+    if (!session || !clientId) return
+    const key = target
     const current = generation.current
     setAccessing(true)
     setError(null)
-    const res = await rubeusAccess({ ticket: session.ticket, clientId: target, app })
+    const res = await rubeusAccess({ ticket: session.ticket, clientId, crmId: crmId || undefined, app })
     if (current !== generation.current) return
     setAccessing(false)
     if (!res.success) {
@@ -176,8 +181,8 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
       return
     }
     setSession((s) => s && { ...s, ticket: res.data.ticket })
-    setCookies((c) => ({ ...c, [target]: res.data.cookie }))
-    // The client select is disabled while accessing, so `target` is still the selected one.
+    setCookies((c) => ({ ...c, [key]: res.data.cookie }))
+    // The selects are disabled while accessing, so `key` is still the selected one.
     onCookieChange(res.data.cookie)
     toast.success(`Conectado a ${appName}`)
   }
@@ -195,13 +200,17 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
   }
 
   // The selected client stays listed (e.g. reopened from the history) even outside the Rubeus list.
-  const options = manual || !session ? clients : (clients?.filter((c) => allowed.has(c.id) || c.id === clientId) ?? null)
+  const options = manual || !session ? clients : (clients?.filter((c) => allowed.has(c.id) || c.id === clientId || !crmLinks(c).length) ?? null)
   const selectedAccess = allowed.get(clientId)
-  const connected = !!clientId && !!cookie && cookies[clientId] === cookie
+  const connected = !!clientId && !!cookie && cookies[target] === cookie
   const busy = !!disabled || signingIn || accessing
 
   const status = !clientId
     ? "Selecione o cliente e clique em Acessar."
+    : !link
+      ? history.client?.branches.length
+        ? "Selecione a filial e o CRM."
+        : `${NO_CRM_LINK}.`
     : !selectedAccess
       ? "A sua conta Rubeus não tem acesso ao CRM cadastrado neste cliente."
       : selectedAccess.blocked
@@ -344,10 +353,10 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
                 type="button"
                 variant={connected ? "outline" : "default"}
                 onClick={() => void access()}
-                disabled={busy || !selectedAccess || selectedAccess.blocked}
+                disabled={busy || !link || !selectedAccess || selectedAccess.blocked}
                 className="w-full md:w-auto"
               >
-                <PlugZap className="size-4" /> {cookies[clientId] ? "Reconectar" : "Acessar"}
+                <PlugZap className="size-4" /> {cookies[target] ? "Reconectar" : "Acessar"}
               </Button>
               <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                 {connected && <CheckCircle2 className="size-4 text-green-600 dark:text-green-500" />}
@@ -367,7 +376,7 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
             disabled={busy}
             onClick={() => {
               // Leaving the manual mode drops what was pasted.
-              if (manual) onCookieChange(cookies[clientId] ?? "")
+              if (manual) onCookieChange(cookies[target] ?? "")
               setManual(!manual)
             }}
           >

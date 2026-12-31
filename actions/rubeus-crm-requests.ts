@@ -1,10 +1,10 @@
 "use server"
 
+import { crmLinkFor, loadClientCrm } from "@/lib/rubeus-crm/server/client-links"
 import { logCrmAuditFailure } from "@/lib/rubeus-crm/server/audit-failure";
 import { z } from "zod"
 import { assertClientAllowed } from "@/lib/client-access"
 import { getIntegrationConfig } from "@/lib/integration-config"
-import { prisma } from "@/lib/prisma"
 import { rateLimit } from "@/lib/rate-limiter"
 import { requirePermission } from "@/lib/rbac"
 import { buildRequestParams, findCrmRequest, toPostmanCollection } from "@/lib/rubeus-crm/collection"
@@ -57,9 +57,9 @@ export async function runCrmRequest(raw: unknown): Promise<RunCrmRequestResult> 
   try {
     const params = buildRequestParams(def, rawParams)
     assertClientAllowed(clientId, ctx.allowedClientIds)
-    const client = await prisma.client.findFirst({ where: { id: clientId, organizationId: ctx.organizationId }, select: { id: true, linkCrm: true } })
-    if (!client) throw new CrmError("config", "Cliente não encontrado")
-    const baseUrl = crmBaseUrl(client.linkCrm)
+    const client = await loadClientCrm(clientId, ctx)
+    const linkCrm = await crmLinkFor(client, pickedChannel)
+    const baseUrl = crmBaseUrl(linkCrm)
     const { timeoutMs } = await getIntegrationConfig(ctx.organizationId, "RUBEUS")
     const ttl = (def.cacheSeconds ?? 60) * 1000
     let data: unknown
@@ -78,7 +78,7 @@ export async function runCrmRequest(raw: unknown): Promise<RunCrmRequestResult> 
       const credential = await rubeusCredentialService.getForLogin(credentialId, ctx.organizationId, ctx.userId).catch(() => {
         throw new CrmError("session", "Conta Rubeus não encontrada, inativa ou sem permissão de uso.")
       })
-      const session = await openCrmSession({ userId: ctx.userId, clientId: client.id, linkCrm: client.linkCrm, credential, timeoutMs })
+      const session = await openCrmSession({ userId: ctx.userId, clientId: client.id, linkCrm, credential, timeoutMs })
       const path = def.path.replace("{id}", String(params.id ?? ""))
       const form = Object.fromEntries(Object.entries(params).filter(([k]) => !def.path.includes(`{${k}}`)).map(([k, v]) => [k, String(v)]))
       ;({ data, status: httpStatus } = await callInternalRaw(session, ctx.userId, path, form, ttl, def.method))

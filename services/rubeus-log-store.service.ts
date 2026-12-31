@@ -82,8 +82,9 @@ function columns(row: RubeusLogRow) {
   }
 }
 
-export function where(organizationId: string, clientId: string, f: StoredLogFilter): Prisma.RubeusLogWhereInput {
+export function where(organizationId: string, clientId: string, f: StoredLogFilter & { crmKey?: string }): Prisma.RubeusLogWhereInput {
   const and: Prisma.RubeusLogWhereInput[] = []
+  if (f.crmKey !== undefined) and.push({ crmKey: f.crmKey })
   if (f.categoriesIds?.length) and.push({ categoriesId: { in: f.categoriesIds } })
   // log_type_id 1 = erro; anything else (0/null) = info — see isErrorLog.
   if (f.type === "error") and.push({ logTypeId: 1 })
@@ -115,21 +116,22 @@ export const rubeusLogStoreService = {
   async storeNew(
     organizationId: string,
     clientId: string,
-    rows: RubeusLogRow[]
+    rows: RubeusLogRow[],
+    crmKey = ""
   ): Promise<Record<number, StoredLogStatus>> {
     const status: Record<number, StoredLogStatus> = {}
     const unique = [...new Map(rows.map((r) => [r.id, r])).values()]
     for (let i = 0; i < unique.length; i += CHUNK) {
       const chunk = unique.slice(i, i + CHUNK)
       const existing = await prisma.rubeusLog.findMany({
-        where: { clientId, organizationId, rubeusLogId: { in: chunk.map((r) => r.id) } },
+        where: { clientId, organizationId, crmKey, rubeusLogId: { in: chunk.map((r) => r.id) } },
         select: { rubeusLogId: true, row: true },
       })
       const byId = new Map(existing.map((e) => [e.rubeusLogId, e.row as unknown as RubeusLogRow]))
       const missing = chunk.filter((r) => !byId.has(r.id))
       if (missing.length) {
         await prisma.rubeusLog.createMany({
-          data: missing.map((r) => ({ organizationId, clientId, rubeusLogId: r.id, ...columns(r) })),
+          data: missing.map((r) => ({ organizationId, clientId, crmKey, rubeusLogId: r.id, ...columns(r) })),
           skipDuplicates: true,
         })
       }
@@ -143,13 +145,13 @@ export const rubeusLogStoreService = {
   },
 
   /** Overwrites the stored rows with the searched ones (creates the missing). */
-  async sync(organizationId: string, clientId: string, rows: RubeusLogRow[]) {
+  async sync(organizationId: string, clientId: string, rows: RubeusLogRow[], crmKey = "") {
     const now = new Date()
     await prisma.$transaction(
       rows.map((r) =>
         prisma.rubeusLog.upsert({
-          where: { clientId_rubeusLogId: { clientId, rubeusLogId: r.id } },
-          create: { organizationId, clientId, rubeusLogId: r.id, ...columns(r) },
+          where: { clientId_crmKey_rubeusLogId: { clientId, crmKey, rubeusLogId: r.id } },
+          create: { organizationId, clientId, crmKey, rubeusLogId: r.id, ...columns(r) },
           update: { ...columns(r), syncedAt: now },
         })
       )
@@ -170,10 +172,11 @@ export const rubeusLogStoreService = {
       origin = "MANUAL",
       retentionDays = DEFAULT_PAYLOAD_RETENTION_DAYS,
       signal,
-    }: { origin?: PayloadOrigin; retentionDays?: number; signal?: AbortSignal } = {}
+      crmKey = "",
+    }: { origin?: PayloadOrigin; retentionDays?: number; signal?: AbortSignal; crmKey?: string } = {}
   ): Promise<boolean> {
     const log = await prisma.rubeusLog.findFirst({
-      where: { organizationId, clientId, rubeusLogId: detail.id },
+      where: { organizationId, clientId, crmKey, rubeusLogId: detail.id },
       select: { id: true, payload: { select: { origin: true } } },
     })
     if (!log) return false
@@ -220,20 +223,20 @@ export const rubeusLogStoreService = {
   async migrateLegacyDetails(batch = 200) {
     const rows = await prisma.rubeusLog.findMany({
       where: { detail: { not: Prisma.AnyNull }, payload: null },
-      select: { organizationId: true, clientId: true, detail: true },
+      select: { organizationId: true, clientId: true, crmKey: true, detail: true },
       take: batch,
     })
     for (const row of rows) {
-      await this.saveDetail(row.organizationId, row.clientId, row.detail as unknown as RubeusLogDetail)
+      await this.saveDetail(row.organizationId, row.clientId, row.detail as unknown as RubeusLogDetail, { crmKey: row.crmKey })
     }
     return rows.length
   },
 
-  async list(organizationId: string, clientId: string, filter: StoredLogFilter, take = 5000): Promise<StoredLog[]> {
+  async list(organizationId: string, clientId: string, filter: StoredLogFilter & { crmKey?: string }, take = 5000): Promise<StoredLog[]> {
     const filtered = where(organizationId, clientId, filter)
     const rows = await prisma.rubeusLog.findMany({
       where: filtered,
-      select: { row: true, rubeusLogId: true, syncedAt: true },
+      select: { row: true, rubeusLogId: true, syncedAt: true, crmKey: true },
       orderBy: [{ createdAtRubeus: "desc" }, { rubeusLogId: "desc" }],
       take,
     })
@@ -245,12 +248,13 @@ export const rubeusLogStoreService = {
         rubeusLogId: { in: rows.map((r) => r.rubeusLogId) },
         detail: { not: Prisma.AnyNull },
       },
-      select: { rubeusLogId: true },
+      select: { rubeusLogId: true, crmKey: true },
     })
-    const withDetail = new Set(detailed.map((r) => r.rubeusLogId))
+    const withDetail = new Set(detailed.map((r) => `${r.crmKey}:${r.rubeusLogId}`))
     return rows.map((r) => ({
       row: r.row as unknown as RubeusLogRow,
-      hasDetail: withDetail.has(r.rubeusLogId),
+      crmKey: r.crmKey,
+      hasDetail: withDetail.has(`${r.crmKey}:${r.rubeusLogId}`),
       syncedAt: r.syncedAt.toISOString(),
     }))
   },
@@ -267,16 +271,18 @@ export const rubeusLogStoreService = {
   },
 
   /** One saved `log-show`, decrypted, or `null` when the log is not this client's or has none saved. */
-  async getDetail(organizationId: string, clientId: string, rubeusLogId: number) {
-    const [detail] = await this.getDetails(organizationId, clientId, [rubeusLogId])
+  async getDetail(organizationId: string, clientId: string, rubeusLogId: number, crmKey?: string) {
+    const [detail] = await this.getDetails(organizationId, clientId, [rubeusLogId], { crmKey })
     return detail ?? null
   },
 
   /** Like `getDetail` for several logs. `share` hides what only the routine fetched. */
-  async getDetails(organizationId: string, clientId: string, rubeusLogIds: number[], { share = false } = {}) {
+  async getDetails(organizationId: string, clientId: string, rubeusLogIds: number[], { share = false, crmKey }: { share?: boolean; crmKey?: string } = {}) {
     const rows = await prisma.rubeusLog.findMany({
-      where: { organizationId, clientId, rubeusLogId: { in: rubeusLogIds }, detail: { not: Prisma.AnyNull } },
+      where: { organizationId, clientId, crmKey, rubeusLogId: { in: rubeusLogIds }, detail: { not: Prisma.AnyNull } },
       select: { detail: true, payload: true },
+      // shortcut: without a key, the same id in two CRMs yields both, the client's own first.
+      orderBy: { crmKey: "asc" },
     })
     return rows.map((row) => {
       const detail = mergeDetail(row.detail as unknown as RubeusLogDetail, row.payload)

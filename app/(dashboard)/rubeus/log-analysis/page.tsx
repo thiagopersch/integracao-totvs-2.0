@@ -289,7 +289,7 @@ function LogAnalysisPage() {
 
   /** Saves the searched logs the client doesn't have yet and marks which ones were already stored. */
   async function storeLogs(rows: RubeusLogRow[]) {
-    const res = await storeSearchedLogs({ clientId: history.clientId, logs: rows })
+    const res = await storeSearchedLogs({ clientId: history.clientId, crmId: history.crmId, logs: rows })
     if (!res.success) return void toast.error(`Não foi possível salvar os logs no cliente: ${res.error}`)
     setStoredStatus(res.status)
     const values = Object.values(res.status)
@@ -306,7 +306,7 @@ function LogAnalysisPage() {
   async function confirmSync() {
     if (!syncTarget) return
     setSyncing(true)
-    const res = await syncStoredLogs({ clientId: history.clientId, logs: syncTarget })
+    const res = await syncStoredLogs({ clientId: history.clientId, crmId: history.crmId, logs: syncTarget })
     setSyncing(false)
     if (!res.success) return void toast.error(res.error)
     setStoredStatus((prev) => ({ ...prev, ...Object.fromEntries(syncTarget.map((r) => [r.id, "same" as const])) }))
@@ -347,6 +347,7 @@ function LogAnalysisPage() {
     try {
       const res = await listStoredLogs({
         clientId: history.clientId,
+        crmId: history.crmId,
         filter: {
           portalIds: picked.portals.length ? picked.portals.map((p) => p.id) : undefined,
           selectiveProcessIds: picked.processes.length ? picked.processes.map((p) => p.id) : undefined,
@@ -501,7 +502,7 @@ function LogAnalysisPage() {
   async function loadSavedDetails(rows: RubeusLogRow[]): Promise<boolean> {
     const ids = rows.filter((r) => savedDetailIds.current.has(r.id) && !detailsCache.current.has(r.id)).map((r) => r.id)
     for (let i = 0; i < ids.length; i += 200) {
-      const res = await getStoredLogDetails({ clientId: history.clientId, ids: ids.slice(i, i + 200) })
+      const res = await getStoredLogDetails({ clientId: history.clientId, crmId: history.crmId, ids: ids.slice(i, i + 200) })
       if (!res.success) {
         toast.error(res.error)
         return false
@@ -512,7 +513,7 @@ function LogAnalysisPage() {
   }
 
   async function loadStoredDetail(row: RubeusLogRow) {
-    const res = await getStoredLogDetails({ clientId: history.clientId, ids: [row.id] })
+    const res = await getStoredLogDetails({ clientId: history.clientId, crmId: history.crmId, ids: [row.id] })
     if (!res.success) throw new Error(res.error)
     return res.details[0] ?? null
   }
@@ -879,7 +880,7 @@ function LogAnalysisPage() {
           detailsCache.current.set(detail.id, detail)
           setStoredDetails((prev) => new Map(prev).set(detail.id, detail))
           if (history.clientId && storedStatus[detail.id])
-            void saveStoredLogDetail({ clientId: history.clientId, detail })
+            void saveStoredLogDetail({ clientId: history.clientId, crmId: history.crmId, detail })
         }}
         onOpenChange={(open) => !open && setSelected(null)}
       />

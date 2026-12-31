@@ -21,7 +21,8 @@ export interface StoredLogFilter {
 }
 
 /** `hasDetail`: the content is encrypted and loaded one log at a time. */
-export type StoredLog = { row: RubeusLogRow; hasDetail: boolean; syncedAt: string }
+export type StoredLog = { row: RubeusLogRow; crmKey?: string
+  hasDetail: boolean; syncedAt: string }
 
 /** Stable JSON of a log row (key order independent) — two rows are "the same" when these match. */
 export function canonicalRow(row: RubeusLogRow): string {

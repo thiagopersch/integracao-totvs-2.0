@@ -1,16 +1,9 @@
 import type { RubeusEnvironment } from "@/lib/rubeus-account/server/account"
 import type { RubeusClientAccess } from "@/lib/rubeus-account/types"
+import { crmLinks, type ClientCrmLinks } from "@/lib/rubeus-crm/link"
+import { crmHost } from "@/lib/rubeus-account/url"
 
-/** Hostname of a CRM link as typed in the client registry (scheme, path and case don't matter). */
-export function crmHost(link: string | null | undefined): string | null {
-  const value = link?.trim()
-  if (!value) return null
-  try {
-    return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`).hostname.toLowerCase()
-  } catch {
-    return null
-  }
-}
+export { crmHost }
 
 export function findEnvironment(linkCrm: string | null | undefined, environments: RubeusEnvironment[]): RubeusEnvironment | undefined {
   const host = crmHost(linkCrm)
@@ -18,9 +11,10 @@ export function findEnvironment(linkCrm: string | null | undefined, environments
 }
 
 /** Of the app clients the user may see, those the Rubeus account can also access. */
-export function matchClients(clients: { id: string; linkCrm: string | null }[], environments: RubeusEnvironment[]): RubeusClientAccess[] {
+export function matchClients(clients: ({ id: string } & ClientCrmLinks)[], environments: RubeusEnvironment[]): RubeusClientAccess[] {
   return clients.flatMap((client) => {
-    const environment = findEnvironment(client.linkCrm, environments)
-    return environment ? [{ clientId: client.id, blocked: environment.blocked }] : []
+    const found = crmLinks(client).flatMap((link) => findEnvironment(link, environments) ?? [])
+    // Blocked only when none of the client's CRMs can be opened; "Acessar" checks the chosen one.
+    return found.length ? [{ clientId: client.id, blocked: found.every((e) => e.blocked) }] : []
   })
 }

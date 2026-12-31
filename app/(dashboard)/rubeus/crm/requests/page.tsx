@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 import { listUsableRubeusCredentials } from "@/actions/admin/rubeus-credentials"
 import { listCrmTargets } from "@/actions/rubeus-crm"
+import { listRubeusClients } from "@/actions/rubeus-history"
 import { CrmRequests } from "@/components/rubeus-crm/crm-requests"
 import { MigrationPendingNotice } from "@/components/shared/migration-pending-notice"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
@@ -25,5 +26,5 @@ async function CrmRequestsContent() {
     logMigrationPending("Requisições CRM", error)
     return <MigrationPendingNotice feature="As requisições ao CRM Rubeus" />
   }
-  return <CrmRequests targets={data[0]} accounts={data[1]} />
+  return <CrmRequests targets={data[0]} clients={await listRubeusClients()} accounts={data[1]} />
 }

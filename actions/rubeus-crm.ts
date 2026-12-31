@@ -1,5 +1,6 @@
 "use server"
 
+import { crmLinkFor, loadClientCrm } from "@/lib/rubeus-crm/server/client-links"
 import { logCrmAuditFailure } from "@/lib/rubeus-crm/server/audit-failure";
 import { z } from "zod"
 import { getIntegrationConfig } from "@/lib/integration-config"
@@ -45,14 +46,13 @@ const searchInput = target.extend({
 
 async function resolveChannel(input: z.infer<typeof target>, ctx: RequestContext) {
   assertClientAllowed(input.clientId, ctx.allowedClientIds)
-  const client = await prisma.client.findFirst({ where: { id: input.clientId, organizationId: ctx.organizationId }, select: { id: true, name: true, linkCrm: true } })
-  if (!client) throw new CrmError("config", "Cliente não encontrado")
+  const client = await loadClientCrm(input.clientId, ctx)
   const channelId = input.channelId ?? (await rubeusCrmChannelService.firstActiveId(client.id, ctx))
   if (!channelId) throw new CrmError("config", "Este cliente não tem um canal/API Rubeus ativo. Cadastre um em Clientes → Canais/API Rubeus.")
   const credentials = await rubeusCrmChannelService.getCredentials(channelId, ctx)
   if (credentials.clientId !== client.id) throw new CrmError("config", "O canal não pertence a este cliente")
   const { timeoutMs } = await getIntegrationConfig(ctx.organizationId, "RUBEUS")
-  const auth: CrmChannelAuth = { baseUrl: crmBaseUrl(client.linkCrm), origem: credentials.origem, token: credentials.token, channelId, timeoutMs }
+  const auth: CrmChannelAuth = { baseUrl: crmBaseUrl(await crmLinkFor(client, channelId)), origem: credentials.origem, token: credentials.token, channelId, timeoutMs }
   return { client, channelId, auth, timeoutMs }
 }
 
@@ -98,11 +98,11 @@ const registroInput = target.extend({
 })
 
 /** The session of the user's saved Rubeus account for one client's CRM (login once, kept 10 min in memory). */
-async function sessionFor(ctx: RequestContext, clientId: string, credentialId: string) {
+async function sessionFor(ctx: RequestContext, clientId: string, credentialId: string, channelId: string | null | undefined) {
   assertClientAllowed(clientId, ctx.allowedClientIds)
-  const client = await prisma.client.findFirst({ where: { id: clientId, organizationId: ctx.organizationId }, select: { id: true, linkCrm: true } })
-  if (!client) throw new CrmError("config", "Cliente não encontrado")
-  crmBaseUrl(client.linkCrm)
+  const client = await loadClientCrm(clientId, ctx)
+  const linkCrm = await crmLinkFor(client, channelId)
+  const host = new URL(crmBaseUrl(linkCrm)).hostname
   const { timeoutMs } = await getIntegrationConfig(ctx.organizationId, "RUBEUS")
   const credential = await rubeusCredentialService.getForLogin(credentialId, ctx.organizationId, ctx.userId).catch(() => {
     throw new CrmError("session", "Conta Rubeus não encontrada, inativa ou sem permissão de uso.")
@@ -110,7 +110,8 @@ async function sessionFor(ctx: RequestContext, clientId: string, credentialId: s
   // The login is lazy: a cache hit costs the CRM nothing, not even a sign-in.
   return {
     client,
-    openSession: () => openCrmSession({ userId: ctx.userId, clientId: client.id, linkCrm: client.linkCrm, credential, timeoutMs }),
+    host,
+    openSession: () => openCrmSession({ userId: ctx.userId, clientId: client.id, linkCrm, credential, timeoutMs }),
   }
 }
 
@@ -165,9 +166,9 @@ export async function getCrmContactBase(input: unknown): Promise<CrmContactBase>
   try {
     const info = { clientId, channelId, mode: "CONTACT" as const, criteria: { contactId }, count: () => 1 }
     if (credentialId) {
-      const { openSession } = await sessionFor(ctx, clientId, credentialId)
+      const { openSession, host } = await sessionFor(ctx, clientId, credentialId, parsed.data.channelId)
       try {
-        const screen = await readThrough(ctx, { ...info, criteria: { contactId, via: "session" } }, ["screen", ctx.organizationId, credentialId, clientId, contactId], async () => {
+        const screen = await readThrough(ctx, { ...info, criteria: { contactId, via: "session" } }, ["screen", ctx.organizationId, credentialId, clientId, host, contactId], async () => {
           await sessionBudget(ctx.userId)
           return getContactScreen(await openSession(), ctx.userId, contactId)
         }, revalidate)
@@ -218,11 +219,11 @@ export async function getCrmEventLog(input: unknown): Promise<{ success: true; l
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos", kind: "invalid" }
   const { clientId, eventId, tipo, credentialId, revalidate } = parsed.data
   try {
-    const { openSession } = await sessionFor(ctx, clientId, credentialId)
+    const { openSession, host } = await sessionFor(ctx, clientId, credentialId, parsed.data.channelId)
     const log = await readThrough(
       ctx,
       { clientId, channelId: parsed.data.channelId ?? null, mode: "EVENTS", criteria: { eventId }, count: () => 1 },
-      ["event-log", ctx.organizationId, credentialId, clientId, eventId],
+      ["event-log", ctx.organizationId, credentialId, clientId, host, eventId],
       async () => {
         await sessionBudget(ctx.userId)
         return getEventLog(await openSession(), ctx.userId, eventId, tipo)
@@ -244,11 +245,11 @@ export async function getCrmRegistro(input: unknown): Promise<{ success: true; r
   try {
     let registro: CrmRegistroDetail
     if (credentialId) {
-      const { openSession } = await sessionFor(ctx, clientId, credentialId)
+      const { openSession, host } = await sessionFor(ctx, clientId, credentialId, parsed.data.channelId)
       registro = await readThrough(
         ctx,
         { clientId, channelId: parsed.data.channelId ?? null, mode: "OPPORTUNITY", criteria: { registroId }, count: () => 1 },
-        ["registro", ctx.organizationId, credentialId, clientId, registroId],
+        ["registro", ctx.organizationId, credentialId, clientId, host, registroId],
         async () => {
           await sessionBudget(ctx.userId)
           return getRegistroViaSession(await openSession(), ctx.userId, registroId)
@@ -282,11 +283,11 @@ export async function listCrmContactEvents(input: unknown): Promise<{ success: t
   if (!parsed.success) return { success: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos", kind: "invalid" }
   const { clientId, contactId, credentialId, revalidate } = parsed.data
   try {
-    const { openSession } = await sessionFor(ctx, clientId, credentialId)
+    const { openSession, host } = await sessionFor(ctx, clientId, credentialId, parsed.data.channelId)
     const events = await readThrough(
       ctx,
       { clientId, channelId: parsed.data.channelId ?? null, mode: "EVENTS", criteria: { contactId }, count: (v: CrmEvent[]) => v.length },
-      ["events", ctx.organizationId, credentialId, clientId, contactId],
+      ["events", ctx.organizationId, credentialId, clientId, host, contactId],
       async () => {
         await sessionBudget(ctx.userId)
         return listEvents(await openSession(), ctx.userId, contactId)
@@ -308,7 +309,9 @@ export async function listCrmTargets() {
     clientId: c.clientId,
     clientName: c.client.name,
     clientColor: c.client.color,
-    channelName: c.branch ? `${c.branch.name} — ${c.name}` : c.name,
+    branchId: c.branchId,
+    crmId: c.crmId,
+    channelName: c.name,
     origem: c.origem,
   }))
 }
@@ -335,7 +338,7 @@ export async function listCrmSearchHistory(params: ListParams) {
       orderBy,
       skip: (page - 1) * pageSize,
       take: pageSize,
-      select: { id: true, userName: true, mode: true, criteria: true, resultCount: true, success: true, errorKind: true, durationMs: true, createdAt: true, client: { select: { id: true, name: true, linkCrm: true } } },
+      select: { id: true, userName: true, mode: true, criteria: true, resultCount: true, success: true, errorKind: true, durationMs: true, createdAt: true, client: { select: { id: true, name: true, linkCrm: true } }, channel: { select: { crm: { select: { link: true } } } } },
     }),
     prisma.rubeusCrmSearch.count({ where }),
   ])

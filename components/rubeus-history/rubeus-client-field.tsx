@@ -7,6 +7,8 @@ import { Label } from "@/components/ui/label"
 import { rememberClient, type RubeusRemembered } from "@/lib/rubeus-remembered"
 import { usePreference } from "@/providers/preferences-provider"
 import { ClientSelect } from "@/components/shared/client-select"
+import { CrmLinkFields } from "@/components/rubeus-history/crm-link-fields"
+import { resolveCrmLink } from "@/lib/rubeus-crm/link"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { RubeusHistoryField } from "@/components/rubeus-history/use-rubeus-history"
@@ -26,15 +28,16 @@ export function RubeusClientField({
   disabled?: boolean
   hint?: string
 }) {
-  const { clients, clientId, selectClient, clientError, restored, historyId } = history
+  const { clients, client, clientId, selectClient, crmId, selectCrm, clientError, restored, historyId } = history
   // Off until the person ticks it; the choice is theirs alone and only picks the client (never a session).
   const [remembered, remember] = usePreference<RubeusRemembered>("rubeus:client")
   const remembering = !!remembered?.clientId
 
   function choose(id: string) {
     selectClient(id)
-    const linkCrm = clients?.find((c) => c.id === id)?.linkCrm
-    if (linkCrm && onLinkCrm) onLinkCrm(linkCrm)
+    const next = clients?.find((c) => c.id === id)
+    // "" clears the link of the previous client while this one still needs a branch.
+    if (next) onLinkCrm?.(resolveCrmLink(next) ?? "")
   }
 
   const preselected = useRef(false)
@@ -60,6 +63,18 @@ export function RubeusClientField({
           onValueChange={(id) => {
             choose(id)
             if (remembering && id) remember(rememberClient(remembered, id))
+          }}
+        />
+      )}
+      {client && (
+        <CrmLinkFields
+          key={client.id}
+          client={client}
+          crmId={crmId}
+          disabled={disabled}
+          onCrmChange={(id) => {
+            selectCrm(id)
+            onLinkCrm?.(resolveCrmLink(client, id) ?? "")
           }}
         />
       )}

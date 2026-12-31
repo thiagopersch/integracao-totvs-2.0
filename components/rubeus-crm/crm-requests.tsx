@@ -16,7 +16,8 @@ import { statusLabel, type StatusTone } from "@/lib/rubeus-crm/response-views"
 import { toast } from "@/lib/toast"
 import type { CrmTarget } from "./crm-search"
 import { ResponseViewer } from "./response-viewer"
-import { TargetLabel } from "./target-label"
+import { CrmTargetFields, useCrmTarget } from "./crm-target-fields"
+import type { RubeusClientOption } from "@/actions/rubeus-history"
 
 type Output =
   | { ok: true; text: string; durationMs: number; truncated: boolean; httpStatus: number; key: number }
@@ -35,11 +36,12 @@ function StatusBadge({ status }: { status: number }) {
 
 interface Props {
   targets: CrmTarget[]
+  clients: RubeusClientOption[]
   accounts: { id: string; name: string; email: string }[]
 }
 
-export function CrmRequests({ targets, accounts }: Props) {
-  const [channelId, setChannelId] = useState(targets[0]?.channelId ?? "")
+export function CrmRequests({ targets, clients, accounts }: Props) {
+  const { target, ...targetPicker } = useCrmTarget(clients, targets)
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? "")
   const [requestId, setRequestId] = useState(CRM_COLLECTION[0].id)
   const [values, setValues] = useState<Record<string, string>>({})
@@ -50,8 +52,6 @@ export function CrmRequests({ targets, accounts }: Props) {
   const [output, setOutput] = useState<Output | null>(null)
 
   const def = CRM_COLLECTION.find((r) => r.id === requestId)!
-  const target = targets.find((t) => t.channelId === channelId)
-  const targetItems = useMemo<ComboboxItem[]>(() => targets.map((t) => ({ value: t.channelId, label: `${t.clientName} · ${t.channelName}`, group: t.clientName })), [targets])
   const requestItems = useMemo<ComboboxItem[]>(() => CRM_COLLECTION.map((r) => ({ value: r.id, label: r.name, group: r.folder })), [])
   const accountItems = useMemo<ComboboxItem[]>(() => accounts.map((a) => ({ value: a.id, label: `${a.name} (${a.email})` })), [accounts])
 
@@ -108,20 +108,7 @@ export function CrmRequests({ targets, accounts }: Props) {
       ) : (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
           <div className="space-y-4">
-            <Field>
-              <FieldLabel>Cliente / canal</FieldLabel>
-              <Combobox
-                items={targetItems}
-                value={channelId}
-                onValueChange={(v) => v && setChannelId(v)}
-                placeholder="Buscar cliente ou canal..."
-                renderItem={(item) => <span className="truncate">{targets.find((t) => t.channelId === item.value)?.channelName ?? item.label}</span>}
-                renderValue={(item) => {
-                  const t = targets.find((x) => x.channelId === item.value)
-                  return t ? <TargetLabel clientName={t.clientName} color={t.clientColor} detail={t.channelName} /> : item.label
-                }}
-              />
-            </Field>
+            <CrmTargetFields {...targetPicker} />
             <Field>
               <FieldLabel>Requisição</FieldLabel>
               <Combobox
@@ -173,7 +160,7 @@ export function CrmRequests({ targets, accounts }: Props) {
                 <Square className="mr-2 h-4 w-4" />
                 Parar
               </Button>
-              <Button onClick={() => void run()} disabled={pending || (def.auth === "session" && !accountId) || (!!def.heavy && !confirmHeavy)}>
+              <Button onClick={() => void run()} disabled={!target || pending || (def.auth === "session" && !accountId) || (!!def.heavy && !confirmHeavy)}>
                 {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Play className="mr-2 h-4 w-4" />}
                 Executar
               </Button>

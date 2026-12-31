@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import { listCrmTargets } from "@/actions/rubeus-crm"
+import { listRubeusClients } from "@/actions/rubeus-history"
 import { CrmSearch } from "@/components/rubeus-crm/crm-search"
 import { MigrationPendingNotice } from "@/components/shared/migration-pending-notice"
 import { TableSkeleton } from "@/components/shared/table-skeleton"
@@ -24,5 +25,5 @@ async function CrmSearchContent() {
     logMigrationPending("CRM Rubeus", error)
     return <MigrationPendingNotice feature="A consulta ao CRM Rubeus" />
   }
-  return <CrmSearch targets={targets} />
+  return <CrmSearch targets={targets} clients={await listRubeusClients()} />
 }
