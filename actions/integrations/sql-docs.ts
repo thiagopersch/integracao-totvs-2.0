@@ -68,13 +68,13 @@ export async function getSentenceSqls(ids: string[]) {
   }
 }
 
-/** Backup filters of one client that have at least one sentence saved. */
+/** Active backup filters of one client that have at least one sentence saved. */
 export async function listBackupFiltersForDocs(clientId: string) {
   try {
     const { organizationId, allowedClientIds } = await requirePermission("backups", "read")
     if (!allowedClientIds.includes(clientId)) return { success: false as const, error: "Cliente fora do seu escopo de acesso" }
     const filters = await prisma.filter.findMany({
-      where: { organizationId, clientId, deletedAt: null, backups: { some: { isLatest: true, deletedAt: null } } },
+      where: { organizationId, clientId, status: true, deletedAt: null, backups: { some: { isLatest: true, deletedAt: null } } },
       select: { id: true, filter: true, client: { select: { name: true } }, tbc: { select: { name: true } } },
       orderBy: [{ tbc: { name: "asc" } }, { filter: "asc" }],
     })

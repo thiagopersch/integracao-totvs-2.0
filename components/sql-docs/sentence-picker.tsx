@@ -124,7 +124,7 @@ export function BackupSentencePicker({ id, clientId, disabled, onImport }: Backu
   }, [filterId])
 
   if (!filters) return <Skeleton className="h-10 w-full rounded-md" />
-  if (filters.length === 0) return <p className="text-sm text-muted-foreground">Este cliente ainda não tem backups de sentenças.</p>
+  if (filters.length === 0) return <p className="text-sm text-muted-foreground">Este cliente não tem filtros ativos com backup de sentenças.</p>
 
   return (
     <div className="space-y-4">
