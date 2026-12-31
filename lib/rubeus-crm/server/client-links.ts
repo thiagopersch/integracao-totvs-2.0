@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma"
-import { channelCrmLink, crmKeyOf, NO_CRM_LINK, resolveCrmLink, type ClientCrmLinks } from "@/lib/rubeus-crm/link"
+import { channelCrmLink, crmKeyOf, noCrmLinkMessage, resolveCrmLink, type ClientCrmLinks } from "@/lib/rubeus-crm/link"
 import { CrmError } from "@/lib/rubeus-crm/server/errors"
 import type { RequestContext } from "@/lib/tenant"
 
@@ -41,7 +41,7 @@ export async function crmLinkFor(client: ClientCrmLinks & { id: string }, channe
     if (!channel) throw new CrmError("config", "O canal não pertence a este cliente")
     link = channelCrmLink(client, channel)
   }
-  if (!link) throw new CrmError("config", NO_CRM_LINK)
+  if (!link) throw new CrmError("config", noCrmLinkMessage(client))
   return link
 }
 
@@ -49,6 +49,6 @@ export async function crmLinkFor(client: ClientCrmLinks & { id: string }, channe
 export async function logCrmKey(clientId: string, crmId: string | null | undefined, scope: Scope) {
   const client = await loadClientCrm(clientId, scope)
   const link = resolveCrmLink(client, crmId)
-  if (client.hasBranches && !link) throw new Error(NO_CRM_LINK)
+  if (client.hasBranches && !link) throw new Error(noCrmLinkMessage(client))
   return crmKeyOf(client, link)
 }

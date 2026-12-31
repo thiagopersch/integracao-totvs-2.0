@@ -7,7 +7,7 @@ import { CredentialsFields } from "@/components/ps-docs/credentials-fields"
 import { RubeusClientField } from "@/components/rubeus-history/rubeus-client-field"
 import { LoadError } from "@/components/shared/load-error"
 import type { RubeusHistoryField } from "@/components/rubeus-history/use-rubeus-history"
-import { crmLinks, NO_CRM_LINK } from "@/lib/rubeus-crm/link"
+import { crmLinks, noCrmLinkMessage } from "@/lib/rubeus-crm/link"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -208,9 +208,7 @@ export function RubeusConnection({ history, cookie, onCookieChange, onClientSwit
   const status = !clientId
     ? "Selecione o cliente e clique em Acessar."
     : !link
-      ? history.client?.branches.length
-        ? "Selecione a filial e o CRM."
-        : `${NO_CRM_LINK}.`
+      ? noCrmLinkMessage(history.client)
     : !selectedAccess
       ? "A sua conta Rubeus não tem acesso ao CRM cadastrado neste cliente."
       : selectedAccess.blocked

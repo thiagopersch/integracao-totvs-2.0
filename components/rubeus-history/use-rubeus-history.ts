@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { getRubeusGeneration, listRubeusClients, saveRubeusGeneration, type RubeusClientOption, type RubeusGenerationDetail } from "@/actions/rubeus-history"
-import { NO_CRM_LINK, resolveCrmLink } from "@/lib/rubeus-crm/link"
+import { noCrmLinkMessage, resolveCrmLink } from "@/lib/rubeus-crm/link"
 import type { RubeusTool } from "@/lib/rubeus-history/tools"
 import { toast } from "@/lib/toast"
 
@@ -100,7 +100,7 @@ export function useRubeusHistory<TParams extends Record<string, unknown>, TResul
     }
     // A client with branches only runs against the CRM of one of them.
     if (client?.hasBranches && !link) {
-      toast.error(client.branches.length ? "Selecione a filial e o CRM antes de executar" : NO_CRM_LINK)
+      toast.error(noCrmLinkMessage(client))
       return false
     }
     return true

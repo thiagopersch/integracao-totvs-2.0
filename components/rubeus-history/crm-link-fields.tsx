@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { NO_CRM_LINK, resolveCrmLink, type ClientCrmLinks } from "@/lib/rubeus-crm/link"
+import { noCrmLinkMessage, resolveCrmLink, type ClientCrmLinks } from "@/lib/rubeus-crm/link"
 
 /**
  * "Filial" and "CRM" of the selected client: only branches with an active Rubeus CRM are listed.
@@ -27,7 +27,7 @@ export function CrmLinkFields({
   if (!hasBranches || !branches.length) {
     return link ? null : (
       <p role="alert" className="text-sm text-destructive">
-        {NO_CRM_LINK}
+        {noCrmLinkMessage(client)}
       </p>
     )
   }

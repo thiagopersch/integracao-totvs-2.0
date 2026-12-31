@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { channelServesCrm, crmKeyOf, crmLinks, resolveCrmLink, type ClientCrmLinks } from "./link"
+import { channelServesCrm, crmKeyOf, crmLinks, NO_BRANCH_CRM_LINK, NO_CRM_LINK, noCrmLinkMessage, resolveCrmLink, type ClientCrmLinks } from "./link"
 
 const own = "https://own.apprubeus.com.br"
 const prod = { id: "p", name: "Produção", link: "https://prod.apprubeus.com.br" }
@@ -19,6 +19,12 @@ describe("CRM link of a client", () => {
     expect(resolveCrmLink(branched, "h")).toBe(hml.link)
     expect(resolveCrmLink(branched, "other")).toBeNull()
     expect(resolveCrmLink({ ...branched, branches: [{ id: "b", name: "C", crms: [prod] }] })).toBe(prod.link)
+  })
+
+  it("says why there is no link", () => {
+    expect(noCrmLinkMessage(plain)).toBe(NO_CRM_LINK)
+    expect(noCrmLinkMessage({ ...branched, branches: [] })).toBe(NO_BRANCH_CRM_LINK)
+    expect(noCrmLinkMessage(branched)).toBe("Selecione a filial e o CRM")
   })
 
   it("separates stored logs by CRM host", () => {

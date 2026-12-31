@@ -1,6 +1,6 @@
 import { listRubeusClients } from "@/actions/rubeus-history"
 import { hasPermission } from "@/lib/permissions"
-import { NO_CRM_LINK, resolveCrmLink } from "@/lib/rubeus-crm/link"
+import { noCrmLinkMessage, resolveCrmLink } from "@/lib/rubeus-crm/link"
 import { listEnvironments, openEnrollmentPortal, openIntegrator } from "@/lib/rubeus-account/server/account"
 import { INTEGRATOR_ORIGIN } from "@/lib/rubeus-account/server/http"
 import { findEnvironment } from "@/lib/rubeus-account/server/match"
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
     if (!client) return failure("forbidden", "Cliente não permitido")
 
     const link = resolveCrmLink(client, crmId)
-    if (!link) return failure("forbidden", NO_CRM_LINK)
+    if (!link) return failure("forbidden", noCrmLinkMessage(client))
 
     const { cookies, expiresAt } = openTicket(ticket, ctx.userId)
     const http = await rubeusHttpFor(ctx.organizationId, cookies)

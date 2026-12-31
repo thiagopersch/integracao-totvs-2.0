@@ -10,6 +10,15 @@ export interface ClientCrmLinks {
 
 export const NO_CRM_LINK = "Não existe link de CRM Rubeus parametrizado"
 
+export const NO_BRANCH_CRM_LINK =
+  "Este cliente tem filiais, mas nenhuma delas tem link de CRM Rubeus parametrizado. Cadastre em Cadastros › Filiais."
+
+/** Why there is no link to use: none registered, or one of the branch CRMs still has to be picked. */
+export function noCrmLinkMessage(client: Pick<ClientCrmLinks, "hasBranches" | "branches"> | null | undefined): string {
+  if (!client?.hasBranches) return NO_CRM_LINK
+  return client.branches.length ? "Selecione a filial e o CRM" : NO_BRANCH_CRM_LINK
+}
+
 /** Every link the client can be reached by. */
 export function crmLinks(client: ClientCrmLinks): string[] {
   if (client.hasBranches) return client.branches.flatMap((b) => b.crms.map((c) => c.link))
