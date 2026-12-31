@@ -67,10 +67,15 @@ export function CrmLinkFields({
           </SelectContent>
         </Select>
       </Field>
-      {branch && branch.crms.length > 1 && (
+      {branch && (
         <Field>
           <FieldLabel>CRM *</FieldLabel>
-          <Select items={crmItems} value={crm?.id ?? null} disabled={disabled} onValueChange={(id) => id && onCrmChange(id)}>
+          <Select
+            items={crmItems}
+            value={crm?.id ?? null}
+            disabled={disabled}
+            onValueChange={(id) => id && onCrmChange(id)}
+          >
             <SelectTrigger className="w-full" aria-label="CRM">
               <SelectValue placeholder="Selecione o CRM" />
             </SelectTrigger>
